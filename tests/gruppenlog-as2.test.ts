@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { expect, test } from 'vitest'
-import { edFromSeed, type KeyPair } from 'rltp-lib'
-import { actorOf, check, entry, invite, proofBy, type Entry, type Obj } from '../src/lab/gruppenlog-as2/eintrag'
+import { base58, edFromSeed, jcs, sha, type KeyPair } from 'rltp-lib'
+import { actorOf, check, CONTEXT, entry, invite, proofBy, type Entry, type Obj } from '../src/lab/gruppenlog-as2/eintrag'
 import { GroupLog, materialize, type State } from '../src/lab/gruppenlog-as2/log'
 
 const keyOf = (label: string): Promise<KeyPair> => edFromSeed(new Uint8Array(createHash('sha256').update(`gruppenlog-as2 test key: ${label}`).digest()))
@@ -217,4 +217,35 @@ test('no shape of input makes the check throw: every member removed, and every m
     }
   }
   expect(n).toBeGreaterThan(300)
+})
+
+test('a DID of the right form without an Ed25519 key in it is invalid, not a throw', async () => {
+  // `did:key:z6Mk` and 44 base58 characters, which do not decode to an Ed25519 multikey
+  const did = 'did:key:z6Mk' + '1'.repeat(44)
+  const core = { '@context': CONTEXT, type: 'Create', object: { type: 'Group', name: 'x' }, prev: [], actor: `ap://${did}/actor` }
+  const d = await sha(new TextEncoder().encode(jcs(core)))
+  const mh = new Uint8Array(34); mh[0] = 0x12; mh[1] = 0x20; mh.set(d, 2)
+  const doc = { ...core, id: `ap://${did}/log/z${base58(mh)}`, proof: { type: 'DataIntegrityProof', cryptosuite: 'eddsa-jcs-2022', created: T, verificationMethod: `${did}#${did.slice(8)}`, proofPurpose: 'assertionMethod', proofValue: 'z' + base58(new Uint8Array(64)) } }
+  expect(await check(doc)).toMatchObject({ ok: false, kind: 'invalid' })
+  expect((await new GroupLog().add(doc)).ok).toBe(false)
+  // the same DID as the author of an invitation, and as the invitee
+  const w = await world()
+  const inv = await invite(w.alice, actorOf(w.bob), w.g, T)
+  for (const o of [{ ...inv, actor: `ap://${did}/actor`, id: String(inv.id).replace(/did:key:[^/]+/, did) }, { ...inv, object: `ap://${did}/actor` }]) {
+    expect((await check(await entry(w.bob, { type: 'Accept', object: o as any, context: w.g, prev: [w.g] }, T))).ok).toBe(false)
+  }
+})
+
+test('what a writer returns is its own: changing one document changes no other, and not what the check compares with', async () => {
+  const w = await world()
+  const a = await w.admit(w.alice, w.bob, [w.genesis])
+  for (const x of [a['@context'], (a.object as Obj)['@context'], CONTEXT] as any[]) {
+    try { x.push('https://example.com/other') } catch { /* frozen is as good */ }
+    try { x[2].prev['@id'] = 'https://example.com/prev' } catch { /* frozen is as good */ }
+  }
+  // entries written before and after are untouched and still check
+  expect((await check(w.genesis)).ok).toBe(true)
+  const b = await w.admit(w.alice, w.carol, [w.genesis])
+  expect((await check(b)).ok).toBe(true)
+  expect(jcs(b['@context'])).toBe(jcs(w.genesis['@context']))
 })

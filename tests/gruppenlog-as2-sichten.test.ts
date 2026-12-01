@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto'
 import { expect, test } from 'vitest'
 import { edFromSeed, type KeyPair } from 'rltp-lib'
-import type { DIDLog } from '@interop/did-method-webvh'
+import { signerFromExternalKey, type DIDLog } from '@interop/did-method-webvh'
+import { createDID } from '@interop/did-method-webvh/vh'
+import { platformSubtle } from 'rltp-lib'
 import { didOf, found, propose, resolve, viewProblem, Witness, type Proofs, type Resolved, type View } from '../src/lab/gruppenlog-as2/sichten'
 
 // The view chain of a group as a did:vh, with the members as witnesses of
@@ -186,4 +188,45 @@ test('nothing a witness is handed makes it throw', async () => {
     // nor the reader of the DID
     expect('error' in await resolve(j as any, t.proofs)).toBe(true)
   }
+})
+
+test('a view names a set of identities: a member listed twice is one member, in the document, the witness list and the quorum', async () => {
+  const [a, b] = await Promise.all(['alice', 'bob'].map(keyOf)) as [KeyPair, KeyPair]
+  const [A, B] = [didOf(a), didOf(b)]
+  const prev: View = { members: [A, B], m: 2 }
+  // three listed, two distinct: a quorum of three cannot be met, by the rule of Access and by the writer
+  expect(viewProblem(prev, { members: [A, A, B], m: 3 }, [A, B])).toBe('m is not from 1 to the number of identities')
+  expect(viewProblem(prev, { members: [A, A, B], m: 2 }, [A, B])).toBeNull()
+  // a previous view listed twice has one identity: one signer cannot stand for a quorum of two
+  expect(viewProblem({ members: [A, A], m: 2 }, { members: [A, B], m: 1 }, [A])).not.toBeNull()
+  // a signer named twice is one signer
+  expect(viewProblem(prev, { members: [A, B], m: 2 }, [A, A])).toBe('fewer signers than the quorum of the previous view')
+  await expect(found(a, { members: [A, A], m: 2 }, at(0))).rejects.toThrow(/m is not from 1 to the number of identities/)
+  for (const bad of [{ members: [], m: 1 }, { members: [A], m: 0 }, { members: [A], m: 1.5 }, { members: ['did:key:x'], m: 1 }, { members: [A, 7], m: 1 }] as any[]) {
+    await expect(found(a, bad, at(0))).rejects.toThrow()
+    expect(viewProblem(prev, bad, [A, B])).not.toBeNull()
+  }
+  // listed twice, written once
+  const w = new Witness(a)
+  const v1 = await found(a, { members: [A, A], m: 1 }, at(0))
+  const p = await w.sign(v1, []); if (!p.ok) throw new Error(p.reason)
+  expect(await seen(v1, [p.proof])).toMatchObject({ members: [A], m: 1 })
+})
+
+test('a first entry whose witness list is not a list of witnesses is refused by a witness, not thrown at', async () => {
+  const [a] = await Promise.all(['alice'].map(keyOf)) as [KeyPair]
+  const lists: unknown[] = [undefined, null, 1, 'x', {}, { witnesses: {} }, { witnesses: null }, { witnesses: [null] }, { witnesses: [1] }, { witnesses: [{}] }, { witnesses: [{ id: 1 }] }, { threshold: 1, witnesses: 'x' }]
+  for (const witness of lists) {
+    const r = await new Witness(a).sign([{ versionId: '1-invalid', parameters: { witness }, state: {} }] as any, [])
+    expect(r).toEqual({ ok: false, reason: 'not a witness of this entry' })
+  }
+})
+
+test('a did:vh that is not a view chain is not read as a group', async () => {
+  const a = await keyOf('alice')
+  const mk = didOf(a).slice(8)
+  const signer = signerFromExternalKey({ publicKeyMultibase: mk, sign: async ({ data }) => new Uint8Array(await platformSubtle().sign('Ed25519', a.priv, data as BufferSource)) })
+  // an ordinary did:vh of a person: one key for authentication, no witnesses
+  const person = await createDID({ signer, updateKeys: [mk], verificationMethods: [{ type: 'Multikey', publicKeyMultibase: mk, purpose: 'authentication' } as any], created: at(0) })
+  expect(await resolve(person.log, [])).toEqual({ error: 'the document does not list members' })
 })

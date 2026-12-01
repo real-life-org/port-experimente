@@ -13,14 +13,16 @@ export const AS = 'https://www.w3.org/ns/activitystreams'
 export const DI = 'https://w3id.org/security/data-integrity/v2'
 /** The term this bench adds. The IRI is a placeholder of the bench, not a published vocabulary. */
 export const LOG_CONTEXT = { prev: { '@id': 'https://real-life-org.github.io/port-experimente/ns/group-log#prev', '@type': '@id', '@container': '@set' } } as const
-export const CONTEXT = [AS, DI, LOG_CONTEXT] as const
+const frozen = <T>(x: T): T => { if (typeof x === 'object' && x !== null) { Object.values(x).forEach(frozen); Object.freeze(x) } return x }
+/** The context of every entry. Frozen; a document gets a copy of its own (`seal`). */
+export const CONTEXT = frozen([AS, DI, structuredClone(LOG_CONTEXT)] as const)
 
 export type Json = null | boolean | number | string | Json[] | { [k: string]: Json }
 export type Obj = { [k: string]: Json }
 export interface Proof { type: 'DataIntegrityProof', cryptosuite: 'eddsa-jcs-2022', created: string, verificationMethod: string, proofPurpose: 'assertionMethod', proofValue: string }
 
 /** The activity types the log materializes; any other well-formed entry is `unsupported`. */
-export const TYPES = ['Create', 'Accept', 'Leave', 'Update'] as const
+export const TYPES = Object.freeze(['Create', 'Accept', 'Leave', 'Update'] as const)
 export type EntryType = typeof TYPES[number]
 export interface Entry extends Obj { id: string, type: string, actor: string, prev: string[] }
 
@@ -30,18 +32,20 @@ const bad = (reason: string): { ok: false, kind: 'invalid', reason: string } => 
 const te = new TextEncoder()
 const isObj = (x: unknown): x is Obj => typeof x === 'object' && x !== null && !Array.isArray(x)
 const DID_KEY = /^did:key:z6Mk[1-9A-HJ-NP-Za-km-z]{44}$/
+/** The Ed25519 public key of a did:key, or null: the one place that says which DIDs this log takes. */
+const keyOfDid = (did: unknown): Uint8Array | null => typeof did === 'string' && DID_KEY.test(did) ? edRawOfAnchor(did) : null
 /** The DID in an actor id `ap://<did:key>/actor`, or null. */
 export const didOfActor = (actor: unknown): string | null => {
   if (typeof actor !== 'string' || !actor.startsWith('ap://') || !actor.endsWith('/actor')) return null
   const did = actor.slice(5, -6)
-  return DID_KEY.test(did) && edRawOfAnchor(did) !== null ? did : null
+  return keyOfDid(did) !== null ? did : null
 }
 export const actorOf = (k: KeyPair): string => `ap://${anchorOfEd(k.pubRaw)}/actor`
 /** `ap://<did>/<kind>/<name>`: the DID, or null when the id is not of that form. */
 const authorityOf = (id: unknown, kind: string): { did: string, name: string } | null => {
   if (typeof id !== 'string') return null
   const m = /^ap:\/\/(did:key:z6Mk[1-9A-HJ-NP-Za-km-z]{44})\/([a-z]+)\/([A-Za-z0-9._-]{1,128})$/.exec(id)
-  return m && m[2] === kind ? { did: m[1] as string, name: m[3] as string } : null
+  return m && m[2] === kind && keyOfDid(m[1]) !== null ? { did: m[1] as string, name: m[3] as string } : null
 }
 
 /** base58btc multihash (sha2-256) of the JCS form: the name of a document by its content. */
@@ -76,14 +80,16 @@ async function proofProblem (doc: Obj, did: string): Promise<string | null> {
   if (p.verificationMethod !== `${did}#${did.slice(8)}`) return 'the proof is not by the DID the id names'
   const sig = typeof p.proofValue === 'string' && p.proofValue.startsWith('z') ? fromBase58(p.proofValue.slice(1)) : null
   if (!sig || sig.length !== 64) return 'proofValue is not a signature'
-  const pub = await platformSubtle().importKey('raw', edRawOfAnchor(did) as BufferSource, 'Ed25519', false, ['verify'])
+  const raw = keyOfDid(did)
+  if (raw === null) return 'the DID has no Ed25519 key'
+  const pub = await platformSubtle().importKey('raw', raw as BufferSource, 'Ed25519', false, ['verify'])
   const { proofValue: _, ...options } = p
   return await platformSubtle().verify('Ed25519', pub, sig as BufferSource, await hashData(without(doc, 'proof'), options) as BufferSource) ? null : 'the signature does not verify'
 }
 
 /** Name and sign a document: `id` is `ap://<author>/<kind>/<digest of the document without id and proof>`. */
 async function seal (k: KeyPair, kind: string, body: Obj, created: string): Promise<Obj> {
-  const core = { '@context': CONTEXT as unknown as Json, ...body, actor: actorOf(k) }
+  const core = { '@context': structuredClone(CONTEXT) as unknown as Json, ...body, actor: actorOf(k) }
   const doc = { ...core, id: `ap://${anchorOfEd(k.pubRaw)}/${kind}/${await digestOf(core)}` }
   return { ...doc, proof: await proofBy(k, doc, created) as unknown as Json }
 }
@@ -137,7 +143,7 @@ export async function check (raw: unknown): Promise<Check<Entry>> {
 }
 
 /** The item fields this bench carries; an item's id is `ap://<creator>/items/<name>`. */
-export const ITEM_TYPES = ['Note', 'Event', 'Place']
+export const ITEM_TYPES: readonly string[] = Object.freeze(['Note', 'Event', 'Place'])
 const ITEM_FIELDS = ['name', 'content', 'summary', 'startTime', 'endTime']
 const fieldsOk = (o: Obj, allowed: string[]): boolean => Object.entries(o).every(([k, v]) => allowed.includes(k) || (ITEM_FIELDS.includes(k) && typeof v === 'string' && v.length <= 4096))
 

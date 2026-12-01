@@ -33,7 +33,9 @@ Nothing here is a format proposal. The term IRI for `prev` is a placeholder.
   `@interop/did-method-webvh` 5.22.0. A view is a log entry; its DID
   document lists the members' keys in `assertionMethod`; the members are
   the witnesses, the quorum `m` is the threshold; any member writes the
-  next entry. `Witness` is a member's side of it: it signs the accepted
+  next entry. A view names a set of identities: a member listed twice is
+  one, in the document, the witness list and the quorum. `Witness` is a
+  member's side of it: it signs the accepted
   log plus one verified entry, as a witness of the view before, and one
   entry per predecessor. It holds one history: a log is compared with the
   accepted one and taken over in one step after it has verified, and a
@@ -95,13 +97,19 @@ seen red by mutation.
   specialization would have to add these rules; the log format does not
   carry them.
 - **Two proposals on the same view.** A witness signs one entry per
-  predecessor. With a quorum of more than half, at most one proposal
-  counts, and the other never will; until a third member signs, the chain
-  stands. With a quorum of one, two members can each write a view on the
-  same predecessor, and each log resolves on its own, under the same DID
-  and version number, with different documents: a reader holding one log
-  cannot tell. A did:vh for a group needs a quorum of more than half, or
-  readers that compare copies.
+  predecessor. With a quorum of more than half, any two quorums share a
+  member, so at most one proposal counts **as long as every member refuses
+  a second signature on the same predecessor**; until a third member
+  signs, the chain stands. That refusal is the witness's own memory: here
+  a running `Witness` holds it, and nothing carries it across a restart or
+  to a second device of the same member. A test makes two fully signed
+  successors of one view with fresh instances of the same keys. The log
+  format counts signatures; it does not check this. With a quorum of one,
+  two members can each write a view on the same predecessor, and each log
+  resolves on its own, under the same DID and version number, with
+  different documents: a reader holding one log cannot tell. So a did:vh
+  for a group needs members that keep that memory and a quorum of more
+  than half, or readers that compare copies.
 - `signWitnessProofEntry` of the library refuses a did:vh log in 5.22.0
   ("'did:vh:1.0' is not a supported method version"); the witness here is
   built from `resolveDIDFromLog` and `createWitnessProof`.

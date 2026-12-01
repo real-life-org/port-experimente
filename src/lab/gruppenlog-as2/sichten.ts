@@ -11,7 +11,7 @@
 //   seq, prevView    -> the version number and the hash chain of the log
 //   sigs             -> the witness proofs of the entry
 // The log decides nothing: which view comes next is the group log's matter.
-import { anchorOfEd, platformSubtle, type KeyPair } from 'rltp-lib'
+import { anchorOfEd, edRawOfAnchor, platformSubtle, type KeyPair } from 'rltp-lib'
 import { createWitnessProof, signerFromExternalKey, WitnessThresholdError, type DIDLog, type WitnessProofFileEntry } from '@interop/did-method-webvh'
 import { createDID, resolveDID, resolveDIDFromLog, updateDID } from '@interop/did-method-webvh/vh'
 
@@ -25,22 +25,43 @@ const signer = (k: KeyPair) => signerFromExternalKey({
   sign: async ({ data }) => new Uint8Array(await platformSubtle().sign('Ed25519', k.priv, data as BufferSource)),
 })
 const sorted = (xs: string[]): string[] => [...new Set(xs)].sort()
+/**
+ * The identities of a view: a set. A member listed twice is one identity,
+ * here and everywhere a view is read (the document, the update keys, the
+ * witness list, and both sizes in `viewProblem`).
+ */
+export const identities = (v: View): string[] => sorted(v.members)
+/** A view as such: a non-empty list of Ed25519 did:keys and a quorum from 1 to the number of identities. Null, or the reason. */
+export function shapeProblem (v: unknown): string | null {
+  const x = v as View
+  if (typeof x !== 'object' || x === null || !Array.isArray(x.members) || x.members.length === 0) return 'a view lists identities'
+  if (!x.members.every((d) => typeof d === 'string' && /^did:key:z6Mk[1-9A-HJ-NP-Za-km-z]{44}$/.test(d) && edRawOfAnchor(d) !== null)) return 'an identity is not an Ed25519 did:key'
+  return Number.isInteger(x.m) && x.m >= 1 && x.m <= identities(x).length ? null : 'm is not from 1 to the number of identities'
+}
+const wellFormed = (v: View): View => { const p = shapeProblem(v); if (p) throw new Error(p); return { members: identities(v), m: v.m } }
 const documentOf = (id: string, v: View) => ({
   '@context': ['https://www.w3.org/ns/did/v1', 'https://w3id.org/security/multikey/v1'],
   id,
-  assertionMethod: sorted(v.members).map((d) => `${d}#${mk(d)}`),
+  assertionMethod: identities(v).map((d) => `${d}#${mk(d)}`),
 })
 const parametersOf = (v: View) => ({
-  updateKeys: sorted(v.members).map(mk),
-  witness: { threshold: v.m, witnesses: sorted(v.members).map((id) => ({ id })) },
+  updateKeys: identities(v).map(mk),
+  witness: { threshold: v.m, witnesses: identities(v).map((id) => ({ id })) },
 })
+/** The witness ids a `parameters` object names, or null when it names none or the list is not one. */
+const witnessIds = (parameters: unknown): string[] | null => {
+  const list = (parameters as { witness?: { witnesses?: unknown } } | null)?.witness?.witnesses
+  return Array.isArray(list) && list.every((w) => typeof w === 'object' && w !== null && typeof (w as { id?: unknown }).id === 'string') ? list.map((w) => (w as { id: string }).id) : null
+}
 
 /** The first view: written by the founder. It needs the founder's own witness proof before it resolves. */
-export async function found (founder: KeyPair, v: View, time: string): Promise<DIDLog> {
+export async function found (founder: KeyPair, view: View, time: string): Promise<DIDLog> {
+  const v = wellFormed(view)
   return (await createDID({ signer: signer(founder), ...parametersOf(v), didDocument: documentOf('{DID}', v) as any, created: time })).log
 }
 /** Propose the next view: one member writes the entry. It counts once enough witnesses of the view before it have signed. */
-export async function propose (log: DIDLog, by: KeyPair, v: View, time: string, proofs: Proofs): Promise<DIDLog> {
+export async function propose (log: DIDLog, by: KeyPair, view: View, time: string, proofs: Proofs): Promise<DIDLog> {
+  const v = wellFormed(view)
   const id = log[0]!.state.id as string
   return (await updateDID({ log, signer: signer(by), ...parametersOf(v), didDocument: documentOf(id, v) as any, updated: time, witnessProofs: proofs })).log
 }
@@ -87,9 +108,9 @@ export class Witness {
     const tip = accepted.length
     if (cand.length !== tip + 1 || accepted.some((e, i) => cand[i]!.versionId !== e.versionId)) return { ok: false, reason: 'not the accepted log plus one entry' }
     const entry = cand[tip]!
-    const governing = (tip === 0 ? entry : [...accepted].reverse().find((e) => 'witness' in (e.parameters as object)))?.parameters as { witness?: { witnesses?: Array<{ id: string }> } } | undefined
+    const governing = witnessIds((tip === 0 ? entry : [...accepted].reverse().find((e) => 'witness' in (e.parameters as object)))?.parameters)
     const me = did(this.#key)
-    if (!governing?.witness?.witnesses?.some((w) => w.id === me)) return { ok: false, reason: 'not a witness of this entry' }
+    if (governing === null || !governing.includes(me)) return { ok: false, reason: 'not a witness of this entry' }
     try { await resolveDIDFromLog(structuredClone(cand), { witnessProofs: structuredClone(proofs) }) } catch (e) {
       if (!(e instanceof WitnessThresholdError) || e.versionNumber !== cand.length) return { ok: false, reason: `the candidate does not verify: ${(e as Error).message}` }
     }
@@ -119,6 +140,8 @@ export async function resolve (log: DIDLog, proofs: Proofs): Promise<Resolved | 
   if (meta.error !== undefined || !r.didDocument) return { error: `${meta.error}: ${meta.problemDetails?.detail ?? meta.message ?? ''}` }
   const doc = r.didDocument as any
   const md = r.didDocumentMetadata as any
+  // a did:vh that is not a group's view chain resolves too; it lists no members in this form
+  if (!Array.isArray(doc.assertionMethod) || !doc.assertionMethod.every((x: unknown) => typeof x === 'string' && /^did:key:[^#]+#/.test(x))) return { error: 'the document does not list members' }
   return {
     did: id,
     version: Number(String(md.versionId).split('-')[0]),
@@ -135,10 +158,12 @@ export async function resolve (log: DIDLog, proofs: Proofs): Promise<Resolved | 
  * reason. This is the rule the VH log is compared with.
  */
 export function viewProblem (prev: View, next: View, signers: string[]): string | null {
-  const s = sorted(signers)
-  if (next.m < 1 || next.m > next.members.length) return 'm is not from 1 to the number of identities'
-  if (next.members.length < prev.m) return 'the view lists fewer identities than the quorum it must satisfy'
-  const both = s.filter((x) => prev.members.includes(x) && next.members.includes(x))
+  const shape = shapeProblem(prev) ?? shapeProblem(next)
+  if (shape) return shape
+  if (!Array.isArray(signers) || !signers.every((x) => typeof x === 'string')) return 'the signers are not a list of identities'
+  const [before, after, s] = [identities(prev), identities(next), sorted(signers)]
+  if (after.length < prev.m) return 'the view lists fewer identities than the quorum it must satisfy'
+  const both = s.filter((x) => before.includes(x) && after.includes(x))
   if (both.length !== s.length) return 'a signer is not listed in both views'
   return both.length >= prev.m ? null : 'fewer signers than the quorum of the previous view'
 }
