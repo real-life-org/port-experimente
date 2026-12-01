@@ -35,7 +35,9 @@ Nothing here is a format proposal. The term IRI for `prev` is a placeholder.
   the witnesses, the quorum `m` is the threshold; any member writes the
   next entry. `Witness` is a member's side of it: it signs the accepted
   log plus one verified entry, as a witness of the view before, and one
-  entry per predecessor. `viewProblem` is the signing rule of Access 7.3
+  entry per predecessor. It holds one history: a log is compared with the
+  accepted one and taken over in one step after it has verified, and a
+  signature is refused when the accepted log changed while it was made. `viewProblem` is the signing rule of Access 7.3
   (RLTP-ACC-7180, 7190) for comparison.
 
 | Operation | Activity |

@@ -92,7 +92,7 @@ async function sealProblem (doc: Obj, kind: string): Promise<string | null> {
   const a = authorityOf(doc.id, kind)
   if (!a) return `id is not ap://<did:key>/${kind}/<name>`
   if (doc.actor !== `ap://${a.did}/actor`) return 'actor is not the DID the id names'
-  if (jcs(doc['@context']) !== jcs(CONTEXT)) return 'the context is not the one of this log'
+  if (doc['@context'] === undefined || jcs(doc['@context']) !== jcs(CONTEXT)) return 'the context is not the one of this log'
   if (a.name !== await digestOf(without(doc, 'id', 'proof'))) return 'id is not the digest of the document'
   return proofProblem(doc, a.did)
 }

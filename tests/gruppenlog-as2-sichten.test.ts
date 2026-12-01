@@ -130,3 +130,60 @@ test('with a quorum of one, two members can each write a view on the same predec
   expect(rx.members).not.toEqual(ry.members)
   expect(rx.warnings).toEqual([]); expect(ry.warnings).toEqual([])
 })
+
+test('a witness accepts one history: of two valid successors arriving at the same time, one is accepted', async () => {
+  for (let round = 0; round < 4; round++) {
+    const t = await three()
+    // two valid fourth views on the third, each with a full quorum made by fresh witnesses (the equivocation of a quorum of two out of three)
+    const fresh = async (k: KeyPair) => { const w = new Witness(k); await w.accept(t.v3, t.proofs); return w }
+    const x = await propose(t.v3, t.a, { members: [t.A, t.B, t.C, t.D], m: 2 }, at(3), t.proofs)
+    const y = await propose(t.v3, t.b, { members: [t.A, t.B], m: 2 }, at(3), t.proofs)
+    const px = [...t.proofs, await t.sign(await fresh(t.a), x, t.proofs), await t.sign(await fresh(t.c), x, t.proofs)]
+    const py = [...t.proofs, await t.sign(await fresh(t.b), y, t.proofs), await t.sign(await fresh(t.c), y, t.proofs)]
+    const w = await fresh(t.d)
+    const got = await Promise.all(round % 2 ? [w.accept(x, px), w.accept(y, py)] : [w.accept(y, py), w.accept(x, px)])
+    expect(got.filter(Boolean)).toHaveLength(1)
+    // and one after the other, in either order: the second is refused
+    const v = await fresh(t.d)
+    expect([await v.accept(x, px), await v.accept(y, py)]).toEqual([true, false])
+    // what was accepted is what the witness goes on from: it signs a successor of that one only
+    const kept = got[round % 2 ? 0 : 1] ? x : y, other = kept === x ? y : x
+    const next = await propose(other, t.a, { members: [t.A, t.B], m: 2 }, at(4), other === x ? px : py).catch(() => null)
+    if (next) expect((await w.sign(next, other === x ? px : py)).ok).toBe(false)
+  }
+}, 60_000)
+
+test('while a witness signs, its accepted history can move on; the signature is then refused, not given for a stale predecessor', async () => {
+  // Which of the two calls finishes first is the runtime's matter. The order is recorded, and judged afterwards:
+  // a signature decided after the other history was accepted must be a refusal.
+  let acceptedFirst = 0
+  for (let round = 0; round < 12 && acceptedFirst < 2; round++) {
+    const t = await three()
+    const v4 = await propose(t.v3, t.a, { members: [t.A, t.B, t.C, t.D], m: 2 }, at(3), t.proofs)
+    const p4 = [...t.proofs, await t.sign(t.w.a, v4, t.proofs), await t.sign(t.w.b, v4, t.proofs)]
+    const other = await propose(t.v3, t.b, { members: [t.A, t.B], m: 2 }, at(3), t.proofs)
+    const order: string[] = []
+    // Carol is asked to sign `other` while she takes v4 as accepted
+    const [signed, accepted] = await Promise.all([
+      t.w.c.sign(other, t.proofs).then((r) => { order.push('sign'); return r }),
+      t.w.c.accept(v4, p4).then((r) => { order.push('accept'); return r }),
+    ])
+    expect(accepted).toBe(true)
+    if (order[0] === 'accept') { acceptedFirst++; expect(signed).toEqual({ ok: false, reason: 'the accepted log changed while signing' }) }
+    else expect(signed.ok).toBe(true)
+  }
+  expect(acceptedFirst).toBeGreaterThan(0)   // the case was seen, else this test held nothing
+}, 60_000)
+
+test('nothing a witness is handed makes it throw', async () => {
+  const t = await three()
+  const junk: unknown[] = [undefined, null, 0, 'x', {}, [null], [{}], [{ versionId: 1 }], [...t.v3, null], [...t.v3, {}], [...t.v3, { versionId: 'x', parameters: null, state: null }]]
+  for (const j of junk) {
+    expect(await t.w.a.accept(j as any, t.proofs)).toBe(false)
+    expect((await t.w.a.sign(j as any, t.proofs)).ok).toBe(false)
+    expect(await t.w.a.accept(t.v3, j as any)).toBe(false)
+    expect((await t.w.a.sign(t.v3, j as any)).ok).toBe(false)
+    // nor the reader of the DID
+    expect('error' in await resolve(j as any, t.proofs)).toBe(true)
+  }
+})

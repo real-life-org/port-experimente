@@ -180,3 +180,41 @@ test('broken entries end in a result, never in a throw; an unknown type is unsup
   expect(() => { (log.entries[0] as any).type = 'Leave' }).toThrow()
   expect(await log.add(w.genesis)).toMatchObject({ ok: true, known: true })
 })
+
+test('no shape of input makes the check throw: every member removed, and every member replaced by junk, in an entry and in its invitation', async () => {
+  const w = await world()
+  const addBob = await w.admit(w.alice, w.bob, [w.genesis])
+  const hike = await w.create(w.alice, 'wanderung', { name: 'Wanderung' }, [addBob])
+  const junk: unknown[] = [undefined, null, 0, '', 'x', [], {}, [[]], { id: 1 }, true]
+  let n = 0
+  const tryIt = async (doc: unknown): Promise<void> => {
+    n++
+    const c = await check(doc)   // a throw fails the test
+    expect(c.ok).toBe(false)
+    expect((await new GroupLog().add(doc)).ok).toBe(false)
+  }
+  for (const e of [w.genesis, addBob, hike] as Obj[]) {
+    for (const k of Object.keys(e)) {
+      const { [k]: _, ...rest } = e
+      await tryIt(rest)
+      for (const j of junk) if (JSON.stringify(j) !== JSON.stringify(e[k])) await tryIt({ ...e, [k]: j })
+    }
+  }
+  // the same inside the embedded invitation (the entry's own proof no longer fits, so the entry is invalid either way; it must not throw)
+  const inv = addBob.object as Obj
+  for (const k of Object.keys(inv)) {
+    const { [k]: _, ...rest } = inv
+    await tryIt({ ...addBob, object: rest })
+    for (const j of junk) await tryIt({ ...addBob, object: { ...inv, [k]: j } })
+  }
+  // and with an entry signed over the damaged invitation, so that the check reaches the invitation
+  for (const k of Object.keys(inv)) {
+    const { [k]: _, ...rest } = inv
+    for (const damaged of [rest, ...junk.map((j) => ({ ...inv, [k]: j }))]) {
+      let e: unknown
+      try { e = await entry(w.bob, { type: 'Accept', object: damaged as any, context: w.g, prev: [w.g] }, T) } catch { continue }   // the writer may refuse to write it
+      await tryIt(e)
+    }
+  }
+  expect(n).toBeGreaterThan(300)
+})

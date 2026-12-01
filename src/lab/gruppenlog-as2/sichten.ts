@@ -63,29 +63,40 @@ export class Witness {
   #signed = new Map<string, string>()   // predecessor versionId ('' for the first entry) -> the versionId signed on it
   constructor (key: KeyPair) { this.#key = key }
 
-  /** Take a log as accepted: it must verify with the proofs given and extend what was accepted before. */
+  /**
+   * Take a log as accepted: it must verify with the proofs given, and it must
+   * continue what is accepted. The two histories are compared and the new one
+   * taken over in one step, after the verification has finished: of two valid
+   * logs that part ways, whichever is accepted first stays.
+   */
   async accept (log: DIDLog, proofs: Proofs): Promise<boolean> {
+    if (!isLog(log) || !Array.isArray(proofs)) return false
     const copy = structuredClone(log)
-    if (this.#accepted.some((e, i) => copy[i]?.versionId !== e.versionId)) return false
-    try { await resolveDIDFromLog(structuredClone(copy), { witnessProofs: proofs }) } catch { return false }
-    if (copy.length >= this.#accepted.length) this.#accepted = copy
+    try { await resolveDIDFromLog(structuredClone(copy), { witnessProofs: structuredClone(proofs) }) } catch { return false }
+    const held = this.#accepted
+    for (let i = 0; i < Math.min(held.length, copy.length); i++) if (held[i]!.versionId !== copy[i]!.versionId) return false
+    if (copy.length > held.length) this.#accepted = copy
     return true
   }
 
   async sign (candidate: DIDLog, proofs: Proofs): Promise<{ ok: true, proof: WitnessProofFileEntry } | { ok: false, reason: string }> {
+    if (!isLog(candidate) || !Array.isArray(proofs)) return { ok: false, reason: 'not a log with its proofs' }
     const cand = structuredClone(candidate)
-    const tip = this.#accepted.length
-    if (cand.length !== tip + 1 || this.#accepted.some((e, i) => cand[i]!.versionId !== e.versionId)) return { ok: false, reason: 'not the accepted log plus one entry' }
+    // the accepted log this decision is about; if another is accepted while this call waits, the call ends without a signature
+    const accepted = this.#accepted
+    const tip = accepted.length
+    if (cand.length !== tip + 1 || accepted.some((e, i) => cand[i]!.versionId !== e.versionId)) return { ok: false, reason: 'not the accepted log plus one entry' }
     const entry = cand[tip]!
-    const governing = (tip === 0 ? entry : [...this.#accepted].reverse().find((e) => 'witness' in (e.parameters as object)))?.parameters as { witness?: { witnesses?: Array<{ id: string }> } } | undefined
+    const governing = (tip === 0 ? entry : [...accepted].reverse().find((e) => 'witness' in (e.parameters as object)))?.parameters as { witness?: { witnesses?: Array<{ id: string }> } } | undefined
     const me = did(this.#key)
     if (!governing?.witness?.witnesses?.some((w) => w.id === me)) return { ok: false, reason: 'not a witness of this entry' }
-    try { await resolveDIDFromLog(structuredClone(cand), { witnessProofs: proofs }) } catch (e) {
+    try { await resolveDIDFromLog(structuredClone(cand), { witnessProofs: structuredClone(proofs) }) } catch (e) {
       if (!(e instanceof WitnessThresholdError) || e.versionNumber !== cand.length) return { ok: false, reason: `the candidate does not verify: ${(e as Error).message}` }
     }
     const made = await createWitnessProof(async (document, template) => ({ proof: await signer(this.#key).sign({ document: document as any, proof: template as any }) }), entry.versionId, `${me}#${mk(me)}`)
-    // decided and recorded in one step, after the last await: one signature per predecessor
-    const prev = tip === 0 ? '' : this.#accepted[tip - 1]!.versionId
+    // decided and recorded in one step, after the last await: still the same accepted log, and one signature per predecessor
+    if (this.#accepted !== accepted) return { ok: false, reason: 'the accepted log changed while signing' }
+    const prev = tip === 0 ? '' : accepted[tip - 1]!.versionId
     const before = this.#signed.get(prev)
     if (before !== undefined && before !== entry.versionId) return { ok: false, reason: 'already signed another entry on this predecessor' }
     this.#signed.set(prev, entry.versionId)
@@ -93,9 +104,15 @@ export class Witness {
   }
 }
 
+/** A list of entries as far as a witness reads them itself: objects with a `versionId` string, `parameters` and `state`. */
+const isLog = (x: unknown): x is DIDLog => Array.isArray(x) && x.every((e) =>
+  typeof e === 'object' && e !== null && typeof (e as any).versionId === 'string' &&
+  typeof (e as any).parameters === 'object' && (e as any).parameters !== null && typeof (e as any).state === 'object' && (e as any).state !== null)
+
 export interface Resolved { did: string, version: number, members: string[], m: number, warnings: string[] }
 /** What a service sees: the group's DID resolved from the log and the witness proofs it was given. */
 export async function resolve (log: DIDLog, proofs: Proofs): Promise<Resolved | { error: string }> {
+  if (!isLog(log) || log.length === 0 || typeof log[0]!.state.id !== 'string' || !Array.isArray(proofs)) return { error: 'not a log with its proofs' }
   const id = log[0]!.state.id as string
   const r = await resolveDID(id, { didLog: log.map((e) => JSON.stringify(e)).join('\n') + '\n', didWitness: proofs, network: 'none' })
   const meta = r.didResolutionMetadata as any
