@@ -208,8 +208,48 @@ memory.
    resolves; the same log without a host fails with "state.id must include
    SCID and domain segments"; under the did:vh name "state.id must be a
    valid did:webvh identifier". With `method` `did:vh:1.0` (did:vh and
-   did:scid:vh:1) it fails earlier, on the method. No foreign
-   implementation checks the host-free names.
+   did:scid:vh:1) it fails earlier, on the method. The did:vh name is
+   checked by a second library, below; did:scid:vh:1 by none.
+
+## Cross-check with @interop/did-method-webvh
+
+`@interop/did-method-webvh` 5.22.0 (Interop Alliance) as a devDependency,
+without a network. It implements did:webvh 1.0 and, on its `/vh` subpath,
+the did:vh editor's draft; its did:vh `resolveDID` takes the log as
+`didLog`, its did:webvh `resolveDIDFromLog` a log in memory
+(`tests/kennung-log-did-method-webvh.test.ts`).
+
+1. **log.ts writes, the library resolves, under did:vh and did:webvh.**
+   Three entries under `did:vh`: no error, no warning, the head's
+   `versionId`, the document equal to the head's `state`, every earlier
+   version by `versionId`. Three entries under did:webvh with
+   `example.com` and with `example.com%3A8443:dids:alice`: the head's
+   `versionId`. A deactivated log is deactivated there under both.
+2. **The library writes, log.ts verifies, under did:vh and did:webvh.** A
+   log from `createDID` with pre-rotation, two `updateDID` (the second
+   turns pre-rotation off) and `deactivateDID`: valid at each of the four
+   stages, deactivated at the end.
+3. **The first entries differ in bytes, not in meaning.** Left to its
+   defaults the library writes `watchers: []`, `witness: {}` and
+   `deactivated: false` in the first `parameters`, a `controller` in the
+   document, and a method id from the last eight characters of the key;
+   log.ts writes none of the three parameters, no `controller`, and
+   `#key-1`. The same keys and time so give two SCIDs. Each verifies the
+   other's entry.
+4. **Tampered logs: 37 of 42 rejected by both, under both methods, none
+   accepted by log.ts.** The five others are the five of didwebvh-ts above:
+   a proof given twice, a proof object instead of a list (each for either
+   entry), and an extra property in the first entry.
+5. **A log whose later entry is broken has two answers there, one here.**
+   For a did:vh log whose second entry fails, the library's `resolveDID`
+   without a version selector answers the first entry and names the rest
+   in a warning (`invalid-entries`); asked for the head by `versionId` it
+   answers `invalidDid`. Its did:webvh `resolveDIDFromLog` throws. log.ts
+   answers `invalid` at the entry, whatever is asked: a login presents the
+   whole log, and a log that does not verify is no evidence.
+6. **did:scid:vh:1 is not a did:vh identifier for the library**
+   (`invalidDid`). No text defines that name on the did:vh log; the
+   profile here is an assumption.
 
 ## Where this reads the text one way, or departs from it
 
