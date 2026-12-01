@@ -129,6 +129,9 @@ S9 is almost all waiting.
 - `src/lab/kennung-log/`: a login identifier with a did:webvh-format log
   without a host, and the verifier of a service that holds a copy of it;
   checked against didwebvh-ts and @interop/did-method-webvh (`NOTES.md`).
+- `src/lab/gruppenlog-as2/`: the entries of a group log as Activity Streams
+  activities read by a Fediverse library, and the group's view chain as a
+  did:vh with the members as witnesses (`NOTES.md`).
 - `rust/`: WebAssembly wrappers (`p2panda-wasm`, `beekem-wasm`, `mls-wasm`),
   built by `scripts/build-wasm.sh`; the bindings land under
   `src/candidates/*/pkg/`. `rust/mls-wasm/examples/vectors.rs` exchanges
