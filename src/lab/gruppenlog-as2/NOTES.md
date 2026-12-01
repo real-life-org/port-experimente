@@ -22,10 +22,11 @@ Nothing here is a format proposal. The term IRI for `prev` is a placeholder.
   its own and ends in `ok`, `invalid` or `unsupported`; no input makes it
   throw.
 - `log.ts`: the log is a set of checked entries, the state a pure function
-  of the set. Rules of stage 1 of the group log as the library reads them:
-  an entry counts where its author was a member by the entries it builds
-  on; a `Leave` defeats every admission of the same person that is not
-  after it; nobody rejoins. For content: any member changes an item, and
+  of the set. For membership, the rules of stage 1 of the group log as the
+  library reads them: an entry counts where its author was a member by the
+  entries it builds on; a `Leave` defeats every admission of the same
+  person that is not after it; nobody rejoins. For content, rules the
+  bench adds, which the library does not have: any member changes an item, and
   per field the last change in the order of the log holds (an entry after
   everything it builds on; among entries free at the same time, the smaller
   id first).
@@ -58,7 +59,7 @@ at the same time make one member; a leave beats an admission that is not
 after it; two members changing different fields of an item without a
 network both hold, and the same field has one answer for everyone; an entry
 by someone who had left counts only where it builds on entries before the
-leave. All 40,320 orders of arrival of eight entries give the same state,
+leave. For one set of eight entries, all 40,320 orders of arrival give the same state,
 and an entry is held while an entry it builds on is missing. Each rule was
 seen red by mutation.
 
@@ -74,11 +75,13 @@ seen red by mutation.
 - **An entry signed by two members is refused**
   (`verificationMethodMismatch`): under FEP-ef61 every proof is by the DID
   of the id. A decision of several members is therefore not one portable
-  object with several proofs. The bench takes exactly one proof per entry.
-- **An entry does not survive being parsed and written back.** Fedify
+  object with several proofs. Fedify accepts two proofs by the same DID;
+  taking exactly one proof per entry is the bench's rule.
+- **An entry does not survive being read and written back by Fedify.** It
   writes every `ap://` id as `ap+ef61://`, which FEP-ef61 treats as the
-  same id; the bytes differ, so the proof no longer fits. An entry travels
-  as the JSON it was signed as.
+  same id; the value differs, so the proof no longer verifies. The values
+  of an entry have to stay as signed. The JSON formatting may change: the
+  proof is over the canonical form (JCS).
 
 **3. The view chain is a did:vh.**
 `tests/gruppenlog-as2-sichten.test.ts`:
