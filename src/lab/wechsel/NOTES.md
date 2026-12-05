@@ -158,9 +158,9 @@ lies with holders that are fetched in an emergency only (a token and paper
 in a safe, shares with friends, a recovery service). A key a laptop bound
 itself to would then never be handed over.
 
-The rule: every own device is told a public **recovery key** when it is
-paired, in person. Only who holds the change secret can form the private
-part. A device without a secret binds a new relationship to a key it
+The rule: every own device gets a public **recovery key** when it is
+paired, in person, and gets a later one the same way and no other (finding
+8). Only who holds the change secret can form the private part. A device without a secret binds a new relationship to a key it
 draws, seals that key to the recovery key and keeps no plaintext in its
 state. The sealed copy travels with the relationship to every own device.
 A holder opens it when it writes the next entry, and commits from there on
@@ -177,7 +177,7 @@ pre-rotation; the model's entries are not did:vh entries. Measured
 1. **A device writes no continuation out of its regular state**: what it
    drew and what the personal group syncs. In every order of six events
    (the state reaches the holder, the holder changes the keys, the secret
-   is renewed, the laptop is lost, laptop and sibling try, before and
+   is renewed and the laptop paired again, the laptop is lost, laptop and sibling try, before and
    after they took the holder's entry) laptop and sibling write nothing,
    the holder writes, and the counterpart follows the holder
    (`tests/wechsel-sealed.test.ts`). With self-binding the laptop lost
@@ -202,16 +202,19 @@ pre-rotation; the model's entries are not did:vh entries. Measured
    The window ends when the counterpart knows an entry of the owner, not
    when the owner writes it; after that the copy still makes the
    relationship contested. The same three rows result when the owner's
-   entry changes the binding only. Self-binding has the same window and
-   ends it with the handover, which a main device writes at the first
-   sync. Without a holder day to day the owner's first entry may be years
-   away.
-4. **The holder can check a copy without writing**: when a relationship
-   first reaches it, it opens the copy and compares with the commitment
-   (`holdsNextKey`, the rule `change` uses). A copy sealed well, to the
-   right key and for the right commitment, with another key or no key
-   inside, is found then; a broken copy beside an intact one does not hide
-   it. A holder that is not there finds it in the emergency.
+   entry changes the binding only (such an entry leaves the everyday key
+   as it is; it takes the next entry from the copy, nothing else).
+   Self-binding has the same window, and there too it ends when the
+   handover entry reached the counterpart; a main device writes that entry
+   at the first sync. Without a holder day to day the owner's first entry
+   may be years away.
+4. **A holder can check a copy without writing**: it opens the copy and
+   compares with the commitment (`copyHoldsNextKey`; `change` finds the
+   key the same way). A copy sealed well, to the right key and for the
+   right commitment, with another key or no key inside, fails the check; a
+   broken copy beside an intact one does not hide the intact one. The
+   model runs the check when the scenario asks, not at every sync. A
+   holder that is not there can only check in the emergency.
 5. **Two restorations at the same time, from the same secret and state,
    write the same entry only if it changes the binding alone.** An entry
    that draws new everyday keys differs between the two, the counterpart
@@ -233,36 +236,44 @@ pre-rotation; the model's entries are not did:vh entries. Measured
    |---|---|---|---|
    | the owner writes first | the owner | yes | no |
    | the removed holder writes first | the removed holder | yes | |
-   | the owner writes first, restored with the newest secret only | the removed holder | no | |
+   | the owner tries first, restored with the newest secret only | the removed holder | no | |
 
    The owner's entry is written with the key from the old copy and commits
    to the newest secret. So the one change per relationship after a
    removal also has to reach relationships opened later by devices that
-   were not told. And **a holder needs the earlier secrets** for as long
+   were not paired again. And **a holder needs the earlier secrets** for as long
    as a relationship can still be sealed to them: restored with the newest
    one only, it cannot open the copy, and the removed holder writes alone.
-8. **Who can make a device take a recovery key.** A new key comes as a
-   step signed under the key before it; a device that missed several
-   renewals walks the steps in order.
+8. **A recovery key comes by pairing, the first and every later one.**
+   After a holder was removed and the secret renewed, a laptop that was
+   not paired again seals to the old key (finding 7); paired again, it
+   seals to the new one, the removed holder cannot write that
+   relationship's next entry and the owner can. The price: after a
+   removal every own device is paired once more, and until then it seals
+   to a key the removed holder can open.
+
+   Telling a device a new key from afar was measured to see what it would
+   need (one step, signed under the key before it; what the delivery says
+   about the teller is given to the model, not checked by it):
 
    | Told by | Rules | Taken | The next relationship is sealed to |
    |---|---|---|---|
-   | an own device in foreign hands, a key of its own | signed and from an own device | no | the owner's newest key |
-   | the same | from an own device, unsigned | yes | the other key |
-   | a removed holder, not through an own device, before the owner's step arrives | signed and from an own device | no | the owner's newest key |
-   | the same | signed, from anyone | yes | the other key |
-   | a removed holder through an own device in foreign hands, after the owner's step arrived | signed and from an own device | no | the owner's newest key |
-   | the same, before the owner's step arrives | signed and from an own device | yes | the other key |
+   | an own device in foreign hands, a key of its own | signed, by an own device | no | the owner's new key |
+   | the same | by an own device, unsigned | yes | the other key |
+   | a removed holder, not through an own device, before the owner's step arrives | signed, by an own device | no | the owner's new key |
+   | the same | signed, by anyone | yes | the other key |
+   | a removed holder through an own device in foreign hands, after the owner's step arrived | signed, by an own device | no | the owner's new key |
+   | the same, before the owner's step arrives | signed, by an own device | yes | the other key |
 
-   A removed holder still holds the key that signs a successor, so the
-   signature alone does not keep it out; an own device in foreign hands is
-   still admitted, so the sync alone does not either. Both rules together
-   leave one case: a removed holder **and** an admitted device in foreign
-   hands, reaching a device before the owner's step does. That device then
-   refuses the owner's step, seals its next relationships to the other
-   key, and the owner cannot write their next entries. The model has no
-   way back from there but pairing again (`couple` sets the key anew and
-   stands for a pairing in person).
+   A removed holder still holds the key that signs a successor, so a
+   signature alone does not keep it out. An own device in foreign hands is
+   still admitted, so the delivery alone does not either. With both rules
+   the last row remains: a device that takes the other key refuses the
+   owner's step afterwards and seals its next relationships to the other
+   key. The signature of the key before proves that someone held that
+   secret, not who. A way from afar would need the recovery key as a part
+   of the person's own state, with an order for who may write it, for
+   removal and for two changes at once; the model has none.
 9. **Being sealed to the person's recovery key does not make a
    relationship the person's.** A stranger who knows the public key seals a
    key to it, and the holder can open the copy and write. Which

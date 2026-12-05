@@ -69,41 +69,48 @@ const recoveryOf = (w: Buffer): Recovery & { priv: KeyObject, authPriv: KeyObjec
   return { pub: createPublicKey(priv).export({ type: 'spki', format: 'der' }).toString('base64url'), auth: a.pub, priv, authPriv: a.priv }
 }
 const announced = (r: Recovery): Buffer => Buffer.from(JSON.stringify([r.pub, r.auth]))
-/** Pairing, in person: `dev` takes the recovery key of the newest secret `holder` holds. */
+/** Can copies be sealed to this key, and can its `auth` key check a signature? */
+const usable = (r: Recovery): boolean => {
+  try { return xPub(r.pub).asymmetricKeyType === 'x25519' && createPublicKey(pubKey(r.auth) as Parameters<typeof createPublicKey>[0]).asymmetricKeyType === 'ed25519' } catch { return false }
+}
+/** Pairing, in person: `dev` takes the recovery key of the newest secret
+ *  `holder` holds. The one way a device gets a recovery key under the rule
+ *  the notes propose: the first one, and every later one. */
 export function couple (holder: Device, dev: Device): void {
   const w = holder.own.secrets[holder.own.secrets.length - 1]
   if (w) { const r = recoveryOf(w); dev.own.recovery = [{ pub: r.pub, auth: r.auth }] }
 }
-/** A holder announces its recovery keys: one step per renewal of the
- *  secret, each signed under the key before it, oldest first. A device that
- *  missed several renewals walks the steps from the key it holds. */
-export function announce (holder: Device): Announcement[] {
-  return holder.own.secrets.slice(1).map((w, i) => {
-    const r = recoveryOf(w), a = { pub: r.pub, auth: r.auth }
-    return { ...a, sig: sign(null, announced(a), recoveryOf(holder.own.secrets[i] as Buffer).authPriv).toString('base64url') }
-  })
+/** The other way, measured to show what it would need: a holder announces
+ *  the recovery key of its newest secret from afar, signed under the key of
+ *  the secret before it. One step; a device that is further behind pairs. */
+export function announce (holder: Device, instead?: Recovery): Announcement | undefined {
+  const [prev, w] = holder.own.secrets.slice(-2)
+  if (!prev || !w) return undefined
+  const r = recoveryOf(w), a = instead ?? { pub: r.pub, auth: r.auth }             // `instead`: sign this pair, to measure a signed key that is of no use
+  return { ...a, sig: sign(null, announced(a), recoveryOf(prev).authPriv).toString('base64url') }
 }
-/** `dev` is told recovery keys by `from`. Two rules, each a switch:
- *  `recoveryAuth`: a key is taken only if the newest one `dev` holds signed
- *  it. `recoveryFromOwn`: and only from an own device that `dev` does not
- *  know as removed (what the personal group's sync delivers). A removed
- *  holder still holds the key that signs a successor; an own device in
- *  foreign hands is still admitted; neither alone gets a key taken.
- *  Steps `dev` already holds are skipped; the first step that does not
- *  follow ends the walk. Returns whether `dev` holds a newer key than before. */
-export function takeRecovery (dev: Device, steps: Announcement[], rules: Rules, from: Device | 'not an own device'): boolean {
-  if (rules.recoveryFromOwn && (from === 'not an own device' || dev.own.removed.has(from.name))) return false
-  const before = dev.own.recovery.length
-  for (const a of steps) {
-    if (dev.own.recovery.some((r) => r.pub === a.pub)) continue
-    const cur = dev.own.recovery[dev.own.recovery.length - 1]
-    if (rules.recoveryAuth) {
-      if (!cur) break
-      try { if (!verify(null, announced(a), pubKey(cur.auth), Buffer.from(a.sig, 'base64url'))) break } catch { break }
-    }
-    dev.own.recovery.push({ pub: a.pub, auth: a.auth })
+/** `dev` is told a recovery key from afar. `told` is what the delivery
+ *  says about the teller, and the model takes it as given: an own device
+ *  that `dev` knows as admitted, or not. Two rules, each a switch:
+ *  `recoveryAuth`: the key is taken only if the one `dev` holds signed it;
+ *  `recoveryFromOwn`: and only from an own device. A key that cannot be
+ *  used is never taken. */
+export function takeRecovery (dev: Device, a: Announcement, rules: Rules, told: 'by an own device' | 'not by an own device'): boolean {
+  const cur = dev.own.recovery[dev.own.recovery.length - 1]
+  if (rules.recoveryFromOwn && told !== 'by an own device') return false
+  if (!usable(a) || dev.own.recovery.some((r) => r.pub === a.pub)) return false
+  if (rules.recoveryAuth) {
+    if (!cur) return false
+    try { if (!verify(null, announced(a), pubKey(cur.auth), Buffer.from(a.sig, 'base64url'))) return false } catch { return false }
   }
-  return dev.own.recovery.length > before
+  dev.own.recovery.push({ pub: a.pub, auth: a.auth })
+  return true
+}
+/** Does the sealed copy on `dev` hold the key the head of its own log
+ *  committed to? The holder's check of a copy; it writes nothing. */
+export function copyHoldsNextKey (dev: Device): boolean {
+  const hd = dev.own.log[dev.own.log.length - 1]
+  return hd !== undefined && opened(dev, hd.next) !== undefined
 }
 /** The key a sealed copy holds, for a device that holds the secret it was sealed under. */
 const opened = (dev: Device, next: string): Pair | undefined => {
@@ -180,8 +187,8 @@ export type Rules = {
   stateFromSecret: boolean  // with a change secret: the everyday keys are derived from it too (else only who may write next)
   selfBind: boolean         // a device without a secret binds a new relationship to a key it draws itself, to hand over later
   sealBind: boolean         // a device without a secret binds a new relationship to a key it draws, seals it to the recovery key and keeps no plaintext
-  recoveryAuth: boolean     // a new recovery key is taken only if the one before signed it
-  recoveryFromOwn: boolean  // and only when an own device that is not known as removed tells it
+  recoveryAuth: boolean     // a recovery key told from afar is taken only if the one before signed it
+  recoveryFromOwn: boolean  // and only when the delivery says an own device tells it
 }
 export const RULES: Rules = { heads: true, replyToSender: true, keepOldUntilAck: true, deterministic: false, graceAfterAck: false, stateFromSecret: true, selfBind: false, sealBind: false, recoveryAuth: true, recoveryFromOwn: true }
 
@@ -228,13 +235,14 @@ export function open (dev: Device, holders: Device[], rules: Rules = RULES): 'bo
   const rel = item?.rel ?? 'rel-' + randomBytes(6).toString('hex')
   const seed = randomBytes(32)
   const up = pair(), nextUp = derived ? pairFrom(kdf(w, rel, 1, 'update')) : to ? pairFrom(seed) : pair(), { st, sigPair } = newState()
+  const copy = to ? seal(to.pub, h(nextUp.pub), seed) : undefined              // before anything is set: a key that cannot be sealed to opens nothing
   const b = { n: 0, prev: null, update: up.pub, next: unbound ? 'none' : item?.next ?? h(nextUp.pub), state: st }
   const proof = sign(null, Buffer.from(body(b)), up.priv).toString('base64url')
   const e: Entry = { ...b, proof, id: h(body(b) + proof) }
   dev.own.log = [e]; dev.own.sig.set(st.sig, sigPair.priv); dev.own.enc.add(st.enc); dev.own.addr.add(st.addr); dev.own.owed = [e]; dev.own.acked = 0; dev.own.rel = rel
   if (!rules.deterministic) for (const x of holders) x.own.update.set(nextUp.pub, nextUp.priv)
   if (self) dev.own.update.set(nextUp.pub, nextUp.priv)                       // held by this device alone until it hands it over
-  if (to) { dev.own.sealed.push(seal(to.pub, h(nextUp.pub), seed)); dev.leaks?.set(nextUp.pub, nextUp.priv) }   // the plaintext is not kept
+  if (copy) { dev.own.sealed.push(copy); dev.leaks?.set(nextUp.pub, nextUp.priv) }   // the plaintext is not kept
   return unbound ? 'unbound' : to ? 'sealed' : self ? 'self-bound' : item ? 'from stock' : 'bound'
 }
 /** The main device prepares bindings for a device that holds no secret:
@@ -357,15 +365,6 @@ export function change (dev: Device, rules: Rules, holders: Device[], keepState 
   dev.own.log.push(e); dev.own.owed.push(e)
   if (sigPair) { dev.own.sig.set(e.state.sig, sigPair.priv); dev.own.enc.add(e.state.enc); dev.own.addr.add(e.state.addr) }
   return true
-}
-/** Does `dev` hold the key the head of its own log committed to, by any of
- *  the ways `change` knows (derived from a secret it holds, handed to it,
- *  in a sealed copy it can open)? One rule with `change`. For a head bound
- *  to a sealed key this is the holder's check of the copy, made when the
- *  relationship first reaches it, without writing an entry. */
-export function holdsNextKey (dev: Device): boolean {
-  const hd = dev.own.log[dev.own.log.length - 1]
-  return hd !== undefined && nextKey(dev, hd) !== undefined
 }
 /** A linked device hands the key it bound a relationship to over to the
  *  main device, which writes an entry that changes only the binding: from

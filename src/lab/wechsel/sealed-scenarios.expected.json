@@ -127,7 +127,7 @@
     "the relationship is contested at the counterpart": true,
     "the removed holder can write on the entry of the owner that stands": "not applicable"
   },
-  "the same; the owner writes first, restored with the newest secret only": {
+  "the same; the owner tries first, restored with the newest secret only": {
     "the relationship is opened": "sealed",
     "its key is sealed to the old recovery key": true,
     "the owner wrote the next entry": false,
@@ -136,17 +136,18 @@
     "the relationship is contested at the counterpart": false,
     "the removed holder can write on the entry of the owner that stands": "not applicable"
   },
-  "the laptop is told the owner's new recovery key, after two renewals": {
-    "the laptop takes the owner's new key": true,
-    "the laptop takes the other key": "not applicable",
-    "the next relationship is sealed to": "the owner's newest key",
-    "the other one can write that relationship's next entry": false,
-    "the owner can write it": true
+  "a holder was removed: a laptop that was not paired again, and one that was": {
+    "before pairing again, a new relationship is sealed to the new key": false,
+    "the removed holder can write its next entry": true,
+    "the owner can write it": true,
+    "after pairing again, a new relationship is sealed to the new key": true,
+    "the removed holder can write that one's next entry": false,
+    "the owner can write that one": true
   },
-  "an own device in foreign hands tells it a key of its own": {
+  "told from afar: an own device in foreign hands tells a key of its own": {
     "the laptop takes the owner's new key": true,
     "the laptop takes the other key": false,
-    "the next relationship is sealed to": "the owner's newest key",
+    "the next relationship is sealed to": "the owner's new key",
     "the other one can write that relationship's next entry": false,
     "the owner can write it": true
   },
@@ -157,10 +158,10 @@
     "the other one can write that relationship's next entry": true,
     "the owner can write it": false
   },
-  "a removed holder tells it a successor, not through an own device, before the owner's arrives": {
+  "told from afar: a removed holder tells a successor, not through an own device, before the owner's arrives": {
     "the laptop takes the owner's new key": true,
     "the laptop takes the other key": false,
-    "the next relationship is sealed to": "the owner's newest key",
+    "the next relationship is sealed to": "the owner's new key",
     "the other one can write that relationship's next entry": false,
     "the owner can write it": true
   },
@@ -171,10 +172,10 @@
     "the other one can write that relationship's next entry": true,
     "the owner can write it": false
   },
-  "a removed holder tells it a successor through an own device in foreign hands, after the owner's arrived": {
+  "told from afar: a removed holder tells a successor through an own device in foreign hands, after the owner's arrived": {
     "the laptop takes the owner's new key": true,
     "the laptop takes the other key": false,
-    "the next relationship is sealed to": "the owner's newest key",
+    "the next relationship is sealed to": "the owner's new key",
     "the other one can write that relationship's next entry": false,
     "the owner can write it": true
   },
