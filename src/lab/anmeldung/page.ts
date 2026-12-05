@@ -30,6 +30,7 @@ p{margin:.4rem 0}.muted{color:var(--muted-fg);font-size:.92rem}
 .ok{color:var(--success);font-weight:600;margin-bottom:.75rem}.err{color:var(--destructive)}
 .note{text-align:left;font-size:.9rem;margin:1.25rem 0 0;padding:.7rem .9rem;border-left:3px solid var(--warning-border);background:var(--warning-bg);border-radius:0 var(--radius) var(--radius) 0}
 footer{max-width:40rem;margin:0 auto;padding:0 1.25rem 2rem;text-align:center}
+#abgemeldet,#zurueck{margin:0 0 1.25rem}
 [hidden]{display:none!important}`
 
 // the Web of Trust mark (apps/landing/public/favicon.svg)
@@ -42,6 +43,8 @@ const HEAD = (title: string): string => `<!doctype html><html lang="de"><meta ch
 // button opens the app on this device. The other way stays one quiet link away.
 export const PAGE = `${HEAD('Beispiel-Web-App · Anmelden')}
 <main><div class="card">
+<p class="muted" id="abgemeldet" hidden>Abgemeldet. Deine Kennung für diese Seite bleibt in deiner App; du findest sie dort im Profil.</p>
+<p class="muted" id="zurueck" hidden>Die Anmeldung wurde hier nicht abgeschlossen. Setze sie in dem Browser fort, in dem du sie begonnen hast, oder beginne sie neu.</p>
 <section id="laden"><p class="muted">Lädt …</p></section>
 <section id="qrbox" hidden>
   <h1>Mit Web of Trust anmelden</h1>
@@ -61,7 +64,7 @@ export const PAGE = `${HEAD('Beispiel-Web-App · Anmelden')}
   <div id="bild"></div>
   <h1 id="name"></h1>
   <p class="did" id="did"></p>
-  <p class="note"><b>Versuch.</b> Diese Kennung gilt nur für diese Seite und liegt in deiner App. Mit deinen Wiederherstellungswörtern allein bekommst du sie nicht zurück.</p>
+  <p class="note"><b>Versuch.</b> Diese Kennung gilt nur für diese Seite und liegt in deiner App.</p>
   <button class="quiet" id="ab">Abmelden</button>
   <p class="err" id="abfehler" hidden>Das Abmelden hat nicht geklappt. Du bist weiter angemeldet; versuche es noch einmal.</p>
 </section>
@@ -69,8 +72,6 @@ export const PAGE = `${HEAD('Beispiel-Web-App · Anmelden')}
   <p class="err" id="fehler"></p>
   <button class="button" id="nochmal">Noch einmal versuchen</button>
 </section>
-<p class="muted" id="abgemeldet" hidden>Abgemeldet. Deine Kennung für diese Seite bleibt in deiner App; du findest sie dort im Profil.</p>
-<p class="muted" id="zurueck" hidden>Die Anmeldung wurde hier nicht abgeschlossen. Setze sie in dem Browser fort, in dem du sie begonnen hast, oder beginne sie neu.</p>
 </div></main>
 <footer><p class="muted">Du brauchst die Web-of-Trust-App. Deine Identität bleibt in der App. Diese Seite sieht nur, was du dort freigibst.</p></footer>
 <script>
@@ -79,8 +80,11 @@ const mobil=matchMedia('(pointer: coarse)').matches&&matchMedia('(max-width: 48r
 // the QR way: the attempts this tab began and may still collect, the newest last. A new code does not
 // give the one before up: a confirmation of it that was taken in time is still collected.
 let poll=0,erneuern=0,offen=[]
+// every change of what the page is doing begins a new run; an answer that comes back into another run
+// changes nothing, and one poll runs at a time
+let lauf=0,fragt=false
 const nur=id=>{for(const s of ['laden','qrbox','hierbox','drin','fehlerbox'])$(s).hidden=s!==id}
-const stopp=()=>{clearInterval(poll);clearTimeout(erneuern)}
+const stopp=()=>{lauf++;clearInterval(poll);clearTimeout(erneuern)}
 const fehler=t=>{stopp();nur('fehlerbox');$('fehler').textContent=t}
 const weiter=()=>mobil?nur('hierbox'):qr()
 const post=(p,f)=>fetch(p,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(f).toString()})
@@ -95,8 +99,11 @@ async function beginnen(geraet){
 }
 async function qr(){
   stopp()
+  const meiner=lauf
   let r
-  try{r=await beginnen('anderes')}catch(e){fehler(e.message||'Gerade nicht möglich.');return}
+  try{r=await beginnen('anderes')}catch(e){if(meiner===lauf)fehler(e.message||'Gerade nicht möglich.');return}
+  // the page moved on while the attempt was begun: nobody will collect it
+  if(meiner!==lauf){post('/abbrechen',{vorgang:r.vorgang}).catch(()=>{});return}
   offen.push(r.vorgang)
   while(offen.length>3)post('/abbrechen',{vorgang:offen.shift()}).catch(()=>{})
   $('qr').innerHTML=r.qrSvg;$('hinweis').textContent=HINWEIS;nur('qrbox')
@@ -105,17 +112,27 @@ async function qr(){
 }
 async function hier(){
   stopp();aufgeben()
-  try{const r=await beginnen('gleich');location.href=r.link}catch(e){fehler(e.message||'Gerade nicht möglich.')}
+  const meiner=lauf
+  try{const r=await beginnen('gleich');if(meiner===lauf)location.href=r.link}catch(e){if(meiner===lauf)fehler(e.message||'Gerade nicht möglich.')}
 }
 async function status(){
+  if(fragt)return
+  fragt=true
+  try{await fragen()}finally{fragt=false}
+}
+async function fragen(){
+  const meiner=lauf
   let gemeldet=false
   for(const v of [...offen]){
     let s
     try{s=await (await fetch('/status?vorgang='+v)).json()}catch{continue}
+    // a login the service handed out is shown whatever the page did meanwhile: the session exists
     if(s.user){stopp();offen=offen.filter(x=>x!==v);aufgeben();zeige(s);return}
+    if(meiner!==lauf)return
     if(!s.pending)offen=offen.filter(x=>x!==v)
     if(s.cancelled&&v===offen[offen.length-1])gemeldet=true
   }
+  if(meiner!==lauf)return
   if(!offen.length){qr();return}
   // a cancellation was reported for the code shown; the code stays good until it runs out
   $('hinweis').textContent=gemeldet?'Abbruch gemeldet. Du kannst den Code noch einmal scannen.':HINWEIS

@@ -44,6 +44,8 @@ interface Connection { db: DatabaseSync, get: StatementSync, put: StatementSync,
  *  `mustExist`). */
 export function sqliteLoginStore (path: string, opts: SqliteStoreOptions = {}): SqliteLoginStore {
   const connect = (): Connection => {
+    // asked at every opening, also when a connection is opened anew
+    if (opts.mustExist && !existsSync(path)) throw new Error('the store does not exist')
     const db = new DatabaseSync(path)
     try {
       db.exec(`PRAGMA busy_timeout = ${Math.max(0, Math.floor(opts.busyMs ?? 250))}`)
@@ -59,7 +61,6 @@ export function sqliteLoginStore (path: string, opts: SqliteStoreOptions = {}): 
       }
     } catch (e) { try { db.close() } catch { /* it never opened */ } throw e }
   }
-  if (opts.mustExist && !existsSync(path)) throw new Error('the store does not exist')
   let held: Connection | null = connect()
   let closed = false
   const failed = (what: string, cause?: unknown): LoginStoreError => new LoginStoreError('failed', what, { cause })

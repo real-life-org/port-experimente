@@ -274,7 +274,8 @@ export async function serve (opts: ServeOptions): Promise<{ server: Server, port
     }
     if (req.method === 'GET' && path === LOGIN_PATHS.return) {
       const held = sameDevice(req)
-      const r = held ? await service.redeem(held.attempt, url.searchParams.get('response_code') ?? '', { binding: bindingOf(held.secret) }) : null
+      // a fault is answered like every other case: the code does not stay in the address
+      const r = held ? await service.redeem(held.attempt, url.searchParams.get('response_code') ?? '', { binding: bindingOf(held.secret) }).catch(() => null) : null
       if (r?.kind === 'login') {
         // the code leaves the address bar with the redirect
         const s = signIn(r, SAME_DEVICE)

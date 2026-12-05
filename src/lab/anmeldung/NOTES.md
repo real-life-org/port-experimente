@@ -21,8 +21,8 @@ commands of the container.
 On a computer the page shows a QR code, on a phone one button that opens the app. The app names the
 service by its host, which it verified from the service's DID log, and asks. After a confirmation the page
 shows the name and the picture the person gave, and the identifier; it says that the identifier is a
-trial (the recovery words alone do not bring it back). Signing out ends the page's session; the
-identifier stays in the app.
+trial, holds for this page only and lies in the app. Signing out ends the page's session; the identifier
+stays in the app.
 
 There is no wallet in the browser: the page needs the app.
 
@@ -149,7 +149,8 @@ An app of the earlier form cannot log in afterwards, and one endpoint cannot ser
   store; a restart (the same DID, the same log, the same identifier for the same person); the starts
   that must fail and make nothing; two inits at once; the keys.
 
-Not tested here: a real browser with the app on a phone (cookies across the hand-over to the app and
-back, the `__Host-` rule itself, which is the browser's), the page's script, TLS on the public host, the
-image on the server. Two starts on the same device sent at once may both see the same attempt before
+The page's script has no test in this repository. It was run by hand in Chromium against the service
+behind TLS (both ways with the library's wallet, a cancellation, signing out, the way back in another
+browser, the `__Host-` cookies as the browser takes them). Not tested: the app on a phone (the hand-over
+to the app and back), the public host, the image on the server. Two starts on the same device sent at once may both see the same attempt before
 them; the browser then holds the later one, and the other makes no session.

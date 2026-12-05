@@ -357,6 +357,13 @@ test('a start that gives no attempt gives no link and no cookie; a session ends 
       expect(b.jar.size).toBe(0)
     }
   }
+  // a fault of the store on the way back: no session, and the code leaves the address all the same
+  const faulty = await over({ start: async () => ({ kind: 'started', attempt: 'AAAAAAAAAAAAAAAAAAAAAA', link: `${APP_LINK}#x`, requestUri: `${ORIGIN}/login/request/x`, state: 's', expiresAt: Date.now() + 300_000 }) as never, redeem: async () => { throw new Error('SQLITE_IOERR') }, forget: async () => ({ kind: 'unknown' }) as never })
+  const fb = browser(faulty.base)
+  await startOf(fb, 'gleich')
+  const back = await fb.get('/login/return?response_code=geheim')
+  expect([back.status, back.headers.get('location')]).toEqual([303, '/?zurueck=offen'])
+  expect(fb.jar.has('__Host-sitzung')).toBe(false)
   let t = 5_000_000
   const s = await over({
     start: async () => ({ kind: 'started', attempt: 'AAAAAAAAAAAAAAAAAAAAAA', link: `${APP_LINK}#x`, requestUri: `${ORIGIN}/login/request/x`, state: 's', expiresAt: t + 300_000 }) as never,
