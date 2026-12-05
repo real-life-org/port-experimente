@@ -191,9 +191,10 @@ What holds:
 - **A transaction and a code belong to the client and the address they were asked under.** After a change
   of the registration (another client id, another `redirect_uri`) what was begun before makes no code and
   no token, at the old address or the new.
-- **The number of requests begun is bounded** (`BRIDGE_LIMIT`, 2000 in ten minutes unless told
-  otherwise): a request makes a row, so the bound stands where the row is made. The client is told
-  `temporarily_unavailable`.
+- **The number of requests begun is bounded** (`BRIDGE_LIMIT`, 2000 per window of ten minutes unless
+  told otherwise): a request makes a row, so the bound stands where the row is made. The windows are
+  fixed, one after the other, so across the edge of two up to twice the limit may be open at once. The
+  client is told `temporarily_unavailable`.
 - **`sub` is the person's DID** as the library handed it out, in the ID token and at `/userinfo` alike
   (Authentik asks `/userinfo` first). The bridge gives no identifier of its own. `name` and `picture` go
   along where the person gave them. `preferred_username` is a proposal for the client's account

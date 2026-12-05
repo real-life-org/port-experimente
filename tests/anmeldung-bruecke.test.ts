@@ -221,6 +221,11 @@ test('a code is exchanged once, by the client, with its secret, the registered a
   expect(ok.status).toBe(200)
   const tokens = await ok.json() as { access_token: string }
   expect((await userinfo(tokens.access_token)).status).toBe(200)
+  // while the token is good: only the whole token as it was given is taken
+  const [rowPart, random] = tokens.access_token.split('.') as [string, string]
+  const flipped = (text: string): string => (text.endsWith('A') ? `${text.slice(0, -1)}B` : `${text.slice(0, -1)}A`)
+  for (const token of ['', 'x', tokens.access_token.slice(1), `${rowPart}.${flipped(random)}`, `${flipped(rowPart)}.${random}`, `${rowPart}.`, rowPart, `${rowPart}.${random}x`]) expect((await userinfo(token)).status, token.slice(0, 12)).toBe(401)
+  expect((await userinfo(tokens.access_token)).status).toBe(200)
   // an exchange again with a wrong proof is refused and ends nothing: the token stays good
   expect((await exchange(code, other.verifier)).status).toBe(400)
   expect((await userinfo(tokens.access_token)).status).toBe(200)
@@ -230,7 +235,6 @@ test('a code is exchanged once, by the client, with its secret, the registered a
   const ended = await userinfo(tokens.access_token)
   expect([ended.status, ended.headers.get('www-authenticate')]).toEqual([401, 'Bearer error="invalid_token"'])
   expect((await exchange(code, r.verifier)).status).toBe(400)
-  for (const token of ['', 'x', tokens.access_token.slice(1), tokens.access_token.slice(0, -1) + 'A', `${'A'.repeat(43)}.${tokens.access_token.split('.')[1]}`]) expect((await userinfo(token)).status).toBe(401)
 
   // two exchanges of one code at once: one answer with tokens at most, and then no token that is good
   const r2 = await begun(b)
@@ -258,6 +262,7 @@ test('a request that is not the registered client’s stays at the bridge; every
     [{ code_challenge_method: 'plain' }, 'invalid_request'],
     [{ code_challenge: 'short' }, 'invalid_request'],
     [{ code_challenge: 'A'.repeat(44) }, 'invalid_request'],              // no SHA-256 in base64url
+    [{ code_challenge: `${'A'.repeat(42)}B` }, 'invalid_request'],        // 43 characters that are no 32 bytes
     [{ prompt: 'none' }, 'login_required'],
     [{ prompt: 'login' }, 'invalid_request'],
     [{ max_age: '0' }, 'invalid_request'],
@@ -355,6 +360,8 @@ test('the times: a request waits ten minutes for the person, a code a minute for
     const code = codeOf((await (await b.get(`/status?vorgang=${start.vorgang}`)).json() as { weiter: string }).weiter, r.state)
     const { access_token: token } = await (await exchange(code, r.verifier, { base })).json() as { access_token: string }
     now += 120_000
+    // the row lives as long as its token: a sweep after the code's minute does not take it
+    await opened.store.sweep('bridge/', now)
     expect((await userinfo(token, base)).status).toBe(200)
     expect((await exchange(code, r.verifier, { base })).status).toBe(400)
     expect((await userinfo(token, base)).status).toBe(401)
@@ -408,6 +415,7 @@ test('what was begun under one registration makes no code under another; the num
   // the login the first registration's attempt brings goes nowhere, neither to the old address nor to the new
   expect(await (await b2.get(`/status?vorgang=${start.vorgang}`)).json()).toEqual({ over: true })
   expect((await b2.post('/abbrechen-anmeldung', { t: r.t })).status).toBe(409)
+  expect((await b2.post('/start', { geraet: 'anderes', t: r.t })).status).toBe(409)
   expect((await exchange(code0, r0.verifier, { base, redirect: other })).status).toBe(400)
   expect((await exchange(code0, r0.verifier, { base })).status).toBe(400)
 
@@ -419,6 +427,25 @@ test('what was begun under one registration makes no code under another; the num
   const over = new URL((await fb.get(r4.url)).headers.get('location')!)
   expect([over.origin + over.pathname, over.searchParams.get('error'), over.searchParams.get('state')]).toEqual([CLIENT.redirect, 'temporarily_unavailable', r4.state])
   await expect(mainBridge({ ...few.env, BRIDGE_LIMIT: '0' })).rejects.toThrow('limit is a count')
+
+  // the windows, with a clock the test moves: full until the window ends, then as many again; a clock that
+  // went back begins a new window and locks nobody out
+  const w10 = await bridge('window')
+  await w10.close()
+  let now = Date.now()
+  const clock = (): number => now
+  const opened = await openService({ publicOrigin: ORIGIN, did: w10.did, secret: readSecret(w10.env.SECRET_FILE), dbPath: dbPathOf(w10.env.DATA_DIR), now: clock })
+  const s = await serveBridge({ service: opened.service, publicOrigin: ORIGIN, now: clock }, { clientId: CLIENT.id, clientSecret: CLIENT.secret, redirectUri: CLIENT.redirect, signingKeyPem: readFileSync(oidcKeyPathOf(w10.env.DATA_DIR), 'utf8'), store: opened.store, limit: 2 })
+  closers.push(() => new Promise<void>((done) => { s.server.close(() => { opened.close(); done() }); s.server.closeAllConnections() }))
+  const wb = browser(`http://127.0.0.1:${s.port}`)
+  const begins = async (): Promise<boolean> => new URL((await wb.get(request().url)).headers.get('location')!, ORIGIN).searchParams.has('t')
+  expect([await begins(), await begins(), await begins()]).toEqual([true, true, false])
+  now += 599_999
+  expect(await begins()).toBe(false)
+  now += 1
+  expect([await begins(), await begins(), await begins()]).toEqual([true, true, false])
+  now -= 3_600_000
+  expect([await begins(), await begins(), await begins()]).toEqual([true, true, false])
 })
 
 test('discovery and the keys say what the bridge does; the signing key is made once, kept, and only its public part is served', async () => {

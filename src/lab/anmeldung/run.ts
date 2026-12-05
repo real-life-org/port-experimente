@@ -8,7 +8,7 @@
 //   PORT            the port inside the container (default 8080)
 import type { Server } from 'node:http'
 import { closeSync, existsSync, linkSync, openSync, readFileSync, rmSync, writeSync } from 'node:fs'
-import { generateKeyPairSync } from 'node:crypto'
+import { generateKeyPairSync, randomBytes } from 'node:crypto'
 import { serveBridge, signingKeyOf } from './bridge'
 import { serve } from './http'
 import { readSecret } from './keys'
@@ -83,10 +83,13 @@ export async function initBridge (env: Env): Promise<string> {
   if (existsSync(path)) { signingKeyOf(readFileSync(path, 'utf8')); return did }
   // the file appears complete or not at all: written beside its name, then given its name by a link,
   // which fails where the name exists by now
-  const tmp = `${path}.${process.pid}.tmp`
+  // (a name of its own for every run: what an interrupted run left behind is in nobody's way)
+  const tmp = `${path}.${randomBytes(8).toString('hex')}.tmp`
   const fd = openSync(tmp, 'wx', 0o600)
   try {
     try { writeSync(fd, generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' }) as string) } finally { closeSync(fd) }
+    // only a key the bridge can sign with gets the name
+    signingKeyOf(readFileSync(tmp, 'utf8'))
     try { linkSync(tmp, path) } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e }
   } finally { rmSync(tmp, { force: true }) }
   signingKeyOf(readFileSync(path, 'utf8'))

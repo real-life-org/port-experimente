@@ -299,4 +299,3 @@ test('the demo’s page takes no notice of a t in its address', async () => {
   await p.turns()
   expect(p.take('/start').body).toBe('geraet=anderes')
 })
-

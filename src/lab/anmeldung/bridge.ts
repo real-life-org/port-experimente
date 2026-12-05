@@ -27,8 +27,10 @@
 //     exchange, the refusal and the end of the token are each one step on that row.
 //   - A transaction and a code belong to the client and the address they were asked under: after a change
 //     of the registration what was begun before makes no code and no token.
-//   - No more requests are begun in ten minutes than the bridge is told to take (`limit`): a request of
-//     the client makes a row, so their number is bounded where they are made.
+//   - No more requests are begun in one window of ten minutes than the bridge is told to take (`limit`);
+//     the windows are fixed, so up to twice that many may be open across the edge of two. A request of the
+//     client makes a row, so their number is bounded where they are made. A clock that went back begins a
+//     new window.
 //   - `sub` is the person's DID as the library handed it out, in the ID token and at /userinfo alike.
 //     The bridge gives no identifier of its own. Name and picture go along where the person gave them.
 //   - What the bridge keeps: rows of a transaction, a code and an access token (codes and tokens only as
@@ -52,9 +54,11 @@ const TX = '__Host-t_'
 const TOKEN = /^[A-Za-z0-9_-]{1,64}$/
 /** RFC 7636: a code challenge and a verifier are 43 to 128 unreserved characters */
 const PKCE = /^[A-Za-z0-9._~-]{43,128}$/
-/** the S256 challenge of any verifier: 32 bytes in base64url */
-const CHALLENGE = /^[A-Za-z0-9_-]{43}$/
-/** how many requests of the client are begun in the time one may wait, unless the bridge is told otherwise */
+/** the S256 challenge of any verifier: 32 bytes in base64url (the last character carries four bits) */
+const CHALLENGE = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/
+/** how many requests of the client are begun in one window of ten minutes, unless the bridge is told
+ *  otherwise. The windows are fixed, one after the other: across the edge of two, up to twice as many
+ *  requests may be open at once */
 export const BRIDGE_LIMIT = 2000
 const STATE_MAX = 1024
 
