@@ -5,3 +5,9 @@ dist-anmeldung
 rust/target
 src/candidates/*/pkg
 results
+# what a local run of the login service leaves behind (src/lab/anmeldung/NOTES.md): never into a build
+secret
+data
+.env
+deploy/anmeldung/secret
+deploy/anmeldung/.env

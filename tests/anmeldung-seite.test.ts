@@ -1,0 +1,241 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { PAGE } from '../src/lab/anmeldung/page'
+
+// The script of the demo's page (src/lab/anmeldung/page.ts), run as it is against a document of stubs, a
+// `fetch` whose answers the test holds and releases, and the test's clock. What a person could lose by an
+// unlucky order is asked here: a tap sent twice, a new code that cannot be had, an answer that comes late.
+
+const SCRIPT = PAGE.slice(PAGE.indexOf('<script>') + 8, PAGE.indexOf('</script>'))
+
+interface Call { method: string, path: string, body: string, answer: (status: number, json: unknown) => void, fail: () => void }
+function page (o: { mobile?: boolean, search?: string } = {}) {
+  const elements = new Map<string, Record<string, unknown>>()
+  const el = (id: string) => {
+    let e = elements.get(id)
+    if (!e) elements.set(id, (e = { hidden: id !== 'laden', textContent: '', innerHTML: '', title: '', style: {}, onclick: null, replaceChildren: () => undefined, append: () => undefined }))
+    return e
+  }
+  const calls: Call[] = []
+  const location = { search: o.search ?? '', href: 'https://dienst.example/' }
+  const fetchStub = (path: string, init: { method?: string, body?: string, signal?: AbortSignal } = {}) => new Promise((resolve, reject) => {
+    // a call is settled once: answered, failed, or given up by the page; it stays in `calls` for the record
+    const call: Call & { done?: boolean } = {
+      method: init.method ?? 'GET', path, body: init.body ?? '',
+      answer: (status, json) => { call.done = true; resolve({ ok: status >= 200 && status < 300, status, json: async () => json }) },
+      fail: () => { call.done = true; reject(new TypeError('network')) },
+    }
+    init.signal?.addEventListener('abort', () => { call.done = true; reject(new DOMException('timeout', 'AbortError')) })
+    calls.push(call)
+  })
+  new Function('document', 'matchMedia', 'fetch', 'location', 'history', SCRIPT)(
+    { getElementById: el, createElement: () => ({ style: {}, className: '', textContent: '' }) },
+    () => ({ matches: o.mobile === true }), fetchStub, location, { replaceState: () => undefined },
+  )
+  const shown = () => ['laden', 'qrbox', 'hierbox', 'drin', 'fehlerbox'].filter((id) => el(id).hidden === false)
+  const tap = (id: string) => (el(id).onclick as () => unknown)()
+  /** the calls not yet answered, by path */
+  const open = (path: string) => calls.filter((c) => c.path.startsWith(path) && !(c as { done?: boolean }).done)
+  const take = (path: string): Call => {
+    const c = open(path)[0]
+    if (!c) throw new Error(`no open call to ${path}; calls: ${calls.map((x) => x.path).join(', ')}`)
+    ;(c as { done?: boolean }).done = true
+    return c
+  }
+  const turns = async () => { for (let i = 0; i < 20; i++) await Promise.resolve() }
+  return { el, calls, location, shown, tap, open, take, turns }
+}
+// `expiresAt` is the service's time and may be far from the browser's: the page counts from `lifeMs`
+const started = (vorgang: string, at: number) => ({ vorgang, link: `https://web-of-trust.de/a#${vorgang}`, qrSvg: `<svg id="${vorgang}"/>`, expiresAt: at + 86_400_000, lifeMs: 300_000 })
+const T0 = Date.parse('2026-12-05T10:00:00Z')
+
+beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(T0) })
+afterEach(() => { vi.useRealTimers() })
+
+/** a desktop page up to its first QR code */
+async function atQr () {
+  const p = page()
+  p.take('/status').answer(200, {})
+  await p.turns()
+  p.take('/start').answer(200, started('A', T0))
+  await p.turns()
+  expect(p.shown()).toEqual(['qrbox'])
+  expect(p.el('qr').innerHTML).toBe('<svg id="A"/>')
+  return p
+}
+
+test('a confirmed login is collected although the next code cannot be had', async () => {
+  const p = await atQr()
+  // the code is renewed shortly before its window ends, and that start fails
+  await vi.advanceTimersByTimeAsync(295_000)
+  for (const c of p.open('/status')) { (c as { done?: boolean }).done = true; c.answer(200, { pending: true }) }
+  await p.turns()
+  p.take('/start').fail()
+  await p.turns()
+  // the page keeps the code it has and keeps asking for the attempt behind it
+  expect(p.shown()).toEqual(['qrbox'])
+  expect(p.el('hinweis').textContent).toContain('konnte nicht erneuert werden')
+  await vi.advanceTimersByTimeAsync(1500)
+  const ask = p.take('/status?vorgang=A')
+  ask.answer(200, { user: 'did:vh:x', name: 'Ada' })
+  await p.turns()
+  expect(p.shown()).toEqual(['drin'])
+  expect(p.el('name').textContent).toBe('Ada')
+  // nothing gave attempt A up before its login was collected
+  expect(p.calls.filter((c) => c.path === '/abbrechen' && c.body.includes('A'))).toEqual([])
+})
+
+test('a failed renewal is tried again, and with nothing left to wait for the page says so', async () => {
+  const p = await atQr()
+  await vi.advanceTimersByTimeAsync(295_000)
+  for (const c of p.open('/status')) { (c as { done?: boolean }).done = true; c.answer(200, { pending: true }) }
+  p.take('/start').answer(503, { error: 'busy' })
+  await p.turns()
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(p.open('/start')).toHaveLength(1)
+  // the attempt behind the code is gone meanwhile, and the next start fails too
+  for (const c of p.open('/status')) { (c as { done?: boolean }).done = true; c.answer(200, { again: true }) }
+  await p.turns()
+  p.take('/start').answer(503, { error: 'busy' })
+  await p.turns()
+  expect(p.shown()).toEqual(['fehlerbox'])
+  expect(p.el('fehler').textContent).toBe('Gerade sind zu viele Anmeldungen offen. Versuche es gleich noch einmal.')
+})
+
+test('one start at a time, whoever asks for it: the timer and the poll together begin one attempt', async () => {
+  const p = await atQr()
+  await vi.advanceTimersByTimeAsync(295_000)
+  expect(p.open('/start')).toHaveLength(1)
+  // while that start is under way the attempt behind the code ends, and the poll wants a new code too
+  for (const c of p.open('/status')) { (c as { done?: boolean }).done = true; c.answer(200, { again: true }) }
+  await p.turns()
+  await vi.advanceTimersByTimeAsync(3000)
+  for (const c of p.open('/status')) { (c as { done?: boolean }).done = true; c.answer(200, { again: true }) }
+  await p.turns()
+  expect(p.calls.filter((c) => c.path === '/start')).toHaveLength(2)
+  p.take('/start').answer(200, started('B', Date.now()))
+  await p.turns()
+  expect(p.el('qr').innerHTML).toBe('<svg id="B"/>')
+})
+
+test('a tap sent twice begins one attempt: on the same device, and for a code', async () => {
+  const p = page({ mobile: true })
+  p.take('/status').answer(200, {})
+  await p.turns()
+  expect(p.shown()).toEqual(['hierbox'])
+  p.tap('hier'); p.tap('hier'); p.tap('zuQr')
+  await p.turns()
+  expect(p.calls.filter((c) => c.path === '/start')).toHaveLength(1)
+  p.take('/start').answer(200, started('S', T0))
+  await p.turns()
+  expect(p.location.href).toBe('https://web-of-trust.de/a#S')
+  // on a computer: two taps on the way to the code
+  const d = await atQr()
+  d.tap('zuHier')
+  d.tap('zuQr'); d.tap('zuQr')
+  await d.turns()
+  expect(d.open('/start')).toHaveLength(1)
+})
+
+test('an answer that comes back after the page moved on changes nothing', async () => {
+  const p = await atQr()
+  await vi.advanceTimersByTimeAsync(1500)
+  const late = p.take('/status?vorgang=A')
+  p.tap('zuHier')
+  expect(p.shown()).toEqual(['hierbox'])
+  late.answer(200, { pending: true })
+  await p.turns()
+  await vi.advanceTimersByTimeAsync(5000)
+  // no new code, no return to the QR page
+  expect(p.shown()).toEqual(['hierbox'])
+  expect(p.open('/start')).toEqual([])
+  // a start that was under way when the page moved on is given up once it answers
+  const q = await atQr()
+  await vi.advanceTimersByTimeAsync(295_000)
+  for (const c of q.open('/status')) { (c as { done?: boolean }).done = true; c.answer(200, { pending: true }) }
+  const renewal = q.take('/start')
+  q.tap('zuHier')
+  renewal.answer(200, started('B', Date.now()))
+  await q.turns()
+  expect(q.shown()).toEqual(['hierbox'])
+  expect(q.calls.filter((c) => c.path === '/abbrechen').map((c) => c.body).sort()).toEqual(['vorgang=A', 'vorgang=B'])
+})
+
+test('a status answer that never comes does not stop the asking', async () => {
+  const p = await atQr()
+  await vi.advanceTimersByTimeAsync(1500)
+  expect(p.open('/status?vorgang=A')).toHaveLength(1)   // asked, and no answer comes
+  await vi.advanceTimersByTimeAsync(3000)
+  expect(p.open('/status?vorgang=A')).toHaveLength(1)   // one at a time
+  await vi.advanceTimersByTimeAsync(5000)               // given up after five seconds, then asked again
+  const asked = p.calls.filter((c) => c.path === '/status?vorgang=A')
+  expect(asked.length).toBeGreaterThan(1)
+  asked.at(-1)!.answer(200, { user: 'did:vh:x', name: 'Ada' })
+  await p.turns()
+  expect(p.shown()).toEqual(['drin'])
+})
+
+test('a start that does not answer is given up: the buttons work again, and nothing empty counts as an attempt', async () => {
+  const p = page({ mobile: true })
+  p.take('/status').answer(200, {})
+  await p.turns()
+  p.tap('hier')
+  await p.turns()
+  expect(p.open('/start')).toHaveLength(1)
+  await vi.advanceTimersByTimeAsync(10_000)             // no answer within ten seconds
+  await p.turns()
+  expect(p.shown()).toEqual(['fehlerbox'])
+  expect(p.location.href).toBe('https://dienst.example/')
+  // trying again begins with the session there may be, then offers the login
+  p.tap('nochmal')
+  await p.turns()
+  p.take('/status').answer(200, {})
+  await p.turns()
+  expect(p.shown()).toEqual(['hierbox'])
+  p.tap('hier')
+  await p.turns()
+  // an answer without a link is no attempt
+  p.take('/start').answer(200, {})
+  await p.turns()
+  expect(p.shown()).toEqual(['fehlerbox'])
+  expect(p.location.href).toBe('https://dienst.example/')
+})
+
+test('the first status that does not answer: the page says so and tries again from the beginning, with the session where there is one', async () => {
+  const p = page()
+  expect(p.shown()).toEqual(['laden'])
+  await vi.advanceTimersByTimeAsync(10_000)
+  await p.turns()
+  expect(p.shown()).toEqual(['fehlerbox'])
+  p.tap('nochmal')
+  await p.turns()
+  p.take('/status').answer(200, { user: 'did:vh:x', name: 'Ada' })
+  await p.turns()
+  expect(p.shown()).toEqual(['drin'])
+  expect(p.calls.filter((c) => c.path === '/start')).toEqual([])
+})
+
+test('signed out is said on the service’s word only', async () => {
+  const p = page()
+  p.take('/status').answer(200, { user: 'did:vh:x', name: 'Ada' })
+  await p.turns()
+  expect(p.shown()).toEqual(['drin'])
+  for (const answer of [(c: Call) => c.answer(403, {}), (c: Call) => c.fail()]) {
+    p.tap('ab')
+    await p.turns()
+    answer(p.take('/abmelden'))
+    await p.turns()
+    expect([p.shown(), p.el('abfehler').hidden, p.el('abgemeldet').hidden]).toEqual([['drin'], false, true])
+  }
+  p.tap('ab')
+  await p.turns()
+  p.take('/abmelden').answer(200, {})
+  await p.turns()
+  expect(p.el('abgemeldet').hidden).toBe(false)
+  expect(p.open('/start')).toHaveLength(1)
+})
+
+test('the way back that made no session: the page says how to go on', async () => {
+  const p = page({ mobile: true, search: '?zurueck=offen' })
+  expect(p.el('zurueck').hidden).toBe(false)
+  expect(page({ mobile: true }).el('zurueck').hidden).toBe(true)
+})

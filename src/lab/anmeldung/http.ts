@@ -1,335 +1,338 @@
-// The example web app behind HTTP. Node only; the browser session is a cookie.
+// The demo's HTTP part. Node only; the browser's sessions are cookies.
 //
-// Routes:
-//   GET  /                 the page: on a computer the QR code, on a phone one button to the app
-//   POST /abmelden         end the signed-in session
-//   GET  /start            a cross-device request: a login attempt (vorgang), QR code, wallet link
-//   GET  /erneuern?vorgang=     a fresh QR code for the same, still open attempt
-//   GET  /start?geraet=gleich   a same-device request: wallet link only
-//   GET  /status[?vorgang=]     the signed-in account; with vorgang, collect a confirmed attempt
-//   POST /anmeldung/antwort     the response_uri (direct_post, form-encoded)
-//   GET  /fertig?response_code= the same-device return into the browser
-//   GET  /wallet, /wallet.js    the demo wallet page (demo crutch, see NOTES.md)
+// Routes a wallet uses (each answer, also an error, carries the headers of its endpoint,
+// `loginResponseHeaders`):
+//   GET  /.well-known/did.jsonl      the service's DID log
+//   GET  /login/request/<id>         the signed request of an open attempt
+//   POST /login/response             the wallet's answer (form); status and body are the library's
+// Routes the page uses (same origin; the POSTs check `Origin`):
+//   GET  /                           the page
+//   POST /start                      begin an attempt: `geraet=gleich` on this device, else a QR code
+//   GET  /status[?vorgang=]          the signed-in login; with `vorgang`, collect an admitted attempt
+//   GET  /login/return?response_code=   the way back from the app on the same device
+//   POST /abbrechen                  give an attempt up
+//   POST /abmelden                   end the session
 //
-// Local tests use http on 127.0.0.1; the demo (demo.ts) runs https on the LAN.
+// The service checks nothing itself: what the library does not hand out as a login makes no session.
+// A session is made only in the browser that began the attempt. `start` draws a secret for the attempt,
+// sets it as a cookie and gives the library its hash as the attempt's binding; collecting, redeeming and
+// giving up send the hash of the cookie they came with.
+// Every attempt has a cookie of its own (`__Host-v_<attempt>`), on both ways: tabs and starts that
+// overlap stand beside each other, and no answer of one start touches the cookie of another.
+//   - QR: the attempt's name is in the page, which asks for it by name.
+//   - the same device: the way back is a navigation that carries only the code. The service offers the
+//     code to each attempt this browser holds a cookie for (a few at most), and the one it belongs to takes
+//     it; an attempt the code is not for refuses it and uses nothing up. A way back that arrives in another
+//     browser finds no cookie and makes no session.
+// Every cookie carries the `__Host-` prefix (with `Secure`, `Path=/`, no `Domain`): a browser takes such a
+// cookie only from this very host, so another site under the same parent domain cannot plant a binding or
+// a session. A name that comes twice in a request is read as absent.
 
-import { createServer as createHttp, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
-import { createServer as createHttps } from 'node:https'
+import { createHash, randomBytes } from 'node:crypto'
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import QRCode from 'qrcode'
-import { rand, b64uOf } from 'rltp-lib'
-import { WebApp, type Login } from './webapp'
+import { REQUEST_MEDIA_TYPE } from 'rltp-login/login'
+import { LOGIN_PATHS, LOGIN_SERVICE_LIMITS, PICKUP_LIFETIME_MS, CODE_LIFETIME_MS, loginResponseHeaders, type LoginResponseKind, type LoginService } from 'rltp-login/login-service'
+import { PAGE } from './page'
 
-export const RESPONSE_PATH = '/anmeldung/antwort'
-export const RETURN_PATH = '/fertig'
-export const WALLET_PATH = '/wallet'
-/** a signed-in session lives one hour; a login before it lives as webapp.ts decides */
+export const LOG_PATH = '/.well-known/did.jsonl'
+/** the origins the Web of Trust app sends its answer from: the web app, the Android shell, the iOS shell */
+export const WALLET_ORIGINS: readonly string[] = ['https://web-of-trust.de', 'https://localhost', 'capacitor://localhost']
+/** a signed-in session lives one hour, in memory: it does not outlive a restart */
 export const SESSION_LIFETIME_MS = 60 * 60_000
 export const SWEEP_EVERY_MS = 60_000
-export const MAX_OPEN_REQUESTS = 10_000
-/** the Web of Trust app's link for a login request */
-export const APP_LINK = 'https://web-of-trust.de/a'
+/** how many answers of wallets are checked at once (in all and from one address), and how many are taken in a
+ *  minute, from one address and in all: reading an answer may be asked of the service by anyone, so it is bounded in front of the library */
+export interface AnswerLimits { atOnce: number, atOncePerAddress: number, perAddressPerMinute: number, perMinute: number }
+export const ANSWER_LIMITS: Readonly<AnswerLimits> = Object.freeze({ atOnce: 8, atOncePerAddress: 2, perAddressPerMinute: 30, perMinute: 600 })
 
-// The look of web-of-trust.de and the app: the Web of Trust tokens (apps/wot-v3/src/styles/tokens.css),
-// light and dark, system fonts (no external font requests).
-const STYLE = `:root{color-scheme:light dark;--bg:oklch(98% 0.003 265);--fg:oklch(22% 0.004 265);--card:oklch(100% 0 0);
---primary:oklch(55% 0.21 264);--primary-fg:oklch(100% 0 0);--muted:oklch(95% 0.005 265);--muted-fg:oklch(44% 0.008 265);
---accent:oklch(95% 0.03 264);--border:oklch(90% 0.008 265);--success:oklch(55% 0.17 142);--destructive:oklch(54% 0.19 27);
---radius:0.5rem;--shadow:0 10px 15px -3px oklch(0% 0 0 / .10),0 4px 6px -4px oklch(0% 0 0 / .10)}
-@media (prefers-color-scheme:dark){:root{--bg:oklch(15% 0.02 265);--fg:oklch(95% 0.01 247);--card:oklch(20% 0.02 265);
---primary:oklch(65% 0.19 264);--primary-fg:oklch(15% 0.02 265);--muted:oklch(25% 0.02 265);--muted-fg:oklch(70% 0.01 247);
---accent:oklch(30% 0.08 264);--border:oklch(30% 0.02 265);--success:oklch(65% 0.17 142);--destructive:oklch(60% 0.19 27);
---shadow:0 10px 15px -3px oklch(0% 0 0 / .15),0 4px 6px -4px oklch(0% 0 0 / .15)}}
-*{box-sizing:border-box}
-body{margin:0;min-height:100vh;font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--fg);background:var(--bg)}
-header{display:flex;align-items:center;gap:.6rem;padding:1rem 1.25rem;max-width:40rem;margin:0 auto}
-header svg{width:2rem;height:2rem}header b{font-weight:600}header span{margin-left:auto;font-size:.8rem;color:var(--muted-fg);background:var(--muted);padding:.15rem .55rem;border-radius:999px}
-main{max-width:40rem;margin:0 auto;padding:0 1.25rem 2.5rem}
-.card{background:var(--card);border:1px solid var(--border);border-radius:calc(var(--radius) + 4px);box-shadow:var(--shadow);padding:1.75rem 1.5rem;text-align:center}
-h1{font-size:1.45rem;line-height:1.25;margin:0 0 .4rem;font-weight:650}
-p{margin:.4rem 0}.muted{color:var(--muted-fg);font-size:.92rem}
-.button{font:inherit;font-weight:600;display:block;width:100%;padding:.85rem 1rem;border:0;border-radius:var(--radius);background:var(--primary);color:var(--primary-fg);cursor:pointer;text-decoration:none;margin:1.25rem 0 .5rem}
-.quiet{font:inherit;background:none;border:0;color:var(--primary);cursor:pointer;text-decoration:underline;text-underline-offset:3px;padding:.25rem;margin-top:.75rem}
-#qr{display:inline-block;margin:1.25rem auto .5rem;padding:.6rem;background:#fff;border-radius:var(--radius);border:1px solid var(--border)}
-#qr svg{display:block;width:min(15rem,70vw);height:auto}
-.avatar{width:5.5rem;height:5.5rem;border-radius:50%;object-fit:cover;display:block;margin:.25rem auto 1rem;border:1px solid var(--border)}
-.initial{display:flex;align-items:center;justify-content:center;font-size:2.2rem;font-weight:600;color:#fff}
-.did{font-family:"Source Code Pro",ui-monospace,monospace;font-size:.85rem;color:var(--muted-fg);overflow-wrap:anywhere}
-.ok{color:var(--success);font-weight:600;margin-bottom:.75rem}.err{color:var(--destructive)}
-footer{max-width:40rem;margin:0 auto;padding:0 1.25rem 2rem;text-align:center}
-[hidden]{display:none!important}label{display:block;margin:1rem 0 .3rem}
-input{font:inherit;width:100%;padding:.6rem;border:1px solid var(--border);border-radius:var(--radius);background:var(--card);color:var(--fg)}`
-
-// the Web of Trust mark (apps/landing/public/favicon.svg)
-const LOGO = `<svg viewBox="0 0 100 100" aria-hidden="true"><rect x="5" y="5" width="90" height="90" rx="18" fill="#2563eb"/><g transform="translate(17,15.5) scale(3)" fill="#fff" stroke="#fff" stroke-width="2" stroke-linecap="round"><circle cx="18.72" cy="8.82" r="2.5"/><circle cx="5.28" cy="5.28" r="2.5"/><circle cx="8.82" cy="18.72" r="2.5"/><line x1="6.04" x2="8.06" y1="8.18" y2="15.82"/><line x1="15.81" x2="8.18" y1="8.05" y2="6.04"/><line x1="16.59" x2="10.94" y1="10.94" y2="16.59"/></g></svg>`
-const ICON = `data:image/svg+xml,${encodeURIComponent(LOGO.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" '))}`
-
-// One way per device: on a computer the QR code shows at once (scan it with the app), on a phone one
-// button opens the app on this device. The other way stays one quiet link away. The demo wallet in the
-// browser only with ?demo (for development).
-const PAGE = `<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Beispiel-Web-App · Anmelden</title><link rel="icon" href="${ICON}">
-<style>${STYLE}</style>
-<header>${LOGO}<b>Beispiel-Web-App</b><span>Vorführung</span></header>
-<main><div class="card">
-<section id="laden"><p class="muted">Lädt …</p></section>
-<section id="qrbox" hidden>
-  <h1>Mit Web of Trust anmelden</h1>
-  <p class="muted">Scanne den Code mit der Web-of-Trust-App und bestätige dort.</p>
-  <div id="qr"></div>
-  <p class="muted">Der Code erneuert sich von selbst.</p>
-  <button class="quiet" id="zuHier">Auf diesem Gerät anmelden</button>
-</section>
-<section id="hierbox" hidden>
-  <h1>Mit Web of Trust anmelden</h1>
-  <p class="muted">Die Web-of-Trust-App öffnet sich. Bestätige dort, dann kommst du hierher zurück.</p>
-  <button class="button" id="hier">Mit Web of Trust anmelden</button>
-  <button class="quiet" id="zuQr">Mit einem anderen Gerät anmelden</button>
-</section>
-<section id="drin" hidden>
-  <p class="ok">Angemeldet</p>
-  <div id="bild"></div>
-  <h1 id="name"></h1>
-  <p class="did" id="did"></p>
-  <button class="quiet" id="ab">Abmelden</button>
-</section>
-<section id="fehlerbox" hidden>
-  <p class="err" id="fehler"></p>
-  <button class="button" id="nochmal">Noch einmal versuchen</button>
-</section>
-</div></main>
-<footer><p class="muted">Deine Identität bleibt in deiner App. Diese Seite sieht nur, was du dort freigibst.</p></footer>
-<script>
-const $=id=>document.getElementById(id)
-const demo=new URLSearchParams(location.search).has('demo')?'&wallet=demo':''
-const mobil=matchMedia('(pointer: coarse)').matches&&matchMedia('(max-width: 48rem)').matches
-let poll=0,erneuern=0,vorgang=null
-const nur=id=>{for(const s of ['laden','qrbox','hierbox','drin','fehlerbox'])$(s).hidden=s!==id}
-const stopp=()=>{clearInterval(poll);clearTimeout(erneuern)}
-const fehler=t=>{stopp();nur('fehlerbox');$('fehler').textContent=t}
-const weiter=()=>mobil?nur('hierbox'):qr()
-const holen=async p=>{const r=await fetch(p);if(r.status===409)return{confirmed:true};if(r.status===410)return{gone:true};if(!r.ok)throw new Error('busy');return r.json()}
-// the QR way: one login attempt per tab. Renewing and collecting name it; neither touches the
-// browser's signed-in cookie except the one collect that signs in.
-async function qr(){
-  stopp()
-  let r
-  try{r=await holen(vorgang?'/erneuern?vorgang='+vorgang+demo:'/start?geraet=anderes'+demo)}catch{fehler('Gerade nicht möglich.');return}
-  if(r.gone){vorgang=null;return qr()}
-  if(!r.confirmed){vorgang=r.vorgang;$('qr').innerHTML=r.qrSvg;nur('qrbox')}
-  poll=setInterval(status,1500)
-  erneuern=setTimeout(qr,r.confirmed?5000:270000)   // the request lives five minutes
-  if(r.confirmed)status()
+const SIGNED_IN = '__Host-sitzung', BINDING = '__Host-v_'
+/** how many attempts of one browser a way back is offered to */
+export const RETURN_TRIES = 8
+const TOKEN = /^[A-Za-z0-9_-]{1,64}$/
+const cookieOf = (req: IncomingMessage, name: string): string | null => {
+  let found: string | null = null
+  for (const part of (req.headers.cookie ?? '').split(';')) {
+    const at = part.indexOf('=')
+    if (at <= 0 || part.slice(0, at).trim() !== name) continue
+    if (found !== null) return null
+    found = part.slice(at + 1).trim()
+  }
+  return found
 }
-async function hier(){
-  stopp()
-  try{const r=await holen('/start?geraet=gleich'+demo);location.href=r.walletLink}catch{fehler('Gerade nicht möglich.')}
-}
-async function status(){const s=await (await fetch('/status'+(vorgang?'?vorgang='+vorgang:''))).json();if(s.user){stopp();vorgang=null;zeige(s)}}
-function farbe(t){let h=0;for(const c of t)h=(h*31+c.charCodeAt(0))>>>0;return 'oklch(58% 0.15 '+(h%360)+')'}
-function zeige(s){
-  const b=$('bild');b.replaceChildren()
-  if(typeof s.picture==='string'&&s.picture.startsWith('data:image/')){const i=document.createElement('img');i.className='avatar';i.alt='';i.src=s.picture;b.append(i)}
-  else{const d=document.createElement('div');d.className='avatar initial';d.style.background=farbe(s.user);d.textContent=(s.name||'?').trim().charAt(0).toUpperCase()||'?';b.append(d)}
-  $('name').textContent=s.name||'Ohne Namen'
-  $('did').textContent=s.user.length>34?s.user.slice(0,20)+'…'+s.user.slice(-8):s.user
-  $('did').title=s.user
-  nur('drin')
-}
-$('zuHier').onclick=()=>{stopp();nur('hierbox')}
-$('zuQr').onclick=qr
-$('nochmal').onclick=weiter
-$('hier').onclick=hier
-$('ab').onclick=async()=>{await fetch('/abmelden',{method:'POST'});vorgang=null;weiter()}
-fetch('/status').then(r=>r.json()).then(s=>{if(s.user)zeige(s);else weiter()}).catch(()=>fehler('Gerade nicht möglich.'))
-</script>`
-
-const WALLET_PAGE = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Web of Trust · Anmeldung</title><link rel="icon" href="${ICON}">
-<style>${STYLE}</style>
-<h1>Web of Trust</h1>
-<div id="app"><p>Lädt …</p></div>
-<p class="muted">Vorführung: Diese Seite steht für die Web-of-Trust-App. Sie hält eine Test-Identität nur in diesem Browser.</p>
-<script type="module" src="${WALLET_PATH}.js"></script>`
-
-// Sessions (review #141: starting, renewing and collecting are separate):
-// - a login attempt (vorgang) is a fresh random id from /start. For the QR code (cross-device) the
-//   page's script names it when renewing and collecting, and the browser that started it holds a
-//   cookie of its own for exactly this attempt (v_<vorgang>, a second random value). Collecting needs
-//   both: the id alone (it travels in URLs) gets nothing (review #141, round 4). Each attempt has its
-//   own cookie, so tabs do not overwrite each other; renewing only refreshes that attempt's own cookie
-//   (its binding lasts as long as the new code's windows) and never touches the signed-in one.
-// - same-device: the return from the app (/fertig) comes in a browser navigation, so the attempt is
-//   bound by a short-lived cookie of its own (anmeldung), separate from the signed-in one.
-// - signed in: the cookie sitzung, minted fresh when a confirmed attempt is collected, exactly once.
-// An id the server did not issue, or no longer accepts, is treated as absent.
-const cookieOf = (req: IncomingMessage, name: string): string | null => new RegExp(`(?:^|;\\s*)${name.replace(/-/g, '\\-')}=([A-Za-z0-9_-]+)`).exec(req.headers.cookie ?? '')?.[1] ?? null
-const SIGNED_IN = 'sitzung', SAME_DEVICE = 'anmeldung', BINDING = 'v_'
-/** a QR attempt's browser binding outlives its request and pickup windows (5 + 5 minutes) */
-const BINDING_MAX_AGE_S = 600
-/** the same-device attempt's cookie lives as long as the request plus the return */
-const SAME_DEVICE_MAX_AGE_S = 600
-const freshId = (): string => b64uOf(rand(16))
-
-async function bodyOf (req: IncomingMessage): Promise<string> {
-  let raw = ''
-  // room for a profile picture in the token
-  for await (const chunk of req) { raw += chunk; if (raw.length > 256_000) throw new Error('zu groß') }
-  return raw
-}
-
-const json = (res: ServerResponse, code: number, o: unknown): void => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)) }
-const html = (res: ServerResponse, code: number, body: string): void => { res.writeHead(code, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(body) }
-const escapeHtml = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
+const fresh = (): string => randomBytes(16).toString('base64url')
+/** what the library keeps of a browser's secret: its hash, so the store never holds what the cookie holds */
+const bindingOf = (secret: string): string => createHash('sha256').update(`anmeldung-demo binding ${secret}`).digest('base64url')
 
 export interface ServeOptions {
+  service: LoginService
+  /** the address people open; the service's DID lives on it */
+  publicOrigin: string
   port?: number
   host?: string                                   // default 127.0.0.1
-  https?: { key: string, cert: string }
-  publicOrigin?: string                           // what the web app calls itself; default from the bound address
-  walletScript?: () => Promise<string>            // the bundled demo wallet (demo.ts)
-  /** where QR code and link send the person: the demo wallet page (default), or the Web of Trust app
-   *  through its app link https://web-of-trust.de/a#… (the app's experimental login, web-of-trust#553) */
-  wallet?: 'demo' | 'app'
   now?: () => number
-  /** the cap on open login requests (default MAX_OPEN_REQUESTS) */
-  maxOpenRequests?: number
+  walletOrigins?: readonly string[]
+  limits?: Partial<AnswerLimits>
+  /** how long the body of a wallet's POST is read, in ms (default: the library's limit) */
+  readTimeoutMs?: number
+  /** the address of who sent a request, for the bound per address: `socket` (default), or `forwarded` behind
+   *  one proxy that appends the peer to `X-Forwarded-For` (the last entry is the proxy's own word) */
+  clientAddress?: 'socket' | 'forwarded'
 }
 
-/** Start the example web app. Port 0 picks a free one. */
-export async function serve (opts: ServeOptions = {}): Promise<{ server: Server, origin: string, app: WebApp }> {
+type Login = { user: string, name?: string, picture?: string }
+
+/** Start the demo's HTTP part over an opened service. Port 0 picks a free one. */
+export async function serve (opts: ServeOptions): Promise<{ server: Server, port: number, sessions: () => number }> {
+  const { service, publicOrigin } = opts
   const now = opts.now ?? Date.now
-  let app!: WebApp, origin!: string
-  // signed-in sessions with their start; a login before it is the web app's (one lifecycle, webapp.ts)
-  const authenticated = new Map<string, { login: Login, at: number }>()
-  // the QR way: attempt -> the browser binding (the value of its cookie v_<attempt>) and its start
-  const bindings = new Map<string, { value: string, at: number }>()
-  const bound = (req: IncomingMessage, vorgang: string): boolean => {
-    const b = bindings.get(vorgang)
-    return Boolean(b) && cookieOf(req, BINDING + vorgang) === b!.value
-  }
-  const sweep = (): void => {
-    const t = now()
-    app?.sweep(t)
-    for (const [id, s] of authenticated) if (t - s.at > SESSION_LIFETIME_MS) authenticated.delete(id)
-    for (const [id, b] of bindings) if (t - b.at > BINDING_MAX_AGE_S * 1000) bindings.delete(id)
-  }
-  // behind a TLS-terminating proxy (Traefik) the server speaks http, but the browser sees https
-  const secure = Boolean(opts.https) || (opts.publicOrigin ?? '').startsWith('https:')
+  const wallets = opts.walletOrigins ?? WALLET_ORIGINS
+  const limits = { ...ANSWER_LIMITS, ...(opts.limits ?? {}) }
+  const readTimeoutMs = opts.readTimeoutMs ?? LOGIN_SERVICE_LIMITS.readTimeoutMs
+  if (!publicOrigin.startsWith('https://') || new URL(publicOrigin).origin !== publicOrigin) throw new TypeError('serve: publicOrigin is an https origin')
+  const sessions = new Map<string, { login: Login, at: number }>()
+  // the bound in front of the library: answers under way, and answers taken in the running minute
+  let atOnce = 0
+  const atOnceBy = new Map<string, number>()
+  let minute = { from: now(), all: 0, by: new Map<string, number>() }
+
   const cookie = (name: string, value: string, maxAgeS?: number): string =>
-    `${name}=${value}; HttpOnly; SameSite=Lax; Path=/${maxAgeS !== undefined ? `; Max-Age=${maxAgeS}` : ''}${secure ? '; Secure' : ''}`
-  const signIn = (res: ServerResponse, login: Login, alsoClear?: string): void => {
-    const fresh = freshId(); authenticated.set(fresh, { login, at: now() })
-    res.setHeader('Set-Cookie', [cookie(SIGNED_IN, fresh), ...(alsoClear ? [cookie(alsoClear, '', 0)] : [])])
+    `${name}=${value}; HttpOnly; Secure; SameSite=Lax; Path=/${maxAgeS !== undefined ? `; Max-Age=${Math.max(0, Math.ceil(maxAgeS))}` : ''}`
+  const send = (res: ServerResponse, status: number, headers: Record<string, string | string[]>, body = ''): void => { res.writeHead(status, headers); res.end(body) }
+  const NO_STORE = { 'Cache-Control': 'no-store' }
+  const json = (res: ServerResponse, status: number, o: unknown, more: Record<string, string | string[]> = {}): void =>
+    send(res, status, { 'Content-Type': 'application/json', ...NO_STORE, ...more }, JSON.stringify(o))
+  const html = (res: ServerResponse, status: number, body: string, more: Record<string, string | string[]> = {}): void =>
+    send(res, status, { 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'", ...more }, body)
+
+  /** the headers of a wallet's endpoint, fixed before anything of the request is read */
+  const wire = (kind: LoginResponseKind, req: IncomingMessage): Record<string, string> => loginResponseHeaders(kind, req.headers.origin, wallets)
+
+  /** the body of a POST: counted while it is read, given up after the reading time */
+  const bodyOf = (req: IncomingMessage, maxBytes: number, timeoutMs: number): Promise<{ text: string } | { error: 413 | 408 | 400 }> =>
+    new Promise((resolve) => {
+      const declared = Number(req.headers['content-length'])
+      if (Number.isFinite(declared) && declared > maxBytes) { resolve({ error: 413 }); return }
+      const chunks: Buffer[] = []
+      let size = 0, done = false
+      const end = (r: { text: string } | { error: 413 | 408 | 400 }): void => { if (done) return; done = true; clearTimeout(timer); resolve(r) }
+      // the reading stops; the connection is closed by whoever answers, after the answer went out
+      const timer = setTimeout(() => { req.pause(); end({ error: 408 }) }, timeoutMs)
+      req.on('data', (chunk: Buffer) => {
+        if (done) return
+        size += chunk.length
+        if (size > maxBytes) { req.pause(); end({ error: 413 }); return }
+        chunks.push(chunk)
+      })
+      // the bytes as they came; what is no UTF-8 becomes U+FFFD and is no form the library takes
+      req.on('end', () => end({ text: Buffer.concat(chunks).toString('utf8') }))
+      req.on('error', () => end({ error: 400 }))
+      req.on('aborted', () => end({ error: 400 }))
+    })
+  const isForm = (req: IncomingMessage): boolean => (req.headers['content-type'] ?? '').split(';')[0]!.trim().toLowerCase() === 'application/x-www-form-urlencoded'
+  const addressOf = (req: IncomingMessage): string => {
+    if (opts.clientAddress === 'forwarded') {
+      const last = String(req.headers['x-forwarded-for'] ?? '').split(',').pop()?.trim()
+      if (last) return last
+    }
+    return req.socket.remoteAddress ?? 'unknown'
   }
-  const qrOf = async (url: string, asked: string | null) => {
-    const wallet = asked === 'demo' || asked === 'app' ? asked : (opts.wallet ?? 'demo')
-    const walletLink = wallet === 'app' ? `${APP_LINK}#${encodeURIComponent(url)}` : `${origin}${WALLET_PATH}#${encodeURIComponent(url)}`
-    return { walletLink, qrSvg: await QRCode.toString(walletLink, { type: 'svg', margin: 2, errorCorrectionLevel: 'L' }) }
+  /** whether one more answer is taken now; counts it where it is, and answers how to give its place back */
+  const admit = (req: IncomingMessage): null | (() => void) => {
+    const t = now()
+    if (t - minute.from >= 60_000 || t < minute.from) minute = { from: t, all: 0, by: new Map() }
+    const who = addressOf(req), n = minute.by.get(who) ?? 0, under = atOnceBy.get(who) ?? 0
+    if (atOnce >= limits.atOnce || under >= limits.atOncePerAddress || minute.all >= limits.perMinute || n >= limits.perAddressPerMinute) return null
+    minute.all++
+    minute.by.set(who, n + 1)
+    atOnce++
+    atOnceBy.set(who, under + 1)
+    let given = false
+    return () => {
+      if (given) return
+      given = true
+      atOnce--
+      const left = (atOnceBy.get(who) ?? 1) - 1
+      if (left > 0) atOnceBy.set(who, left)
+      else atOnceBy.delete(who)
+    }
   }
+
+  const signedIn = (req: IncomingMessage): Login | null => {
+    const id = cookieOf(req, SIGNED_IN)
+    const s = id ? sessions.get(id) : undefined
+    if (!s) return null
+    if (now() - s.at > SESSION_LIFETIME_MS) { sessions.delete(id!); return null }
+    return s.login
+  }
+  /** the one way a session is made: from a login the library handed out */
+  const signIn = (handed: { did: string, name?: string, picture?: string }, clear: string): { cookies: string[], login: Login } => {
+    const login: Login = { user: handed.did, ...(handed.name !== undefined ? { name: handed.name } : {}), ...(handed.picture !== undefined ? { picture: handed.picture } : {}) }
+    const id = fresh()
+    sessions.set(id, { login, at: now() })
+    return { cookies: [cookie(SIGNED_IN, id, SESSION_LIFETIME_MS / 1000), cookie(clear, '', 0)], login }
+  }
+  /** the attempts this browser holds a cookie for: name and secret, each cookie read by the one rule */
+  const attemptsOf = (req: IncomingMessage): Array<{ attempt: string, secret: string }> => {
+    const names = new Set<string>()
+    for (const part of (req.headers.cookie ?? '').split(';')) {
+      const name = part.slice(0, Math.max(0, part.indexOf('='))).trim()
+      if (name.startsWith(BINDING) && TOKEN.test(name.slice(BINDING.length))) names.add(name)
+    }
+    const held: Array<{ attempt: string, secret: string }> = []
+    for (const name of names) {
+      const secret = cookieOf(req, name)
+      if (secret !== null && TOKEN.test(secret)) held.push({ attempt: name.slice(BINDING.length), secret })
+    }
+    return held
+  }
+  /** a POST of the page: from this origin, with a small form */
+  const ownPost = async (req: IncomingMessage, res: ServerResponse): Promise<URLSearchParams | null> => {
+    if (req.headers.origin !== publicOrigin) return null
+    const body = await bodyOf(req, 2048, readTimeoutMs)
+    if ('text' in body) return new URLSearchParams(body.text)
+    res.on('finish', () => req.destroy())
+    return null
+  }
+
   const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
-    const url = new URL(req.url ?? '/', origin), path = url.pathname
-    sweep()
-    if (req.method === 'GET' && path === '/') { html(res, 200, PAGE); return }
-    if (req.method === 'GET' && path === '/start') {
-      // a cap on open requests: nobody fills the memory by starting logins
-      const cap = opts.maxOpenRequests ?? MAX_OPEN_REQUESTS
-      if (app.held().pending >= cap) { json(res, 503, { error: 'busy' }); return }
-      const same = url.searchParams.get('geraet') === 'gleich'
-      const vorgang = freshId()
-      const started = app.start(vorgang, now(), same ? 'same-device' : 'cross-device')
-      const { walletLink, qrSvg } = await qrOf(started.url, url.searchParams.get('wallet'))
-      if (same) {
-        res.setHeader('Set-Cookie', cookie(SAME_DEVICE, vorgang, SAME_DEVICE_MAX_AGE_S))
-        json(res, 200, { url: started.url, walletLink }); return
-      }
-      const binding = freshId()
-      bindings.set(vorgang, { value: binding, at: now() })
-      res.setHeader('Set-Cookie', cookie(BINDING + vorgang, binding, BINDING_MAX_AGE_S))
-      json(res, 200, { vorgang, url: started.url, walletLink, qrSvg })
+    const url = new URL(req.url ?? '/', publicOrigin), path = url.pathname
+
+    // ── the wallet's three exchanges ────────────────────────────────────
+    if (path === LOG_PATH) {
+      const headers = wire('log', req)
+      try {
+        if (req.method !== 'GET') { send(res, 405, { ...headers, Allow: 'GET' }); return }
+        const log = await service.didLog()
+        if (log === null) send(res, 404, headers)
+        else send(res, 200, { ...headers, 'Content-Type': 'text/jsonl; charset=utf-8' }, log)
+      } catch { if (!res.headersSent) send(res, 500, headers) }
       return
     }
-    if (req.method === 'GET' && path === '/erneuern') {
-      // a fresh QR code for the same attempt, only while it is still open; never a cookie
-      const vorgang = url.searchParams.get('vorgang') ?? ''
-      if (!bound(req, vorgang)) { json(res, 410, { error: 'gone' }); return }   // only the browser that started it
-      if (app.inFlight(vorgang, now())) { json(res, 409, { error: 'confirmed' }); return }   // collect it instead
-      if (!app.isOpen(vorgang, now())) { json(res, 410, { error: 'gone' }); return }                // start anew
-      app.forget(vorgang)
-      const started = app.start(vorgang, now(), 'cross-device')
-      // every code shown works until the end of its own confirmation and pickup windows: the binding of
-      // this attempt starts anew with it (review #141, round 5). Only this attempt's own cookie is
-      // refreshed; the signed-in cookie stays untouched.
-      const b = bindings.get(vorgang)!
-      bindings.set(vorgang, { value: b.value, at: now() })
-      res.setHeader('Set-Cookie', cookie(BINDING + vorgang, b.value, BINDING_MAX_AGE_S))
-      json(res, 200, { vorgang, url: started.url, ...(await qrOf(started.url, url.searchParams.get('wallet'))) })
+    if (path.startsWith(LOGIN_PATHS.request)) {
+      const headers = wire('request', req)
+      try {
+        if (req.method !== 'GET') { send(res, 405, { ...headers, Allow: 'GET' }); return }
+        const jwt = await service.requestObject(path.slice(LOGIN_PATHS.request.length))
+        if (jwt === null) send(res, 404, headers)
+        else send(res, 200, { ...headers, 'Content-Type': REQUEST_MEDIA_TYPE }, jwt)
+      } catch { if (!res.headersSent) send(res, 500, headers) }
+      return
+    }
+    if (path === LOGIN_PATHS.response) {
+      const headers = { ...wire('answer', req), 'Content-Type': 'application/json' }
+      // a refusal reads no (more of a) body: the connection ends with the answer
+      const refuse = (status: number, more: Record<string, string> = {}): void => {
+        res.on('finish', () => req.destroy())
+        send(res, status, { ...headers, Connection: 'close', ...more }, '{"error":"invalid_request"}')
+      }
+      let done: null | (() => void) = null
+      try {
+        if (req.method !== 'POST') { refuse(405, { Allow: 'POST' }); return }
+        if (!isForm(req)) { refuse(415); return }
+        done = admit(req)
+        if (done === null) { refuse(429, { 'Retry-After': '60' }); return }
+        const body = await bodyOf(req, LOGIN_SERVICE_LIMITS.answerBytes, readTimeoutMs)
+        if ('error' in body) { refuse(body.error); return }
+        const reply = await service.receiveForm(body.text)
+        // the library's own status and body, as it wrote them
+        send(res, reply.status, headers, reply.body)
+      } catch {
+        // nothing of the store or of the fault goes out
+        if (!res.headersSent) send(res, 500, headers, '{}')
+      } finally { done?.() }
+      return
+    }
+
+    // ── the page ────────────────────────────────────────────────────────
+    if (req.method === 'GET' && path === '/') { html(res, 200, PAGE, NO_STORE); return }
+    if (req.method === 'POST' && path === '/start') {
+      const form = await ownPost(req, res)
+      if (form === null) { json(res, 403, { error: 'forbidden' }); return }
+      const same = form.get('geraet') === 'gleich'
+      const secret = fresh()
+      const started = await service.start(same ? 'same-device' : 'cross-device', { binding: bindingOf(secret) })
+      if (started.kind !== 'started') {
+        // no link and no cookie for anything but a started attempt; the page says which it was
+        const [status, error] = started.kind === 'full' ? [503, 'busy'] : started.kind === 'deactivated' ? [410, 'ended'] : [500, 'failed']
+        json(res, status, { error })
+        return
+      }
+      // the cookie outlives the request's window by the time an admitted login waits to be taken
+      const lifeS = (started.expiresAt - now() + (same ? CODE_LIFETIME_MS : PICKUP_LIFETIME_MS)) / 1000 + 5
+      const cookies = [cookie(BINDING + started.attempt, secret, lifeS)]
+      // how long the attempt's window still runs, by the service's clock: the page counts from its own
+      const reply = { link: started.link, expiresAt: started.expiresAt, lifeMs: Math.max(0, started.expiresAt - now()) }
+      json(res, 200, same ? reply : { ...reply, vorgang: started.attempt, qrSvg: await QRCode.toString(started.link, { type: 'svg', margin: 2, errorCorrectionLevel: 'L' }) }, { 'Set-Cookie': cookies })
       return
     }
     if (req.method === 'GET' && path === '/status') {
-      const id = cookieOf(req, SIGNED_IN)
-      const signedIn = id ? authenticated.get(id) : undefined
-      if (signedIn) { json(res, 200, signedIn.login); return }
-      const vorgang = url.searchParams.get('vorgang')
-      // exactly once, and only by the browser that started the attempt (its binding cookie)
-      const done = vorgang && bound(req, vorgang) ? app.take(vorgang, now()) : null
-      if (done && vorgang) { bindings.delete(vorgang); signIn(res, done, BINDING + vorgang); json(res, 200, done); return }
-      json(res, 200, {})
+      const login = signedIn(req)
+      if (login) { json(res, 200, login); return }
+      const attempt = url.searchParams.get('vorgang') ?? ''
+      const secret = TOKEN.test(attempt) ? cookieOf(req, BINDING + attempt) : null
+      if (secret === null || !TOKEN.test(secret)) { json(res, 200, {}); return }
+      const r = await service.collect(attempt, { binding: bindingOf(secret) })
+      if (r.kind === 'login') { const s = signIn(r, BINDING + attempt); json(res, 200, s.login, { 'Set-Cookie': s.cookies }); return }
+      if (r.kind === 'pending') { json(res, 200, { pending: true, ...(r.notice === 'user_cancelled' ? { cancelled: true } : {}) }); return }
+      // nothing to wait for any more: the page begins anew. Refused and unknown look alike and use nothing up
+      json(res, 200, r.kind === 'blocked' || r.kind === 'gone' ? { again: true } : {})
       return
     }
-    if (req.method === 'GET' && path === RETURN_PATH) {
-      const id = cookieOf(req, SAME_DEVICE), code = url.searchParams.get('response_code') ?? ''
-      const r = app.redeem(id ?? '', code, now())   // a code is used up by any attempt
-      if (r.ok && id) { signIn(res, { user: r.user, ...(r.name ? { name: r.name } : {}), ...(r.picture ? { picture: r.picture } : {}) }, SAME_DEVICE); res.writeHead(303, { Location: '/' }); res.end(); return }
-      html(res, 400, `<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Anmeldung nicht möglich</title><link rel="icon" href="${ICON}"><style>${STYLE}</style><header>${LOGO}<b>Beispiel-Web-App</b></header><main><div class="card"><h1>Anmeldung nicht möglich</h1><p class="muted">${escapeHtml(r.ok ? 'keine Sitzung' : r.reason)}</p><a class="button" href="/">Noch einmal</a></div></main>`)
+    if (req.method === 'GET' && path === LOGIN_PATHS.return) {
+      const code = url.searchParams.get('response_code') ?? ''
+      // the code is offered to the attempts this browser began; the one it is for takes it, the others
+      // refuse it and use nothing up. A fault is answered like every other case
+      for (const held of attemptsOf(req).slice(0, RETURN_TRIES)) {
+        const r = await service.redeem(held.attempt, code, { binding: bindingOf(held.secret) }).catch(() => null)
+        if (r?.kind !== 'login') continue
+        // the code leaves the address bar with the redirect
+        const s = signIn(r, BINDING + held.attempt)
+        send(res, 303, { Location: '/', ...NO_STORE, 'Set-Cookie': s.cookies })
+        return
+      }
+      // one answer for every other case (a browser that did not begin, a code that is none, a time that ran
+      // out), and the code leaves the address here too: the page says how to go on
+      send(res, 303, { Location: '/?zurueck=offen', ...NO_STORE })
       return
     }
-    if (req.method === 'POST' && path === RESPONSE_PATH) {
-      // the Web of Trust app answers from its web view (origin https://localhost or capacitor://localhost),
-      // so the response_uri lets any origin read its answer; the request is a simple form post (no preflight)
-      res.setHeader('Access-Control-Allow-Origin', '*')
-      const form = new URLSearchParams(await bodyOf(req))
-      const r = await app.receive({ id_token: form.get('id_token') ?? undefined, state: form.get('state') ?? undefined }, now())
-      if (!r.ok) { json(res, 400, { error: 'invalid_request', error_description: r.reason }); return }
-      json(res, 200, 'redirect_uri' in r ? { redirect_uri: r.redirect_uri } : {})
+    if (req.method === 'POST' && path === '/abbrechen') {
+      const form = await ownPost(req, res)
+      if (form === null) { json(res, 403, { error: 'forbidden' }); return }
+      const attempt = form.get('vorgang') ?? ''
+      const secret = TOKEN.test(attempt) ? cookieOf(req, BINDING + attempt) : null
+      if (secret !== null && TOKEN.test(secret)) {
+        await service.forget(attempt, { binding: bindingOf(secret) })
+        json(res, 200, {}, { 'Set-Cookie': [cookie(BINDING + attempt, '', 0)] })
+      } else json(res, 200, {})
       return
     }
     if (req.method === 'POST' && path === '/abmelden') {
-      const id = cookieOf(req, SIGNED_IN); if (id) authenticated.delete(id)
-      res.setHeader('Set-Cookie', cookie(SIGNED_IN, '', 0))
-      json(res, 200, {}); return
+      if (await ownPost(req, res) === null) { json(res, 403, { error: 'forbidden' }); return }
+      const id = cookieOf(req, SIGNED_IN)
+      if (id) sessions.delete(id)
+      json(res, 200, {}, { 'Set-Cookie': [cookie(SIGNED_IN, '', 0)] })
+      return
     }
-    if (req.method === 'GET' && path === WALLET_PATH) { html(res, 200, WALLET_PAGE); return }
-    if (req.method === 'GET' && path === WALLET_PATH + '.js' && opts.walletScript) {
-      res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' }); res.end(await opts.walletScript()); return
-    }
-    res.writeHead(404); res.end()
+    send(res, 404, NO_STORE)
   }
-  const listener = (req: IncomingMessage, res: ServerResponse): void => { handle(req, res).catch(() => { if (!res.headersSent) res.writeHead(500); res.end() }) }
-  const server: Server = opts.https ? createHttps(opts.https, listener) as unknown as Server : createHttp(listener)
+
+  const listener = (req: IncomingMessage, res: ServerResponse): void => {
+    handle(req, res).catch(() => { if (!res.headersSent) res.writeHead(500, NO_STORE); res.end() })
+  }
+  // a request's head is read within the same time as a body, and that is looked after every second (Node
+  // looks every 30 s by itself, which would let a head take that long)
+  const server = createServer({ connectionsCheckingInterval: 1000 }, listener)
+  server.headersTimeout = Math.max(1000, readTimeoutMs)
   await new Promise<void>((ok) => server.listen(opts.port ?? 0, opts.host ?? '127.0.0.1', ok))
-  // also swept while nobody asks; the timer does not keep the process alive and ends with the server
+  const sweep = (): void => {
+    const t = now()
+    for (const [id, s] of sessions) if (t - s.at > SESSION_LIFETIME_MS) sessions.delete(id)
+    void service.sweep().catch(() => undefined)
+  }
   const timer = setInterval(sweep, SWEEP_EVERY_MS)
   timer.unref?.()
   server.on('close', () => clearInterval(timer))
   const addr = server.address()
-  const port = typeof addr === 'object' && addr ? addr.port : opts.port
-  origin = opts.publicOrigin ?? `${opts.https ? 'https' : 'http'}://127.0.0.1:${port}`
-  app = new WebApp(origin, origin + RESPONSE_PATH, 'Beispiel-Web-App', origin + RETURN_PATH)
-  return { server, origin, app }
-}
-
-/**
- * What the wallet does with its answer: post it to the response_uri, and only
- * there. A redirect is not followed (`redirect: 'manual'`): the wallet checked
- * the origin of the response_uri, and a redirect could carry the signed token
- * to another origin. A redirect answer counts as a failed post. For a
- * same-device request the web app answers with a redirect_uri to open.
- */
-export async function post (answer: { response_uri: string, body: { id_token: string, state: string } }): Promise<number> {
-  return (await postAndRead(answer)).status
-}
-
-export async function postAndRead (answer: { response_uri: string, body: { id_token: string, state: string } }): Promise<{ status: number, redirect_uri?: string }> {
-  const r = await fetch(answer.response_uri, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(answer.body).toString() })
-  if (r.status >= 300 && r.status < 400) return { status: 0 }
-  const body = await r.json().catch(() => ({})) as { redirect_uri?: unknown }
-  return { status: r.status, ...(typeof body.redirect_uri === 'string' ? { redirect_uri: body.redirect_uri } : {}) }
+  return { server, port: typeof addr === 'object' && addr ? addr.port : (opts.port ?? 0), sessions: () => sessions.size }
 }

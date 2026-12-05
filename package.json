@@ -16,8 +16,7 @@
     "typecheck": "tsc --noEmit",
     "wasm": "sh scripts/build-wasm.sh",
     "test:rust": "cargo +1.96 test --manifest-path rust/p2panda-wasm/Cargo.toml --test peer && cargo +1.96 test --manifest-path rust/beekem-wasm/Cargo.toml && cargo +1.96 test --manifest-path rust/mls-wasm/Cargo.toml --test peer && cargo +1.96 build --manifest-path rust/mls-wasm/Cargo.toml --example vectors",
-    "server:fetch": "sh scripts/fetch-subduction.sh",
-    "anmeldung:demo": "node scripts/anmeldung-demo.mjs"
+    "server:fetch": "sh scripts/fetch-subduction.sh"
   },
   "dependencies": {
     "@automerge/automerge": "3.3.2",
@@ -47,6 +46,7 @@
     "didwebvh-ts": "3.1.0",
     "qrcode": "1.5.4",
     "rltp-lib": "npm:@real-life/trust-protocol@0.22.0",
+    "rltp-login": "npm:@real-life/trust-protocol@0.40.0",
     "typescript": "~5.7.2",
     "vite": "^6.0.7",
     "vitest": "^4.1.0",
