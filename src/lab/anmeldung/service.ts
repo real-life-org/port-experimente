@@ -7,7 +7,7 @@
 // where that is not the DID configured, where the DID is not on the public address, where the store is
 // empty, or where the keys are not those of the log's head.
 import { webcrypto } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { closeSync, existsSync, openSync } from 'node:fs'
 import { create, toJsonl, vh, webvh } from 'rltp-login/did-log'
 import { locate } from 'rltp-login/login'
 import { createLoginService, type LoginService } from 'rltp-login/login-service'
@@ -39,16 +39,20 @@ const random = (bytes: number): Uint8Array => webcrypto.getRandomValues(new Uint
 const iso = (ms: number): string => new Date(Math.floor(ms / 1000) * 1000).toISOString().replace(/\.000Z$/, 'Z')
 
 function made (config: ServiceConfig, did: string): { service: LoginService, close: () => void } {
-  const store = sqliteLoginStore(config.dbPath)
+  // the store is opened, never made: the one place that makes its file is `initService`
+  const store = sqliteLoginStore(config.dbPath, { mustExist: true })
   try {
     const service = createLoginService({ did, keys: serviceKeys(config.secret), now: config.now ?? Date.now, store, profile: vh, random, appLink: APP_LINK, name: SERVICE_NAME })
     return { service, close: () => store.close() }
   } catch (e) { store.close(); throw e }
 }
 
-/** Write the first entry of the service's log and install it, on a store that does not exist yet. Answers
- *  the DID, which the operator keeps as the service's configuration. With `did` nothing is written: the
- *  store is opened for that DID, as a start would, and the DID is answered where that holds. */
+/** Write the first entry of the service's log and install it, in a store this call makes. Answers the DID,
+ *  which the operator keeps as the service's configuration. The file of the store is made by this call
+ *  alone (of two calls at once one makes it, the other is refused): one file, one service. Where the
+ *  installing fails after that, the file stays and is the operator's to remove before init runs again.
+ *  With `did` nothing is written: the store is opened for that DID, as a start would, and the DID is
+ *  answered where that holds. */
 export async function initService (config: ServiceConfig & { did?: string }): Promise<string> {
   const host = hostOf(config.publicOrigin)
   if (config.did !== undefined) {
@@ -56,12 +60,15 @@ export async function initService (config: ServiceConfig & { did?: string }): Pr
     s.close()
     return config.did
   }
-  // one DID per store: a second first entry would be a second service beside the first, in rows of its own
-  if (existsSync(config.dbPath)) throw new Error('the store exists already: init is run once, on a store that does not exist yet')
   const keys = serviceKeys(config.secret)
   const now = (config.now ?? Date.now)()
   const log = await create({ profile: webvh(host), updateKey: await keys.update(0), next: [(await keys.update(1)).publicKey], authKey: (await keys.auth(0)).publicKey, time: iso(now) })
   const did = String(log[0]?.state.id)
+  // the one decision for this file: made here, exclusively, or it was there
+  try { closeSync(openSync(config.dbPath, 'wx')) } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'EEXIST') throw new Error('the store exists already: init is run once, on a store that does not exist yet')
+    throw e
+  }
   const { service, close } = made(config, did)
   try {
     await service.open({ log: toJsonl(log) })
@@ -70,17 +77,19 @@ export async function initService (config: ServiceConfig & { did?: string }): Pr
   return did
 }
 
-/** Open the service for the DID configured. Throws, and nothing listens, where the store does not keep
- *  that DID's log, the keys are not its head's, or the DID does not live on the public address. */
+/** Open the service for the DID configured. Throws, and nothing listens, where there is no store, where
+ *  it does not keep that DID's log, where the keys are not its head's,
+ *  or where the DID does not live on the public address. Nothing is made here. */
 export async function openService (config: ServiceConfig & { did: string }): Promise<{ service: LoginService, close: () => void }> {
   hostOf(config.publicOrigin)
   const where = locate(config.did)
   if ('error' in where) throw new Error(`SERVICE_DID is no did:webvh the service can run under: ${where.error}`)
   if (where.origin !== config.publicOrigin) throw new Error('SERVICE_DID does not live on PUBLIC_ORIGIN')
   if (where.logUrl !== `${config.publicOrigin}/.well-known/did.jsonl`) throw new Error('SERVICE_DID has a path: the service serves its log at /.well-known/did.jsonl only')
+  if (!existsSync(config.dbPath)) throw new Error('there is no store: run init first')
   const s = made(config, config.did)
   try {
-    // no log handed in: only what the store keeps opens (an empty store throws here)
+    // no log handed in: only what the store keeps for this DID opens
     await s.service.open()
     if (await s.service.didLog() === null) throw new Error('the store keeps no log for SERVICE_DID: run init first')
     return s

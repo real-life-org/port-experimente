@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from 'vitest'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -78,6 +78,34 @@ test('a commit that ends in each way, seen from a second connection: failed and 
   // the connection is good for the next transaction after each of them
   await store.transact(['k'], (rows) => ({ k: (rows.get('k') as number) + 1 }))
   expect(await witness.read('k')).toBe(4)
+})
+
+test('a rollback that fails: the end is unknown, the connection is given up, and nothing uncommitted is ever read', async () => {
+  const path = file()
+  let next: 'rollback-fails' | undefined
+  const store = open(path, { fault: () => { const f = next; next = undefined; return f } })
+  const witness = open(path, { busyMs: 50 })
+  await store.transact(['k'], () => ({ k: 'committed' }))
+  next = 'rollback-fails'
+  expect(await codeOf(store.transact(['k', 'new'], () => ({ k: 'never committed', new: 1 })))).toBe('unknown')
+  // the same store: what it reads is what is committed, not what its transaction had written
+  expect([await store.read('k'), await store.read('new')]).toEqual(['committed', undefined])
+  // the lock went with the connection: another connection writes, and the store goes on
+  await witness.transact(['k'], (rows) => ({ k: `${String(rows.get('k'))}, then the witness` }))
+  await store.transact(['k'], (rows) => ({ k: `${String(rows.get('k'))}, then the store` }))
+  expect(await witness.read('k')).toBe('committed, then the witness, then the store')
+  // a store that was closed takes nothing
+  store.close()
+  expect(await codeOf(store.transact(['k'], () => ({ k: 1 })))).toBe('failed')
+  await expect(store.read('k')).rejects.toThrow()
+})
+
+test('a store that must exist is not made', () => {
+  const path = file()
+  expect(() => sqliteLoginStore(path, { mustExist: true })).toThrow('does not exist')
+  expect(existsSync(path)).toBe(false)
+  open(path).close()
+  open(path, { mustExist: true })
 })
 
 test('what a change throws is thrown on and nothing of it is written; a row that was not named is refused, with the rows beside it', async () => {

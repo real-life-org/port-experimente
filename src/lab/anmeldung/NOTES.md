@@ -48,17 +48,25 @@ What holds:
   the Android shell, the iOS shell) and varies by `Origin`.
 - **The body of the POST** is counted while it is read (`LOGIN_SERVICE_LIMITS.answerBytes`) and given up
   after the reading time; its media type must be `application/x-www-form-urlencoded`.
-- **Answers are bounded in front of the library** (`ANSWER_LIMITS`): how many are checked at once, and how
-  many are taken in a minute from one address and in all. Who may read an answer says nothing about who
-  may send one.
+- **Answers are bounded in front of the library** (`ANSWER_LIMITS`): how many are checked at once, in all
+  and from one address, and how many are taken in a minute from one address and in all. Who may read an
+  answer says nothing about who may send one. A refusal reads no body and ends the connection. The
+  address of a sender is the last entry of `X-Forwarded-For`: the service is reached through one proxy
+  only (Traefik appends the peer it saw; the container publishes no port of its own).
 - **A session is made only from a login the library handed out, and only in the browser that began the
   attempt.** `start` draws a secret, sets it as a cookie and gives the library its hash as the attempt's
   binding. On the QR way each attempt has a cookie of its own. On the same device the way back carries
   only the code, so one cookie holds the attempt's name with its secret: one such attempt per browser, a
   second start gives the first up. A way back that arrives in another browser makes no session, and the
-  page says to go on in the browser that began.
-- **A cancellation reported from the app** shows on the QR page and ends nothing: the code stays good
-  until it runs out.
+  page says to go on in the browser that began. On both ways the code leaves the address with a
+  redirect.
+- **Every cookie has the `__Host-` prefix** (`Secure`, `Path=/`, no `Domain`): a browser takes it from
+  this very host only, so another site under the same parent domain cannot plant a binding or a session.
+  A cookie name that comes twice in a request is read as absent.
+- **A cancellation that was reported** shows on the QR page ("Abbruch gemeldet") and ends nothing: the
+  code stays good until it runs out. A new code does not give the one before up: a confirmation of it
+  that was taken in time is still collected.
+- The page says "signed out" only once the service answered so.
 - The page's own POSTs check `Origin`. The page sets everything of a login as text or as the source of
   an image, never as HTML, and loads nothing from elsewhere (`Content-Security-Policy`).
 - Sessions live in memory (one hour): a restart ends them. One HTTP instance.
@@ -69,10 +77,15 @@ The secret is a file with 64 hex digits (`openssl rand -hex 32`). Every key is H
 salt, info `anmeldung-demo service key v1 <role> <n>`, role `update` or `auth`, n in decimal), 32 bytes,
 the seed of an Ed25519 key. This derivation is fixed for the life of the service's DID.
 
-`init` writes the first entry of the service's log into a store that does not exist yet and prints the
-DID. The DID is the service's configuration from then on (`SERVICE_DID`). A start opens only what the
-store keeps and ends where that is not the DID configured, where the DID does not live on
-`PUBLIC_ORIGIN`, where the store is empty, or where the keys are not those of the log's head.
+`init` makes the store's file (exclusively: of two runs at once one makes it and the other is refused),
+writes the first entry of the service's log into it and prints the DID. One file, one service. The DID
+is the service's configuration from then on (`SERVICE_DID`). A start makes nothing: it opens only what
+the store keeps and ends where there is no store, where it keeps no log of the DID configured, where the
+DID does not live on `PUBLIC_ORIGIN`, or where the keys are not those of the log's head. Where `init`
+fails after it made the file, the file is the operator's to remove before `init` runs again.
+
+What the two commands print to stderr when they end is for the operator (a path, a database's word);
+the secret's content is never in it.
 
 **The store's file and the secret belong together and are backed up together.** With the whole current
 log and the secret the same DID opens again. Without them the service gets a new DID, and an app that
@@ -87,14 +100,17 @@ One file, WAL mode, `synchronous = FULL`. Every store is a connection of its own
 overlap, whichever rows they name. The change runs once under the lock. The lock not had in time, or an
 error before the commit: `failed`, nothing written. An error of the commit itself: `failed` where the
 connection still holds the transaction (it is rolled back), `unknown` where it does not. Nothing is run a
-second time by the store.
+second time by the store. A rollback that fails, and a commit whose end is not known, leave a connection
+that may still hold the transaction: it is closed, and the next call opens a new one, so nothing
+uncommitted is ever read. The connection is synchronous: while it waits for the lock (250 ms at most)
+the process waits with it.
 
 ## Running it
 
 ```sh
 node scripts/build-anmeldung-server.mjs          # dist-anmeldung/server.mjs, init.mjs
 export PUBLIC_ORIGIN=https://anmeldung-demo.example SECRET_FILE=./secret DATA_DIR=./data
-openssl rand -hex 32 > secret && mkdir data
+openssl rand -hex 32 > secret && mkdir data      # both are in .dockerignore
 node dist-anmeldung/init.mjs                     # prints SERVICE_DID=did:webvh:…
 SERVICE_DID=did:webvh:… node dist-anmeldung/server.mjs
 ```
@@ -109,7 +125,7 @@ published app speaks until a version with web-of-trust#579 is in the stores. The
 pulls it by itself. This service is published as `:did` and replaces it by hand, with Anton's go:
 
 1. on the server, next to `deploy/anmeldung/docker-compose.did.yml`: `.env` with `ANMELDUNG_DOMAIN`, the
-   file `secret`;
+   file `secret`, readable by the container's user (`chown 1000 secret; chmod 400 secret`);
 2. `docker compose -f docker-compose.did.yml run --rm app node init.mjs`, and its line into `.env`;
 3. stop the old service (`docker compose down`), start this one
    (`docker compose -f docker-compose.did.yml up -d`);
@@ -121,16 +137,19 @@ An app of the earlier form cannot log in afterwards, and one endpoint cannot ser
 
 - `tests/anmeldung-store.test.ts`: the store against the library's `loginStoreContract` on connections of
   their own to one file, and against the database itself: a lock another connection holds, a commit that
-  ends in each of the three ways (seen from a second connection), a change that throws, the sweep's
-  prefix.
+  ends in each of the three ways (seen from a second connection), a rollback that fails, a change that
+  throws, the sweep's prefix.
 - `tests/anmeldung-dienst.test.ts`: the service over real HTTP on 127.0.0.1. The library's own wallet
   (`createHolder` with `login`, its `limitedTransport`) logs in on both ways; the service calls itself
   `https://dienst.example`, and only the `fetch` handed to the wallet's transport lays that origin on the
   listener. Browsers with their cookies: the one that began collects, another gets nothing; a way back
-  in another browser; a second start on the same device; a cancellation; giving up. The headers of every
+  in another browser; a second start on the same device; a cancellation; giving up; a cookie planted
+  beside the right one. The headers of every
   answer of a wallet's endpoint; the bounds; a body that does not come (a raw socket); a fault of the
   store; a restart (the same DID, the same log, the same identifier for the same person); the starts
-  that must fail; the keys.
+  that must fail and make nothing; two inits at once; the keys.
 
 Not tested here: a real browser with the app on a phone (cookies across the hand-over to the app and
-back), TLS on the public host, the image on the server.
+back, the `__Host-` rule itself, which is the browser's), the page's script, TLS on the public host, the
+image on the server. Two starts on the same device sent at once may both see the same attempt before
+them; the browser then holds the later one, and the other makes no session.

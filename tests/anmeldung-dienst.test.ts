@@ -116,26 +116,31 @@ test('QR: the wallet confirms what the page showed, and only the browser that be
   expect(await (await stranger.get(`/status?vorgang=${started.vorgang}`)).json()).toEqual({})
   expect(stranger.jar.size).toBe(0)
   // nor does a cookie of the attempt's name with a secret of the stranger's own
+  // every cookie of the service is one a browser takes from this very host only
+  for (const line of (await browser(S.base).post('/start', { geraet: 'anderes' })).headers.getSetCookie()) expect(line).toMatch(/^__Host-[^=]+=[^;]+; HttpOnly; Secure; SameSite=Lax; Path=\/; Max-Age=\d+$/)
+  // a cookie that comes twice is read as absent: the right secret beside a planted one gets nothing
+  const twice = await fetch(`${S.base}/status?vorgang=${started.vorgang}`, { headers: { Cookie: `__Host-v_${started.vorgang}=AAAAAAAAAAAAAAAAAAAAAA; __Host-v_${started.vorgang}=${a.jar.get(`__Host-v_${started.vorgang}`)}` } })
+  expect(await twice.json()).toEqual({})
   const forger = browser(S.base)
-  forger.jar.set(`v_${started.vorgang}`, 'AAAAAAAAAAAAAAAAAAAAAA')
+  forger.jar.set(`__Host-v_${started.vorgang}`, 'AAAAAAAAAAAAAAAAAAAAAA')
   expect(await (await forger.get(`/status?vorgang=${started.vorgang}`)).json()).toEqual({})
-  expect(forger.jar.has('sitzung')).toBe(false)
+  expect(forger.jar.has('__Host-sitzung')).toBe(false)
   const login = await (await a.get(`/status?vorgang=${started.vorgang}`)).json() as { user: string, name: string }
   expect(login).toEqual({ user: expect.stringMatching(/^did:vh:/), name: 'Anton' })
-  expect([...a.jar.keys()]).toEqual(['sitzung'])
+  expect([...a.jar.keys()]).toEqual(['__Host-sitzung'])
   expect(await (await a.get('/status')).json()).toEqual(login)
   expect(await (await stranger.get('/status')).json()).toEqual({})
   // signing out ends the session, and the page's POSTs are the page's only
   expect((await a.post('/abmelden', {}, 'https://anderswo.example')).status).toBe(403)
   expect((await a.post('/abmelden', {}, null)).status).toBe(403)
   expect(await (await a.get('/status')).json()).toEqual(login)
-  const session = a.jar.get('sitzung')!
+  const session = a.jar.get('__Host-sitzung')!
   expect((await a.post('/abmelden')).status).toBe(200)
   expect(a.jar.size).toBe(0)
   expect(await (await a.get('/status')).json()).toEqual({})
   // the session is ended at the service, not only forgotten by the browser
   const replay = browser(S.base)
-  replay.jar.set('sitzung', session)
+  replay.jar.set('__Host-sitzung', session)
   expect(await (await replay.get('/status')).json()).toEqual({})
 
   // the same person again: the same identifier
@@ -148,25 +153,25 @@ test('the same device: the way back makes the session in the browser that began,
   const a = browser(S.base), other = browser(S.base)
   const started = await startOf(a, 'gleich')
   expect([started.vorgang, started.qrSvg]).toEqual([undefined, undefined])
-  expect([...a.jar.keys()]).toEqual(['anmeldung'])
+  expect([...a.jar.keys()]).toEqual(['__Host-anmeldung'])
   const w = await wallet(S.base, 6, 'Bea')
   const d = await w.login.confirm(await opened(w, started.link))
   const back = new URL((d as { sent: { reply: { returnTo: string } } }).sent.reply.returnTo)
   expect([back.origin, back.pathname]).toEqual([ORIGIN, '/login/return'])
   const path = back.pathname + back.search
   // another browser, with the whole address: no session, and the answer says nothing about why
+  // (and the code leaves the address there too: the page says how to go on)
   const refused = await other.get(path)
-  expect(refused.status).toBe(400)
-  expect(await refused.text()).toContain('Setze die Anmeldung in dem Browser fort, in dem du sie begonnen hast')
+  expect([refused.status, refused.headers.get('location'), refused.headers.get('cache-control')]).toEqual([303, '/?zurueck=offen', 'no-store'])
   expect(other.jar.size).toBe(0)
   const home = await a.get(path)
   expect([home.status, home.headers.get('location'), home.headers.get('cache-control')]).toEqual([303, '/', 'no-store'])
-  expect([...a.jar.keys()]).toEqual(['sitzung'])
+  expect([...a.jar.keys()]).toEqual(['__Host-sitzung'])
   expect(await (await a.get('/status')).json()).toEqual({ user: expect.stringMatching(/^did:vh:/), name: 'Bea' })
   // the code is used up
   const b2 = browser(S.base)
-  expect((await b2.get(path)).status).toBe(400)
-  expect((await a.get('/login/return')).status).toBe(400)
+  expect((await b2.get(path)).headers.get('location')).toBe('/?zurueck=offen')
+  expect((await a.get('/login/return')).headers.get('location')).toBe('/?zurueck=offen')
 })
 
 test('a second start on the same device gives the first up: its way back makes no session', async () => {
@@ -181,8 +186,8 @@ test('a second start on the same device gives the first up: its way back makes n
   expect(d).toMatchObject({ ok: true, sent: { state: 'started', reply: { status: 400 } } })
   const old = browser(S.base)
   for (const [k, v] of kept) old.jar.set(k, v)
-  expect((await old.get('/login/return?response_code=AAAAAAAAAAAAAAAAAAAAAA')).status).toBe(400)
-  expect(old.jar.has('sitzung')).toBe(false)
+  expect((await old.get('/login/return?response_code=AAAAAAAAAAAAAAAAAAAAAA')).headers.get('location')).toBe('/?zurueck=offen')
+  expect(old.jar.has('__Host-sitzung')).toBe(false)
 })
 
 test('a cancellation reported for a QR code is told to the page and ends nothing: another wallet’s confirmation is still collected', async () => {
@@ -191,7 +196,7 @@ test('a cancellation reported for a QR code is told to the page and ends nothing
   const w = await wallet(S.base, 8)
   expect(await w.login.cancel(await opened(w, started.link))).toMatchObject({ ok: true, sent: { state: 'started', reply: { status: 200 } } })
   expect(await (await a.get(`/status?vorgang=${started.vorgang}`)).json()).toEqual({ pending: true, cancelled: true })
-  expect(a.jar.has('sitzung')).toBe(false)
+  expect(a.jar.has('__Host-sitzung')).toBe(false)
   const second = await wallet(S.base, 9, 'Cem')
   expect((await second.login.confirm(await opened(second, started.link))).ok).toBe(true)
   expect(await (await a.get(`/status?vorgang=${started.vorgang}`)).json()).toMatchObject({ name: 'Cem' })
@@ -293,7 +298,8 @@ test('the library’s status and body go out as they are; a fault of the store g
 
 test('answers are bounded in front of the library: per address and in all within a minute, and at once', async () => {
   let t = 1_000_000, calls = 0
-  const s = await over({ receiveForm: async () => { calls++; return { status: 200, body: '{}' } } }, { now: () => t, limits: { atOnce: 8, perAddressPerMinute: 3, perMinute: 4 }, clientAddress: 'forwarded' })
+  await expect(serve({ service: {} as LoginService, publicOrigin: 'http://dienst.example' })).rejects.toThrow(TypeError)
+  const s = await over({ receiveForm: async () => { calls++; return { status: 200, body: '{}' } } }, { now: () => t, limits: { atOnce: 8, atOncePerAddress: 8, perAddressPerMinute: 3, perMinute: 4 }, clientAddress: 'forwarded' })
   const from = (address: string) => form(s.base, { 'X-Forwarded-For': `1.1.1.1, ${address}` })
   for (let i = 0; i < 3; i++) expect((await from('10.0.0.1')).status).toBe(200)
   // the fourth of this address: refused, in the endpoint's own form and with its headers
@@ -322,15 +328,32 @@ test('answers are bounded in front of the library: per address and in all within
   while (under === 1) await new Promise((r) => setTimeout(r, 5))
   open()
   expect((await next).status).toBe(200)
+
+  // one address does not take every place: its third at once is refused while another address is taken
+  const opens: Array<() => void> = []
+  const shared = await over({ receiveForm: () => new Promise((r) => { opens.push(() => r({ status: 200, body: '{}' })) }) }, { limits: { atOnce: 8, atOncePerAddress: 2 }, clientAddress: 'forwarded' })
+  const of = (address: string) => form(shared.base, { 'X-Forwarded-For': address })
+  const held = [of('10.0.0.1'), of('10.0.0.1')]
+  while (opens.length < 2) await new Promise((r) => setTimeout(r, 5))
+  expect((await of('10.0.0.1')).status).toBe(429)
+  const neighbour = of('10.0.0.2')
+  while (opens.length < 3) await new Promise((r) => setTimeout(r, 5))
+  for (const o of opens) o()
+  expect((await Promise.all([...held, neighbour])).map((x) => x.status)).toEqual([200, 200, 200])
+  // the places are given back
+  const again = of('10.0.0.1')
+  while (opens.length < 4) await new Promise((r) => setTimeout(r, 5))
+  opens[3]!()
+  expect((await again).status).toBe(200)
 })
 
 test('a start that gives no attempt gives no link and no cookie; a session ends after its hour', async () => {
-  for (const [kind, error] of [['full', 'busy'], ['deactivated', 'ended'], ['invalid', 'busy'], ['unsettled', 'busy']] as const) {
+  for (const [kind, status, error] of [['full', 503, 'busy'], ['deactivated', 410, 'ended'], ['invalid', 500, 'failed'], ['unsettled', 500, 'failed']] as const) {
     const s = await over({ start: async () => ({ kind }) as never, forget: async () => ({ kind: 'unknown' }) as never })
     for (const geraet of ['gleich', 'anderes']) {
       const b = browser(s.base)
       const res = await b.post('/start', { geraet })
-      expect([res.status, await res.json()]).toEqual([503, { error }])
+      expect([res.status, await res.json()]).toEqual([status, { error }])
       expect(b.jar.size).toBe(0)
     }
   }
@@ -442,11 +465,27 @@ test('the service does not start where it is not itself: no store, another secre
     [{ ...f.env, PUBLIC_ORIGIN: 'http://dienst.example' }, /https origin/],
     [{ ...f.env, SERVICE_DID: 'did:key:z6Mk' }, /SERVICE_DID/],
   ]
+  // a start makes nothing: no file where there was none
+  const { existsSync } = await import('node:fs')
+  expect(existsSync(join(dir, 'nowhere'))).toBe(false)
   for (const [i, [env, why]] of cases.entries()) {
     const started = await main(env).then((s) => s.close().then(() => 'started'), (e: unknown) => e)
     expect(started, `case ${i}`).toBeInstanceOf(Error)
     expect(String((started as Error).message), `case ${i}`).toMatch(why)
   }
+  expect(existsSync(join(dir, 'nowhere'))).toBe(false)
+  // a start on an empty data directory makes no store either, and init still runs there afterwards
+  const { mkdirSync, readdirSync } = await import('node:fs')
+  const empty = place('34'.repeat(32))
+  mkdirSync(empty.DATA_DIR)
+  await expect(main({ ...empty, SERVICE_DID: f.did })).rejects.toThrow('run init first')
+  expect(readdirSync(empty.DATA_DIR)).toEqual([])
+  // two inits at once on one data directory: one service, and the other call is refused
+  const both = await Promise.allSettled([init(empty), init(empty)])
+  expect(both.map((b) => b.status).sort()).toEqual(['fulfilled', 'rejected'])
+  const made = (both.find((b) => b.status === 'fulfilled') as PromiseFulfilledResult<string>).value
+  const one = await up({ ...empty, SERVICE_DID: made })
+  expect(await verifyService(made, await (await fetch(`${one.base}/.well-known/did.jsonl`)).text(), new Date())).toMatchObject({ ok: true })
   // and the one that is itself starts
   const s = await up(f.env)
   expect((await fetch(`${s.base}/.well-known/did.jsonl`)).status).toBe(200)
@@ -484,5 +523,8 @@ test('the page writes nothing of a login into HTML, loads nothing from elsewhere
   expect(PAGE.match(/innerHTML/g)).toEqual(['innerHTML'])
   expect(PAGE).toContain("$('qr').innerHTML=r.qrSvg")
   expect(PAGE).not.toMatch(/(src|href)="https?:/)
-  for (const text of ['Du brauchst die Web-of-Trust-App.', 'Versuch.', 'Abgemeldet. Deine Kennung für diese Seite bleibt in deiner App; du findest sie dort im Profil.', 'In der App wurde ein Abbruch gemeldet.']) expect(PAGE).toContain(text)
+  for (const text of ['Du brauchst die Web-of-Trust-App.', 'Versuch.', 'Abgemeldet. Deine Kennung für diese Seite bleibt in deiner App; du findest sie dort im Profil.', 'Abbruch gemeldet.', 'Das Abmelden hat nicht geklappt. Du bist weiter angemeldet', 'Setze sie in dem Browser fort, in dem du sie begonnen hast']) expect(PAGE).toContain(text)
+  // the service does not say who reported a cancellation, and says signed out only on its own word
+  expect(PAGE).not.toContain('In der App wurde')
+  expect(PAGE).toContain("if(!ok){$('abfehler').hidden=false;return}")
 })

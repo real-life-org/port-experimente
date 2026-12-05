@@ -17,19 +17,22 @@
 // A session is made only in the browser that began the attempt. `start` draws a secret for the attempt,
 // sets it as a cookie and gives the library its hash as the attempt's binding; collecting, redeeming and
 // giving up send the hash of the cookie they came with.
-//   - QR: one cookie per attempt (`v_<attempt>`), so tabs stand beside each other; the attempt's name is
-//     in the page.
+//   - QR: one cookie per attempt (`__Host-v_<attempt>`), so tabs stand beside each other; the attempt's
+//     name is in the page.
 //   - the same device: the way back is a navigation that carries only the code, so the browser keeps the
-//     attempt's name with its secret in one cookie (`anmeldung`); one such attempt per browser, a second
-//     start gives the first up. A way back that arrives in another browser finds no cookie and makes no
-//     session.
+//     attempt's name with its secret in one cookie (`__Host-anmeldung`); one such attempt per browser, a
+//     second start gives the first up. A way back that arrives in another browser finds no cookie and
+//     makes no session.
+// Every cookie carries the `__Host-` prefix (with `Secure`, `Path=/`, no `Domain`): a browser takes such a
+// cookie only from this very host, so another site under the same parent domain cannot plant a binding or
+// a session. A name that comes twice in a request is read as absent.
 
 import { createHash, randomBytes } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import QRCode from 'qrcode'
 import { REQUEST_MEDIA_TYPE } from 'rltp-login/login'
 import { LOGIN_PATHS, LOGIN_SERVICE_LIMITS, PICKUP_LIFETIME_MS, CODE_LIFETIME_MS, loginResponseHeaders, type LoginResponseKind, type LoginService } from 'rltp-login/login-service'
-import { PAGE, notice } from './page'
+import { PAGE } from './page'
 
 export const LOG_PATH = '/.well-known/did.jsonl'
 /** the origins the Web of Trust app sends its answer from: the web app, the Android shell, the iOS shell */
@@ -37,19 +40,22 @@ export const WALLET_ORIGINS: readonly string[] = ['https://web-of-trust.de', 'ht
 /** a signed-in session lives one hour, in memory: it does not outlive a restart */
 export const SESSION_LIFETIME_MS = 60 * 60_000
 export const SWEEP_EVERY_MS = 60_000
-/** how many answers of wallets are checked at once, and how many are taken in a minute, from one address and
- *  in all: reading an answer may be asked of the service by anyone, so it is bounded in front of the library */
-export interface AnswerLimits { atOnce: number, perAddressPerMinute: number, perMinute: number }
-export const ANSWER_LIMITS: Readonly<AnswerLimits> = Object.freeze({ atOnce: 8, perAddressPerMinute: 30, perMinute: 600 })
+/** how many answers of wallets are checked at once (in all and from one address), and how many are taken in a
+ *  minute, from one address and in all: reading an answer may be asked of the service by anyone, so it is bounded in front of the library */
+export interface AnswerLimits { atOnce: number, atOncePerAddress: number, perAddressPerMinute: number, perMinute: number }
+export const ANSWER_LIMITS: Readonly<AnswerLimits> = Object.freeze({ atOnce: 8, atOncePerAddress: 2, perAddressPerMinute: 30, perMinute: 600 })
 
-const SIGNED_IN = 'sitzung', SAME_DEVICE = 'anmeldung', BINDING = 'v_'
+const SIGNED_IN = '__Host-sitzung', SAME_DEVICE = '__Host-anmeldung', BINDING = '__Host-v_'
 const TOKEN = /^[A-Za-z0-9_-]{1,64}$/
 const cookieOf = (req: IncomingMessage, name: string): string | null => {
+  let found: string | null = null
   for (const part of (req.headers.cookie ?? '').split(';')) {
     const at = part.indexOf('=')
-    if (at > 0 && part.slice(0, at).trim() === name) return part.slice(at + 1).trim()
+    if (at <= 0 || part.slice(0, at).trim() !== name) continue
+    if (found !== null) return null
+    found = part.slice(at + 1).trim()
   }
-  return null
+  return found
 }
 const fresh = (): string => randomBytes(16).toString('base64url')
 /** what the library keeps of a browser's secret: its hash, so the store never holds what the cookie holds */
@@ -80,14 +86,15 @@ export async function serve (opts: ServeOptions): Promise<{ server: Server, port
   const wallets = opts.walletOrigins ?? WALLET_ORIGINS
   const limits = { ...ANSWER_LIMITS, ...(opts.limits ?? {}) }
   const readTimeoutMs = opts.readTimeoutMs ?? LOGIN_SERVICE_LIMITS.readTimeoutMs
-  const secure = publicOrigin.startsWith('https:')
+  if (!publicOrigin.startsWith('https://') || new URL(publicOrigin).origin !== publicOrigin) throw new TypeError('serve: publicOrigin is an https origin')
   const sessions = new Map<string, { login: Login, at: number }>()
   // the bound in front of the library: answers under way, and answers taken in the running minute
   let atOnce = 0
+  const atOnceBy = new Map<string, number>()
   let minute = { from: now(), all: 0, by: new Map<string, number>() }
 
   const cookie = (name: string, value: string, maxAgeS?: number): string =>
-    `${name}=${value}; HttpOnly; SameSite=Lax; Path=/${maxAgeS !== undefined ? `; Max-Age=${Math.max(0, Math.ceil(maxAgeS))}` : ''}${secure ? '; Secure' : ''}`
+    `${name}=${value}; HttpOnly; Secure; SameSite=Lax; Path=/${maxAgeS !== undefined ? `; Max-Age=${Math.max(0, Math.ceil(maxAgeS))}` : ''}`
   const send = (res: ServerResponse, status: number, headers: Record<string, string | string[]>, body = ''): void => { res.writeHead(status, headers); res.end(body) }
   const NO_STORE = { 'Cache-Control': 'no-store' }
   const json = (res: ServerResponse, status: number, o: unknown, more: Record<string, string | string[]> = {}): void =>
@@ -127,15 +134,25 @@ export async function serve (opts: ServeOptions): Promise<{ server: Server, port
     }
     return req.socket.remoteAddress ?? 'unknown'
   }
-  /** whether one more answer is taken now; counts it where it is */
-  const admit = (req: IncomingMessage): boolean => {
+  /** whether one more answer is taken now; counts it where it is, and answers how to give its place back */
+  const admit = (req: IncomingMessage): null | (() => void) => {
     const t = now()
     if (t - minute.from >= 60_000 || t < minute.from) minute = { from: t, all: 0, by: new Map() }
-    const who = addressOf(req), n = minute.by.get(who) ?? 0
-    if (atOnce >= limits.atOnce || minute.all >= limits.perMinute || n >= limits.perAddressPerMinute) return false
+    const who = addressOf(req), n = minute.by.get(who) ?? 0, under = atOnceBy.get(who) ?? 0
+    if (atOnce >= limits.atOnce || under >= limits.atOncePerAddress || minute.all >= limits.perMinute || n >= limits.perAddressPerMinute) return null
     minute.all++
     minute.by.set(who, n + 1)
-    return true
+    atOnce++
+    atOnceBy.set(who, under + 1)
+    let given = false
+    return () => {
+      if (given) return
+      given = true
+      atOnce--
+      const left = (atOnceBy.get(who) ?? 1) - 1
+      if (left > 0) atOnceBy.set(who, left)
+      else atOnceBy.delete(who)
+    }
   }
 
   const signedIn = (req: IncomingMessage): Login | null => {
@@ -192,28 +209,26 @@ export async function serve (opts: ServeOptions): Promise<{ server: Server, port
     }
     if (path === LOGIN_PATHS.response) {
       const headers = { ...wire('answer', req), 'Content-Type': 'application/json' }
-      const refuse = (status: number, more: Record<string, string> = {}): void => send(res, status, { ...headers, ...more }, '{"error":"invalid_request"}')
-      let counted = false
+      // a refusal reads no (more of a) body: the connection ends with the answer
+      const refuse = (status: number, more: Record<string, string> = {}): void => {
+        res.on('finish', () => req.destroy())
+        send(res, status, { ...headers, Connection: 'close', ...more }, '{"error":"invalid_request"}')
+      }
+      let done: null | (() => void) = null
       try {
         if (req.method !== 'POST') { refuse(405, { Allow: 'POST' }); return }
         if (!isForm(req)) { refuse(415); return }
-        if (!admit(req)) { refuse(429, { 'Retry-After': '60' }); return }
-        counted = true
-        atOnce++
+        done = admit(req)
+        if (done === null) { refuse(429, { 'Retry-After': '60' }); return }
         const body = await bodyOf(req, LOGIN_SERVICE_LIMITS.answerBytes, readTimeoutMs)
-        if ('error' in body) {
-          // the rest of the body is not read: the connection ends with this answer
-          res.on('finish', () => req.destroy())
-          refuse(body.error, { Connection: 'close' })
-          return
-        }
+        if ('error' in body) { refuse(body.error); return }
         const reply = await service.receiveForm(body.text)
         // the library's own status and body, as it wrote them
         send(res, reply.status, headers, reply.body)
       } catch {
         // nothing of the store or of the fault goes out
         if (!res.headersSent) send(res, 500, headers, '{}')
-      } finally { if (counted) atOnce-- }
+      } finally { done?.() }
       return
     }
 
@@ -232,8 +247,9 @@ export async function serve (opts: ServeOptions): Promise<{ server: Server, port
       const secret = fresh()
       const started = await service.start(same ? 'same-device' : 'cross-device', { binding: bindingOf(secret) })
       if (started.kind !== 'started') {
-        // no link and no cookie for anything but a started attempt
-        json(res, 503, { error: started.kind === 'deactivated' ? 'ended' : 'busy' }, same ? { 'Set-Cookie': [cookie(SAME_DEVICE, '', 0)] } : {})
+        // no link and no cookie for anything but a started attempt; the page says which it was
+        const [status, error] = started.kind === 'full' ? [503, 'busy'] : started.kind === 'deactivated' ? [410, 'ended'] : [500, 'failed']
+        json(res, status, { error }, same ? { 'Set-Cookie': [cookie(SAME_DEVICE, '', 0)] } : {})
         return
       }
       // the cookie outlives the request's window by the time an admitted login waits to be taken
@@ -265,8 +281,9 @@ export async function serve (opts: ServeOptions): Promise<{ server: Server, port
         send(res, 303, { Location: '/', ...NO_STORE, 'Set-Cookie': s.cookies })
         return
       }
-      // one answer for every other case: a browser that did not begin, a code that is none, a time that ran out
-      html(res, 400, notice('Anmeldung nicht abgeschlossen', 'Setze die Anmeldung in dem Browser fort, in dem du sie begonnen hast, oder beginne sie neu.'), NO_STORE)
+      // one answer for every other case (a browser that did not begin, a code that is none, a time that ran
+      // out), and the code leaves the address here too: the page says how to go on
+      send(res, 303, { Location: '/?zurueck=offen', ...NO_STORE })
       return
     }
     if (req.method === 'POST' && path === '/abbrechen') {

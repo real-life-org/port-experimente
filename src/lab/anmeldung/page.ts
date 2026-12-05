@@ -38,12 +38,6 @@ const HEAD = (title: string): string => `<!doctype html><html lang="de"><meta ch
 <style>${STYLE}</style>
 <header>${LOGO}<b>Beispiel-Web-App</b><span>Vorführung</span></header>`
 
-const escapeHtml = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
-
-/** A page with one heading, one sentence and the way to begin anew. Both texts are the service's own. */
-export const notice = (heading: string, text: string): string =>
-  `${HEAD(escapeHtml(heading))}<main><div class="card"><h1>${escapeHtml(heading)}</h1><p class="muted">${escapeHtml(text)}</p><a class="button" href="/">Neu beginnen</a></div></main>`
-
 // One way per device: on a computer the QR code shows at once (scan it with the app), on a phone one
 // button opens the app on this device. The other way stays one quiet link away.
 export const PAGE = `${HEAD('Beispiel-Web-App · Anmelden')}
@@ -69,61 +63,86 @@ export const PAGE = `${HEAD('Beispiel-Web-App · Anmelden')}
   <p class="did" id="did"></p>
   <p class="note"><b>Versuch.</b> Diese Kennung gilt nur für diese Seite und liegt in deiner App. Mit deinen Wiederherstellungswörtern allein bekommst du sie nicht zurück.</p>
   <button class="quiet" id="ab">Abmelden</button>
+  <p class="err" id="abfehler" hidden>Das Abmelden hat nicht geklappt. Du bist weiter angemeldet; versuche es noch einmal.</p>
 </section>
 <section id="fehlerbox" hidden>
   <p class="err" id="fehler"></p>
   <button class="button" id="nochmal">Noch einmal versuchen</button>
 </section>
 <p class="muted" id="abgemeldet" hidden>Abgemeldet. Deine Kennung für diese Seite bleibt in deiner App; du findest sie dort im Profil.</p>
+<p class="muted" id="zurueck" hidden>Die Anmeldung wurde hier nicht abgeschlossen. Setze sie in dem Browser fort, in dem du sie begonnen hast, oder beginne sie neu.</p>
 </div></main>
 <footer><p class="muted">Du brauchst die Web-of-Trust-App. Deine Identität bleibt in der App. Diese Seite sieht nur, was du dort freigibst.</p></footer>
 <script>
 const $=id=>document.getElementById(id)
 const mobil=matchMedia('(pointer: coarse)').matches&&matchMedia('(max-width: 48rem)').matches
-let poll=0,erneuern=0,vorgang=null
+// the QR way: the attempts this tab began and may still collect, the newest last. A new code does not
+// give the one before up: a confirmation of it that was taken in time is still collected.
+let poll=0,erneuern=0,offen=[]
 const nur=id=>{for(const s of ['laden','qrbox','hierbox','drin','fehlerbox'])$(s).hidden=s!==id}
 const stopp=()=>{clearInterval(poll);clearTimeout(erneuern)}
 const fehler=t=>{stopp();nur('fehlerbox');$('fehler').textContent=t}
 const weiter=()=>mobil?nur('hierbox'):qr()
 const post=(p,f)=>fetch(p,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(f).toString()})
+const aufgeben=()=>{for(const v of offen)post('/abbrechen',{vorgang:v}).catch(()=>{});offen=[]}
 const HINWEIS='Der Code erneuert sich von selbst.'
-// the QR way: one attempt per tab; when its window ends the page gives it up and begins a new one
+const GRUND={busy:'Gerade sind zu viele Anmeldungen offen. Versuche es gleich noch einmal.',ended:'Diese Seite nimmt keine Anmeldungen mehr an.'}
+async function beginnen(geraet){
+  const a=await post('/start',{geraet})
+  const r=await a.json().catch(()=>({}))
+  if(!a.ok)throw new Error(GRUND[r.error]||'Gerade nicht möglich.')
+  return r
+}
 async function qr(){
   stopp()
-  if(vorgang){post('/abbrechen',{vorgang}).catch(()=>{});vorgang=null}
   let r
-  try{const a=await post('/start',{geraet:'anderes'});if(!a.ok)throw 0;r=await a.json()}catch{fehler('Gerade nicht möglich.');return}
-  vorgang=r.vorgang;$('qr').innerHTML=r.qrSvg;$('hinweis').textContent=HINWEIS;nur('qrbox')
+  try{r=await beginnen('anderes')}catch(e){fehler(e.message||'Gerade nicht möglich.');return}
+  offen.push(r.vorgang)
+  while(offen.length>3)post('/abbrechen',{vorgang:offen.shift()}).catch(()=>{})
+  $('qr').innerHTML=r.qrSvg;$('hinweis').textContent=HINWEIS;nur('qrbox')
   poll=setInterval(status,1500)
   erneuern=setTimeout(qr,Math.max(5000,r.expiresAt-Date.now()-5000))
 }
 async function hier(){
-  stopp()
-  try{const a=await post('/start',{geraet:'gleich'});if(!a.ok)throw 0;const r=await a.json();location.href=r.link}catch{fehler('Gerade nicht möglich.')}
+  stopp();aufgeben()
+  try{const r=await beginnen('gleich');location.href=r.link}catch(e){fehler(e.message||'Gerade nicht möglich.')}
 }
 async function status(){
-  let s
-  try{s=await (await fetch('/status'+(vorgang?'?vorgang='+vorgang:''))).json()}catch{return}
-  if(s.user){stopp();vorgang=null;zeige(s);return}
-  if(s.again){vorgang=null;qr();return}
-  // a cancellation was reported for this code; the code stays good until it runs out
-  $('hinweis').textContent=s.cancelled?'In der App wurde ein Abbruch gemeldet. Du kannst den Code noch einmal scannen.':HINWEIS
+  let gemeldet=false
+  for(const v of [...offen]){
+    let s
+    try{s=await (await fetch('/status?vorgang='+v)).json()}catch{continue}
+    if(s.user){stopp();offen=offen.filter(x=>x!==v);aufgeben();zeige(s);return}
+    if(!s.pending)offen=offen.filter(x=>x!==v)
+    if(s.cancelled&&v===offen[offen.length-1])gemeldet=true
+  }
+  if(!offen.length){qr();return}
+  // a cancellation was reported for the code shown; the code stays good until it runs out
+  $('hinweis').textContent=gemeldet?'Abbruch gemeldet. Du kannst den Code noch einmal scannen.':HINWEIS
 }
 function farbe(t){let h=0;for(const c of t)h=(h*31+c.charCodeAt(0))>>>0;return 'oklch(58% 0.15 '+(h%360)+')'}
 function zeige(s){
-  $('abgemeldet').hidden=true
+  $('abgemeldet').hidden=true;$('zurueck').hidden=true
   const b=$('bild');b.replaceChildren()
   if(typeof s.picture==='string'&&s.picture.startsWith('data:image/')){const i=document.createElement('img');i.className='avatar';i.alt='';i.src=s.picture;b.append(i)}
   else{const d=document.createElement('div');d.className='avatar initial';d.style.background=farbe(s.user);d.textContent=(s.name||'?').trim().charAt(0).toUpperCase()||'?';b.append(d)}
   $('name').textContent=s.name||'Ohne Namen'
   $('did').textContent=s.user.length>34?s.user.slice(0,20)+'…'+s.user.slice(-8):s.user
   $('did').title=s.user
+  $('abfehler').hidden=true
   nur('drin')
 }
-$('zuHier').onclick=()=>{stopp();if(vorgang){post('/abbrechen',{vorgang}).catch(()=>{});vorgang=null};nur('hierbox')}
+$('zuHier').onclick=()=>{stopp();aufgeben();nur('hierbox')}
 $('zuQr').onclick=qr
 $('nochmal').onclick=weiter
 $('hier').onclick=hier
-$('ab').onclick=async()=>{try{await post('/abmelden',{})}catch{};vorgang=null;$('abgemeldet').hidden=false;weiter()}
+// signed out is said only once the service said so
+$('ab').onclick=async()=>{
+  let ok=false
+  try{ok=(await post('/abmelden',{})).ok}catch{}
+  if(!ok){$('abfehler').hidden=false;return}
+  $('abgemeldet').hidden=false;weiter()
+}
+if(new URLSearchParams(location.search).has('zurueck')){$('zurueck').hidden=false;history.replaceState(null,'','/')}
 fetch('/status').then(r=>r.json()).then(s=>{if(s.user)zeige(s);else weiter()}).catch(()=>fehler('Gerade nicht möglich.'))
 </script>`
