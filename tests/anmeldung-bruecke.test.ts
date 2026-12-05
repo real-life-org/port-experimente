@@ -6,8 +6,10 @@ import { join } from 'node:path'
 import { createHolder, seedKeys } from 'rltp-login'
 import { fetchSend, limitedTransport } from 'rltp-login/login'
 import { InMemoryStore } from 'rltp-login/testing'
-import { BRIDGE_TIMES, usernameOf } from '../src/lab/anmeldung/bridge'
-import { initBridge, mainBridge, oidcKeyPathOf } from '../src/lab/anmeldung/run'
+import { BRIDGE_TIMES, serveBridge, usernameOf } from '../src/lab/anmeldung/bridge'
+import { readSecret } from '../src/lab/anmeldung/keys'
+import { dbPathOf, initBridge, mainBridge, oidcKeyPathOf } from '../src/lab/anmeldung/run'
+import { openService } from '../src/lab/anmeldung/service'
 import { APP_LINK } from '../src/lab/anmeldung/service'
 
 // The bridge (src/lab/anmeldung/bridge.ts) over real HTTP on 127.0.0.1: a client that does what an
@@ -175,13 +177,17 @@ test('one request ends once: of two confirmed attempts the first login makes the
     if (!o.ok) throw new Error(o.reason)
     expect((await w.login!.confirm(o.request)).ok).toBe(true)
   }
+  const held = new Map(b.jar)
   const won = await (await b.get(`/status?vorgang=${second.vorgang}`)).json() as { weiter: string }
   const late = await (await b.get(`/status?vorgang=${first.vorgang}`)).json()
   expect(late).toEqual({ over: true })
   const tokens = await (await exchange(codeOf(won.weiter, r.state), r.verifier)).json() as { id_token: string }
   expect((await checked(tokens.id_token)).name).toBe('Zweite')
-  // and nothing begins for a transaction that ended
+  // and nothing begins for a transaction that ended, also for a browser that kept its cookie
   expect([(await b.post('/start', { geraet: 'anderes', t: r.t })).status, (await b.post('/abbrechen-anmeldung', { t: r.t })).status]).toEqual([409, 409])
+  const kept = browser()
+  for (const [k, v] of held) kept.jar.set(k, v)
+  expect([(await kept.post('/start', { geraet: 'anderes', t: r.t })).status, (await kept.post('/abbrechen-anmeldung', { t: r.t })).status]).toEqual([409, 409])
 })
 
 test('a code is exchanged once, by the client, with its secret, the registered address and the proof; what is wrong uses nothing up; a second exchange ends the first token', async () => {
@@ -265,15 +271,87 @@ test('a transaction is the browser’s that began it: another browser begins no 
     expect([res.status, await res.json()]).toEqual([409, { error: 'over' }])
   }
   expect((await b.post('/abbrechen-anmeldung', { t: r.t }, 'https://anderswo.example')).status).toBe(403)
+  // nor does a cookie of the transaction's name with a secret of the stranger's own
+  const forger = browser()
+  forger.jar.set(`__Host-t_${r.t}`, 'AAAAAAAAAAAAAAAAAAAAAA')
+  expect([(await forger.post('/start', { geraet: 'anderes', t: r.t })).status, (await forger.post('/abbrechen-anmeldung', { t: r.t })).status]).toEqual([409, 409])
   // a stranger with the name of one of its attempts gets nothing
   const r2 = r
   const start = await (await b.post('/start', { geraet: 'anderes', t: r2.t })).json() as { vorgang: string }
   expect(await (await stranger.get(`/status?vorgang=${start.vorgang}`)).json()).toEqual({})
+  // the person gives the request up while an attempt of it is open; a confirmation that comes after it makes no code
+  const open = await (await b.post('/start', { geraet: 'anderes', t: r2.t })).json() as { link: string, vorgang: string }
   const gone = await b.post('/abbrechen-anmeldung', { t: r2.t })
+  const late = await wallet(27)
+  const lo = await late.login!.open(open.link)
+  if (!lo.ok) throw new Error(lo.reason)
+  expect((await late.login!.confirm(lo.request)).ok).toBe(true)
+  expect(await (await b.get(`/status?vorgang=${open.vorgang}`)).json()).toEqual({ over: true })
   const to = new URL((await gone.json() as { weiter: string }).weiter)
   expect([to.origin + to.pathname, to.searchParams.get('error'), to.searchParams.get('state')]).toEqual([CLIENT.redirect, 'access_denied', r2.state])
   expect(b.jar.has(`__Host-t_${r2.t}`)).toBe(false)
   expect((await b.post('/start', { geraet: 'anderes', t: r2.t })).status).toBe(409)
+})
+
+test('the times: a request waits ten minutes for the person, a code a minute for its exchange, an access token five minutes', async () => {
+  // a bridge whose clock the test moves (the service's and the bridge's are one)
+  const made = await bridge('times')
+  await made.close()
+  let now = Date.now()
+  const clock = (): number => now
+  const opened = await openService({ publicOrigin: ORIGIN, did: made.did, secret: readSecret(made.env.SECRET_FILE), dbPath: dbPathOf(made.env.DATA_DIR), now: clock })
+  const s = await serveBridge({ service: opened.service, publicOrigin: ORIGIN, now: clock }, { clientId: CLIENT.id, clientSecret: CLIENT.secret, redirectUri: CLIENT.redirect, signingKeyPem: readFileSync(oidcKeyPathOf(made.env.DATA_DIR), 'utf8'), store: opened.store })
+  closers.push(() => new Promise<void>((done) => { s.server.close(() => { opened.close(); done() }); s.server.closeAllConnections() }))
+  const base = `http://127.0.0.1:${s.port}`
+  const b = browser(base)
+  const one = async (seed: number) => {
+    const r = await begun(b)
+    const start = await (await b.post('/start', { geraet: 'anderes', t: r.t })).json() as { link: string, vorgang: string }
+    const laid: typeof fetch = (input, init) => fetch(base + String(input).slice(ORIGIN.length), { ...init, headers: { ...(init?.headers as Record<string, string>), Origin: 'https://web-of-trust.de' } })
+    const w = await createHolder({ store: new InMemoryStore(), keys: seedKeys(new Uint8Array(64).fill(seed)) }, { login: { transport: limitedTransport(fetchSend(laid)), now: clock, appLink: APP_LINK } })
+    const o = await w.login!.open(start.link)
+    if (!o.ok) throw new Error(o.reason)
+    expect((await w.login!.confirm(o.request)).ok).toBe(true)
+    return { r, start }
+  }
+  // the code: good in its last millisecond, not after it
+  for (const [after, status] of [[59_999, 200], [60_000, 400]] as const) {
+    const { r, start } = await one(30 + status)
+    const code = codeOf((await (await b.get(`/status?vorgang=${start.vorgang}`)).json() as { weiter: string }).weiter, r.state)
+    now += after
+    const res = await exchange(code, r.verifier, { base })
+    expect(res.status, `a code after ${after} ms`).toBe(status)
+    if (status !== 200) continue
+    // the access token: five minutes from the exchange
+    const { access_token: token } = await res.json() as { access_token: string }
+    now += 299_999
+    expect((await userinfo(token, base)).status).toBe(200)
+    now += 1
+    expect((await userinfo(token, base)).status).toBe(401)
+  }
+  // the request: an attempt begun shortly before its ten minutes end is confirmed after them: that login
+  // makes no code, and nothing begins for the request any more
+  const r = await begun(b)
+  now += 590_000
+  const start = await (await b.post('/start', { geraet: 'anderes', t: r.t })).json() as { link: string, vorgang: string }
+  const laid: typeof fetch = (input, init) => fetch(base + String(input).slice(ORIGIN.length), { ...init, headers: { ...(init?.headers as Record<string, string>), Origin: 'https://web-of-trust.de' } })
+  const w = await createHolder({ store: new InMemoryStore(), keys: seedKeys(new Uint8Array(64).fill(40)) }, { login: { transport: limitedTransport(fetchSend(laid)), now: clock, appLink: APP_LINK } })
+  const o = await w.login!.open(start.link)
+  if (!o.ok) throw new Error(o.reason)
+  now += 9_999                                         // the request's last millisecond
+  expect((await w.login!.confirm(o.request)).ok).toBe(true)
+  now += 1
+  expect(await (await b.get(`/status?vorgang=${start.vorgang}`)).json()).toEqual({ over: true })
+  expect((await b.post('/start', { geraet: 'anderes', t: r.t })).status).toBe(409)
+  // and in its last millisecond a login still makes the code
+  const r2 = await begun(b)
+  now += 590_000
+  const s2 = await (await b.post('/start', { geraet: 'anderes', t: r2.t })).json() as { link: string, vorgang: string }
+  const o2 = await w.login!.open(s2.link)
+  if (!o2.ok) throw new Error(o2.reason)
+  expect((await w.login!.confirm(o2.request)).ok).toBe(true)
+  now += 9_999
+  expect(await (await b.get(`/status?vorgang=${s2.vorgang}`)).json()).toHaveProperty('weiter')
 })
 
 test('discovery and the keys say what the bridge does; the signing key is made once, kept, and only its public part is served', async () => {
@@ -289,6 +367,8 @@ test('discovery and the keys say what the bridge does; the signing key is made o
   expect(await initBridge(S.env)).toBe(DID)
   expect(readFileSync(path, 'utf8')).toBe(pem)
   // what a start needs is asked before anything listens
+  writeFileSync(join(dir, 'client-short'), 'kurz\n')
+  await expect(mainBridge({ ...S.env, OIDC_CLIENT_SECRET_FILE: join(dir, 'client-short') })).rejects.toThrow('fewer than 32')
   for (const [env, why] of [[{ ...S.env, OIDC_CLIENT_ID: '' }, /OIDC_CLIENT_ID/], [{ ...S.env, DATA_DIR: join(dir, 'data-none') }, /signing key/], [{ ...S.env, OIDC_REDIRECT_URI: 'http://sso.example/cb' }, /https/]] as const) {
     await expect(mainBridge(env)).rejects.toThrow(why)
   }

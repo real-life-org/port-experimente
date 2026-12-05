@@ -148,12 +148,77 @@ container by itself. The volume and `secret` are backed up together (see "The ke
 The app speaks this form from web-of-trust#579 on. An app of the earlier form (3.3.1 and before) cannot
 log in here, and one endpoint cannot serve both forms.
 
+## The bridge
+
+`bridge.ts`: the same login with the app, handed on as OpenID Connect to one client, an identity provider
+that takes the bridge as a source (Authentik's OpenID Connect source is the one it is built against). The
+bridge is a service of its own with a DID of its own: for the app, the bridge is the service a person
+logs into, and the client gets the same identifier for the same person at every login. Which `sub` a
+service behind the client sees is the client's matter.
+
+```
+browser ─▶ client ─▶ /authorize ─▶ the page (QR code / button) ─▶ the app confirms
+browser ◀─ client ◀─ redirect with a code ◀─ the library handed a login out
+          client ─▶ /token (code, its secret, the PKCE proof) ─▶ ID token and access token
+          client ─▶ /userinfo (access token) ─▶ sub, name, preferred_username, picture
+```
+
+The login with the app is shared with the demo (`http.ts`: the wallet's exchanges, the attempts, their
+binding to a browser); what a login is good for is a front of its own (`Front`): the demo makes a
+session of it, the bridge a code for its client.
+
+| Route | |
+|---|---|
+| `GET /.well-known/openid-configuration`, `GET /jwks` | discovery and the public key of the ID tokens |
+| `GET`, `POST /authorize` | the client's request; then the page at `/?t=<transaction>` |
+| `POST /token` | the code for an ID token and an access token (`client_secret_basic`, PKCE S256) |
+| `GET`, `POST /userinfo` | the same claims, for the access token |
+| `POST /abbrechen-anmeldung` | the person gives the request up: back to the client with `access_denied` |
+
+What holds:
+
+- **One request of the client is one transaction, and it ends once:** with the first login one of its
+  attempts brings (the page renews its QR code, so there may be several), with the person giving it up,
+  or with its time (ten minutes). The end and the code are written in one step; a later login of another
+  attempt makes no second code.
+- **A code** goes to the one registered `redirect_uri` and nowhere else, is good for a minute and for one
+  exchange: by the client with its secret, the same `redirect_uri` and the PKCE proof. PKCE with S256 is
+  required (Authentik's source has it off by default: it is switched on in the source's settings). What
+  is wrong uses nothing up. A second exchange is refused, and the access token of the first is good no
+  more; an ID token already handed out stays valid for its five minutes, and a session the client made is
+  the client's.
+- **`sub` is the person's DID** as the library handed it out, in the ID token and at `/userinfo` alike
+  (Authentik asks `/userinfo` first). The bridge gives no identifier of its own. `name` and `picture` go
+  along where the person gave them. `preferred_username` is a proposal for the client's account
+  (`usernameOf`): the name in a plain form with a short piece of the identifier, or a neutral one, so
+  that the client need not ask and two people of one name do not collide. Nothing else is given: no
+  e-mail address, no group, whatever the scope asks.
+- **A request that is not the registered client's stays at the bridge.** Every other fault of a request
+  goes back to the registered address with `error` and the request's `state`.
+- **Not there, and said so:** no `auth_time` (the library does not hand out when a login was admitted),
+  so `max_age` and `prompt=login` are refused; `prompt=none` is `login_required`; there is no session at
+  the bridge, every login goes through the app once. `nonce` is taken where it is sent and not required.
+- **What the bridge keeps:** rows of a transaction, a code and an access token in the service's store
+  (codes and tokens as hashes), each with its end. About a person nothing beyond what the library keeps.
+- The ID tokens are signed with RS256 under a key of the bridge's own (`oidc-key.pem` beside the store,
+  made once by `bruecke-init`), apart from the keys of the service's DID.
+
+Running it: the environment of the demo, and `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET_FILE` (at least 32
+characters), `OIDC_REDIRECT_URI`, optionally `BRIDGE_NAME` (the name the page shows). `node
+bruecke-init.mjs` once, then `node bruecke.mjs`. The image holds both beside the demo's commands.
+
+Not tested: a real Authentik in front of it.
+
 ## Tests
 
 - `tests/anmeldung-store.test.ts`: the store against the library's `loginStoreContract` on connections of
   their own to one file, and against the database itself: a lock another connection holds, a commit that
   ends in each of the three ways (seen from a second connection), a rollback that fails, a change that
   throws, the sweep's prefix.
+- `tests/anmeldung-bruecke.test.ts`: the bridge over real HTTP, with a client that does what an OpenID
+  Connect source does, browsers with their cookies and the library's wallet: both ways; one request with
+  two confirmed attempts; a code exchanged once and only rightly; requests that are not the client's; a
+  transaction and its browser; the three times, each at its last millisecond; discovery and the key.
 - `tests/anmeldung-dienst.test.ts`: the service over real HTTP on 127.0.0.1. The library's own wallet
   (`createHolder` with `login`, its `limitedTransport`) logs in on both ways; the service calls itself
   `https://dienst.example`, and only the `fetch` handed to the wallet's transport lays that origin on the
