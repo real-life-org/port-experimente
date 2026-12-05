@@ -65,6 +65,8 @@ import { pageOf } from './page'
 export const BRIDGE_TIMES = Object.freeze({ transaction: 10 * 60_000, code: 60_000, token: 5 * 60_000 })
 const TX = '__Host-t_'
 const TOKEN = /^[A-Za-z0-9_-]{1,64}$/
+/** a code and an access token: the transaction's name, then 32 random bytes */
+const NAMED = /^([A-Za-z0-9_-]{1,64})\.([A-Za-z0-9_-]{44})$/
 /** RFC 7636: a code challenge and a verifier are 43 to 128 unreserved characters */
 const PKCE = /^[A-Za-z0-9._~-]{43,128}$/
 /** the S256 challenge of any verifier: 32 bytes in base64url (the last character carries four bits) */
@@ -116,11 +118,12 @@ export function usernameOf (did: string, name?: string): string {
 /** under which registration a row was made: its generation (`registrationOf`). A row of another
  *  generation is nobody's any more, also where the registration it was made under comes back */
 type Asked = { gen: number }
-/** `code`: once done, the hash of the code that was made (the row its exchange is one step on) */
-type Tx = Asked & { binding: string, scope: string, state: string | null, nonce: string | null, challenge: string, expires: number, status: 'open' | 'done' | 'denied' | 'expired', code?: string }
-/** a code and the access token its exchange gave, in one row: `expires` is the row's end (the code's, then
- *  the token's), `token` the hash of the access token once the code was exchanged */
-type Code = Asked & { scope: string, did: string, name: string | null, picture: string | null, nonce: string | null, challenge: string, codeExpires: number, expires: number, token: string | null, tokenExpires: number | null, revoked: boolean }
+type Tx = Asked & { binding: string, scope: string, state: string | null, nonce: string | null, challenge: string, expires: number, status: 'open' | 'done' | 'denied' | 'expired' }
+/** The code of a transaction and the access token its exchange gave, in one row, named after the
+ *  transaction: `code` is the hash of the code that is good now, `expires` the row's end (the code's, then
+ *  the token's), `token` the hash of the access token once the code was exchanged. A code and an access
+ *  token are written `<transaction>.<random>`: each names its row, so a step on it needs no look before */
+type Code = Asked & { code: string, scope: string, did: string, name: string | null, picture: string | null, nonce: string | null, challenge: string, codeExpires: number, expires: number, token: string | null, tokenExpires: number | null, revoked: boolean }
 const isRow = <T>(v: unknown): v is T => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 /** The claims a client gets of a person, by the one rule for both places they are given at. */
@@ -241,7 +244,8 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, registered: Promise<nu
     // and the address is the registered one only while the store holds this registration: before anything
     // is sent there, whatever the answer. Where the store cannot say, nothing is sent there either
     let registeredNow: boolean
-    try { registeredNow = await current() } catch { t.html(res, 503, '<!doctype html><html lang="de"><meta charset="utf-8"><title>Anmeldung nicht möglich</title><p>Die Anmeldung ist gerade nicht möglich. Versuche es gleich noch einmal.</p>', t.NO_STORE); return }
+    const unavailable = (): void => t.html(res, 503, '<!doctype html><html lang="de"><meta charset="utf-8"><title>Anmeldung nicht möglich</title><p>Die Anmeldung ist gerade nicht möglich. Versuche es gleich noch einmal.</p>', t.NO_STORE)
+    try { registeredNow = await current() } catch { unavailable(); return }
     if (!registeredNow) { foreign(); return }
     const state = q.has('state') ? one('state') : null
     const refuse = (error: string): void => t.send(res, 303, { Location: backWith({ error, state: state !== null && state.length <= STATE_MAX ? state : null }), ...t.NO_STORE })
@@ -278,7 +282,13 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, registered: Promise<nu
     if (began === 'stale') { foreign(); return }
     // the client is known and its address was the registered one a moment ago: a fault of the store is
     // told there, with the state
-    if (began === 'failed') { refuse('server_error'); return }
+    // (where the store still holds this registration: asked again, because the fault came after the look)
+    if (began === 'failed') {
+      let still = false
+      try { still = await current() } catch { /* the store cannot say */ }
+      if (still) refuse('server_error'); else unavailable()
+      return
+    }
     if (began === 'full') { refuse('temporarily_unavailable'); return }
     t.send(res, 303, { Location: `/?t=${id}`, ...t.NO_STORE, 'Set-Cookie': [t.cookie(TX + id, secret, BRIDGE_TIMES.transaction / 1000)] })
   }
@@ -287,15 +297,15 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, registered: Promise<nu
   /** The one step that ends a transaction with a login: the code's row and the end, together, where the
    *  transaction is open at the time of the step. Answers the code, or null. */
   const finish = async (id: string, handed: Handed): Promise<{ code: string, state: string | null } | null> => {
-    const code = t.fresh() + t.fresh()
-    const txKey = rowOf('tx', id), codeKey = rowOf('code', sha(code))
+    const code = `${id}.${t.fresh()}${t.fresh()}`
+    const txKey = rowOf('tx', id), codeKey = rowOf('code', id)
     const ended = await step<{ state: string | null } | null>([txKey, codeKey], null, (rows, at, { asked, theirs }) => {
       const tx = rows.get(txKey)
       if (!isRow<Tx>(tx) || !theirs(tx) || tx.status !== 'open' || rows.has(codeKey)) return { result: null }
       // a transaction seen run out is ended for good
       if (tx.expires <= at) return { write: { [txKey]: { ...tx, status: 'expired' } }, result: null }
-      const row: Code = { ...asked, scope: tx.scope, did: handed.did, name: handed.name ?? null, picture: handed.picture ?? null, nonce: tx.nonce, challenge: tx.challenge, codeExpires: at + BRIDGE_TIMES.code, expires: at + BRIDGE_TIMES.code, token: null, tokenExpires: null, revoked: false }
-      return { write: { [txKey]: { ...tx, status: 'done', code: sha(code) }, [codeKey]: row }, result: { state: tx.state } }
+      const row: Code = { ...asked, code: sha(code), scope: tx.scope, did: handed.did, name: handed.name ?? null, picture: handed.picture ?? null, nonce: tx.nonce, challenge: tx.challenge, codeExpires: at + BRIDGE_TIMES.code, expires: at + BRIDGE_TIMES.code, token: null, tokenExpires: null, revoked: false }
+      return { write: { [txKey]: { ...tx, status: 'done' }, [codeKey]: row }, result: { state: tx.state } }
     })
     return ended ? { code, state: ended.state } : null
   }
@@ -312,19 +322,20 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, registered: Promise<nu
     if (from !== undefined && from !== 'same-origin') return null
     const binding = heldFor(req, id)
     if (binding === null) return null
-    const txKey = rowOf('tx', id)
-    // which code the transaction made is read first, to name its row; the step judges by what it finds then
+    const txKey = rowOf('tx', id), codeKey = rowOf('code', id)
+    // a page asks every other second: while the transaction has made no code, a look says so without a
+    // step. (Only "not yet" is taken from the look; everything else is judged in the step)
     const seen = await store.read(txKey)
-    if (!isRow<Tx>(seen) || seen.status !== 'done' || typeof seen.code !== 'string') return null
-    const code = t.fresh() + t.fresh()
-    const oldKey = rowOf('code', seen.code), newKey = rowOf('code', sha(code))
-    const led = await step<{ state: string | null } | null>([txKey, oldKey, newKey], null, (rows, at, { asked, theirs }) => {
-      const tx = rows.get(txKey), old = rows.get(oldKey)
-      if (!isRow<Tx>(tx) || !theirs(tx) || tx.binding !== binding || tx.status !== 'done' || tx.code !== seen.code) return { result: null }
-      if (!isRow<Code>(old) || !theirs(old) || old.token !== null || rows.has(newKey)) return { result: null }
+    if (!isRow<Tx>(seen) || seen.status !== 'done') return null
+    const code = `${id}.${t.fresh()}${t.fresh()}`
+    const led = await step<{ state: string | null } | null>([txKey, codeKey], null, (rows, at, { theirs }) => {
+      const tx = rows.get(txKey), row = rows.get(codeKey)
+      if (!isRow<Tx>(tx) || !theirs(tx) || tx.binding !== binding || tx.status !== 'done') return { result: null }
+      if (!isRow<Code>(row) || !theirs(row) || row.token !== null) return { result: null }
       // a code seen run out is gone for good
-      if (old.codeExpires <= at) return { write: { [oldKey]: null }, result: null }
-      return { write: { [txKey]: { ...tx, code: sha(code) }, [oldKey]: null, [newKey]: old }, result: { state: tx.state } }
+      if (row.codeExpires <= at) return { write: { [codeKey]: null }, result: null }
+      // whichever code was good before (two askings may overlap): this one is good from now, and no other
+      return { write: { [codeKey]: { ...row, code: sha(code) } }, result: { state: tx.state } }
     })
     return led === null ? null : backWith({ code, state: led.state })
   }
@@ -352,16 +363,17 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, registered: Promise<nu
     const one = (name: string): string | null => (form.getAll(name).length === 1 ? form.get(name) : null)
     if (one('grant_type') !== 'authorization_code') { oauth(res, 400, 'unsupported_grant_type'); return }
     const code = one('code'), verifier = one('code_verifier')
-    if (code === null || !TOKEN.test(code) || verifier === null || !PKCE.test(verifier) || one('redirect_uri') !== cfg.redirectUri) { oauth(res, 400, 'invalid_grant'); return }
+    const named = NAMED.exec(code ?? '')
+    if (code === null || named === null || verifier === null || !PKCE.test(verifier) || one('redirect_uri') !== cfg.redirectUri) { oauth(res, 400, 'invalid_grant'); return }
 
-    const codeHash = sha(code)
-    const codeKey = rowOf('code', codeHash)
-    // the access token names the row it belongs to (the code's hash, not the code), then 32 random bytes
-    const access = `${codeHash}.${t.fresh()}${t.fresh()}`
+    const codeKey = rowOf('code', named[1]!)
+    // the access token names the row it belongs to as the code did, then 32 random bytes of its own
+    const access = `${named[1]}.${t.fresh()}${t.fresh()}`
     // one step on the code's row: the exchange, or the refusal, or the end of a token given before
     const row = await step<Code | null>([codeKey], null, (rows, at, { asked, theirs }) => {
       const row = rows.get(codeKey)
-      if (!isRow<Code>(row) || !theirs(row)) return { result: null }
+      // a code that is not the one good now (never made, or replaced for a browser that asked again) is none
+      if (!isRow<Code>(row) || !theirs(row) || !same(row.code, sha(code))) return { result: null }
       // the proof for this very code comes first: a wrong one uses nothing up and ends nothing
       if (sha256u(verifier) !== row.challenge) return { result: null }
       // exchanged before: refused, and the access token of the first exchange is good no more
@@ -380,7 +392,7 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, registered: Promise<nu
 
   // ── /userinfo ───────────────────────────────────────────────────────────
   const userinfo = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
-    const bearer = /^[Bb][Ee][Aa][Rr][Ee][Rr] ([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{44})$/.exec(req.headers.authorization ?? '')
+    const bearer = /^[Bb][Ee][Aa][Rr][Ee][Rr] ([A-Za-z0-9_-]{1,64})\.([A-Za-z0-9_-]{44})$/.exec(req.headers.authorization ?? '')
     const refuse = (): void => oauth(res, 401, 'invalid_token', { 'WWW-Authenticate': 'Bearer error="invalid_token"' })
     if (!bearer) { refuse(); return }
     const codeKey = rowOf('code', bearer[1]!)
@@ -424,13 +436,23 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, registered: Promise<nu
       if (await onOpen(req, id, false) === null) { t.json(res, 409, { error: 'over' }); return 'refused' }
       return { belongs: id }
     },
+    // The attempt is linked to its transaction in one step with the look whether that one is still open
+    // (it may have been given up, or run out, while the library made the attempt): where it is not, no
+    // link is written and the shared part gives the attempt up and tells the page
     began: async (attempt, belongs) => {
-      if (belongs === null) throw new Error('bridge: an attempt without a transaction')
-      const key = rowOf('attempt', attempt)
-      // the attempt's link lives as long as a login of it may still be taken
-      const written = await step<boolean>([key], false, (_rows, at) => ({ write: { [key]: { tx: belongs, expires: at + BRIDGE_TIMES.transaction + 11 * 60_000 } }, result: true }))
-      if (!written) throw new Error('bridge: the registration changed')
+      if (belongs === null || !TOKEN.test(belongs)) return false
+      const key = rowOf('attempt', attempt), txKey = rowOf('tx', belongs)
+      return step<boolean>([key, txKey], false, (rows, at, { theirs }) => {
+        const tx = rows.get(txKey)
+        if (!isRow<Tx>(tx) || !theirs(tx) || tx.status !== 'open') return { result: false }
+        if (tx.expires <= at) return { write: { [txKey]: { ...tx, status: 'expired' } }, result: false }
+        // the attempt's link lives as long as a login of it may still be taken
+        return { write: { [key]: { tx: belongs, expires: at + BRIDGE_TIMES.transaction + 11 * 60_000 } }, result: true }
+      })
     },
+    // a login is taken out of the library only by the process of the registration that stands: one that
+    // was replaced would use it up and could make nothing of it
+    mayTake: () => current().catch(() => false),
     // no session here. Where the page names its transaction and that one made its code already, the
     // browser is led on again (the answer that did it the first time may not have arrived); else the
     // shared part goes on and asks the library for the attempt

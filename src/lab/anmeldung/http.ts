@@ -126,8 +126,12 @@ export interface Front {
   /** the page asks to begin an attempt: what it will belong to (a text the front knows), or `refused` where
    *  the front has answered itself */
   begin(req: IncomingMessage, res: ServerResponse, form: URLSearchParams): Promise<{ belongs: string | null } | 'refused'>
-  /** an attempt began, before the browser hears of it */
-  began(attempt: string, belongs: string | null): void | Promise<void>
+  /** an attempt began, before the browser hears of it: false where it belongs to nothing any more (the
+   *  attempt is then given up, and the page is told that the login is over) */
+  began(attempt: string, belongs: string | null): boolean | Promise<boolean>
+  /** whether this front may take a login out of the library now. Asked before a login is collected or
+   *  redeemed: what the library hands out it hands out once */
+  mayTake(): boolean | Promise<boolean>
   /** GET /status, before anything is collected: true where the front has answered */
   status(req: IncomingMessage, res: ServerResponse, url: URL): boolean | Promise<boolean>
   /** the library handed a login out for `attempt`; `clear` is the Set-Cookie that ends the attempt's cookie */
@@ -168,7 +172,8 @@ function demoFront (t: Tools): { front: Front, sessions: () => number } {
   const front: Front = {
     page: (_req, res) => t.html(res, 200, PAGE, t.NO_STORE),
     begin: async () => ({ belongs: null }),
-    began: () => undefined,
+    began: () => true,
+    mayTake: () => true,
     status: (req, res) => {
       const login = signedIn(req)
       if (login) t.json(res, 200, login)
@@ -358,7 +363,12 @@ export async function serveWith (opts: ServeOptions, makeFront: (tools: Tools) =
         json(res, status, { error })
         return
       }
-      await front.began(started.attempt, asked.belongs)
+      // what the attempt belongs to may have ended while the library made it: then nobody gets its link
+      let linked = false
+      try { linked = await front.began(started.attempt, asked.belongs) } finally {
+        if (!linked) await service.forget(started.attempt, { binding: bindingOf(secret) }).catch(() => undefined)
+      }
+      if (!linked) { json(res, 409, { error: 'over' }); return }
       // the cookie outlives the request's window by the time an admitted login waits to be taken
       const lifeS = (started.expiresAt - now() + (same ? CODE_LIFETIME_MS : PICKUP_LIFETIME_MS)) / 1000 + 5
       const cookies = [cookie((same ? RETURNING : BINDING) + started.attempt, secret, lifeS)]
@@ -382,6 +392,8 @@ export async function serveWith (opts: ServeOptions, makeFront: (tools: Tools) =
       const attempt = url.searchParams.get('vorgang') ?? ''
       const secret = TOKEN.test(attempt) ? cookieOf(req, BINDING + attempt) : null
       if (secret === null || !TOKEN.test(secret)) { json(res, 200, {}); return }
+      // not this process's to take: the attempt stays as it is, and the page asks again
+      if (!(await front.mayTake())) { json(res, 200, { pending: true }); return }
       const r = await service.collect(attempt, { binding: bindingOf(secret) })
       if (r.kind === 'login') { await front.login(res, r, attempt, 'collect', cookie(BINDING + attempt, '', 0)); return }
       if (r.kind === 'pending') { json(res, 200, { pending: true, ...(r.notice === 'user_cancelled' ? { cancelled: true } : {}) }); return }
@@ -391,6 +403,8 @@ export async function serveWith (opts: ServeOptions, makeFront: (tools: Tools) =
     }
     if (req.method === 'GET' && path === LOGIN_PATHS.return) {
       const code = url.searchParams.get('response_code') ?? ''
+      // not this process's to take: the code stays in the address and unused, for the next try
+      if (!(await front.mayTake())) { send(res, 503, { ...NO_STORE, 'Retry-After': '1' }); return }
       // the code is offered to the attempts this browser began; the one it is for takes it, the others
       // refuse it and use nothing up. A fault is answered like every other case
       for (const held of attemptsOf(req).slice(-RETURN_TRIES)) {

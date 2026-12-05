@@ -114,7 +114,10 @@ one) changes what `/jwks` serves, and a client can check no ID token signed with
 five minutes). It is a private key, like the secret: whoever reads it can sign ID tokens in the bridge's
 name. A copy is kept where only the operator reads it (encrypted, or on a medium of its own), and after
 a restore the file is the service's user's alone again before the bridge starts (`chmod 600`, the owner
-the one the container runs as), as `bruecke-init` made it.
+the one the container runs as), as `bruecke-init` made it. Where only the key is missing after a
+restore, `bruecke-init` makes it: run it with the store and the secret restored and with `SERVICE_DID`
+set to the DID that stands. It then opens the store as it is and makes nothing but the key. (Without
+`SERVICE_DID` it would try to make the store and stop, because one is there.)
 
 ## The store
 
@@ -270,6 +273,19 @@ answer that leads on (it runs out with the transaction's time): a browser that g
 answer and not its body asks again as it is. Only the page's own asking is led on: a request that
 another site makes the browser send (`Sec-Fetch-Site` other than `same-origin`) is not, so nobody else
 can use a code up.
+
+A code and an access token are written `<transaction>.<random>`: each names the one row of its
+transaction, so the bridge reads nothing ahead of a step to find it, and askings that overlap (a page
+loaded again while the poll of the page before is under way) are all led on: the code of the one that
+came last is the good one.
+
+An attempt is linked to its request in one step with the look whether the request is still open. Where
+it was given up or ran out while the library made the attempt, no link goes to the browser, the attempt
+is given up, and the page is told that the login is over.
+
+A login is taken out of the library (which hands it out once) only by the process of the registration
+that stands; a replaced one answers a poll with "pending" and a way back with 503, and uses nothing up.
+The look and the taking are two steps (the library's is its own).
 
 If the store fails after the library handed a login out, that attempt cannot be taken again, and the
 request is as it was (or, where the answer of the store was lost, has its code already). The browser is

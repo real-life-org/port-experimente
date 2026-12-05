@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { createHash, randomBytes } from 'node:crypto'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync, statSync } from 'node:fs'
-import { connect, createServer } from 'node:net'
+import { subscribe, unsubscribe } from 'node:diagnostics_channel'
+import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createHolder, seedKeys } from 'rltp-login'
@@ -100,6 +101,8 @@ async function confirmedQr (b: ReturnType<typeof browser>, t: string, w: Awaited
   expect((await w.login!.confirm(o.request)).ok).toBe(true)
   return { started, answer: await (await b.get(`/status?vorgang=${started.vorgang}`)).json() as { weiter?: string, over?: boolean } }
 }
+/** a code: the name of its transaction, then 32 random bytes */
+const CODE = /^[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{44}$/
 const codeOf = (weiter: string, state: string): string => {
   const u = new URL(weiter)
   expect(u.origin + u.pathname).toBe(CLIENT.redirect)
@@ -122,7 +125,7 @@ async function moved (name: string) {
   const made = await bridge(name)
   await made.close()
   // `broken`: the transaction is not written; `lost`: it is written, and its answer does not come
-  const at = { now: Date.now(), broken: (_keys: readonly string[]): boolean => false, lost: (_keys: readonly string[]): boolean => false, unread: false, gate: async (_keys: readonly string[]): Promise<void> => undefined }
+  const at = { now: Date.now(), broken: (_keys: readonly string[]): boolean => false, lost: (_keys: readonly string[]): boolean => false, unread: false, gate: async (_keys: readonly string[]): Promise<void> => undefined, afterStart: async (): Promise<void> => undefined, forgot: [] as string[] }
   const clock = (): number => at.now
   const opened = await openService({ publicOrigin: ORIGIN, did: made.did, secret: readSecret(made.env.SECRET_FILE), dbPath: dbPathOf(made.env.DATA_DIR), now: clock })
   const store: LoginStore = {
@@ -136,13 +139,20 @@ async function moved (name: string) {
     sweep: (prefix, now) => opened.store.sweep(prefix, now),
   }
   const pem = readFileSync(oidcKeyPathOf(made.env.DATA_DIR), 'utf8')
+  // the library's service, with a moment the test can use after an attempt was made and before the bridge
+  // hears of it, and a record of the attempts given up
+  const service: typeof opened.service = {
+    ...opened.service,
+    start: async (...a) => { const r = await opened.service.start(...a); await at.afterStart(); return r },
+    forget: async (...a) => { at.forgot.push(String(a[0])); return opened.service.forget(...a) },
+  }
   /** one more process on the same store, as it is when a second one is started beside the first */
   const beside = async (redirectUri: string, port = 0): Promise<string> => {
-    const more = await serveBridge({ service: opened.service, publicOrigin: ORIGIN, now: clock, port }, { clientId: CLIENT.id, clientSecret: CLIENT.secret, redirectUri, signingKeyPem: pem, store })
+    const more = await serveBridge({ service, publicOrigin: ORIGIN, now: clock, port }, { clientId: CLIENT.id, clientSecret: CLIENT.secret, redirectUri, signingKeyPem: pem, store })
     closers.push(() => new Promise<void>((done) => { more.server.close(() => done()); more.server.closeAllConnections() }))
     return `http://127.0.0.1:${more.port}`
   }
-  const s = await serveBridge({ service: opened.service, publicOrigin: ORIGIN, now: clock }, { clientId: CLIENT.id, clientSecret: CLIENT.secret, redirectUri: CLIENT.redirect, signingKeyPem: pem, store })
+  const s = await serveBridge({ service, publicOrigin: ORIGIN, now: clock }, { clientId: CLIENT.id, clientSecret: CLIENT.secret, redirectUri: CLIENT.redirect, signingKeyPem: pem, store })
   closers.push(() => new Promise<void>((done) => { s.server.close(() => { opened.close(); done() }); s.server.closeAllConnections() }))
   const base = `http://127.0.0.1:${s.port}`
   const b = browser(base)
@@ -255,8 +265,15 @@ test('the answer that leads the browser on is lost: the browser that began is le
   const second = codeOf(resumed.weiter, r.state)
   expect(second).not.toBe(headOnly)
   expect((await exchange(headOnly, r.verifier)).status).toBe(400)
+  // two askings at once (a page loaded again while the poll of the page before is still under way): both
+  // are led on, whichever comes first, and the code of the one that came last is the one that is good
+  const both = await Promise.all([again.get(poll), again.get(poll), again.get(`/status?t=${r.t}`)])
+  const codes = await Promise.all(both.map(async (res) => codeOf((await res.json() as { weiter: string }).weiter, r.state)))
+  expect(new Set(codes).size).toBe(3)
   const third = codeOf((await (await again.get(poll)).json() as { weiter: string }).weiter, r.state)
-  expect((await exchange(second, r.verifier)).status).toBe(400)
+  for (const earlier of [second, ...codes]) expect((await exchange(earlier, r.verifier)).status).toBe(400)
+  // a code is the transaction's name and what was drawn for it: another drawing under the same name is no code
+  expect((await exchange(`${third.split('.')[0]}.${'A'.repeat(44)}`, r.verifier)).status).toBe(400)
   const tokens = await exchange(third, r.verifier)
   expect(tokens.status).toBe(200)
   expect((await checked((await tokens.json() as { id_token: string }).id_token)).name).toBe('Hal')
@@ -650,7 +667,7 @@ test('the registered address keeps what it carries and carries nothing an answer
   const o = await w.login!.open(start.link)
   if (!o.ok) throw new Error(o.reason)
   expect((await w.login!.confirm(o.request)).ok).toBe(true)
-  expect((await (await b.get(`/status?vorgang=${start.vorgang}`)).json() as { weiter: string }).weiter).toMatch(new RegExp(`^${redirect.replace(/[.?+]/g, '\\$&')}&code=[A-Za-z0-9_-]{44}&state=${ok.state}$`))
+  expect((await (await b.get(`/status?vorgang=${start.vorgang}`)).json() as { weiter: string }).weiter).toMatch(new RegExp(`^${redirect.replace(/[.?+]/g, '\\$&')}&code=[A-Za-z0-9_-]{22}\\.[A-Za-z0-9_-]{44}&state=${ok.state}$`))
   // where the query begins and how it ends decides how what is added is joined
   for (const [registered, joined] of [['https://sso.example/cb?', 'https://sso.example/cb?error='], ['https://sso.example/cb?a=1&', 'https://sso.example/cb?a=1&error='], ['https://sso.example/cb?quelle=?', 'https://sso.example/cb?quelle=?&error='], ['https://sso.example/cb?a=b?c', 'https://sso.example/cb?a=b?c&error=']] as const) {
     const j = await bridge(`join-${createHash('sha256').update(registered).digest('hex').slice(0, 8)}`, { OIDC_REDIRECT_URI: registered })
@@ -692,7 +709,7 @@ test('a store that fails: a request is told so at the client’s address; after 
   expect(m.b.jar.has(`__Host-v_${qr.start.vorgang}`)).toBe(false)
   m.at.broken = () => false
   const next = await m.confirmed(81, 'anderes', qr.r)
-  expect(codeOf((await (await m.b.get(next.poll)).json() as { weiter: string }).weiter, qr.r.state)).toMatch(/^[A-Za-z0-9_-]{44}$/)
+  expect(codeOf((await (await m.b.get(next.poll)).json() as { weiter: string }).weiter, qr.r.state)).toMatch(CODE)
   // the code was written and the store's answer did not come: the page's next asking leads the browser on
   const unknown = await m.confirmed(88)
   m.at.lost = codeRows
@@ -711,13 +728,13 @@ test('a store that fails: a request is told so at the client’s address; after 
   expect([...m.b.jar.keys()].filter((k) => k.startsWith('__Host-g_'))).toEqual([])
   m.at.broken = () => false
   const again = await m.confirmed(82, 'gleich', same.r)
-  expect(codeOf((await m.b.get(again.back)).headers.get('location')!, same.r.state)).toMatch(/^[A-Za-z0-9_-]{44}$/)
+  expect(codeOf((await m.b.get(again.back)).headers.get('location')!, same.r.state)).toMatch(CODE)
   // and where the code was written after all, the page the browser lands on is led on
   const sameLost = await m.confirmed(96, 'gleich')
   m.at.lost = codeRows
   expect((await m.b.get(sameLost.back)).headers.get('location')).toBe(`/?t=${sameLost.r.t}&zurueck=offen`)
   m.at.lost = () => false
-  expect(codeOf((await (await m.b.get(`/status?t=${sameLost.r.t}`)).json() as { weiter: string }).weiter, sameLost.r.state)).toMatch(/^[A-Za-z0-9_-]{44}$/)
+  expect(codeOf((await (await m.b.get(`/status?t=${sameLost.r.t}`)).json() as { weiter: string }).weiter, sameLost.r.state)).toMatch(CODE)
   // a request that ended otherwise is said to be over, on both ways
   const ended = await m.confirmed(89)
   const other = await m.confirmed(90, 'gleich', ended.r)
@@ -751,9 +768,19 @@ test('a second process with another registration on the same store: the first on
   const exchanged = codeOf((await (await m.b.get(withToken.poll)).json() as { weiter: string }).weiter, withToken.r.state)
   const { access_token: token } = await (await exchange(exchanged, withToken.r.verifier, { base: m.base })).json() as { access_token: string }
   expect((await userinfo(token, m.base)).status).toBe(200)
-  // the second process starts, and the first goes on running
+  const sameDevice = await m.confirmed(97, 'gleich')
+  // the second process starts, and the first goes on running. It starts while the first begins a request,
+  // after the first's look at the registration, and the store then fails for the first: the fault is not
+  // sent to the address that is the registered one no more
   const other = 'https://anderer.example/callback'
-  const second = await m.beside(other)
+  let second = ''
+  m.at.gate = async (keys) => { if (keys.includes('bridge/started') && second === '') { second = 'starting'; second = await m.beside(other) } }
+  m.at.broken = (keys) => keys.includes('bridge/started')
+  const midway = await m.b.get(request().url)
+  expect([midway.status, midway.headers.get('location')]).toEqual([503, null])
+  m.at.gate = async () => undefined
+  m.at.broken = () => false
+  expect(second).toMatch(/^http:/)
   // the first begins nothing: its address is the registered one no more, so nothing is sent there
   // (also where the request has a fault of its own, which would be answered at the address)
   for (const asked of [request(), request({ prompt: 'none' }), request({ scope: 'profile' }), request({ response_type: 'token' })]) {
@@ -763,7 +790,12 @@ test('a second process with another registration on the same store: the first on
   // and ends nothing of what it began: no attempt, no code, no exchange, no claims, no giving up
   expect((await m.b.post('/start', { geraet: 'anderes', t: open.t })).status).toBe(409)
   expect((await m.b.post('/abbrechen-anmeldung', { t: open.t })).status).toBe(409)
-  expect(await (await m.b.get(waiting.poll)).json()).toEqual({ over: true })
+  // nor does it take a login out of the library, which hands one out once: the confirmed attempts stay
+  // as they are (the page goes on asking, the way back keeps its code and its cookie)
+  expect(await (await m.b.get(waiting.poll)).json()).toEqual({ pending: true })
+  expect(await (await m.b.get(waiting.poll)).json()).toEqual({ pending: true })
+  const held = await m.b.get(sameDevice.back)
+  expect([held.status, held.headers.get('location'), held.headers.getSetCookie()]).toEqual([503, null, []])
   expect(await (await m.b.get(withCode.poll)).json()).not.toHaveProperty('weiter')
   expect((await exchange(code, withCode.r.verifier, { base: m.base })).status).toBe(400)
   expect((await userinfo(token, m.base)).status).toBe(401)
@@ -771,21 +803,25 @@ test('a second process with another registration on the same store: the first on
   // the bridge, the start fails, and the registration that stands is as it was
   const port = await new Promise<number>((ok) => { const probe = createServer(); probe.listen(0, '127.0.0.1', () => { const at = (probe.address() as { port: number }).port; probe.close(() => ok(at)) }) })
   let release!: () => void
-  const held = new Promise<void>((ok) => { release = ok })
+  const gateHeld = new Promise<void>((ok) => { release = ok })
   let asked = 0
-  m.at.gate = async (keys) => { if (keys.length === 1 && keys[0] === 'bridge/registration') { asked++; await held; throw new Error('the store fails') } }
+  m.at.gate = async (keys) => { if (keys.length === 1 && keys[0] === 'bridge/registration') { asked++; await gateHeld; throw new Error('the store fails') } }
   const failing = m.beside('https://dritter.example/cb', port)
   failing.catch(() => undefined)
-  // the registration is asked for only once the bridge listens: from then on the request is sent, and the
-  // store is let go once the listener has it
+  // the registration is asked for only once the bridge listens. The request is sent then, and the store
+  // is let go once the listener has taken this very request (Node says so) and its handler ran on to
+  // where it waits for the registration
   await until('the start to ask for its registration', () => asked === 1)
-  const sockets = (): Promise<number> => new Promise((ok) => { const c = connect(port, '127.0.0.1', () => { c.destroy(); ok(1) }); c.on('error', () => ok(0)) })
-  expect(await sockets()).toBe(1)
-  const pendingRequest = fetch(`http://127.0.0.1:${port}${request({ redirect_uri: 'https://dritter.example/cb' }).url}`, { redirect: 'manual' })
-  // (the listener is given time to take the request before the store is let go. Were that too short, the
-  // request would meet a listener that ended, and this test would fail: it cannot pass for the wrong reason)
-  await new Promise((r) => setTimeout(r, 200))
-  release()
+  let taken = false
+  const seenByListener = (message: unknown): void => { const { request: incoming } = message as { request: { url?: string, socket: { localPort?: number } } }; if (incoming.socket.localPort === port && (incoming.url ?? '').startsWith('/authorize')) taken = true }
+  subscribe('http.server.request.start', seenByListener)
+  let pendingRequest: Promise<Response>
+  try {
+    pendingRequest = fetch(`http://127.0.0.1:${port}${request({ redirect_uri: 'https://dritter.example/cb' }).url}`, { redirect: 'manual' })
+    pendingRequest.catch(() => undefined)
+    await until('the listener to take the request', () => taken)
+    for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r))
+  } finally { unsubscribe('http.server.request.start', seenByListener); release() }
   await expect(failing).rejects.toThrow('the store fails')
   const answered = await pendingRequest
   expect([answered.status, answered.headers.get('location')]).toEqual([503, null])
@@ -888,4 +924,33 @@ test('the user name a client is proposed: plain, with a piece of the identifier,
   for (const name of [undefined, '', '   ', '😀', '---']) expect(usernameOf(did, name)).toMatch(/^wot-[0-9a-f]{10}$/)
   expect(usernameOf(did, 'x'.repeat(200)).length).toBeLessThanOrEqual(43)
   expect(BRIDGE_TIMES).toEqual({ transaction: 600_000, code: 60_000, token: 300_000 })
+})
+
+test('a request given up or run out while an attempt is made for it: no link for the wallet goes out, and the attempt is given up', async () => {
+  const m = await moved('midstart')
+  // the person gives the request up in another tab while the library makes the attempt
+  const r = await begun(m.b)
+  m.at.afterStart = async () => { m.at.afterStart = async () => undefined; expect((await m.b.post('/abbrechen-anmeldung', { t: r.t })).status).toBe(200) }
+  const jar = new Map(m.b.jar)
+  const start = browser(m.base)
+  for (const [k, v] of jar) start.jar.set(k, v)
+  const refused = await start.post('/start', { geraet: 'anderes', t: r.t })
+  expect([refused.status, await refused.json(), refused.headers.getSetCookie()]).toEqual([409, { error: 'over' }, []])
+  expect(m.at.forgot).toHaveLength(1)
+  // its time runs out meanwhile
+  const r2 = await begun(m.b)
+  m.at.afterStart = async () => { m.at.afterStart = async () => undefined; m.at.now += BRIDGE_TIMES.transaction }
+  const late = await m.b.post('/start', { geraet: 'gleich', t: r2.t })
+  expect([late.status, await late.json()]).toEqual([409, { error: 'over' }])
+  expect(m.at.forgot).toHaveLength(2)
+  m.at.now -= BRIDGE_TIMES.transaction
+  expect((await m.b.post('/start', { geraet: 'anderes', t: r2.t })).status).toBe(409)
+  // the link cannot be written: the attempt is given up too, and the page is told a fault
+  const r3 = await begun(m.b)
+  m.at.broken = (keys) => keys.some((k) => k.startsWith('bridge/attempt/'))
+  expect((await m.b.post('/start', { geraet: 'anderes', t: r3.t })).status).toBe(500)
+  expect(m.at.forgot).toHaveLength(3)
+  m.at.broken = () => false
+  expect((await m.b.post('/start', { geraet: 'anderes', t: r3.t })).status).toBe(200)
+  expect(m.at.forgot).toHaveLength(3)
 })
