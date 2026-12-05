@@ -87,15 +87,21 @@ const nur=id=>{for(const s of ['laden','qrbox','hierbox','drin','fehlerbox'])$(s
 const stopp=()=>{lauf++;clearInterval(poll);clearTimeout(erneuern)}
 const fehler=t=>{stopp();nur('fehlerbox');$('fehler').textContent=t}
 const weiter=()=>mobil?nur('hierbox'):qr()
-const post=(p,f)=>fetch(p,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(f).toString()})
+const post=(p,f,o)=>fetch(p,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(f).toString(),...(o||{})})
+// one exchange with its answer read, under one deadline: an answer or a body that does not come is given
+// up, and that is an error like any other (never an empty answer)
+async function binnen(ms,frage){
+  const ab=new AbortController(),zeit=setTimeout(()=>ab.abort(),ms)
+  try{const a=await frage(ab.signal);return {ok:a.ok,json:await a.json()}}finally{clearTimeout(zeit)}
+}
 const aufgeben=()=>{for(const v of offen)post('/abbrechen',{vorgang:v}).catch(()=>{});offen=[]}
 const HINWEIS='Der Code erneuert sich von selbst.'
 const GRUND={busy:'Gerade sind zu viele Anmeldungen offen. Versuche es gleich noch einmal.',ended:'Diese Seite nimmt keine Anmeldungen mehr an.'}
 async function beginnen(geraet){
-  const a=await post('/start',{geraet})
-  const r=await a.json().catch(()=>({}))
-  if(!a.ok)throw new Error(GRUND[r.error]||'Gerade nicht möglich.')
-  return r
+  let a
+  try{a=await binnen(10000,signal=>post('/start',{geraet},{signal}))}catch{throw new Error('Gerade nicht möglich.')}
+  if(!a.ok||!a.json||typeof a.json.link!=='string')throw new Error(GRUND[a.json&&a.json.error]||'Gerade nicht möglich.')
+  return a.json
 }
 // one start at a time: a second tap while one is under way begins nothing (two attempts of one tap
 // would leave the browser with the cookie of one and the app with the link of the other)
@@ -148,8 +154,7 @@ async function fragen(){
   for(const v of [...offen]){
     let s
     // an answer that does not come is given up, so that the next round asks again
-    const ab=new AbortController(),zeit=setTimeout(()=>ab.abort(),5000)
-    try{s=await (await fetch('/status?vorgang='+v,{signal:ab.signal})).json()}catch{continue}finally{clearTimeout(zeit)}
+    try{s=(await binnen(5000,signal=>fetch('/status?vorgang='+v,{signal}))).json}catch{continue}
     // a login the service handed out is shown whatever the page did meanwhile: the session exists
     if(s.user){stopp();offen=offen.filter(x=>x!==v);aufgeben();zeige(s);return}
     if(!s.pending)offen=offen.filter(x=>x!==v)
@@ -174,7 +179,7 @@ function zeige(s){
 }
 $('zuHier').onclick=()=>{stopp();aufgeben();nur('hierbox')}
 $('zuQr').onclick=qr
-$('nochmal').onclick=weiter
+// trying again begins where the page begins: with the session there may be
 $('hier').onclick=hier
 // signed out is said only once the service said so
 $('ab').onclick=async()=>{
@@ -184,5 +189,15 @@ $('ab').onclick=async()=>{
   $('abgemeldet').hidden=false;weiter()
 }
 if(new URLSearchParams(location.search).has('zurueck')){$('zurueck').hidden=false;history.replaceState(null,'','/')}
-fetch('/status').then(r=>r.json()).then(s=>{if(s.user)zeige(s);else weiter()}).catch(()=>fehler('Gerade nicht möglich.'))
+async function anfang(){
+  stopp()
+  const meiner=lauf
+  nur('laden')
+  let s
+  try{s=(await binnen(10000,signal=>fetch('/status',{signal}))).json}catch{if(meiner===lauf)fehler('Gerade nicht möglich.');return}
+  if(meiner!==lauf)return
+  if(s&&s.user)zeige(s);else weiter()
+}
+$('nochmal').onclick=anfang
+anfang()
 </script>`

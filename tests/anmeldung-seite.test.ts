@@ -18,8 +18,14 @@ function page (o: { mobile?: boolean, search?: string } = {}) {
   const calls: Call[] = []
   const location = { search: o.search ?? '', href: 'https://dienst.example/' }
   const fetchStub = (path: string, init: { method?: string, body?: string, signal?: AbortSignal } = {}) => new Promise((resolve, reject) => {
-    init.signal?.addEventListener('abort', () => reject(new DOMException('timeout', 'TimeoutError')))
-    calls.push({ method: init.method ?? 'GET', path, body: init.body ?? '', answer: (status, json) => resolve({ ok: status >= 200 && status < 300, status, json: async () => json }), fail: () => reject(new TypeError('network')) })
+    // a call is settled once: answered, failed, or given up by the page; it stays in `calls` for the record
+    const call: Call & { done?: boolean } = {
+      method: init.method ?? 'GET', path, body: init.body ?? '',
+      answer: (status, json) => { call.done = true; resolve({ ok: status >= 200 && status < 300, status, json: async () => json }) },
+      fail: () => { call.done = true; reject(new TypeError('network')) },
+    }
+    init.signal?.addEventListener('abort', () => { call.done = true; reject(new DOMException('timeout', 'AbortError')) })
+    calls.push(call)
   })
   new Function('document', 'matchMedia', 'fetch', 'location', 'history', SCRIPT)(
     { getElementById: el, createElement: () => ({ style: {}, className: '', textContent: '' }) },
@@ -166,6 +172,46 @@ test('a status answer that never comes does not stop the asking', async () => {
   asked.at(-1)!.answer(200, { user: 'did:vh:x', name: 'Ada' })
   await p.turns()
   expect(p.shown()).toEqual(['drin'])
+})
+
+test('a start that does not answer is given up: the buttons work again, and nothing empty counts as an attempt', async () => {
+  const p = page({ mobile: true })
+  p.take('/status').answer(200, {})
+  await p.turns()
+  p.tap('hier')
+  await p.turns()
+  expect(p.open('/start')).toHaveLength(1)
+  await vi.advanceTimersByTimeAsync(10_000)             // no answer within ten seconds
+  await p.turns()
+  expect(p.shown()).toEqual(['fehlerbox'])
+  expect(p.location.href).toBe('https://dienst.example/')
+  // trying again begins with the session there may be, then offers the login
+  p.tap('nochmal')
+  await p.turns()
+  p.take('/status').answer(200, {})
+  await p.turns()
+  expect(p.shown()).toEqual(['hierbox'])
+  p.tap('hier')
+  await p.turns()
+  // an answer without a link is no attempt
+  p.take('/start').answer(200, {})
+  await p.turns()
+  expect(p.shown()).toEqual(['fehlerbox'])
+  expect(p.location.href).toBe('https://dienst.example/')
+})
+
+test('the first status that does not answer: the page says so and tries again from the beginning, with the session where there is one', async () => {
+  const p = page()
+  expect(p.shown()).toEqual(['laden'])
+  await vi.advanceTimersByTimeAsync(10_000)
+  await p.turns()
+  expect(p.shown()).toEqual(['fehlerbox'])
+  p.tap('nochmal')
+  await p.turns()
+  p.take('/status').answer(200, { user: 'did:vh:x', name: 'Ada' })
+  await p.turns()
+  expect(p.shown()).toEqual(['drin'])
+  expect(p.calls.filter((c) => c.path === '/start')).toEqual([])
 })
 
 test('signed out is said on the service’s word only', async () => {

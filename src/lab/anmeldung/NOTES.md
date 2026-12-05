@@ -54,19 +54,22 @@ What holds:
   address of a sender is the last entry of `X-Forwarded-For`: the service is reached through one proxy
   only (Traefik appends the peer it saw; the container publishes no port of its own).
 - **A session is made only from a login the library handed out, and only in the browser that began the
-  attempt.** `start` draws a secret, sets it as a cookie and gives the library its hash as the attempt's
-  binding. On the QR way each attempt has a cookie of its own. On the same device the way back carries
-  only the code, so one cookie holds the attempt's name with its secret: one such attempt per browser, a
-  second start gives the first up. A way back that arrives in another browser makes no session, and the
-  page says to go on in the browser that began. On both ways the code leaves the address with a
-  redirect.
+  attempt.** `start` draws a secret, sets it as a cookie of that attempt (`__Host-v_<attempt>`) and gives
+  the library its hash as the attempt's binding. Every attempt has a cookie of its own, on both ways, so
+  tabs and starts that overlap stand beside each other and no answer of one start touches the cookie of
+  another. On the same device the way back carries only the code: the service offers it to each attempt
+  the browser holds a cookie for (eight at most), and the one it is for takes it; the others refuse it
+  and use nothing up. A way back that arrives in another browser makes no session, and the page says to
+  go on in the browser that began. The code leaves the address with a redirect either way.
 - **Every cookie has the `__Host-` prefix** (`Secure`, `Path=/`, no `Domain`): a browser takes it from
   this very host only, so another site under the same parent domain cannot plant a binding or a session.
   A cookie name that comes twice in a request is read as absent.
 - **A cancellation that was reported** shows on the QR page ("Abbruch gemeldet") and ends nothing: the
   code stays good until it runs out. A new code does not give the one before up: a confirmation of it
   that was taken in time is still collected.
-- The page says "signed out" only once the service answered so.
+- The page says "signed out" only once the service answered so. Its exchanges have deadlines (a start and
+  the first status ten seconds, a poll five): an answer that does not come is an error the page shows,
+  and trying again begins with the session there may be. One start runs at a time.
 - The page's own POSTs check `Origin`. The page sets everything of a login as text or as the source of
   an image, never as HTML, and loads nothing from elsewhere (`Content-Security-Policy`).
 - Sessions live in memory (one hour): a restart ends them. One HTTP instance.
@@ -79,8 +82,9 @@ the seed of an Ed25519 key. This derivation is fixed for the life of the service
 
 `init` makes the store's file (exclusively: of two runs at once one makes it and the other is refused),
 writes the first entry of the service's log into it and prints the DID. One file, one service. The DID
-is the service's configuration from then on (`SERVICE_DID`). A start makes nothing: it opens only what
-the store keeps and ends where there is no store, where it keeps no log of the DID configured, where the
+is the service's configuration from then on (`SERVICE_DID`). A start makes nothing and changes nothing
+in the file on its way in (a file without the table is not a store): it opens only what the store
+keeps and ends where there is no store, where it keeps no log of the DID configured, where the
 DID does not live on `PUBLIC_ORIGIN`, or where the keys are not those of the log's head. Where `init`
 fails after it made the file, the file is the operator's to remove before `init` runs again.
 
@@ -98,7 +102,9 @@ the log and the secret.
 
 ## The store
 
-One file, WAL mode, `synchronous = FULL`. Every store is a connection of its own. A transaction is
+One file, WAL mode, `synchronous = FULL`. Every store is a connection of its own. A key is held as the
+hex of its UTF-16 code units, so every text a caller may name is a row of its own, and a prefix is the
+first code units of a key. A transaction is
 `BEGIN IMMEDIATE`: the file's write lock is taken before a row is read, so two transactions never
 overlap, whichever rows they name. The change runs once under the lock. The lock not had in time, or an
 error before the commit: `failed`, nothing written. An error of the commit itself: `failed` where the
@@ -158,5 +164,4 @@ An app of the earlier form cannot log in afterwards, and one endpoint cannot ser
 The page's script has no test in this repository. It was run by hand in Chromium against the service
 behind TLS (both ways with the library's wallet, a cancellation, signing out, the way back in another
 browser, the `__Host-` cookies as the browser takes them). Not tested: the app on a phone (the hand-over
-to the app and back), the public host, the image on the server. Two starts on the same device sent at once may both see the same attempt before
-them; the browser then holds the later one, and the other makes no session.
+to the app and back), the public host, the image on the server.

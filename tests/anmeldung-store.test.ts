@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from 'vitest'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -98,6 +98,26 @@ test('a rollback that fails: the end is unknown, the connection is given up, and
   store.close()
   expect(await codeOf(store.transact(['k'], () => ({ k: 1 })))).toBe('failed')
   await expect(store.read('k')).rejects.toThrow()
+})
+
+test('every key a caller may name is a row of its own, also text that is no well-formed Unicode', async () => {
+  const store = open(file())
+  const keys = ['\uD800', '\uD801', '\uFFFD', 'a', 'A', 'a\u0000', 'ä', 'a\u0308', '😀', '\uD83D', '\u0001\u0011', '\u0011\u0001']
+  await store.transact(keys, () => Object.fromEntries(keys.map((k, i) => [k, i])))
+  for (const [i, k] of keys.entries()) expect(await store.read(k), JSON.stringify(k)).toBe(i)
+  await store.transact(['\uD800', '\uD801'], (rows) => ({ '\uD800': null, '\uD801': `${String(rows.get('\uD801'))}!` }))
+  expect([await store.read('\uD800'), await store.read('\uD801'), await store.read('\uFFFD')]).toEqual([undefined, '1!', 2])
+  // a prefix is the first code units of a key, whatever they are
+  await store.transact(['\uD83Dx', '😀y'], () => ({ '\uD83Dx': { expires: 1 }, '😀y': { expires: 1 } }))
+  expect(await store.sweep('\uD83D', 10)).toBe(2)
+  expect(await store.read('😀')).toBe(8)
+})
+
+test('a store that is opened is not made and not changed: no file, and a file without the table stays as it is', () => {
+  const empty = file()
+  writeFileSync(empty, '')
+  expect(() => sqliteLoginStore(empty, { mustExist: true })).toThrow('not initialized')
+  expect([statSync(empty).size, existsSync(`${empty}-wal`)]).toEqual([0, false])
 })
 
 test('a store that must exist is not made', () => {

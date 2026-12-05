@@ -157,7 +157,7 @@ test('the same device: the way back makes the session in the browser that began,
   const a = browser(S.base), other = browser(S.base)
   const started = await startOf(a, 'gleich')
   expect([started.vorgang, started.qrSvg]).toEqual([undefined, undefined])
-  expect([...a.jar.keys()]).toEqual(['__Host-anmeldung'])
+  expect([...a.jar.keys()]).toEqual([expect.stringMatching(/^__Host-v_/)])
   const w = await wallet(S.base, 6, 'Bea')
   const d = await w.login.confirm(await opened(w, started.link))
   const back = new URL((d as { sent: { reply: { returnTo: string } } }).sent.reply.returnTo)
@@ -168,30 +168,60 @@ test('the same device: the way back makes the session in the browser that began,
   const refused = await other.get(path)
   expect([refused.status, refused.headers.get('location'), refused.headers.get('cache-control')]).toEqual([303, '/?zurueck=offen', 'no-store'])
   expect(other.jar.size).toBe(0)
+  const binding = new Map(a.jar)
   const home = await a.get(path)
   expect([home.status, home.headers.get('location'), home.headers.get('cache-control')]).toEqual([303, '/', 'no-store'])
   expect([...a.jar.keys()]).toEqual(['__Host-sitzung'])
   expect(await (await a.get('/status')).json()).toEqual({ user: expect.stringMatching(/^did:vh:/), name: 'Bea' })
-  // the code is used up
-  const b2 = browser(S.base)
-  expect((await b2.get(path)).headers.get('location')).toBe('/?zurueck=offen')
+  // the code is used up: the same address with the cookie the first redemption came with makes no second session
+  const replay = browser(S.base)
+  for (const [k, v] of binding) replay.jar.set(k, v)
+  expect((await replay.get(path)).headers.get('location')).toBe('/?zurueck=offen')
+  expect(replay.jar.has('__Host-sitzung')).toBe(false)
   expect((await a.get('/login/return')).headers.get('location')).toBe('/?zurueck=offen')
 })
 
-test('a second start on the same device gives the first up: its way back makes no session', async () => {
+test('starts on the same device that overlap stand beside each other: each way back makes its session, and a start that fails touches no other', async () => {
+  // two tabs of one browser begin at once; the browser holds a cookie for each attempt
   const a = browser(S.base)
-  const first = await startOf(a, 'gleich')
-  const w = await wallet(S.base, 7)
-  const request = await opened(w, first.link)
-  const kept = new Map(a.jar)
-  await startOf(a, 'gleich')
-  // the wallet's answer to the attempt given up is not admitted
-  const d = await w.login.confirm(request)
-  expect(d).toMatchObject({ ok: true, sent: { state: 'started', reply: { status: 400 } } })
-  const old = browser(S.base)
-  for (const [k, v] of kept) old.jar.set(k, v)
-  expect((await old.get('/login/return?response_code=AAAAAAAAAAAAAAAAAAAAAA')).headers.get('location')).toBe('/?zurueck=offen')
-  expect(old.jar.has('__Host-sitzung')).toBe(false)
+  const [one, two] = await Promise.all([startOf(a, 'gleich'), startOf(a, 'gleich')])
+  expect([...a.jar.keys()].filter((k) => k.startsWith('__Host-v_'))).toHaveLength(2)
+  const w = await wallet(S.base, 7, 'Fee')
+  // the way back of the first, after the second began
+  const first = await w.login.confirm(await opened(w, one.link)) as { sent: { reply: { returnTo: string } } }
+  const back = new URL(first.sent.reply.returnTo)
+  const home = await a.get(back.pathname + back.search)
+  expect(home.headers.get('location')).toBe('/')
+  expect(await (await a.get('/status')).json()).toMatchObject({ name: 'Fee' })
+  // the code was offered to the other attempt too, which refused it and lost nothing: its own way back works
+  expect((await a.post('/abmelden')).status).toBe(200)
+  const second = await w.login.confirm(await opened(w, two.link)) as { sent: { reply: { returnTo: string } } }
+  const back2 = new URL(second.sent.reply.returnTo)
+  expect((await a.get(back2.pathname + back2.search)).headers.get('location')).toBe('/')
+  expect([...a.jar.keys()]).toEqual(['__Host-sitzung'])
+
+  // a start that gives no attempt sets and clears no cookie: the binding of an attempt that began stands
+  let n = 0
+  const s = await over({
+    start: async () => (++n === 1 ? { kind: 'started', attempt: 'AAAAAAAAAAAAAAAAAAAAAA', link: `${APP_LINK}#x`, requestUri: `${ORIGIN}/login/request/x`, state: 's', expiresAt: Date.now() + 300_000 } : { kind: 'full' }) as never,
+    redeem: async (attempt: unknown) => (attempt === 'AAAAAAAAAAAAAAAAAAAAAA' ? { kind: 'login', did: 'did:vh:x', versionId: '1-x' } : { kind: 'unknown' }) as never,
+  })
+  const b = browser(s.base)
+  await startOf(b, 'gleich')
+  const full = await b.post('/start', { geraet: 'gleich' })
+  expect([full.status, full.headers.getSetCookie()]).toEqual([503, []])
+  expect((await b.get('/login/return?response_code=c')).headers.get('location')).toBe('/')
+})
+
+test('a way back is offered to a few attempts only, and to each by its own cookie', async () => {
+  const asked: string[] = []
+  const s = await over({ redeem: async (attempt: unknown) => { asked.push(String(attempt)); return { kind: 'unknown' } as never } })
+  const names = Array.from({ length: 12 }, (_, i) => `attempt${String(i).padStart(2, '0')}`)
+  // in front of them: a name that comes twice, a name that is none, a secret that is none, other cookies
+  const cookie = ['__Host-v_twice=a', '__Host-v_twice=b', '__Host-v_bad!=x', '__Host-v_nosecret=', '__Host-v_odd=a b', 'v_plain=x', '__Host-sitzung=x', ...names.map((n) => `__Host-v_${n}=secret${n}`)].join('; ')
+  const res = await fetch(`${s.base}/login/return?response_code=c`, { headers: { Cookie: cookie }, redirect: 'manual' })
+  expect(res.headers.get('location')).toBe('/?zurueck=offen')
+  expect(asked).toEqual(names.slice(0, 8))
 })
 
 test('a cancellation reported for a QR code is told to the page and ends nothing: another wallet’s confirmation is still collected', async () => {
@@ -278,6 +308,11 @@ async function over (service: Partial<LoginService>, o: Partial<ServeOptions> = 
   closers.push(() => new Promise<void>((done) => { s.server.close(() => done()); s.server.closeAllConnections() }))
   return { ...s, base: `http://127.0.0.1:${s.port}` }
 }
+/** wait for something the service must do, and say what did not happen */
+async function until (what: string, done: () => boolean): Promise<void> {
+  for (let i = 0; i < 400; i++) { if (done()) return; await new Promise((r) => setTimeout(r, 5)) }
+  throw new Error(`the test waited in vain for ${what}`)
+}
 const form = (base: string, headers: Record<string, string> = {}) => fetch(`${base}/login/response`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Origin: 'https://localhost', ...headers }, body: 'state=x' })
 
 test('the library’s status and body go out as they are; a fault of the store goes out as a 500 without a word of it, with the endpoint’s headers', async () => {
@@ -323,13 +358,13 @@ test('answers are bounded in front of the library: per address and in all within
   let under = 0
   const one = await over({ receiveForm: () => new Promise((r) => { under++; open = () => r({ status: 200, body: '{}' }) }) }, { limits: { atOnce: 1 } })
   const waiting = form(one.base)
-  while (under === 0) await new Promise((r) => setTimeout(r, 5))
+  await until('the first answer to reach the library', () => under === 1)
   expect((await form(one.base)).status).toBe(429)
   expect(under).toBe(1)
   open()
   expect((await waiting).status).toBe(200)
   const next = form(one.base)
-  while (under === 1) await new Promise((r) => setTimeout(r, 5))
+  await until('the next answer to reach the library', () => under === 2)
   open()
   expect((await next).status).toBe(200)
 
@@ -338,15 +373,15 @@ test('answers are bounded in front of the library: per address and in all within
   const shared = await over({ receiveForm: () => new Promise((r) => { opens.push(() => r({ status: 200, body: '{}' })) }) }, { limits: { atOnce: 8, atOncePerAddress: 2 }, clientAddress: 'forwarded' })
   const of = (address: string) => form(shared.base, { 'X-Forwarded-For': address })
   const held = [of('10.0.0.1'), of('10.0.0.1')]
-  while (opens.length < 2) await new Promise((r) => setTimeout(r, 5))
+  await until('two answers of one address under way', () => opens.length >= 2)
   expect((await of('10.0.0.1')).status).toBe(429)
   const neighbour = of('10.0.0.2')
-  while (opens.length < 3) await new Promise((r) => setTimeout(r, 5))
+  await until('the neighbour’s answer under way', () => opens.length >= 3)
   for (const o of opens) o()
   expect((await Promise.all([...held, neighbour])).map((x) => x.status)).toEqual([200, 200, 200])
   // the places are given back
   const again = of('10.0.0.1')
-  while (opens.length < 4) await new Promise((r) => setTimeout(r, 5))
+  await until('the place given back', () => opens.length >= 4)
   opens[3]!()
   expect((await again).status).toBe(200)
 })

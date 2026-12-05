@@ -48,9 +48,10 @@ function placed (publicOrigin: string, did: string): void {
   if (where.logUrl !== `${publicOrigin}/.well-known/did.jsonl`) throw new Error('SERVICE_DID has a path: the service serves its log at /.well-known/did.jsonl only')
 }
 
-function made (config: ServiceConfig, did: string): { service: LoginService, close: () => void } {
-  // the store is opened, never made: the one place that makes its file is `initService`
-  const store = sqliteLoginStore(config.dbPath, { mustExist: true })
+function made (config: ServiceConfig, did: string, o: { init: boolean }): { service: LoginService, close: () => void } {
+  // a start opens the store and changes nothing in its file on the way in; the one place that makes the
+  // file and its table is `initService`
+  const store = sqliteLoginStore(config.dbPath, { mustExist: !o.init })
   try {
     const service = createLoginService({ did, keys: serviceKeys(config.secret), now: config.now ?? Date.now, store, profile: vh, random, appLink: APP_LINK, name: SERVICE_NAME })
     return { service, close: () => store.close() }
@@ -80,7 +81,7 @@ export async function initService (config: ServiceConfig & { did?: string }): Pr
     if ((e as NodeJS.ErrnoException).code === 'EEXIST') throw new Error('the store exists already: init is run once, on a store that does not exist yet')
     throw e
   }
-  const { service, close } = made(config, did)
+  const { service, close } = made(config, did, { init: true })
   try {
     await service.open({ log: toJsonl(log) })
     if (await service.didLog() === null) throw new Error('the log was not installed')
@@ -94,7 +95,7 @@ export async function initService (config: ServiceConfig & { did?: string }): Pr
 export async function openService (config: ServiceConfig & { did: string }): Promise<{ service: LoginService, close: () => void }> {
   placed(config.publicOrigin, config.did)
   if (!existsSync(config.dbPath)) throw new Error('there is no store: run init first')
-  const s = made(config, config.did)
+  const s = made(config, config.did, { init: false })
   try {
     // no log handed in: only what the store keeps for this DID opens
     await s.service.open()
