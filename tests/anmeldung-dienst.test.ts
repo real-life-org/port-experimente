@@ -593,3 +593,34 @@ test('the page writes nothing of a login into HTML, loads nothing from elsewhere
   expect(PAGE).not.toContain('In der App wurde')
   expect(PAGE).toContain("if(!ok){$('abfehler').hidden=false;return}")
 })
+
+test('the operator’s script makes the secret once, complete, for its owner alone, and never writes over one that is there', async () => {
+  const { execFileSync } = await import('node:child_process')
+  const { mkdirSync, readFileSync, statSync, readdirSync, chmodSync } = await import('node:fs')
+  const script = join(process.cwd(), 'deploy/anmeldung/make-secret.sh')
+  const run = (cwd: string, ...args: string[]): { ok: boolean, out: string } => {
+    try { return { ok: true, out: execFileSync('bash', [script, ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }) } } catch (e) { return { ok: false, out: String((e as { stderr?: unknown }).stderr) } }
+  }
+  const here = join(dir, 'operator')
+  mkdirSync(here)
+  // (the test runs as the user who owns the file; the script hands it to uid 1000 only when root runs it)
+  const mine = process.getuid!() === 1000 || process.getuid!() === 0
+  const first = run(here)
+  if (!mine) { expect(first).toMatchObject({ ok: false }); expect(readdirSync(here)).toEqual([]); return }
+  expect(first.ok).toBe(true)
+  const made = readFileSync(join(here, 'secret'), 'utf8')
+  expect(made).toMatch(/^[0-9a-f]{64}$/)
+  expect(statSync(join(here, 'secret')).mode & 0o777).toBe(0o400)
+  expect(() => readSecret(join(here, 'secret'))).not.toThrow()
+  expect(readdirSync(here)).toEqual(['secret'])                      // nothing is left beside it
+  // again: refused, and the secret is the one it was
+  const again = run(here)
+  expect([again.ok, again.out]).toEqual([false, expect.stringContaining('exists already and is kept')])
+  expect(readFileSync(join(here, 'secret'), 'utf8')).toBe(made)
+  // also where the file there is empty or writable: what is there is never touched
+  chmodSync(join(here, 'secret'), 0o600)
+  expect(run(here).ok).toBe(false)
+  expect(readFileSync(join(here, 'secret'), 'utf8')).toBe(made)
+  expect(run(here, 'other').ok).toBe(true)
+  expect(readFileSync(join(here, 'other'), 'utf8')).not.toBe(made)
+})

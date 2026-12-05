@@ -120,7 +120,7 @@ the process waits with it.
 ```sh
 node scripts/build-anmeldung-server.mjs          # dist-anmeldung/server.mjs, init.mjs
 export PUBLIC_ORIGIN=https://anmeldung-demo.example SECRET_FILE=./secret DATA_DIR=./data
-[ -e secret ] || (umask 077; head -c 32 /dev/urandom | od -An -v -tx1 | tr -d ' \n' > secret)   # once: a new secret is another service
+deploy/anmeldung/make-secret.sh secret           # once; it never writes over a secret that is there
 mkdir data                                       # secret and data are in .dockerignore
 node dist-anmeldung/init.mjs                     # prints SERVICE_DID=did:webvh:…
 SERVICE_DID=did:webvh:… node dist-anmeldung/server.mjs
@@ -135,10 +135,10 @@ The demo runs on the host `anton` under `~/apps/anmeldung-demo/` with `deploy/an
 the image `ghcr.io/real-life-org/anmeldung-demo:did`, behind Caddy, on the Docker network `net`, with the
 volume `anmeldung-data` and the file `secret` beside the compose file. It was set up once:
 
-1. the file `secret`, made once and readable by the container's user:
-   `(umask 077; head -c 32 /dev/urandom | od -An -v -tx1 | tr -d ' \n' > secret); chmod 400 secret`
-   (the host has no `openssl`). A secret that is there is never written again: another secret is another
-   service, and the store does not open under it;
+1. the file `secret`, with `deploy/anmeldung/make-secret.sh` (run as root or as uid 1000 in the directory
+   of the compose file): 64 hex digits from `/dev/urandom`, mode 400, owned by the container's user. The
+   script ends where the file exists and never writes over it: another secret is another service, and
+   the store does not open under it;
 2. `docker compose run --rm --no-deps app node init.mjs`, and its line into `.env`;
 3. `docker compose up -d`.
 
@@ -164,8 +164,10 @@ log in here, and one endpoint cannot serve both forms.
   store; a restart (the same DID, the same log, the same identifier for the same person); the starts
   that must fail and make nothing; two inits at once; the keys.
 
-The page's script has no test in this repository. It was run by hand in Chromium against the service
-behind TLS (both ways with the library's wallet, a cancellation, signing out, the way back in another
+The page's script has tests of its own (`tests/anmeldung-seite.test.ts`: the script as it is against a
+document of stubs, a `fetch` whose answers the test holds, and the test's clock; among them a tap sent
+twice, a code that cannot be renewed, answers that do not come). Beside them the page was run by hand in
+Chromium against the service behind TLS (both ways with the library's wallet, a cancellation, signing out, the way back in another
 browser, the `__Host-` cookies as the browser takes them). On the public host, with the app on a phone: the
 QR way (5 December 2026, a debug build of the app at web-of-trust#579). Not tested: the same device on a
 phone (the hand-over to the app and back).

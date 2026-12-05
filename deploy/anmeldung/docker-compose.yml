@@ -4,8 +4,8 @@
 #
 # Next to this file:
 #   .env      SERVICE_DID=did:webvh:…   (what `init` printed)
-#   secret    64 hex digits, made once and never written again, readable by the container's user (uid 1000):
-#             (umask 077; head -c 32 /dev/urandom | od -An -v -tx1 | tr -d ' \n' > secret); chmod 400 secret
+#   secret    64 hex digits, readable by the container's user (uid 1000), made once with ./make-secret.sh
+#             (which ends where the file exists: a secret is never written again)
 # Once, before the first start:
 #   docker compose run --rm --no-deps app node init.mjs
 # The volume `anmeldung-data` and the file `secret` belong together and are backed up together.
