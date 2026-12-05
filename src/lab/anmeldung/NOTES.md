@@ -217,9 +217,10 @@ What holds:
   lost, the start fails although the registration may stand (start again); and the store's sweep is a
   step of its own, so a process that is replaced between its look at the registration and its sweep
   sweeps once more by its own clock (two processes on one store file share a clock).
-- **The registered `redirect_uri`** is an absolute https address (`https://` and a host) without any `#`,
-  space or backslash: it is sent to browsers as it is written, so only a writing every reader reads
-  alike is taken. What it carries in its query
+- **The registered `redirect_uri`** is an https address without any `#`, written as a URL parser writes
+  it itself: it is sent to browsers as it is written, so only the writing with one reading is taken. A
+  host in capitals or outside ASCII (write the `xn--` form), the default port, a missing path, a space
+  or a backslash are refused at the start, and the refusal says the writing that would be taken. What it carries in its query
   stays in every answer as it was registered, character for character (what an answer adds comes after
   it); it must carry none of the parameters an answer sets (`code`, `state`, `error`,
   `error_description`, `error_uri`, `iss`), and the bridge does not start with one that does.

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { createHash, randomBytes } from 'node:crypto'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync, statSync } from 'node:fs'
-import { createServer } from 'node:net'
+import { connect, createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createHolder, seedKeys } from 'rltp-login'
@@ -25,6 +25,10 @@ const CLIENT = { id: 'authentik', secret: 'p%4:x+y/z=&ä' + 'c'.repeat(30), redi
 const dir = mkdtempSync(join(tmpdir(), 'anmeldung-bruecke-'))
 let S: Awaited<ReturnType<typeof bridge>>, DID: string
 const closers: Array<() => Promise<void>> = []
+async function until (what: string, done: () => boolean): Promise<void> {
+  for (let i = 0; i < 400; i++) { if (done()) return; await new Promise((r) => setTimeout(r, 5)) }
+  throw new Error(`the test waited in vain for ${what}`)
+}
 afterAll(async () => { for (const c of closers) await c().catch(() => undefined); rmSync(dir, { recursive: true, force: true }) })
 
 async function bridge (name: string, more: Record<string, string> = {}) {
@@ -611,9 +615,15 @@ test('the registered address keeps what it carries and carries nothing an answer
   }
   // an address is taken only in a writing every reader reads alike: sent to a browser as it is, each of
   // these would lead somewhere else than the URL parser says, or put what is added where no client reads it
-  for (const odd of ['https:sso.example/cb', 'https:/sso.example/cb', 'https:\\\\sso.example/cb', 'https://sso.example/cb#', 'https://sso.example/cb?a=1#x', 'https://sso.example/c b', ' https://sso.example/cb', 'https://sso.example/cb\n', 'HTTPS://sso.example/cb', 'https:///cb', 'sso.example/cb']) {
+  for (const odd of ['https:sso.example/cb', 'https:/sso.example/cb', 'https:\\\\sso.example/cb', 'https://sso.example/cb#', 'https://sso.example/cb?a=1#x', 'https://sso.example/c b', ' https://sso.example/cb', 'https://sso.example/cb\n', 'HTTPS://sso.example/cb', 'https:///cb', 'sso.example/cb', 'https://例.example/cb', 'https://SSO.example/cb', 'https://sso.example:443/cb', 'https://sso.example', 'https://sso.example/a/../cb', 'https://sso.example/cb?a=ä']) {
     await expect(mainBridge({ ...S.env, OIDC_REDIRECT_URI: odd }), JSON.stringify(odd)).rejects.toThrow('https address without a fragment')
   }
+  // the refusal says the writing that is taken, and that one is: a host outside ASCII in its `xn--` form
+  await expect(mainBridge({ ...S.env, OIDC_REDIRECT_URI: 'https://例.example/cb' })).rejects.toThrow('https://xn--fsq.example/cb')
+  const idn = await bridge('idn', { OIDC_REDIRECT_URI: 'https://xn--fsq.example/cb' })
+  const sent = (await browser(idn.base).get(request({ redirect_uri: 'https://xn--fsq.example/cb', prompt: 'none' }).url)).headers.get('location')!
+  expect(sent.startsWith('https://xn--fsq.example/cb?error=login_required')).toBe(true)
+  await idn.close()
   // a start that is refused writes nothing: what was begun under the registration that stands goes on
   const kept = await bridge('kept')
   const kb = browser(kept.base)
@@ -760,18 +770,19 @@ test('a second process with another registration on the same store: the first on
   // a start whose registration cannot be written: a request that arrived meanwhile is answered a fault at
   // the bridge, the start fails, and the registration that stands is as it was
   const port = await new Promise<number>((ok) => { const probe = createServer(); probe.listen(0, '127.0.0.1', () => { const at = (probe.address() as { port: number }).port; probe.close(() => ok(at)) }) })
-  let arrived = false, release!: () => void
+  let release!: () => void
   const held = new Promise<void>((ok) => { release = ok })
-  m.at.gate = async (keys) => { if (keys.length === 1 && keys[0] === 'bridge/registration') { await held; throw new Error('the store fails') } }
+  let asked = 0
+  m.at.gate = async (keys) => { if (keys.length === 1 && keys[0] === 'bridge/registration') { asked++; await held; throw new Error('the store fails') } }
   const failing = m.beside('https://dritter.example/cb', port)
   failing.catch(() => undefined)
-  const pendingRequest = (async () => {
-    for (;;) {
-      try { const res = fetch(`http://127.0.0.1:${port}${request({ redirect_uri: 'https://dritter.example/cb' }).url}`, { redirect: 'manual' }); arrived = true; return await res } catch { await new Promise((r) => setTimeout(r, 5)) }
-    }
-  })()
-  for (let i = 0; i < 400 && !arrived; i++) await new Promise((r) => setTimeout(r, 5))
-  await new Promise((r) => setTimeout(r, 50))
+  // the registration is asked for only once the bridge listens: from then on the request is sent, and the
+  // store is let go once the listener has it
+  await until('the start to ask for its registration', () => asked === 1)
+  const sockets = (): Promise<number> => new Promise((ok) => { const c = connect(port, '127.0.0.1', () => { c.destroy(); ok(1) }); c.on('error', () => ok(0)) })
+  expect(await sockets()).toBe(1)
+  const pendingRequest = fetch(`http://127.0.0.1:${port}${request({ redirect_uri: 'https://dritter.example/cb' }).url}`, { redirect: 'manual' })
+  await new Promise((r) => setTimeout(r, 200))
   release()
   await expect(failing).rejects.toThrow('the store fails')
   const answered = await pendingRequest

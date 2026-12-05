@@ -135,13 +135,16 @@ function checked (cfg: BridgeConfig): { key: KeyObject, limit: number } {
   for (const [what, value] of [['clientId', cfg.clientId], ['clientSecret', cfg.clientSecret], ['redirectUri', cfg.redirectUri]] as const) {
     if (typeof value !== 'string' || value === '') throw new TypeError(`bridge: ${what} is missing`)
   }
-  // The address is sent to browsers as it is written here, so it is taken only in a writing every reader
-  // reads alike: absolute with `https://` and a host, no `#` at all (also no empty fragment: what an
-  // answer adds would land behind it), nothing a URL does not carry as it is (a space, a backslash, a
-  // control character)
+  // The address is sent to browsers as it is written here (in a `Location` header and to the page), so it
+  // is taken only where that writing is the one a URL parser writes itself: then there is one reading of
+  // it. That leaves out what a parser would have to mend or write anew (`https:host/cb`, a host in capitals
+  // or outside ASCII, a port that is the default, a space, a backslash, a missing path), and with it
+  // everything a header cannot carry. No `#` at all, also no empty fragment: what an answer adds would land
+  // behind it
   let back: URL
   try { back = new URL(cfg.redirectUri) } catch { throw new TypeError('bridge: redirectUri is an https address without a fragment') }
-  if (!/^https:\/\/[^/?#\\\s]/.test(cfg.redirectUri) || /[#\\\s\u0000-\u001f\u007f]/.test(cfg.redirectUri) || back.protocol !== 'https:' || back.host === '') throw new TypeError('bridge: redirectUri is an https address without a fragment')
+  if (back.protocol !== 'https:' || cfg.redirectUri.includes('#')) throw new TypeError('bridge: redirectUri is an https address without a fragment')
+  if (back.href !== cfg.redirectUri) throw new TypeError(`bridge: redirectUri is an https address without a fragment, written as a URL parser writes it: ${back.href}`)
   // what an answer adds must not be there already: an answer would say two things at once
   for (const name of ['code', 'state', 'error', 'error_description', 'error_uri', 'iss']) if (back.searchParams.has(name)) throw new TypeError(`bridge: redirectUri carries the parameter ${name}, which an answer sets`)
   const key = signingKeyOf(cfg.signingKeyPem)
@@ -537,9 +540,10 @@ export async function registrationOf (store: LoginStore, cfg: Pick<BridgeConfig,
 }
 
 /** Start the bridge over an opened service. Port 0 picks a free one. The registration is written last,
- *  once everything the bridge is told is checked and it listens: a start that fails changes nothing in the
- *  store, and so ends nothing of a process that runs. A request that arrives before the registration is
- *  written waits for it. */
+ *  once everything the bridge is told is checked and it listens: a start that fails before that changes
+ *  nothing in the store, and so ends nothing of a process that runs. (Where the store's answer to that
+ *  last write is lost, the start fails although the registration may stand.) A request that arrives
+ *  before the registration is written waits for it. */
 export async function serveBridge (opts: ServeOptions, cfg: BridgeConfig): Promise<{ server: Server, port: number }> {
   checked(cfg)
   let written!: (gen: number) => void, failed!: (why: unknown) => void
