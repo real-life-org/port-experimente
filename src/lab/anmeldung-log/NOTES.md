@@ -54,10 +54,8 @@ Registries and the IANA Internet Protocol Version 6 Address Space registry
   wallet their own transport (`tests/anmeldung-log-loopback.ts`).
 - `vector.ts`, `vector.json`: one complete positive vector.
 
-Not reused by import from `src/lab/anmeldung/`: its `WebApp` writes the old
-request (unsigned, `subject_signed`, `response_uri`) and checks a `did:key`
-token, its HTTP helpers are not exported. Rebuilt here after it, unchanged in
-behaviour: the attempt (vorgang) bound to the starting browser by a cookie of
+Not shared with `src/lab/anmeldung/` (the demo's service, which runs on the
+library). This bench has its own service and HTTP part: the attempt (vorgang) bound to the starting browser by a cookie of
 its own (`v_<id>`), collecting exactly once into a fresh signed-in cookie, the
 same-device way with its own short-lived cookie and a one-time
 `response_code` (60 s, used up by any attempt) in the `redirect_uri` of the
@@ -616,5 +614,4 @@ single examples, in one process against the service object (no HTTP).
   identifier; deactivation of a person's identifier at the service beyond
   what `verifier.ts` already measures.
 - Name or picture of the person: the ID token carries none.
-- App 3.3.1 does not speak this format; `src/lab/anmeldung/` stays for it.
 - All state is in memory.

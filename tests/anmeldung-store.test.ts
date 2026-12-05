@@ -1,0 +1,113 @@
+import { afterAll, expect, test } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { LoginStoreError, type LoginStore } from 'rltp-login/login-service'
+import { loginStoreContract } from 'rltp-login/testing'
+import { sqliteLoginStore, type SqliteLoginStore } from '../src/lab/anmeldung/store-sqlite'
+
+// The SQLite store of the demo's login service (src/lab/anmeldung/store-sqlite.ts): held to the library's
+// contract of a `LoginStore` on connections of their own to one file, and beyond it against the database
+// itself: a lock another connection holds, and a commit that ends in each of the three ways.
+
+const dir = mkdtempSync(join(tmpdir(), 'anmeldung-store-'))
+const opened: SqliteLoginStore[] = []
+afterAll(() => { for (const s of opened) { try { s.close() } catch { /* closed in the test */ } } rmSync(dir, { recursive: true, force: true }) })
+let n = 0
+const file = (): string => join(dir, `store-${++n}.sqlite`)
+const open = (path: string, o: Parameters<typeof sqliteLoginStore>[1] = {}): SqliteLoginStore => { const s = sqliteLoginStore(path, o); opened.push(s); return s }
+const codeOf = async (p: Promise<unknown>): Promise<unknown> => p.then(() => 'resolved', (e: unknown) => (e instanceof LoginStoreError ? e.code : e))
+
+// the contract, each run on a file of its own; `fail` makes the next commit on the stock end as said
+loginStoreContract(() => {
+  const path = file()
+  let next: 'failed' | 'unknown-written' | 'unknown-lost' | undefined
+  const fault = () => { const f = next; next = undefined; return f }
+  return { connect: (): LoginStore => open(path, { fault }), fail: (how) => { next = how } }
+}, { test: (name, fn) => test(`contract: ${name}`, fn), assert: { equal: (a, b, m) => expect(a, m).toBe(b), ok: (v, m) => expect(v, m).toBeTruthy() } })
+
+test('rows outlive the connection that wrote them; a second connection sees what the first committed', async () => {
+  const path = file()
+  const a = open(path)
+  await a.transact(['k/1', 'k/2'], () => ({ 'k/1': { n: 1 }, 'k/2': [1, 'zwei', null] }))
+  a.close()
+  const b = open(path), c = open(path)
+  expect(await b.read('k/1')).toEqual({ n: 1 })
+  expect(await c.read('k/2')).toEqual([1, 'zwei', null])
+  expect(await c.read('k/3')).toBeUndefined()
+  await b.transact(['k/1'], (rows) => ({ 'k/1': { n: (rows.get('k/1') as { n: number }).n + 1 } }))
+  expect(await c.read('k/1')).toEqual({ n: 2 })
+  await c.transact(['k/1', 'k/2'], () => ({ 'k/1': null }))
+  expect(await b.read('k/1')).toBeUndefined()
+  expect(await b.read('k/2')).toEqual([1, 'zwei', null])
+})
+
+test('while another connection holds the write lock a transaction ends failed, its change never runs, and nothing is written', async () => {
+  const path = file()
+  const store = open(path, { busyMs: 50 })
+  await store.transact(['k'], () => ({ k: 'before' }))
+  const other = new DatabaseSync(path)
+  other.exec('BEGIN IMMEDIATE')
+  let ran = 0
+  expect(await codeOf(store.transact(['k'], () => { ran++; return { k: 'during' } }))).toBe('failed')
+  expect(await codeOf(store.sweep('k', 1))).toBe('failed')
+  expect(ran).toBe(0)
+  other.exec('COMMIT')
+  // the lock is free: the same transaction goes through, reading the row afresh
+  await store.transact(['k'], (rows) => ({ k: `${String(rows.get('k'))} then after` }))
+  expect(await store.read('k')).toBe('before then after')
+  other.close()
+})
+
+test('a commit that ends in each way, seen from a second connection: failed and unknown-lost wrote nothing, unknown-written wrote', async () => {
+  const path = file()
+  let next: 'failed' | 'unknown-written' | 'unknown-lost' | undefined
+  const store = open(path, { fault: () => { const f = next; next = undefined; return f } })
+  const witness = open(path)
+  await store.transact(['k'], () => ({ k: 0 }))
+  next = 'failed'
+  expect(await codeOf(store.transact(['k'], () => ({ k: 1 })))).toBe('failed')
+  expect(await witness.read('k')).toBe(0)
+  next = 'unknown-lost'
+  expect(await codeOf(store.transact(['k'], () => ({ k: 2 })))).toBe('unknown')
+  expect(await witness.read('k')).toBe(0)
+  next = 'unknown-written'
+  expect(await codeOf(store.transact(['k'], () => ({ k: 3 })))).toBe('unknown')
+  expect(await witness.read('k')).toBe(3)
+  // the connection is good for the next transaction after each of them
+  await store.transact(['k'], (rows) => ({ k: (rows.get('k') as number) + 1 }))
+  expect(await witness.read('k')).toBe(4)
+})
+
+test('what a change throws is thrown on and nothing of it is written; a row that was not named is refused, with the rows beside it', async () => {
+  const store = open(file())
+  await store.transact(['a', 'b'], () => ({ a: 1, b: 1 }))
+  const boom = new Error('the change')
+  expect(await codeOf(store.transact(['a', 'b'], () => { throw boom }))).toBe(boom)
+  await expect(store.transact(['a'], () => ({ a: 2, b: 2 }))).rejects.toThrow()
+  await expect(store.transact(['a'], () => ({ a: () => 1 } as never))).rejects.toThrow()
+  expect([await store.read('a'), await store.read('b')]).toEqual([1, 1])
+  // and the store takes the next transaction
+  await store.transact(['a'], () => ({ a: 3 }))
+  expect(await store.read('a')).toBe(3)
+})
+
+test('sweep removes the rows under the exact prefix that have run out, and no other', async () => {
+  const store = open(file())
+  const rows = {
+    'login/a/attempt/1': { expires: 100 }, 'login/a/attempt/2': { expires: 101 }, 'login/a/attempt/3': { open: true },
+    'login/a/self': { log: 'x' }, 'login/ab/attempt/1': { expires: 1 }, 'LOGIN/a/attempt/1': { expires: 1 }, 'login/a%/x': { expires: 1 }, 'login/a_/x': { expires: 1 },
+  }
+  await store.transact(Object.keys(rows), () => rows)
+  expect(await store.sweep('login/a/', 100)).toBe(1)
+  expect(await store.read('login/a/attempt/1')).toBeUndefined()
+  for (const key of Object.keys(rows).slice(1)) expect(await store.read(key), key).toEqual((rows as Record<string, unknown>)[key])
+  // a prefix is text as it stands: neither a pattern nor folded
+  expect(await store.sweep('login/a%', 100)).toBe(1)
+  expect(await store.read('login/a_/x')).toEqual({ expires: 1 })
+  expect(await store.sweep('login/a', 1_000)).toBe(3)
+  expect(await store.read('LOGIN/a/attempt/1')).toEqual({ expires: 1 })
+  await expect(store.sweep('', 1)).rejects.toThrow(TypeError)
+  await expect(store.read('')).rejects.toThrow(TypeError)
+})

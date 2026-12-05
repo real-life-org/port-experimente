@@ -1,6 +1,7 @@
-# The example web app of the login prototype (src/lab/anmeldung/NOTES.md) as a service behind
-# Traefik. Build stage: the repository's dependencies and scripts/build-anmeldung-server.mjs; the image
-# itself holds Node and the two bundled files only.
+# The demo's login service (src/lab/anmeldung/NOTES.md) behind Traefik. Build stage: the repository's
+# dependencies and scripts/build-anmeldung-server.mjs; the image itself holds Node and the two bundled
+# files only. The store's file lives on a volume at /data, which the user `node` owns; the secret the keys
+# come from is mounted, never built in.
 FROM node:24-alpine AS build
 WORKDIR /app
 RUN corepack enable
@@ -11,8 +12,10 @@ RUN node scripts/build-anmeldung-server.mjs
 
 FROM node:24-alpine
 WORKDIR /app
-COPY --from=build /app/dist-anmeldung/server.mjs /app/dist-anmeldung/wallet.js ./
-ENV NODE_ENV=production PORT=8080
+COPY --from=build /app/dist-anmeldung/server.mjs /app/dist-anmeldung/init.mjs ./
+RUN mkdir /data && chown node:node /data
+ENV NODE_ENV=production PORT=8080 DATA_DIR=/data
+VOLUME /data
 EXPOSE 8080
 USER node
 CMD ["node", "server.mjs"]

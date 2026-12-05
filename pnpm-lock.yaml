@@ -84,6 +84,9 @@ importers:
       rltp-lib:
         specifier: npm:@real-life/trust-protocol@0.22.0
         version: '@real-life/trust-protocol@0.22.0'
+      rltp-login:
+        specifier: npm:@real-life/trust-protocol@0.40.0
+        version: '@real-life/trust-protocol@0.40.0'
       typescript:
         specifier: ~5.7.2
         version: 5.7.3
@@ -679,6 +682,10 @@ packages:
 
   '@real-life/trust-protocol@0.3.2':
     resolution: {integrity: sha512-o9VLt+6pOu10O36sNe8VWDi6dmOyAGPtLcP4sAm99z7WVjr3I4qu5hpBVpUzpprTjabDNrtMCi1R5h3NRtJehg==}
+    engines: {node: '>=20'}
+
+  '@real-life/trust-protocol@0.40.0':
+    resolution: {integrity: sha512-VTFEWMrYHlvaFpuFYQ09dgNcmQ+Su4rWNOJZXKRoxZbY6jLlsWhCfiKz4jZnbLC/fVgH/b8rq/astHinM57fYQ==}
     engines: {node: '>=20'}
 
   '@rollup/rollup-android-arm-eabi@4.64.0':
@@ -2583,6 +2590,8 @@ snapshots:
   '@real-life/trust-protocol@0.22.0': {}
 
   '@real-life/trust-protocol@0.3.2': {}
+
+  '@real-life/trust-protocol@0.40.0': {}
 
   '@rollup/rollup-android-arm-eabi@4.64.0':
     optional: true

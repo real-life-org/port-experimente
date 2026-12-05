@@ -124,8 +124,9 @@ S9 is almost all waiting.
 - `src/candidates/zustellung/`: the wires of the delivery bench.
 - `src/lab/mehrgeraet/`: the multi-device bench (E15): target model,
   holder device, world, scenarios.
-- `src/lab/anmeldung/`: logging into a web app with the Web of Trust app,
-  SIOPv2-shaped, one identifier per web app (prototype, `NOTES.md`).
+- `src/lab/anmeldung/`: the demo's login service: a page a person logs into
+  with the Web of Trust app, on the library's `./login-service`, with its own
+  DID, a SQLite store and the HTTP part (`NOTES.md`).
 - `src/lab/kennung-log/`: a login identifier with a did:webvh-format log
   without a host, and the verifier of a service that holds a copy of it;
   checked against didwebvh-ts and @interop/did-method-webvh (`NOTES.md`).
@@ -151,8 +152,7 @@ pnpm test:rust                  # native tests of the Rust wrappers
 pnpm report                     # measure all candidates into results/<id>.json
 pnpm matrix                     # matrix.md and public/matrix.html from the result files
 pnpm dev                        # browser run, local
-pnpm anmeldung:demo             # login demonstration on the LAN, laptop and phone (src/lab/anmeldung/NOTES.md)
-node scripts/build-anmeldung-server.mjs  # the same web app as a service: dist-anmeldung/ (Dockerfile.anmeldung, deploy/anmeldung/)
+node scripts/build-anmeldung-server.mjs  # the demo's login service: dist-anmeldung/ (src/lab/anmeldung/NOTES.md, Dockerfile.anmeldung, deploy/anmeldung/)
 ```
 
 `pnpm wasm` and `pnpm server:fetch` keep what they built or fetched in a

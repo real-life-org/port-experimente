@@ -1,0 +1,33 @@
+# The demo's login service in the form the app speaks from web-of-trust#579 on (the service has a DID of
+# its own, the person a did:vh identifier per service). It replaces docker-compose.yml on the server when
+# the switch is made (src/lab/anmeldung/NOTES.md, "Switching over"); until then docker-compose.yml runs.
+#
+# Next to this file:
+#   .env                 ANMELDUNG_DOMAIN=anmeldung-demo.web-of-trust.de
+#                        SERVICE_DID=did:webvh:…   (what `init` printed)
+#   secret               64 hex digits (`openssl rand -hex 32 > secret; chmod 600 secret`), readable by uid 1000
+# Once, before the first start:
+#   docker compose -f docker-compose.did.yml run --rm app node init.mjs
+# The volume `anmeldung-data` and the file `secret` belong together and are backed up together.
+services:
+  app:
+    image: ghcr.io/real-life-org/anmeldung-demo:did
+    network_mode: bridge
+    restart: unless-stopped
+    environment:
+      PUBLIC_ORIGIN: https://${ANMELDUNG_DOMAIN}
+      SERVICE_DID: ${SERVICE_DID:-}
+      SECRET_FILE: /run/secrets/anmeldung
+    volumes:
+      - anmeldung-data:/data
+      - ./secret:/run/secrets/anmeldung:ro
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.anmeldung-demo.rule=Host(`${ANMELDUNG_DOMAIN}`)"
+      - "traefik.http.routers.anmeldung-demo.entrypoints=websecure"
+      - "traefik.http.routers.anmeldung-demo.tls.certresolver=letsencrypt"
+      - "traefik.http.services.anmeldung-demo.loadbalancer.server.port=8080"
+      # the image's tag does not move by itself: a new build is pulled by hand
+      - "com.centurylinklabs.watchtower.enable=false"
+volumes:
+  anmeldung-data:
