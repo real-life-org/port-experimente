@@ -151,6 +151,95 @@ off the laptop before the handover and is used after it:
    Lost then, the main device never hears of it. That is a matter of
    syncing, with or without any binding.
 
+## Bind to a sealed key (`sealBind`, `sealed-scenarios.ts`)
+
+Asked for a person without a main device day to day: the change secret
+lies with holders that are fetched in an emergency only (a token and paper
+in a safe, shares with friends, a recovery service). A key a laptop bound
+itself to would then never be handed over.
+
+The rule: every own device is told a public **recovery key** when it is
+paired. Only who holds the change secret can form the private part. A
+device without a secret binds a new relationship to a key it draws, seals
+that key to the recovery key and keeps no plaintext. The sealed copy
+travels with the relationship to every own device. A holder opens it when
+it writes the next entry, and commits from there on to keys derived from
+the secret, as before. On the wire it is plain pre-rotation. Measured
+2026-12-05; the table is `sealed-scenarios.expected.json`.
+
+| The laptop | The holder knows of the relationship | A continuation by someone else | The counterpart follows | Contested |
+|---|---|---|---|---|
+| is never lost | yes | none | the owner | no |
+| is lost before its state left it | no | none | nobody new | no |
+| is lost after its state left it | yes | none | the owner | no |
+| its memory was read when it drew the key; the copy is used before the owner changes | yes | yes | the holder of the copy | yes |
+| the same; used after the owner changed | yes | yes | the owner | yes |
+
+1. **No device without the secret can write a continuation**, in any order
+   of syncing, change, renewal of the secret and loss
+   (`tests/wechsel-sealed.test.ts`): not the laptop, not a sibling that
+   holds the sealed copy, not the laptop in foreign hands. With
+   self-binding the laptop lost before the handover takes the relationship
+   over; here it cannot.
+2. **Before its state left the laptop, the relationship exists there
+   alone**, as with self-binding. Lost then, nobody can ever change its
+   keys: the holder never hears of it, and the laptop holds nothing to
+   write with. Whoever has the laptop acts as the person in that one
+   relationship with the everyday key.
+3. **A key read from memory while it was drawn stays usable until the
+   counterpart knows an entry of the owner**, whichever entry that is.
+   Self-binding ends that window with the handover, which a main device
+   writes at the first sync. Without a main device the owner's first entry
+   may be years away. Whether the owner's entry changes the everyday keys
+   or the binding only makes no difference to the window.
+4. **The holder can check a copy without writing**: when a relationship
+   first reaches it, it opens the copy and compares with the commitment
+   (`holdsNextKey`, the rule `change` uses). A copy sealed well, to the
+   right key and for the right commitment, with another key inside, is
+   found then. A holder that is not there finds it in the emergency.
+5. **Two holders that restore apart write the same entry only if it
+   changes the binding alone.** An entry that draws new everyday keys
+   differs between the two, the counterpart refuses the second, and the
+   relationship is contested. That is finding 1 of the main table and not
+   a matter of sealing; "first sync, then act" is what avoids it.
+6. **An old backup collides with a stock, not with sealing.** A laptop set
+   back to a backup that holds prepared bindings binds a second
+   relationship to the same next key as the first: whoever sees both logs
+   sees one hash twice. Sealed, each relationship draws its own key.
+7. **After a holder was removed, a device that does not know the new
+   recovery key still seals to the old one.** The removed holder can open
+   such a copy: if it gets the state first it writes first, and the
+   relationship is contested. The owner's entry, written with the key from
+   the old copy, commits to the new secret; after it stands, the removed
+   holder can write nothing. So the one change per relationship after a
+   removal also has to reach relationships opened later by devices that
+   were not told.
+8. **A new recovery key has to be signed under the one before it**
+   (`recoveryAuth`). If a device takes whatever key it is told, an own
+   device in foreign hands that is still admitted tells it one of its own:
+   the next relationship is sealed to that key, the device in foreign hands
+   writes its next entry, and the holder cannot.
+9. **Being sealed to the person's recovery key does not make a
+   relationship the person's.** A stranger who knows the public key seals a
+   key to it, and the holder can open the copy and write. Which
+   relationships are the person's has to come from its own devices' state,
+   not from what its recovery key opens.
+
+Under pre-rotation every entry is written by a committed key, also one
+that changes the document only (`tests/kennung-log-bindung-je-eintrag.test.ts`,
+log.ts and @interop/did-method-webvh, did:vh and did:webvh). A person
+without a holder day to day therefore writes no log entry day to day: no
+new everyday key, no new address. Two committed keys are equals: either
+one writes alone and can leave the other out of the next commitment, so a
+second commitment for a device gives that device the takeover of finding 2
+of the main table. A rank between two keys is not something these logs
+express.
+
+Not shown here: where the state lies outside the device and who can read
+it; how a holder is wrapped (token, paper, shares); a real HPKE suite and
+real hardware; a copy that a later quantum computer opens (the commitment
+is a hash, the copy is not).
+
 ## A contested relationship
 
 A second valid continuation marks the relationship as contested at the
@@ -249,7 +338,8 @@ path. That is the effect measured in finding 3, not a weaker check.
 - A join to a group on a device that holds no secret.
 - Which of two continuations is the owner's: a counterpart's devices can
   agree on one, not on the right one.
-- Holders, wrapping, handing the role over, recovery, time.
+- Holders, wrapping, handing the role over, time; of recovery only what
+  `sealed-scenarios.ts` shows.
 
 ## Limits
 

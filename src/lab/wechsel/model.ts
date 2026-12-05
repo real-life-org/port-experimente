@@ -17,7 +17,7 @@
 //
 // Signatures are real (Ed25519). Encryption is modelled as possession: a
 // device opens a document sealed to a receive key if it holds that key.
-import { createHash, createHmac, createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify, randomBytes, type KeyObject } from 'node:crypto'
+import { createCipheriv, createDecipheriv, createHash, createHmac, createPrivateKey, createPublicKey, diffieHellman, generateKeyPairSync, hkdfSync, sign, verify, randomBytes, type KeyObject } from 'node:crypto'
 
 const h = (s: string): string => createHash('sha256').update(s).digest('base64url').slice(0, 22)
 type Pair = { pub: string, priv: KeyObject }
@@ -32,6 +32,80 @@ const pairFrom = (seed: Buffer): Pair => {
 }
 const kdf = (w: Buffer, rel: string, n: number, label: string): Buffer => createHmac('sha256', w).update(JSON.stringify([rel, n, label])).digest()
 const pubKey = (pub: string): Parameters<typeof verify>[2] => ({ key: Buffer.from(pub, 'base64url'), format: 'der', type: 'spki' })
+
+// ── A sealed copy of a next update key ──────────────────────────────────────
+// A device that holds no change secret binds a new relationship to a key it
+// draws, seals that key to a public recovery key and keeps no plaintext.
+// Only who holds the change secret can form the private recovery key. The
+// sealing is real: an ephemeral X25519 key, HKDF, ChaCha20-Poly1305 (the
+// shape of HPKE's base mode, not its bytes).
+/** A sealed next update key: `next` is the commitment it belongs to, `to` the recovery key it is sealed to. */
+export type Sealed = { next: string, to: string, eph: string, box: string }
+/** A recovery key as a device holds it: the key copies are sealed to, and the key that must sign its successor. */
+export type Recovery = { pub: string, auth: string }
+/** A new recovery key, signed under the one before it. */
+export type Announcement = Recovery & { sig: string }
+const xPub = (pub: string): KeyObject => createPublicKey({ key: Buffer.from(pub, 'base64url'), format: 'der', type: 'spki' })
+const xPrivFrom = (seed: Buffer): KeyObject => createPrivateKey({ key: Buffer.concat([Buffer.from('302e020100300506032b656e04220420', 'hex'), seed]), format: 'der', type: 'pkcs8' })
+const sealKey = (shared: Buffer, eph: string, to: string): Buffer => Buffer.from(hkdfSync('sha256', shared, Buffer.from(eph + to), 'wechsel sealed next key', 32))
+const NONCE = Buffer.alloc(12)   // each key seals one message
+/** Seals `seed` to the recovery key `to`, for the commitment `next`. */
+export function seal (to: string, next: string, seed: Buffer): Sealed {
+  const e = generateKeyPairSync('x25519'), eph = e.publicKey.export({ type: 'spki', format: 'der' }).toString('base64url')
+  const c = createCipheriv('chacha20-poly1305', sealKey(diffieHellman({ privateKey: e.privateKey, publicKey: xPub(to) }), eph, to), NONCE, { authTagLength: 16 })
+  c.setAAD(Buffer.from(next), { plaintextLength: seed.length })
+  return { next, to, eph, box: Buffer.concat([c.update(seed), c.final(), c.getAuthTag()]).toString('base64url') }
+}
+function unseal (priv: KeyObject, s: Sealed): Buffer | undefined {
+  try {
+    const raw = Buffer.from(s.box, 'base64url'), d = createDecipheriv('chacha20-poly1305', sealKey(diffieHellman({ privateKey: priv, publicKey: xPub(s.eph) }), s.eph, s.to), NONCE, { authTagLength: 16 })
+    d.setAAD(Buffer.from(s.next), { plaintextLength: raw.length - 16 }); d.setAuthTag(raw.subarray(raw.length - 16))
+    return Buffer.concat([d.update(raw.subarray(0, raw.length - 16)), d.final()])
+  } catch { return undefined }
+}
+/** The recovery key of a change secret: what copies are sealed to, what opens them, and the key that signs the next recovery key. */
+const recoveryOf = (w: Buffer): Recovery & { priv: KeyObject, authPriv: KeyObject } => {
+  const priv = xPrivFrom(kdf(w, '', 0, 'recovery')), a = pairFrom(kdf(w, '', 0, 'recovery-auth'))
+  return { pub: createPublicKey(priv).export({ type: 'spki', format: 'der' }).toString('base64url'), auth: a.pub, priv, authPriv: a.priv }
+}
+const announced = (r: Recovery): Buffer => Buffer.from(JSON.stringify([r.pub, r.auth]))
+/** Pairing, in person: `dev` takes the recovery key of the newest secret `holder` holds. */
+export function couple (holder: Device, dev: Device): void {
+  const w = holder.own.secrets[holder.own.secrets.length - 1]
+  if (w) { const r = recoveryOf(w); dev.own.recovery = [{ pub: r.pub, auth: r.auth }] }
+}
+/** A holder announces the recovery key of its newest secret, signed under the one before. */
+export function announce (holder: Device): Announcement | undefined {
+  const [prev, w] = holder.own.secrets.slice(-2)
+  if (!prev || !w) return undefined
+  const r = recoveryOf(w), a = { pub: r.pub, auth: r.auth }
+  return { ...a, sig: sign(null, announced(a), recoveryOf(prev).authPriv).toString('base64url') }
+}
+/** `dev` is told of a new recovery key (the personal group's doing). With
+ *  `recoveryAuth` it takes the key only if the newest one it holds signed
+ *  it; without, it takes what it is told. */
+export function takeRecovery (dev: Device, a: Announcement, rules: Rules): boolean {
+  const cur = dev.own.recovery[dev.own.recovery.length - 1]
+  if (rules.recoveryAuth) {
+    if (!cur) return false
+    try { if (!verify(null, announced(a), pubKey(cur.auth), Buffer.from(a.sig, 'base64url'))) return false } catch { return false }
+  }
+  dev.own.recovery.push({ pub: a.pub, auth: a.auth })
+  return true
+}
+/** The key a sealed copy holds, for a device that holds the secret it was sealed under. */
+const opened = (dev: Device, next: string): Pair | undefined => {
+  for (const s of dev.own.sealed) {
+    if (s.next !== next) continue
+    for (const w of dev.own.secrets) {
+      const r = recoveryOf(w)
+      if (r.pub !== s.to) continue
+      const seed = unseal(r.priv, s), p = seed ? pairFrom(seed) : undefined
+      if (p && h(p.pub) === next) return p
+    }
+  }
+  return undefined
+}
 
 export type State = { sig: string, enc: string, addr: string }
 export type Entry = { n: number, prev: string | null, update: string, next: string, state: State, proof: string, id: string }
@@ -61,6 +135,8 @@ export type Own = {
   removed: Set<string>            // names of own devices that were removed (the personal group's knowledge)
   update: Map<string, KeyObject>  // update keys it holds, by public key
   owed: Entry[]                   // entries the counterpart has not acknowledged
+  sealed: Sealed[]                // sealed copies of next update keys; they travel with the relationship to every own device
+  recovery: Recovery[]            // the recovery keys it was told, oldest first; a new relationship is sealed to the newest
 }
 /** What a device holds of the counterpart's side. */
 /** `evidence`: valid entries that are not on the held log. `settled`: the
@@ -80,7 +156,8 @@ const competes = (p: Pick<Peer, 'log'>, e: Entry): boolean => { const at = p.log
 export const isContested = (p: Pick<Peer, 'log' | 'evidence' | 'settled'>): boolean => p.evidence.some((e) => competes(p, e) && !p.settled.has(forkOf(e)))
 const keep = (p: Peer, entries: Entry[]): void => { for (const e of entries) if (!p.log.some((x) => x.id === e.id) && !p.evidence.some((x) => x.id === e.id)) p.evidence.push(e) }
 export type Doc = { from: string, kind: string, text?: string, sigKey: string, sig: string, entries: Entry[], heads?: { mine: string, yours: string }, sealedTo: string, to: string, ref?: string }
-export type Device = { name: string, own: Own, peer: Peer, notices: string[], inbox: string[], lost?: boolean }
+/** `leaks`: what someone holds who read this device's memory while it drew a key (set it to record). */
+export type Device = { name: string, own: Own, peer: Peer, notices: string[], inbox: string[], lost?: boolean, leaks?: Map<string, KeyObject> }
 
 export type Rules = {
   heads: boolean            // documents carry both log heads
@@ -90,8 +167,10 @@ export type Rules = {
   graceAfterAck: boolean    // the old receive key and address stay open for a while after the acknowledgement
   stateFromSecret: boolean  // with a change secret: the everyday keys are derived from it too (else only who may write next)
   selfBind: boolean         // a device without a secret binds a new relationship to a key it draws itself, to hand over later
+  sealBind: boolean         // a device without a secret binds a new relationship to a key it draws, seals it to the recovery key and keeps no plaintext
+  recoveryAuth: boolean     // a new recovery key is taken only if the one before signed it
 }
-export const RULES: Rules = { heads: true, replyToSender: true, keepOldUntilAck: true, deterministic: false, graceAfterAck: false, stateFromSecret: true, selfBind: false }
+export const RULES: Rules = { heads: true, replyToSender: true, keepOldUntilAck: true, deterministic: false, graceAfterAck: false, stateFromSecret: true, selfBind: false, sealBind: false, recoveryAuth: true }
 
 /** One mailbox per address; what was fetched is gone. */
 export class Carrier {
@@ -123,22 +202,26 @@ const newState = (): { st: State, sigPair: Pair } => { const sigPair = pair(); r
 /** A relationship's first entry, written on `dev`. The key that may write
  *  the next entry is drawn and handed to `holders`, or, with a change
  *  secret, derived from the newest one `dev` holds. */
-export function open (dev: Device, holders: Device[], rules: Rules = RULES): 'bound' | 'from stock' | 'self-bound' | 'unbound' {
+export function open (dev: Device, holders: Device[], rules: Rules = RULES): 'bound' | 'from stock' | 'sealed' | 'self-bound' | 'unbound' {
   const w = dev.own.secrets[dev.own.secrets.length - 1]
   const derived = rules.deterministic && w !== undefined
   // without a secret under the rule of a change secret: a binding the main device prepared, or none
   const item = rules.deterministic && !derived ? dev.own.stock.shift() : undefined
-  const self = rules.deterministic && !derived && !item && rules.selfBind
-  const unbound = rules.deterministic && !derived && !item && !self
+  // sealed: to the newest recovery key this device was told, if it was told one
+  const to = rules.deterministic && !derived && !item && rules.sealBind ? dev.own.recovery[dev.own.recovery.length - 1] : undefined
+  const self = rules.deterministic && !derived && !item && !to && rules.selfBind
+  const unbound = rules.deterministic && !derived && !item && !to && !self
   const rel = item?.rel ?? 'rel-' + randomBytes(6).toString('hex')
-  const up = pair(), nextUp = derived ? pairFrom(kdf(w, rel, 1, 'update')) : pair(), { st, sigPair } = newState()
+  const seed = randomBytes(32)
+  const up = pair(), nextUp = derived ? pairFrom(kdf(w, rel, 1, 'update')) : to ? pairFrom(seed) : pair(), { st, sigPair } = newState()
   const b = { n: 0, prev: null, update: up.pub, next: unbound ? 'none' : item?.next ?? h(nextUp.pub), state: st }
   const proof = sign(null, Buffer.from(body(b)), up.priv).toString('base64url')
   const e: Entry = { ...b, proof, id: h(body(b) + proof) }
   dev.own.log = [e]; dev.own.sig.set(st.sig, sigPair.priv); dev.own.enc.add(st.enc); dev.own.addr.add(st.addr); dev.own.owed = [e]; dev.own.acked = 0; dev.own.rel = rel
   if (!rules.deterministic) for (const x of holders) x.own.update.set(nextUp.pub, nextUp.priv)
   if (self) dev.own.update.set(nextUp.pub, nextUp.priv)                       // held by this device alone until it hands it over
-  return unbound ? 'unbound' : self ? 'self-bound' : item ? 'from stock' : 'bound'
+  if (to) { dev.own.sealed.push(seal(to.pub, h(nextUp.pub), seed)); dev.leaks?.set(nextUp.pub, nextUp.priv) }   // the plaintext is not kept
+  return unbound ? 'unbound' : to ? 'sealed' : self ? 'self-bound' : item ? 'from stock' : 'bound'
 }
 /** The main device prepares bindings for a device that holds no secret:
  *  each names a relationship label and commits to the key the main device
@@ -187,6 +270,7 @@ export function share (from: Device, to: Device, holder: boolean, settle = false
   for (const x of from.own.enc) to.own.enc.add(x)
   for (const x of from.own.addr) to.own.addr.add(x)
   if (holder) for (const [k, v] of from.own.update) to.own.update.set(k, v)
+  for (const x of from.own.sealed) if (!to.own.sealed.some((y) => y.box === x.box)) to.own.sealed.push(x)
   to.own.rel ||= from.own.rel
   for (const x of from.own.removed) to.own.removed.add(x)
   if (extendsLog(from.peer.log, to.peer.log)) to.peer.log = [...from.peer.log]
@@ -200,6 +284,13 @@ export function takeOver (from: Device, to: Device, holder: boolean): void {
   share(from, to, holder)
 }
 
+/** The key the head committed to, if `dev` holds it (rule `deterministic`):
+ *  derived from a secret, one a linked device drew and handed over, or one
+ *  in a sealed copy. */
+function nextKey (dev: Device, hd: Entry): Pair | undefined {
+  const handed = [...dev.own.update].find(([pub]) => h(pub) === hd.next)
+  return dev.own.secrets.map((w) => pairFrom(kdf(w, dev.own.rel, hd.n + 1, 'update'))).find((p) => h(p.pub) === hd.next) ?? (handed ? { pub: handed[0], priv: handed[1] } : undefined) ?? opened(dev, hd.next)
+}
 /** `dev` writes the next entry of its own log: new everyday key, new
  *  receive key, new address, a new commitment. Returns false if it holds
  *  no key the head committed to.
@@ -214,9 +305,8 @@ export function change (dev: Device, rules: Rules, holders: Device[], keepState 
   let e: Entry, sigPair: Pair | undefined
   if (rules.deterministic) {
     const rel = dev.own.rel
-    // the key the head committed to: derived from a secret, or one a linked device drew and handed over
     const handed = [...dev.own.update].find(([pub]) => h(pub) === hd.next)
-    const up = dev.own.secrets.map((w) => pairFrom(kdf(w, rel, n, 'update'))).find((p) => h(p.pub) === hd.next) ?? (handed ? { pub: handed[0], priv: handed[1] } : undefined)
+    const up = nextKey(dev, hd)
     const w = dev.own.secrets[dev.own.secrets.length - 1]
     if (!up) return false
     if (!w) {
@@ -253,6 +343,14 @@ export function change (dev: Device, rules: Rules, holders: Device[], keepState 
   dev.own.log.push(e); dev.own.owed.push(e)
   if (sigPair) { dev.own.sig.set(e.state.sig, sigPair.priv); dev.own.enc.add(e.state.enc); dev.own.addr.add(e.state.addr) }
   return true
+}
+/** Does `dev` hold the key the head of its own log committed to? One rule
+ *  with `change`: derived from a secret it holds, handed to it, or in a
+ *  sealed copy it can open. A holder asks this when a relationship first
+ *  reaches it, without writing an entry. */
+export function holdsNextKey (dev: Device): boolean {
+  const hd = dev.own.log[dev.own.log.length - 1]
+  return hd !== undefined && nextKey(dev, hd) !== undefined
 }
 /** A linked device hands the key it bound a relationship to over to the
  *  main device, which writes an entry that changes only the binding: from
@@ -362,7 +460,7 @@ export function changeAfterSync (dev: Device, rules: Rules, reachable: Device[])
   return change(dev, rules, []) ? 'changed' : 'no key'
 }
 
-export const device = (name: string): Device => ({ name, own: { log: [], sig: new Map(), enc: new Set(), addr: new Set(), update: new Map(), owed: [], acked: 0, rel: '', secrets: [], stock: [], removed: new Set() }, peer: { log: [], evidence: [], settled: new Set(), get contested () { return isContested(this) } }, notices: [], inbox: [] })
+export const device = (name: string): Device => ({ name, own: { log: [], sig: new Map(), enc: new Set(), addr: new Set(), update: new Map(), owed: [], acked: 0, rel: '', secrets: [], stock: [], removed: new Set(), sealed: [], recovery: [] }, peer: { log: [], evidence: [], settled: new Set(), get contested () { return isContested(this) } }, notices: [], inbox: [] })
 /** Two persons who met: A's devices and B's devices each know the other's first entry. */
 export function met (as: Device[], bs: Device[], holdersA: Device[], holdersB: Device[], rules: Rules = RULES): void {
   if (rules.deterministic) { renew(holdersA); renew(holdersB) }

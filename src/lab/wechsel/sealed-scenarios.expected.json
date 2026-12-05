@@ -1,0 +1,140 @@
+{
+  "sealed: the laptop meets someone, later the holder changes the keys": {
+    "the relationship is opened": "sealed",
+    "the laptop holds a key that can write the next entry": false,
+    "the holder knows of the relationship": true,
+    "the holder can write the next entry": true,
+    "someone else wrote a continuation": false,
+    "the counterpart follows": "the owner",
+    "the relationship is contested at the counterpart": false,
+    "the holder can change the keys again": true
+  },
+  "sealed: the laptop is lost before its state left it": {
+    "the relationship is opened": "sealed",
+    "the laptop holds a key that can write the next entry": false,
+    "the holder knows of the relationship": false,
+    "the holder can write the next entry": false,
+    "someone else wrote a continuation": false,
+    "the counterpart follows": "nobody new",
+    "the relationship is contested at the counterpart": false,
+    "the holder can change the keys again": false
+  },
+  "sealed: the laptop is lost after its state left it": {
+    "the relationship is opened": "sealed",
+    "the laptop holds a key that can write the next entry": false,
+    "the holder knows of the relationship": true,
+    "the holder can write the next entry": true,
+    "someone else wrote a continuation": false,
+    "the counterpart follows": "the owner",
+    "the relationship is contested at the counterpart": false,
+    "the holder can change the keys again": true
+  },
+  "sealed: the key was read from memory when it was drawn and is used before the owner changes": {
+    "the relationship is opened": "sealed",
+    "the laptop holds a key that can write the next entry": false,
+    "the holder knows of the relationship": true,
+    "the holder can write the next entry": true,
+    "someone else wrote a continuation": true,
+    "the counterpart follows": "the holder of the copy",
+    "the relationship is contested at the counterpart": true,
+    "the holder can change the keys again": false
+  },
+  "the same; used after the owner changed": {
+    "the relationship is opened": "sealed",
+    "the laptop holds a key that can write the next entry": false,
+    "the holder knows of the relationship": true,
+    "the holder can write the next entry": true,
+    "someone else wrote a continuation": true,
+    "the counterpart follows": "the owner",
+    "the relationship is contested at the counterpart": true,
+    "the holder can change the keys again": true
+  },
+  "the same; the owner's change is an entry that changes the binding only, the copy is used before it": {
+    "the relationship is opened": "sealed",
+    "the laptop holds a key that can write the next entry": false,
+    "the holder knows of the relationship": true,
+    "the holder can write the next entry": true,
+    "someone else wrote a continuation": true,
+    "the counterpart follows": "the holder of the copy",
+    "the relationship is contested at the counterpart": true,
+    "the holder can change the keys again": false
+  },
+  "the same; the copy is used after it": {
+    "the relationship is opened": "sealed",
+    "the laptop holds a key that can write the next entry": false,
+    "the holder knows of the relationship": true,
+    "the holder can write the next entry": true,
+    "someone else wrote a continuation": true,
+    "the counterpart follows": "the owner",
+    "the relationship is contested at the counterpart": true,
+    "the holder can change the keys again": true
+  },
+  "two holders restore apart and each changes the keys": {
+    "both could write": true,
+    "both wrote the same entry": false,
+    "the counterpart refused a continuation": true,
+    "the relationship is contested at the counterpart": true
+  },
+  "two holders restore apart and each changes the binding only": {
+    "both could write": true,
+    "both wrote the same entry": true,
+    "the counterpart refused a continuation": false,
+    "the relationship is contested at the counterpart": false
+  },
+  "a laptop from an old backup opens a second relationship: a stock of prepared bindings": {
+    "the first relationship is opened": "from stock",
+    "the second relationship is opened": "from stock",
+    "both commit to the same next key": true
+  },
+  "the same: sealed": {
+    "the first relationship is opened": "sealed",
+    "the second relationship is opened": "sealed",
+    "both commit to the same next key": false
+  },
+  "the recovery key was replaced while the laptop was offline": {
+    "the relationship is opened": "sealed",
+    "its key is sealed to the old recovery key": true,
+    "the removed holder wrote a continuation": false,
+    "the holder can write the next entry": true,
+    "the counterpart follows": "the owner",
+    "the relationship is contested at the counterpart": false,
+    "the removed holder can write after the owner's entry stands": false,
+    "the laptop takes the new recovery key when it is told": true
+  },
+  "the same; the removed holder gets the state and writes first": {
+    "the relationship is opened": "sealed",
+    "its key is sealed to the old recovery key": true,
+    "the removed holder wrote a continuation": true,
+    "the holder can write the next entry": true,
+    "the counterpart follows": "the removed holder",
+    "the relationship is contested at the counterpart": true,
+    "the removed holder can write after the owner's entry stands": "not applicable",
+    "the laptop takes the new recovery key when it is told": true
+  },
+  "an own device in foreign hands tells the laptop a recovery key of its own": {
+    "the laptop takes the recovery key it is told": false,
+    "the device in foreign hands can write the next entry": false,
+    "the holder can write the next entry": true,
+    "the counterpart follows": "the owner"
+  },
+  "the same; a device takes whatever recovery key it is told": {
+    "the laptop takes the recovery key it is told": true,
+    "the device in foreign hands can write the next entry": true,
+    "the holder can write the next entry": false,
+    "the counterpart follows": "the device in foreign hands"
+  },
+  "a stranger seals a key to the person's recovery key": {
+    "the stranger's relationship is opened": "sealed",
+    "the holder can open the copy and write the next entry": true
+  },
+  "the holder checks a sealed copy when the relationship reaches it": {
+    "the holder finds the committed key in the copy": true,
+    "the check wrote an entry": false,
+    "the holder can write the next entry": true
+  },
+  "the same; the copy does not hold the committed key": {
+    "the holder finds the committed key in the copy": false,
+    "the check wrote an entry": false,
+    "the holder can write the next entry": false
+  }
+}
