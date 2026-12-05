@@ -162,7 +162,7 @@ async function fragen(){
   for(const v of [...offen]){
     let s
     // an answer that does not come is given up, so that the next round asks again
-    try{s=(await binnen(5000,signal=>fetch('/status?vorgang='+v,{signal}))).json}catch{continue}
+    try{s=(await binnen(5000,signal=>fetch('/status?vorgang='+v+(T?'&t='+encodeURIComponent(T):''),{signal}))).json}catch{continue}
     // a login the service handed out is shown whatever the page did meanwhile: the session exists
     if(s.user){stopp();offen=offen.filter(x=>x!==v);aufgeben();zeige(s);return}
     // the login goes on where the service says: a navigation of the browser, not an answer read here

@@ -253,7 +253,14 @@ test('a login someone else asked for: the starts name it, a login leads on where
   start.answer(200, started('A', T0))
   await p.turns()
   await vi.advanceTimersByTimeAsync(1500)
-  p.take('/status?vorgang=A').answer(200, { weiter: 'https://sso.example/cb?code=c&state=s' })
+  // the poll names the login it belongs to, so that the service can lead the browser on again if the
+  // answer that does it gets lost: that one is lost here, and the next one arrives
+  const lost = p.take('/status?vorgang=A')
+  expect(lost.path).toBe('/status?vorgang=A&t=TX1')
+  lost.fail()
+  await p.turns()
+  await vi.advanceTimersByTimeAsync(1500)
+  p.take('/status?vorgang=A&t=TX1').answer(200, { weiter: 'https://sso.example/cb?code=c&state=s' })
   await p.turns()
   expect(p.location.href).toBe('https://sso.example/cb?code=c&state=s')
 

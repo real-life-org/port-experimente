@@ -25,6 +25,9 @@
 //     as that token would have lived; an ID token already handed out stays valid until it runs out, and
 //     what the client made of it is the client's. A code and its access token are one row, so the
 //     exchange, the refusal and the end of the token are each one step on that row.
+//   - The browser that began a transaction can be led on to the client again while the code is neither
+//     exchanged nor run out (the one answer that leads it on may get lost): the code is then replaced by a
+//     new one in one step. There is never more than one code that is good, and its time is the first one's.
 //   - A transaction and a code belong to the client and the address they were asked under: after a change
 //     of the registration what was begun before makes no code and no token.
 //   - No more requests are begun in one window of ten minutes than the bridge is told to take (`limit`);
@@ -61,6 +64,8 @@ const CHALLENGE = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/
  *  requests may be open at once */
 export const BRIDGE_LIMIT = 2000
 const STATE_MAX = 1024
+/** what the bridge grants, whatever a request's scope asks beyond it */
+const GRANTED = 'openid profile'
 
 export interface BridgeConfig {
   /** the one client: its id, its secret, and the one address a code goes to */
@@ -99,7 +104,8 @@ export function usernameOf (did: string, name?: string): string {
 
 /** who asked: a transaction and a code are theirs alone */
 type Asked = { client: string, redirect: string }
-type Tx = Asked & { binding: string, state: string | null, nonce: string | null, challenge: string, expires: number, status: 'open' | 'done' | 'denied' }
+/** `code`: once done, the hash of the code that was made (the row its exchange is one step on) */
+type Tx = Asked & { binding: string, state: string | null, nonce: string | null, challenge: string, expires: number, status: 'open' | 'done' | 'denied', code?: string }
 /** a code and the access token its exchange gave, in one row: `expires` is the row's end (the code's, then
  *  the token's), `token` the hash of the access token once the code was exchanged */
 type Code = Asked & { did: string, name: string | null, picture: string | null, nonce: string | null, challenge: string, codeExpires: number, expires: number, token: string | null, tokenExpires: number | null, revoked: boolean }
@@ -208,10 +214,37 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools): Front {
       if (!isRow<Tx>(tx) || !theirs(tx) || tx.status !== 'open' || tx.expires <= at || rows.has(codeKey)) return {}
       const row: Code = { ...asked, did: handed.did, name: handed.name ?? null, picture: handed.picture ?? null, nonce: tx.nonce, challenge: tx.challenge, codeExpires: at + BRIDGE_TIMES.code, expires: at + BRIDGE_TIMES.code, token: null, tokenExpires: null, revoked: false }
       ended = { state: tx.state }
-      return { [txKey]: { ...tx, status: 'done' }, [codeKey]: row }
+      return { [txKey]: { ...tx, status: 'done', code: sha(code) }, [codeKey]: row }
     })
     const done = ended as { state: string | null } | null
     return done ? { code, state: done.state, tx: link.tx } : null
+  }
+
+  /**
+   * The browser that began a transaction asks again after its login made the code (the answer that led it
+   * on to the client may not have arrived): while the code is neither exchanged nor run out, it is replaced
+   * by a new one, in one step, and the browser is led on with that. There is still one code that is good,
+   * its time is the first one's, and no code is ever kept as it is. Answers the address, or null.
+   */
+  const resume = async (req: IncomingMessage, id: string): Promise<string | null> => {
+    if (!TOKEN.test(id)) return null
+    const secret = t.cookieOf(req, TX + id)
+    if (secret === null || !TOKEN.test(secret)) return null
+    const txKey = rowOf('tx', id)
+    const seen = await store.read(txKey)
+    if (!isRow<Tx>(seen) || !theirs(seen) || seen.binding !== sha(secret) || seen.status !== 'done' || typeof seen.code !== 'string') return null
+    const code = t.fresh() + t.fresh()
+    const oldKey = rowOf('code', seen.code), newKey = rowOf('code', sha(code))
+    let state: string | null | undefined
+    await store.transact([txKey, oldKey, newKey], (rows): RowWrites => {
+      state = undefined
+      const tx = rows.get(txKey), old = rows.get(oldKey)
+      if (!isRow<Tx>(tx) || !theirs(tx) || tx.binding !== sha(secret) || tx.status !== 'done' || tx.code !== seen.code) return {}
+      if (!isRow<Code>(old) || !theirs(old) || old.token !== null || old.codeExpires <= t.now() || rows.has(newKey)) return {}
+      state = tx.state
+      return { [txKey]: { ...tx, code: sha(code) }, [oldKey]: null, [newKey]: old }
+    })
+    return state === undefined ? null : backWith({ code, state })
   }
 
   // ── /token ──────────────────────────────────────────────────────────────
@@ -263,7 +296,8 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools): Front {
     if (row === null) { oauth(res, 400, 'invalid_grant'); return }
     const iat = Math.floor(t.now() / 1000)
     const idToken = sign({ iss: issuer, aud: cfg.clientId, iat, exp: iat + BRIDGE_TIMES.token / 1000, ...(row.nonce !== null ? { nonce: row.nonce } : {}), ...claimsOf(row) })
-    t.send(res, 200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', Pragma: 'no-cache' }, JSON.stringify({ access_token: access, token_type: 'Bearer', expires_in: BRIDGE_TIMES.token / 1000, id_token: idToken }))
+    // the scope that was granted is said, whatever was asked (RFC 6749, 5.1): the client may have asked for more
+    t.send(res, 200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', Pragma: 'no-cache' }, JSON.stringify({ access_token: access, token_type: 'Bearer', expires_in: BRIDGE_TIMES.token / 1000, scope: GRANTED, id_token: idToken }))
   }
 
   // ── /userinfo ───────────────────────────────────────────────────────────
@@ -288,7 +322,7 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools): Front {
     id_token_signing_alg_values_supported: ['RS256'],
     token_endpoint_auth_methods_supported: ['client_secret_basic'],
     code_challenge_methods_supported: ['S256'],
-    scopes_supported: ['openid', 'profile'],
+    scopes_supported: GRANTED.split(' '),
     claims_supported: ['sub', 'name', 'preferred_username', 'picture', 'iss', 'aud', 'iat', 'exp', 'nonce'],
     request_parameter_supported: false,
     request_uri_parameter_supported: false,
@@ -310,8 +344,15 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools): Front {
       // the attempt's link lives as long as a login of it may still be taken
       await store.transact([key], () => ({ [key]: { tx: belongs, expires: t.now() + BRIDGE_TIMES.transaction + 11 * 60_000 } }))
     },
-    // no session here: /status answers only for an attempt
-    status: () => false,
+    // no session here. Where the page names its transaction and that one made its code already, the
+    // browser is led on again (the answer that did it the first time may not have arrived); else the
+    // shared part goes on and asks the library for the attempt
+    status: async (req, res, url) => {
+      const location = await resume(req, url.searchParams.get('t') ?? '')
+      if (location === null) return false
+      t.json(res, 200, { weiter: location })
+      return true
+    },
     login: async (res, handed, attempt, way, clear) => {
       const done = await finish(attempt, handed)
       if (done === null) {

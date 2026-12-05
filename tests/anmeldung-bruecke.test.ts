@@ -123,8 +123,9 @@ test('the whole way, QR: the client’s request, the app’s confirmation, the c
   expect(b.jar.size).toBe(0)
   const res = await exchange(code, r.verifier)
   expect([res.status, res.headers.get('cache-control'), res.headers.get('pragma')]).toEqual([200, 'no-store', 'no-cache'])
-  const tokens = await res.json() as { access_token: string, token_type: string, expires_in: number, id_token: string }
-  expect([tokens.token_type, tokens.expires_in]).toEqual(['Bearer', 300])
+  const tokens = await res.json() as { access_token: string, token_type: string, expires_in: number, scope: string, id_token: string }
+  // the client asked for `openid email profile`: what was granted is said
+  expect([tokens.token_type, tokens.expires_in, tokens.scope]).toEqual(['Bearer', 300, 'openid profile'])
   const claims = await checked(tokens.id_token)
   const [held] = await w.logins()
   expect(held).toMatchObject({ service: DID, host: 'bruecke.example' })
@@ -165,6 +166,38 @@ test('the same device: the way back from the app leads on to the client with the
   const tokens = await (await exchange(codeOf(on.headers.get('location')!, r.state), r.verifier)).json() as { id_token: string }
   expect((await checked(tokens.id_token)).name).toBe('Bea')
   expect(b.jar.size).toBe(0)
+})
+
+test('the answer that leads the browser on is lost: the browser that began is led on again, with a new code in place of the first, and nobody else is', async () => {
+  const b = browser()
+  const r = await begun(b)
+  const start = await (await b.post('/start', { geraet: 'anderes', t: r.t })).json() as { link: string, vorgang: string }
+  const w = await wallet(70, 'Hal')
+  const o = await w.login!.open(start.link)
+  if (!o.ok) throw new Error(o.reason)
+  expect((await w.login!.confirm(o.request)).ok).toBe(true)
+  // the browser as it is when the answer does not arrive: its cookies are still the ones from before
+  const again = browser()
+  for (const [k, v] of b.jar) again.jar.set(k, v)
+  const poll = `/status?vorgang=${start.vorgang}&t=${r.t}`
+  const lost = await (await b.get(poll)).json() as { weiter: string }
+  const first = codeOf(lost.weiter, r.state)
+  // a stranger who knows both names is not led on; without the transaction's name nothing is resumed
+  expect(await (await browser().get(poll)).json()).toEqual({})
+  expect(await (await again.get(`/status?vorgang=${start.vorgang}`)).json()).not.toHaveProperty('weiter')
+  // the browser that began asks again: led on, with another code; the first one is good no more
+  const resumed = await (await again.get(poll)).json() as { weiter: string }
+  const second = codeOf(resumed.weiter, r.state)
+  expect(second).not.toBe(first)
+  expect((await exchange(first, r.verifier)).status).toBe(400)
+  const third = codeOf((await (await again.get(poll)).json() as { weiter: string }).weiter, r.state)
+  expect((await exchange(second, r.verifier)).status).toBe(400)
+  const tokens = await exchange(third, r.verifier)
+  expect(tokens.status).toBe(200)
+  expect((await checked((await tokens.json() as { id_token: string }).id_token)).name).toBe('Hal')
+  // once the code is exchanged nothing is resumed any more
+  expect(await (await again.get(poll)).json()).not.toHaveProperty('weiter')
+  expect((await exchange(third, r.verifier)).status).toBe(400)
 })
 
 test('one request ends once: of two confirmed attempts the first login makes the code, the second makes none', async () => {
@@ -353,6 +386,25 @@ test('the times: a request waits ten minutes for the person, a code a minute for
     expect((await userinfo(token, base)).status).toBe(200)
     now += 1
     expect((await userinfo(token, base)).status).toBe(401)
+  }
+  // a code made anew for a browser that asks again keeps the time of the first: no minute is added
+  {
+    const { r, start } = await one(55)
+    const poll = `/status?vorgang=${start.vorgang}&t=${r.t}`
+    const held = new Map(b.jar)
+    await b.get(poll)
+    const again = browser(base)
+    for (const [k, v] of held) again.jar.set(k, v)
+    now += 59_000
+    const code = codeOf((await (await again.get(poll)).json() as { weiter: string }).weiter, r.state)
+    now += 999
+    const late = browser(base)
+    for (const [k, v] of held) late.jar.set(k, v)
+    const last = codeOf((await (await late.get(poll)).json() as { weiter: string }).weiter, r.state)
+    expect(last).not.toBe(code)
+    now += 1                                           // the first code's minute is over
+    expect((await exchange(last, r.verifier, { base })).status).toBe(400)
+    expect(await (await late.get(poll)).json()).not.toHaveProperty('weiter')
   }
   // a code exchanged again after its own minute, while the token of the first exchange lives: that token ends
   {

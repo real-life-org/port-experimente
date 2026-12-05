@@ -215,9 +215,13 @@ What holds:
   signed with it live) is not built.
 - The client's secret is taken as it is sent in the Basic header, and form-encoded as RFC 6749 says.
 
-Known limits: on the QR way the address that leads on to the client comes in one answer to the page; if
-that answer is lost, the login is done at the bridge and the page can only say that it ended, and the
-person begins anew at the client.
+On the QR way the address that leads on to the client comes in an answer to the page's poll. If that
+answer gets lost, the next poll of the browser that began the request is led on again: the code is
+replaced by a new one in one step (the first is good no more, and the new one has the first one's time),
+as long as it is neither exchanged nor run out. After that the page can only say that the login ended,
+and the person begins anew at the client.
+
+The token answer says the scope that was granted (`openid profile`), whatever was asked.
 
 Running it: the environment of the demo, and `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET_FILE` (at least 32
 characters), `OIDC_REDIRECT_URI`, optionally `BRIDGE_NAME` (the name the page shows). `node
