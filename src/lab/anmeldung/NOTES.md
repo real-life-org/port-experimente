@@ -55,12 +55,15 @@ What holds:
   only (Caddy writes the peer it saw and takes no such header from a sender; the container publishes no
   port of its own).
 - **A session is made only from a login the library handed out, and only in the browser that began the
-  attempt.** `start` draws a secret, sets it as a cookie of that attempt (`__Host-v_<attempt>`) and gives
-  the library its hash as the attempt's binding. Every attempt has a cookie of its own, on both ways, so
-  tabs and starts that overlap stand beside each other and no answer of one start touches the cookie of
-  another. On the same device the way back carries only the code: the service offers it to each attempt
-  the browser holds a cookie for (eight at most), and the one it is for takes it; the others refuse it
-  and use nothing up. A way back that arrives in another browser makes no session, and the page says to
+  attempt.** `start` draws a secret, sets it as a cookie of that attempt (`__Host-v_<attempt>` for a QR
+  code, `__Host-g_<attempt>` for the same device) and gives the library its hash as the attempt's
+  binding. Every attempt has a cookie of its own, on both ways, so tabs and starts that overlap stand
+  beside each other and no answer of one start touches the cookie of another. On the same device the way
+  back carries only the code: the service offers it to each same-device attempt the browser holds a
+  cookie for (eight at most), and the one it is for takes it; the others refuse it and use nothing up.
+  The cookies of QR codes are never among them. A browser holds no more than those eight: a start on
+  the same device with as many held gives the ones in front up (at the service and in the browser), and
+  the way back tries the last eight, so the newest start is always among the tried. A way back that arrives in another browser makes no session, and the page says to
   go on in the browser that began. The code leaves the address with a redirect either way.
 - **Every cookie has the `__Host-` prefix** (`Secure`, `Path=/`, no `Domain`): a browser takes it from
   this very host only, so another site under the same parent domain cannot plant a binding or a session.
@@ -100,6 +103,12 @@ log and the secret the same DID opens again. Without them the service gets a new
 logged in before refuses the service under its host (it holds the old DID for it). What the store kept
 about people (which head of whose identifier was admitted, a conflict it saw) does not come back from
 the log and the secret.
+
+**The bridge has a third file that belongs to them: `oidc-key.pem`** (beside the store in `DATA_DIR`),
+the key its ID tokens are signed with. It is backed up and restored with the store and the secret.
+Without it the bridge does not start; a new key made in its place (`bruecke-init` on a directory without
+one) changes what `/jwks` serves, and a client can check no ID token signed with the old one (they live
+five minutes).
 
 ## The store
 
@@ -188,9 +197,18 @@ What holds:
   access token of the first is good no more, for as long as it would have lived (a code and its access
   token are one row, so each of these is one step on that row); an ID token already handed out stays
   valid for its five minutes, and a session the client made is the client's.
-- **A transaction and a code belong to the client and the address they were asked under.** After a change
-  of the registration (another client id, another `redirect_uri`) what was begun before makes no code and
-  no token, at the old address or the new.
+- **A transaction and a code belong to the registration they were made under.** The store keeps the
+  client's id and its `redirect_uri` with a generation that goes up with every change of either
+  (`bridge/registration`), and every row carries the generation it was made under. After a change what
+  was begun before makes no code and no token, at the old address or the new, also where the earlier
+  registration is set again. A restart with nothing changed keeps the generation.
+- **The registered `redirect_uri`** is an https address without a fragment. What it carries in its query
+  stays in every answer; it must carry none of the parameters an answer sets (`code`, `state`, `error`,
+  `error_description`, `error_uri`, `iss`), and the bridge does not start with one that does.
+- **What was seen run out stays run out.** A code whose time was over at an exchange with the right
+  proof is removed; one seen so by the browser that asks to be led on again too; an access token seen
+  after its time is ended in its row; a transaction seen after its time gets its end written. A clock
+  that goes back brings none of them back. (What nobody asked for while it was run out was not seen.)
 - **The number of requests begun is bounded** (`BRIDGE_LIMIT`, 2000 per window of ten minutes unless
   told otherwise): a request makes a row, so the bound stands where the row is made. The windows are
   fixed, one after the other, so across the edge of two up to twice the limit may be open at once. The
@@ -202,8 +220,13 @@ What holds:
   or a neutral one, so that the client need not ask and two people of one name seldom collide. A
   collision is the client's to settle; an account is found by `sub`, never by this name. Nothing else is
   given: no e-mail address, no group, whatever the scope asks.
+- **Two scopes are known, `openid` and `profile`, and a client gets those of them it asks for.**
+  `openid` is required and gives `sub`. `name`, `preferred_username` and `picture` are given with
+  `profile` only, in the ID token and at `/userinfo` alike. The token answer says the scope that was
+  granted. (Authentik's source asks for `email openid profile`.)
 - **A request that is not the registered client's stays at the bridge.** Every other fault of a request
-  goes back to the registered address with `error` and the request's `state`.
+  goes back to the registered address with `error` and the request's `state`, a fault of the store among
+  them (`server_error`).
 - **Not there, and said so:** no `auth_time` (the library does not hand out when a login was admitted),
   so `max_age` and `prompt=login` are refused; `prompt=none` is `login_required`; there is no session at
   the bridge, every login goes through the app once. `nonce` is taken where it is sent and not required.
@@ -219,9 +242,13 @@ On the QR way the address that leads on to the client comes in an answer to the 
 answer gets lost, the next poll of the browser that began the request is led on again: the code is
 replaced by a new one in one step (the first is good no more, and the new one has the first one's time),
 as long as it is neither exchanged nor run out. After that the page can only say that the login ended,
-and the person begins anew at the client.
+and the person begins anew at the client. For this the transaction's cookie is not cleared with the
+answer that leads on (it runs out with the transaction's time): a browser that got the head of that
+answer and not its body asks again as it is. If the store fails after the library handed a login out,
+that login cannot be taken again: the page says that the login ended, and on the same device the browser
+is sent off the address with the code.
 
-The token answer says the scope that was granted (`openid profile`), whatever was asked.
+The names of the schemes `Basic` and `Bearer` are taken in any case.
 
 Running it: the environment of the demo, and `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET_FILE` (at least 32
 characters), `OIDC_REDIRECT_URI`, optionally `BRIDGE_NAME` (the name the page shows). `node
@@ -248,7 +275,10 @@ Authentik's configuration. Not run: Authentik's discovery of the endpoints from 
 - `tests/anmeldung-bruecke.test.ts`: the bridge over real HTTP, with a client that does what an OpenID
   Connect source does, browsers with their cookies and the library's wallet: both ways; one request with
   two confirmed attempts; a code exchanged once and only rightly; requests that are not the client's; a
-  transaction and its browser; the three times, each at its last millisecond; discovery and the key.
+  transaction and its browser; the three times, each at its last millisecond; discovery and the key; the
+  scopes; an answer that leads on and is lost, whole or after its head; a store that fails at a request
+  and after a login was handed out; a clock that goes back after a code, a token or a request was seen
+  run out; a registration changed and set again.
 - `tests/anmeldung-dienst.test.ts`: the service over real HTTP on 127.0.0.1. The library's own wallet
   (`createHolder` with `login`, its `limitedTransport`) logs in on both ways; the service calls itself
   `https://dienst.example`, and only the `fetch` handed to the wallet's transport lays that origin on the

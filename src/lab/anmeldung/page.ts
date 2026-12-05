@@ -89,8 +89,12 @@ let poll=0,erneuern=0,offen=[]
 // every change of what the page is doing begins a new run; an answer that comes back into another run
 // changes nothing, and one poll runs at a time
 let lauf=0,fragt=false
+// the QR page was asked for while a start was still under way: it comes once that start has ended
+let nachher=false
+// the service said that this login is over: no later failure of the page takes that back
+let vorbei=false
 const nur=id=>{for(const s of ['laden','qrbox','hierbox','drin','fehlerbox'])$(s).hidden=s!==id}
-const stopp=()=>{lauf++;clearInterval(poll);clearTimeout(erneuern)}
+const stopp=()=>{lauf++;nachher=false;clearInterval(poll);clearTimeout(erneuern)}
 const fehler=t=>{stopp();nur('fehlerbox');$('fehler').textContent=t}
 const weiter=()=>mobil?nur('hierbox'):qr()
 const post=(p,f,o)=>fetch(p,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(f).toString(),...(o||{})})
@@ -115,7 +119,7 @@ async function beginnen(geraet){
 // would leave the browser with the cookie of one and the app with the link of the other)
 let startet=false
 async function qr(){
-  if(startet)return
+  if(startet){nachher=true;return}
   stopp()
   // collecting goes on whatever becomes of the next code
   poll=setInterval(status,1500)
@@ -128,6 +132,7 @@ async function neuerCode(meiner){
   startet=true
   let r=null,grund=''
   try{r=await beginnen('anderes')}catch(e){grund=e.message||'Gerade nicht möglich.'}finally{startet=false}
+  if(nachher){nachher=false;if(r)post('/abbrechen',{vorgang:r.vorgang}).catch(()=>{});qr();return}
   // the page moved on while the attempt was begun: nobody will collect it
   if(meiner!==lauf){if(r)post('/abbrechen',{vorgang:r.vorgang}).catch(()=>{});return}
   clearTimeout(erneuern)
@@ -167,7 +172,7 @@ async function fragen(){
     if(s.user){stopp();offen=offen.filter(x=>x!==v);aufgeben();zeige(s);return}
     // the login goes on where the service says: a navigation of the browser, not an answer read here
     if(typeof s.weiter==='string'){stopp();location.href=s.weiter;return}
-    if(s.over){fehler(GRUND.over);return}
+    if(s.over){vorbei=true;fehler(GRUND.over);return}
     if(!s.pending)offen=offen.filter(x=>x!==v)
     if(s.cancelled&&v===offen[offen.length-1])gemeldet=true
   }
@@ -218,7 +223,8 @@ if(T){
     let a=null
     try{a=await binnen(10000,signal=>post('/abbrechen-anmeldung',{t:T},{signal}))}catch{}
     if(a&&a.json&&typeof a.json.weiter==='string'){location.href=a.json.weiter;return}
-    fehler(a&&a.json&&a.json.error==='over'?GRUND.over:'Gerade nicht möglich.')
+    if(a&&a.json&&a.json.error==='over')vorbei=true
+    fehler(vorbei?GRUND.over:'Gerade nicht möglich.')
   }
 }
 anfang()

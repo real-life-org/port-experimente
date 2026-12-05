@@ -9,8 +9,8 @@ import { InMemoryStore } from 'rltp-login/testing'
 import { BRIDGE_TIMES, serveBridge, usernameOf } from '../src/lab/anmeldung/bridge'
 import { readSecret } from '../src/lab/anmeldung/keys'
 import { dbPathOf, initBridge, mainBridge, oidcKeyPathOf } from '../src/lab/anmeldung/run'
-import { openService } from '../src/lab/anmeldung/service'
-import { APP_LINK } from '../src/lab/anmeldung/service'
+import { APP_LINK, openService } from '../src/lab/anmeldung/service'
+import type { LoginStore } from 'rltp-login/login-service'
 
 // The bridge (src/lab/anmeldung/bridge.ts) over real HTTP on 127.0.0.1: a client that does what an
 // OpenID Connect source of an identity provider does (the authorization request, the exchange of the code
@@ -112,6 +112,39 @@ async function checked (idToken: string, base = S.base) {
   return JSON.parse(Buffer.from(p, 'base64url').toString()) as Record<string, unknown>
 }
 
+/** a bridge whose clock the test moves and whose store the test can make fail, with a wallet on the same clock */
+async function moved (name: string) {
+  const made = await bridge(name)
+  await made.close()
+  const at = { now: Date.now(), broken: (_keys: readonly string[]): boolean => false }
+  const clock = (): number => at.now
+  const opened = await openService({ publicOrigin: ORIGIN, did: made.did, secret: readSecret(made.env.SECRET_FILE), dbPath: dbPathOf(made.env.DATA_DIR), now: clock })
+  const store: LoginStore = {
+    transact: (keys, change) => (at.broken(keys) ? Promise.reject(new Error('the store fails')) : opened.store.transact(keys, change)),
+    read: (key) => opened.store.read(key),
+    sweep: (prefix, now) => opened.store.sweep(prefix, now),
+  }
+  const s = await serveBridge({ service: opened.service, publicOrigin: ORIGIN, now: clock }, { clientId: CLIENT.id, clientSecret: CLIENT.secret, redirectUri: CLIENT.redirect, signingKeyPem: readFileSync(oidcKeyPathOf(made.env.DATA_DIR), 'utf8'), store })
+  closers.push(() => new Promise<void>((done) => { s.server.close(() => { opened.close(); done() }); s.server.closeAllConnections() }))
+  const base = `http://127.0.0.1:${s.port}`
+  const b = browser(base)
+  const laid: typeof fetch = (input, init) => fetch(base + String(input).slice(ORIGIN.length), { ...init, headers: { ...(init?.headers as Record<string, string>), Origin: 'https://web-of-trust.de' } })
+  const walletOf = (seed: number) => createHolder({ store: new InMemoryStore(), keys: seedKeys(new Uint8Array(64).fill(seed)) }, { login: { transport: limitedTransport(fetchSend(laid)), now: clock, appLink: APP_LINK } })
+  /** a request begun and an attempt of it confirmed, on the way said; nothing collected yet */
+  const confirmed = async (seed: number, geraet: 'anderes' | 'gleich' = 'anderes', r?: Awaited<ReturnType<typeof begun>>) => {
+    r ??= await begun(b)
+    const start = await (await b.post('/start', { geraet, t: r.t })).json() as { link: string, vorgang: string }
+    const w = await walletOf(seed)
+    const o = await w.login!.open(start.link)
+    if (!o.ok) throw new Error(o.reason)
+    const d = await w.login!.confirm(o.request) as { ok: boolean, sent: { reply: { returnTo?: string } } }
+    expect(d.ok).toBe(true)
+    const back = d.sent.reply.returnTo ? new URL(d.sent.reply.returnTo) : null
+    return { r, start, poll: `/status?vorgang=${start.vorgang}&t=${r.t}`, back: back ? back.pathname + back.search : '' }
+  }
+  return { at, base, b, confirmed }
+}
+
 test('the whole way, QR: the client’s request, the app’s confirmation, the code, the tokens; the same identifier in the ID token, at /userinfo and in the wallet', async () => {
   const b = browser()
   const r = await begun(b, request({ nonce: 'n-0S6_WzA2Mj' }))
@@ -119,8 +152,9 @@ test('the whole way, QR: the client’s request, the app’s confirmation, the c
   const w = await wallet(21, 'Ada Lovelace')
   const { answer } = await confirmedQr(b, r.t, w)
   const code = codeOf(answer.weiter!, r.state)
-  // the transaction's and the attempt's cookies are gone with the hand-over
-  expect(b.jar.size).toBe(0)
+  // the attempt's cookie is gone with the hand-over; the transaction's stays until its time, so that the
+  // browser can be led on again if this answer did not arrive whole
+  expect([...b.jar.keys()]).toEqual([`__Host-t_${r.t}`])
   const res = await exchange(code, r.verifier)
   expect([res.status, res.headers.get('cache-control'), res.headers.get('pragma')]).toEqual([200, 'no-store', 'no-cache'])
   const tokens = await res.json() as { access_token: string, token_type: string, expires_in: number, scope: string, id_token: string }
@@ -165,7 +199,7 @@ test('the same device: the way back from the app leads on to the client with the
   expect(on.status).toBe(303)
   const tokens = await (await exchange(codeOf(on.headers.get('location')!, r.state), r.verifier)).json() as { id_token: string }
   expect((await checked(tokens.id_token)).name).toBe('Bea')
-  expect(b.jar.size).toBe(0)
+  expect([...b.jar.keys()]).toEqual([`__Host-t_${r.t}`])
 })
 
 test('the answer that leads the browser on is lost: the browser that began is led on again, with a new code in place of the first, and nobody else is', async () => {
@@ -176,20 +210,25 @@ test('the answer that leads the browser on is lost: the browser that began is le
   const o = await w.login!.open(start.link)
   if (!o.ok) throw new Error(o.reason)
   expect((await w.login!.confirm(o.request)).ok).toBe(true)
-  // the browser as it is when the answer does not arrive: its cookies are still the ones from before
+  // the browser as it is when the answer does not arrive at all: its cookies are still the ones from before
   const again = browser()
   for (const [k, v] of b.jar) again.jar.set(k, v)
   const poll = `/status?vorgang=${start.vorgang}&t=${r.t}`
   const lost = await (await b.get(poll)).json() as { weiter: string }
   const first = codeOf(lost.weiter, r.state)
+  // and as it is when the head of the answer arrived and its body did not: the cookies are the ones after
+  // it. It asks again as it is and is led on, with another code
+  const headOnly = codeOf((await (await b.get(poll)).json() as { weiter: string }).weiter, r.state)
+  expect(headOnly).not.toBe(first)
+  expect((await exchange(first, r.verifier)).status).toBe(400)
   // a stranger who knows both names is not led on; without the transaction's name nothing is resumed
   expect(await (await browser().get(poll)).json()).toEqual({})
   expect(await (await again.get(`/status?vorgang=${start.vorgang}`)).json()).not.toHaveProperty('weiter')
   // the browser that began asks again: led on, with another code; the first one is good no more
   const resumed = await (await again.get(poll)).json() as { weiter: string }
   const second = codeOf(resumed.weiter, r.state)
-  expect(second).not.toBe(first)
-  expect((await exchange(first, r.verifier)).status).toBe(400)
+  expect(second).not.toBe(headOnly)
+  expect((await exchange(headOnly, r.verifier)).status).toBe(400)
   const third = codeOf((await (await again.get(poll)).json() as { weiter: string }).weiter, r.state)
   expect((await exchange(second, r.verifier)).status).toBe(400)
   const tokens = await exchange(third, r.verifier)
@@ -457,6 +496,7 @@ test('what was begun under one registration makes no code under another; the num
   const r0 = await begun(b)
   const done = await confirmedQr(b, r0.t, await wallet(61, undefined, first.base))
   const code0 = codeOf(done.answer.weiter!, r0.state)
+  const r1 = await begun(b)
   await first.close()
   const other = 'https://anderer.example/callback'
   const second = await mainBridge({ ...first.env, OIDC_REDIRECT_URI: other })
@@ -470,6 +510,25 @@ test('what was begun under one registration makes no code under another; the num
   expect((await b2.post('/start', { geraet: 'anderes', t: r.t })).status).toBe(409)
   expect((await exchange(code0, r0.verifier, { base, redirect: other })).status).toBe(400)
   expect((await exchange(code0, r0.verifier, { base })).status).toBe(400)
+  // a third request, begun under the first registration and left open
+  // (r1 below): the first registration set again brings nothing of before back
+  await second.close()
+  const third = await mainBridge(first.env)
+  closers.push(third.close)
+  const base3 = `http://127.0.0.1:${third.port}`
+  const b3 = browser(base3)
+  for (const [k, v] of b.jar) b3.jar.set(k, v)
+  expect((await b3.post('/start', { geraet: 'anderes', t: r1.t })).status).toBe(409)
+  expect((await b3.post('/abbrechen-anmeldung', { t: r1.t })).status).toBe(409)
+  expect((await exchange(code0, r0.verifier, { base: base3 })).status).toBe(400)
+  // what is begun now is the registration's of now, and a restart with nothing changed keeps it
+  const fresh = await begun(b3)
+  await third.close()
+  const fourth = await mainBridge(first.env)
+  closers.push(fourth.close)
+  const b4 = browser(`http://127.0.0.1:${fourth.port}`)
+  for (const [k, v] of b3.jar) b4.jar.set(k, v)
+  expect((await b4.post('/start', { geraet: 'anderes', t: fresh.t })).status).toBe(200)
 
   // the bound: as many requests as the bridge is told to begin in ten minutes, the next one is told so
   const few = await bridge('few', { BRIDGE_LIMIT: '3' })
@@ -498,6 +557,121 @@ test('what was begun under one registration makes no code under another; the num
   expect([await begins(), await begins(), await begins()]).toEqual([true, true, false])
   now -= 3_600_000
   expect([await begins(), await begins(), await begins()]).toEqual([true, true, false])
+})
+
+test('a client gets what it asked for and no more: with `openid` alone the identifier, and nothing of the profile', async () => {
+  const b = browser()
+  const r = await begun(b, request({ scope: 'openid' }))
+  const w = await wallet(80, 'Ina Only')
+  const { answer } = await confirmedQr(b, r.t, w)
+  // the names of the two schemes are taken in any case (RFC 9110), what follows them as it is
+  const res = await exchange(codeOf(answer.weiter!, r.state), r.verifier, { auth: basic().replace('Basic', 'bASIC') })
+  expect(res.status).toBe(200)
+  const tokens = await res.json() as { access_token: string, scope: string, id_token: string }
+  expect(tokens.scope).toBe('openid')
+  const [held] = await w.logins()
+  expect(await checked(tokens.id_token)).toEqual({ iss: ORIGIN, aud: CLIENT.id, iat: expect.any(Number), exp: expect.any(Number), sub: held!.identifier })
+  const info = await fetch(`${S.base}/userinfo`, { headers: { Authorization: `bearer ${tokens.access_token}` } })
+  expect([info.status, await info.json()]).toEqual([200, { sub: held!.identifier }])
+  expect((await fetch(`${S.base}/userinfo`, { headers: { Authorization: `bearer ${tokens.access_token.toLowerCase()}x` } })).status).toBe(401)
+  // the order and what else is asked change nothing: what the bridge knows of it, in its own order
+  const r2 = await begun(b, request({ scope: 'profile address openid offline_access' }))
+  const second = await confirmedQr(b, r2.t, w)
+  const t2 = await (await exchange(codeOf(second.answer.weiter!, r2.state), r2.verifier)).json() as { scope: string, id_token: string }
+  expect([t2.scope, (await checked(t2.id_token)).name]).toEqual(['openid profile', 'Ina Only'])
+  expect((await (await fetch(`${S.base}/.well-known/openid-configuration`)).json() as { scopes_supported: string[] }).scopes_supported).toEqual(['openid', 'profile'])
+})
+
+test('the registered address keeps what it carries and carries nothing an answer sets', async () => {
+  for (const name of ['code', 'state', 'error', 'error_description', 'error_uri', 'iss']) {
+    await expect(mainBridge({ ...S.env, OIDC_REDIRECT_URI: `https://sso.example/cb?quelle=wot&${name}=x` }), name).rejects.toThrow(`carries the parameter ${name}`)
+  }
+  const redirect = 'https://sso.example/cb?quelle=wot'
+  const q = await bridge('query', { OIDC_REDIRECT_URI: redirect })
+  const b = browser(q.base)
+  const r = request({ redirect_uri: redirect, prompt: 'none' })
+  const to = new URL((await b.get(r.url)).headers.get('location')!)
+  expect([to.origin + to.pathname, Object.fromEntries(to.searchParams)]).toEqual(['https://sso.example/cb', { quelle: 'wot', error: 'login_required', state: r.state }])
+})
+
+test('a store that fails: a request is told so at the client’s address, and a login that was handed out ends where the person sees it', async () => {
+  const m = await moved('faulty')
+  // the request itself
+  m.at.broken = (keys) => keys.includes('bridge/started')
+  const r = request()
+  const res = await m.b.get(r.url)
+  const to = new URL(res.headers.get('location')!)
+  expect([res.status, to.origin + to.pathname, to.searchParams.get('error'), to.searchParams.get('state')]).toEqual([303, CLIENT.redirect, 'server_error', r.state])
+  expect(m.b.jar.size).toBe(0)
+  m.at.broken = () => false
+  // a QR login whose code cannot be written: the page is told that this login ended
+  const qr = await m.confirmed(81)
+  m.at.broken = (keys) => keys.some((k) => k.startsWith('bridge/code/'))
+  const over = await m.b.get(qr.poll)
+  expect([over.status, await over.json()]).toEqual([200, { over: true }])
+  // on the same device: the browser leaves the address with the code, and the attempt's cookie
+  m.at.broken = () => false
+  const same = await m.confirmed(82, 'gleich')
+  expect([...m.b.jar.keys()].filter((k) => k.startsWith('__Host-g_'))).toHaveLength(1)
+  m.at.broken = (keys) => keys.some((k) => k.startsWith('bridge/code/'))
+  const back = await m.b.get(same.back)
+  expect([back.status, back.headers.get('location'), back.headers.get('cache-control')]).toEqual([303, '/?zurueck=offen', 'no-store'])
+  expect([...m.b.jar.keys()].filter((k) => k.startsWith('__Host-g_'))).toEqual([])
+})
+
+test('what was seen run out stays run out when the clock goes back: a code, an access token, a request', async () => {
+  const m = await moved('runout')
+  const codeAt = async (seed: number) => {
+    const c = await m.confirmed(seed)
+    return { ...c, code: codeOf((await (await m.b.get(c.poll)).json() as { weiter: string }).weiter, c.r.state) }
+  }
+  // a code, seen at its exchange
+  const a = await codeAt(83)
+  m.at.now += BRIDGE_TIMES.code
+  expect((await exchange(a.code, a.r.verifier, { base: m.base })).status).toBe(400)
+  m.at.now -= BRIDGE_TIMES.code
+  expect((await exchange(a.code, a.r.verifier, { base: m.base })).status).toBe(400)
+  // a wrong proof sees nothing run out and ends nothing
+  const a2 = await codeAt(84)
+  m.at.now += BRIDGE_TIMES.code
+  expect((await exchange(a2.code, request().verifier, { base: m.base })).status).toBe(400)
+  m.at.now -= BRIDGE_TIMES.code
+  expect((await exchange(a2.code, a2.r.verifier, { base: m.base })).status).toBe(200)
+  // a code, seen by the browser that asks to be led on again
+  const c = await codeAt(85)
+  m.at.now += BRIDGE_TIMES.code
+  expect(await (await m.b.get(c.poll)).json()).not.toHaveProperty('weiter')
+  m.at.now -= BRIDGE_TIMES.code
+  expect(await (await m.b.get(c.poll)).json()).not.toHaveProperty('weiter')
+  expect((await exchange(c.code, c.r.verifier, { base: m.base })).status).toBe(400)
+  // an access token
+  const d = await codeAt(86)
+  const { access_token: token } = await (await exchange(d.code, d.r.verifier, { base: m.base })).json() as { access_token: string }
+  m.at.now += BRIDGE_TIMES.token
+  expect((await userinfo(token, m.base)).status).toBe(401)
+  m.at.now -= BRIDGE_TIMES.token
+  expect((await userinfo(token, m.base)).status).toBe(401)
+  // a request, seen where an attempt is begun for it
+  const r = await begun(m.b)
+  m.at.now += BRIDGE_TIMES.transaction
+  expect((await m.b.post('/start', { geraet: 'anderes', t: r.t })).status).toBe(409)
+  m.at.now -= BRIDGE_TIMES.transaction
+  expect((await m.b.post('/start', { geraet: 'anderes', t: r.t })).status).toBe(409)
+  // seen where the person gives it up
+  const r2 = await begun(m.b)
+  m.at.now += BRIDGE_TIMES.transaction
+  expect((await m.b.post('/abbrechen-anmeldung', { t: r2.t })).status).toBe(409)
+  m.at.now -= BRIDGE_TIMES.transaction
+  expect((await m.b.post('/abbrechen-anmeldung', { t: r2.t })).status).toBe(409)
+  // and seen where a login comes for it after its time
+  // (an attempt begun shortly before the request's end, so that its login can still be taken after it)
+  const r3 = await begun(m.b)
+  m.at.now += BRIDGE_TIMES.transaction - 10_000
+  const late = await m.confirmed(87, 'anderes', r3)
+  m.at.now += 10_000
+  expect(await (await m.b.get(`/status?vorgang=${late.start.vorgang}`)).json()).toEqual({ over: true })
+  m.at.now -= 10_000
+  expect((await m.b.post('/start', { geraet: 'anderes', t: r3.t })).status).toBe(409)
 })
 
 test('discovery and the keys say what the bridge does; the signing key is made once, kept, and only its public part is served', async () => {

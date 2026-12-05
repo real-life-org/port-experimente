@@ -17,13 +17,15 @@
 // A session is made only in the browser that began the attempt. `start` draws a secret for the attempt,
 // sets it as a cookie and gives the library its hash as the attempt's binding; collecting, redeeming and
 // giving up send the hash of the cookie they came with.
-// Every attempt has a cookie of its own (`__Host-v_<attempt>`), on both ways: tabs and starts that
-// overlap stand beside each other, and no answer of one start touches the cookie of another.
+// Every attempt has a cookie of its own, on both ways (`__Host-v_<attempt>` for a QR code,
+// `__Host-g_<attempt>` for the same device): tabs and starts that overlap stand beside each other, and no
+// answer of one start touches the cookie of another.
 //   - QR: the attempt's name is in the page, which asks for it by name.
 //   - the same device: the way back is a navigation that carries only the code. The service offers the
-//     code to each attempt this browser holds a cookie for (a few at most), and the one it belongs to takes
-//     it; an attempt the code is not for refuses it and uses nothing up. A way back that arrives in another
-//     browser finds no cookie and makes no session.
+//     code to each same-device attempt this browser holds a cookie for (the last few), and the one it
+//     belongs to takes it; an attempt the code is not for refuses it and uses nothing up. A browser holds
+//     no more of these cookies than are tried: a start with as many held gives the ones in front up. A
+//     way back that arrives in another browser finds no cookie and makes no session.
 // Every cookie carries the `__Host-` prefix (with `Secure`, `Path=/`, no `Domain`): a browser takes such a
 // cookie only from this very host, so another site under the same parent domain cannot plant a binding or
 // a session. A name that comes twice in a request is read as absent.
@@ -46,7 +48,10 @@ export const SWEEP_EVERY_MS = 60_000
 export interface AnswerLimits { atOnce: number, atOncePerAddress: number, perAddressPerMinute: number, perMinute: number }
 export const ANSWER_LIMITS: Readonly<AnswerLimits> = Object.freeze({ atOnce: 8, atOncePerAddress: 2, perAddressPerMinute: 30, perMinute: 600 })
 
-const SIGNED_IN = '__Host-sitzung', BINDING = '__Host-v_'
+const SIGNED_IN = '__Host-sitzung'
+/** the cookie of an attempt, by its way: one the page asks for by name (QR), one the way back is offered to
+ *  (the same device). Apart, so that cookies of the one way never stand in the way of the other */
+const BINDING = '__Host-v_', RETURNING = '__Host-g_'
 /** how many attempts of one browser a way back is offered to */
 export const RETURN_TRIES = 8
 const TOKEN = /^[A-Za-z0-9_-]{1,64}$/
@@ -258,17 +263,17 @@ export async function serveWith (opts: ServeOptions, makeFront: (tools: Tools) =
     }
   }
 
-  /** the attempts this browser holds a cookie for: name and secret, each cookie read by the one rule */
+  /** the same-device attempts this browser holds a cookie for: name and secret, each cookie read by the one rule */
   const attemptsOf = (req: IncomingMessage): Array<{ attempt: string, secret: string }> => {
     const names = new Set<string>()
     for (const part of (req.headers.cookie ?? '').split(';')) {
       const name = part.slice(0, Math.max(0, part.indexOf('='))).trim()
-      if (name.startsWith(BINDING) && TOKEN.test(name.slice(BINDING.length))) names.add(name)
+      if (name.startsWith(RETURNING) && TOKEN.test(name.slice(RETURNING.length))) names.add(name)
     }
     const held: Array<{ attempt: string, secret: string }> = []
     for (const name of names) {
       const secret = cookieOf(req, name)
-      if (secret !== null && TOKEN.test(secret)) held.push({ attempt: name.slice(BINDING.length), secret })
+      if (secret !== null && TOKEN.test(secret)) held.push({ attempt: name.slice(RETURNING.length), secret })
     }
     return held
   }
@@ -351,7 +356,16 @@ export async function serveWith (opts: ServeOptions, makeFront: (tools: Tools) =
       await front.began(started.attempt, asked.belongs)
       // the cookie outlives the request's window by the time an admitted login waits to be taken
       const lifeS = (started.expiresAt - now() + (same ? CODE_LIFETIME_MS : PICKUP_LIFETIME_MS)) / 1000 + 5
-      const cookies = [cookie(BINDING + started.attempt, secret, lifeS)]
+      const cookies = [cookie((same ? RETURNING : BINDING) + started.attempt, secret, lifeS)]
+      // a way back is offered to a few attempts (RETURN_TRIES), so a browser holds no more than those: with
+      // a new one the ones in front of the last few are given up, and the newest is always among the tried
+      if (same) {
+        const held = attemptsOf(req)
+        for (const old of held.slice(0, Math.max(0, held.length - (RETURN_TRIES - 1)))) {
+          await service.forget(old.attempt, { binding: bindingOf(old.secret) }).catch(() => undefined)
+          cookies.push(cookie(RETURNING + old.attempt, '', 0))
+        }
+      }
       // how long the attempt's window still runs, by the service's clock: the page counts from its own
       const reply = { link: started.link, expiresAt: started.expiresAt, lifeMs: Math.max(0, started.expiresAt - now()) }
       json(res, 200, same ? reply : { ...reply, vorgang: started.attempt, qrSvg: await QRCode.toString(started.link, { type: 'svg', margin: 2, errorCorrectionLevel: 'L' }) }, { 'Set-Cookie': cookies })
@@ -373,10 +387,10 @@ export async function serveWith (opts: ServeOptions, makeFront: (tools: Tools) =
       const code = url.searchParams.get('response_code') ?? ''
       // the code is offered to the attempts this browser began; the one it is for takes it, the others
       // refuse it and use nothing up. A fault is answered like every other case
-      for (const held of attemptsOf(req).slice(0, RETURN_TRIES)) {
+      for (const held of attemptsOf(req).slice(-RETURN_TRIES)) {
         const r = await service.redeem(held.attempt, code, { binding: bindingOf(held.secret) }).catch(() => null)
         if (r?.kind !== 'login') continue
-        await front.login(res, r, held.attempt, 'redeem', cookie(BINDING + held.attempt, '', 0))
+        await front.login(res, r, held.attempt, 'redeem', cookie(RETURNING + held.attempt, '', 0))
         return
       }
       // one answer for every other case (a browser that did not begin, a code that is none, a time that ran
