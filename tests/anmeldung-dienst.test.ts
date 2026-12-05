@@ -584,6 +584,8 @@ test('the page writes nothing of a login into HTML, loads nothing from elsewhere
   const res = await fetch(`${S.base}/`)
   expect(res.headers.get('content-security-policy')).toContain("default-src 'none'")
   expect(await res.text()).toBe(PAGE)
+  // the demo's page takes no notice of a `t` in its address (that is the bridge's)
+  expect(PAGE).toContain('const T=null')
   // the one innerHTML is the QR code the service drew itself
   expect(PAGE.match(/innerHTML/g)).toEqual(['innerHTML'])
   expect(PAGE).toContain("$('qr').innerHTML=r.qrSvg")

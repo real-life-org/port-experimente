@@ -19,7 +19,8 @@ import { APP_LINK } from '../src/lab/anmeldung/service'
 // address is https://sso.example and is never fetched: the test reads the redirects.
 
 const ORIGIN = 'https://bruecke.example'
-const CLIENT = { id: 'authentik', secret: 'c'.repeat(40), redirect: 'https://sso.example/source/oauth/callback/wot/' }
+// a secret as an identity provider's generator makes one: punctuation among it, a percent sign, a plus, a colon
+const CLIENT = { id: 'authentik', secret: 'p%4:x+y/z=&ä' + 'c'.repeat(30), redirect: 'https://sso.example/source/oauth/callback/wot/' }
 const dir = mkdtempSync(join(tmpdir(), 'anmeldung-bruecke-'))
 let S: Awaited<ReturnType<typeof bridge>>, DID: string
 const closers: Array<() => Promise<void>> = []
@@ -70,7 +71,8 @@ function request (o: Record<string, string | null> = {}) {
   for (const [k, v] of Object.entries(o)) { if (v === null) q.delete(k); else q.set(k, v) }
   return { verifier, state, url: `/authorize?${q.toString()}` }
 }
-const basic = (id = CLIENT.id, secret = CLIENT.secret): string => `Basic ${Buffer.from(`${encodeURIComponent(id)}:${encodeURIComponent(secret)}`).toString('base64')}`
+/** the client's credentials as they are (what most clients send), or form-encoded first (what RFC 6749 says) */
+const basic = (id = CLIENT.id, secret = CLIENT.secret, coded = false): string => `Basic ${Buffer.from(coded ? `${encodeURIComponent(id)}:${encodeURIComponent(secret)}` : `${id}:${secret}`).toString('base64')}`
 const exchange = (code: string, verifier: string, o: { auth?: string | null, redirect?: string, base?: string, form?: Record<string, string> } = {}) =>
   fetch(`${o.base ?? S.base}/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...(o.auth === null ? {} : { Authorization: o.auth ?? basic() }) }, body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: o.redirect ?? CLIENT.redirect, code_verifier: verifier, ...(o.form ?? {}) }).toString() })
 const userinfo = (token: string, base = S.base) => fetch(`${base}/userinfo`, { headers: { Authorization: `Bearer ${token}` } })
@@ -199,6 +201,8 @@ test('a code is exchanged once, by the client, with its secret, the registered a
   const wrong: Array<[number, string, Parameters<typeof exchange>[2]] | [number, string, Parameters<typeof exchange>[2], string]> = [
     [401, 'invalid_client', { auth: null }],
     [401, 'invalid_client', { auth: basic(CLIENT.id, 'd'.repeat(40)) }],
+    [401, 'invalid_client', { auth: basic(CLIENT.id, CLIENT.secret.slice(0, -1)) }],
+    [401, 'invalid_client', { auth: `Basic ${Buffer.from(CLIENT.id).toString('base64')}` }],
     [401, 'invalid_client', { auth: basic('another', CLIENT.secret) }],
     [401, 'invalid_client', { auth: 'Bearer x' }],
     [400, 'invalid_grant', { redirect: 'https://sso.example/another/' }],
@@ -212,18 +216,30 @@ test('a code is exchanged once, by the client, with its secret, the registered a
     if (status === 401) expect(res.headers.get('www-authenticate')).toBe('Basic realm="token"')
   }
   expect((await exchange('A'.repeat(44), r.verifier)).status).toBe(400)
-  // none of them used the code up
-  const ok = await exchange(code, r.verifier)
+  // none of them used the code up; the credentials are taken form-encoded as well as as they are
+  const ok = await exchange(code, r.verifier, { auth: basic(CLIENT.id, CLIENT.secret, true) })
   expect(ok.status).toBe(200)
   const tokens = await ok.json() as { access_token: string }
   expect((await userinfo(tokens.access_token)).status).toBe(200)
-  // again: refused, and the access token of the first exchange is good no more
+  // an exchange again with a wrong proof is refused and ends nothing: the token stays good
+  expect((await exchange(code, other.verifier)).status).toBe(400)
+  expect((await userinfo(tokens.access_token)).status).toBe(200)
+  // again with the right proof: refused, and the access token of the first exchange is good no more
   const again = await exchange(code, r.verifier)
   expect([again.status, await again.json()]).toEqual([400, { error: 'invalid_grant' }])
   const ended = await userinfo(tokens.access_token)
   expect([ended.status, ended.headers.get('www-authenticate')]).toEqual([401, 'Bearer error="invalid_token"'])
   expect((await exchange(code, r.verifier)).status).toBe(400)
-  for (const token of ['', 'x', tokens.access_token.slice(1)]) expect((await userinfo(token)).status).toBe(401)
+  for (const token of ['', 'x', tokens.access_token.slice(1), tokens.access_token.slice(0, -1) + 'A', `${'A'.repeat(43)}.${tokens.access_token.split('.')[1]}`]) expect((await userinfo(token)).status).toBe(401)
+
+  // two exchanges of one code at once: one answer with tokens at most, and then no token that is good
+  const r2 = await begun(b)
+  const second = await confirmedQr(b, r2.t, await wallet(28))
+  const code2 = codeOf(second.answer.weiter!, r2.state)
+  const both = await Promise.all([exchange(code2, r2.verifier), exchange(code2, r2.verifier)])
+  expect(both.map((x) => x.status).sort()).toEqual([200, 400])
+  const winner = await both.find((x) => x.status === 200)!.json() as { access_token: string }
+  expect((await userinfo(winner.access_token)).status).toBe(401)
 })
 
 test('a request that is not the registered client’s stays at the bridge; every other fault goes back to the registered address with the state', async () => {
@@ -241,6 +257,7 @@ test('a request that is not the registered client’s stays at the bridge; every
     [{ code_challenge: null }, 'invalid_request'],
     [{ code_challenge_method: 'plain' }, 'invalid_request'],
     [{ code_challenge: 'short' }, 'invalid_request'],
+    [{ code_challenge: 'A'.repeat(44) }, 'invalid_request'],              // no SHA-256 in base64url
     [{ prompt: 'none' }, 'login_required'],
     [{ prompt: 'login' }, 'invalid_request'],
     [{ max_age: '0' }, 'invalid_request'],
@@ -254,6 +271,9 @@ test('a request that is not the registered client’s stays at the bridge; every
     const to = new URL(res.headers.get('location')!)
     expect([res.status, to.origin + to.pathname, to.searchParams.get('error'), to.searchParams.get('state'), to.searchParams.get('code')], JSON.stringify(o)).toEqual([303, CLIENT.redirect, error, r.state, null])
   }
+  // a parameter given twice is no parameter the bridge reads one way or the other
+  const twice = await b.get(`${request().url}&prompt=none&prompt=consent`)
+  expect(new URL(twice.headers.get('location')!).searchParams.get('error')).toBe('invalid_request')
   expect(b.jar.size).toBe(0)
   // parameters a client may send and the bridge does not act on are taken; the request by POST as well
   const taken = await b.get(request({ display: 'page', ui_locales: 'de', acr_values: 'x', login_hint: 'ada' }).url)
@@ -329,6 +349,16 @@ test('the times: a request waits ten minutes for the person, a code a minute for
     now += 1
     expect((await userinfo(token, base)).status).toBe(401)
   }
+  // a code exchanged again after its own minute, while the token of the first exchange lives: that token ends
+  {
+    const { r, start } = await one(50)
+    const code = codeOf((await (await b.get(`/status?vorgang=${start.vorgang}`)).json() as { weiter: string }).weiter, r.state)
+    const { access_token: token } = await (await exchange(code, r.verifier, { base })).json() as { access_token: string }
+    now += 120_000
+    expect((await userinfo(token, base)).status).toBe(200)
+    expect((await exchange(code, r.verifier, { base })).status).toBe(400)
+    expect((await userinfo(token, base)).status).toBe(401)
+  }
   // the request: an attempt begun shortly before its ten minutes end is confirmed after them: that login
   // makes no code, and nothing begins for the request any more
   const r = await begun(b)
@@ -354,6 +384,43 @@ test('the times: a request waits ten minutes for the person, a code a minute for
   expect(await (await b.get(`/status?vorgang=${s2.vorgang}`)).json()).toHaveProperty('weiter')
 })
 
+test('what was begun under one registration makes no code under another; the number of requests begun is bounded', async () => {
+  // a transaction is begun and confirmed; then the bridge comes back with another callback on the same store
+  const first = await bridge('register')
+  const b = browser(first.base)
+  const r = await begun(b)
+  const start = await (await b.post('/start', { geraet: 'anderes', t: r.t })).json() as { link: string, vorgang: string }
+  const w = await wallet(60, 'Gus', first.base)
+  const o = await w.login!.open(start.link)
+  if (!o.ok) throw new Error(o.reason)
+  expect((await w.login!.confirm(o.request)).ok).toBe(true)
+  // a second one, finished under the first registration: its code is not exchanged under the second
+  const r0 = await begun(b)
+  const done = await confirmedQr(b, r0.t, await wallet(61, undefined, first.base))
+  const code0 = codeOf(done.answer.weiter!, r0.state)
+  await first.close()
+  const other = 'https://anderer.example/callback'
+  const second = await mainBridge({ ...first.env, OIDC_REDIRECT_URI: other })
+  closers.push(second.close)
+  const base = `http://127.0.0.1:${second.port}`
+  const b2 = browser(base)
+  for (const [k, v] of b.jar) b2.jar.set(k, v)
+  // the login the first registration's attempt brings goes nowhere, neither to the old address nor to the new
+  expect(await (await b2.get(`/status?vorgang=${start.vorgang}`)).json()).toEqual({ over: true })
+  expect((await b2.post('/abbrechen-anmeldung', { t: r.t })).status).toBe(409)
+  expect((await exchange(code0, r0.verifier, { base, redirect: other })).status).toBe(400)
+  expect((await exchange(code0, r0.verifier, { base })).status).toBe(400)
+
+  // the bound: as many requests as the bridge is told to begin in ten minutes, the next one is told so
+  const few = await bridge('few', { BRIDGE_LIMIT: '3' })
+  const fb = browser(few.base)
+  for (let i = 0; i < 3; i++) expect(new URL((await fb.get(request().url)).headers.get('location')!, ORIGIN).pathname).toBe('/')
+  const r4 = request()
+  const over = new URL((await fb.get(r4.url)).headers.get('location')!)
+  expect([over.origin + over.pathname, over.searchParams.get('error'), over.searchParams.get('state')]).toEqual([CLIENT.redirect, 'temporarily_unavailable', r4.state])
+  await expect(mainBridge({ ...few.env, BRIDGE_LIMIT: '0' })).rejects.toThrow('limit is a count')
+})
+
 test('discovery and the keys say what the bridge does; the signing key is made once, kept, and only its public part is served', async () => {
   const d = await (await fetch(`${S.base}/.well-known/openid-configuration`)).json() as Record<string, unknown>
   expect(d).toMatchObject({ issuer: ORIGIN, authorization_endpoint: `${ORIGIN}/authorize`, token_endpoint: `${ORIGIN}/token`, userinfo_endpoint: `${ORIGIN}/userinfo`, jwks_uri: `${ORIGIN}/jwks`, response_types_supported: ['code'], id_token_signing_alg_values_supported: ['RS256'], token_endpoint_auth_methods_supported: ['client_secret_basic'], code_challenge_methods_supported: ['S256'], subject_types_supported: ['public'] })
@@ -366,6 +433,12 @@ test('discovery and the keys say what the bridge does; the signing key is made o
   // init again (a check, with SERVICE_DID): the key is kept, and a restart serves the same one
   expect(await initBridge(S.env)).toBe(DID)
   expect(readFileSync(path, 'utf8')).toBe(pem)
+  // a key file that is none is not kept as one: init says so, and so does a start
+  const broken = await bridge('broken-key')
+  await broken.close()
+  writeFileSync(oidcKeyPathOf(broken.env.DATA_DIR), '-----BEGIN PRIVATE KEY-----\n')
+  await expect(initBridge(broken.env)).rejects.toThrow('no private key')
+  await expect(mainBridge(broken.env)).rejects.toThrow('no private key')
   // what a start needs is asked before anything listens
   writeFileSync(join(dir, 'client-short'), 'kurz\n')
   await expect(mainBridge({ ...S.env, OIDC_CLIENT_SECRET_FILE: join(dir, 'client-short') })).rejects.toThrow('fewer than 32')
@@ -376,11 +449,11 @@ test('discovery and the keys say what the bridge does; the signing key is made o
 
 test('the user name a client is proposed: plain, with a piece of the identifier, never empty, the same for the same person', () => {
   const did = 'did:vh:QmExample'
-  expect(usernameOf(did, 'Ada Lovelace')).toMatch(/^ada-lovelace-[a-z0-9]{6}$/)
+  expect(usernameOf(did, 'Ada Lovelace')).toMatch(/^ada-lovelace-[0-9a-f]{10}$/)
   expect(usernameOf(did, 'Ada Lovelace')).toBe(usernameOf(did, 'Ada Lovelace'))
   expect(usernameOf('did:vh:QmOther', 'Ada Lovelace')).not.toBe(usernameOf(did, 'Ada Lovelace'))
-  expect(usernameOf(did, 'Jörg Müßig-Ångström')).toMatch(/^jorg-mu-?ig-angstrom-[a-z0-9]{6}$/)
-  for (const name of [undefined, '', '   ', '😀', '---']) expect(usernameOf(did, name)).toMatch(/^wot-[a-z0-9]{6}$/)
-  expect(usernameOf(did, 'x'.repeat(200)).length).toBeLessThanOrEqual(40)
+  expect(usernameOf(did, 'Jörg Müßig-Ångström')).toMatch(/^jorg-mu-?ig-angstrom-[0-9a-f]{10}$/)
+  for (const name of [undefined, '', '   ', '😀', '---']) expect(usernameOf(did, name)).toMatch(/^wot-[0-9a-f]{10}$/)
+  expect(usernameOf(did, 'x'.repeat(200)).length).toBeLessThanOrEqual(43)
   expect(BRIDGE_TIMES).toEqual({ transaction: 600_000, code: 60_000, token: 300_000 })
 })

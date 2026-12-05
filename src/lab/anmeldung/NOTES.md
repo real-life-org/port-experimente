@@ -184,15 +184,23 @@ What holds:
 - **A code** goes to the one registered `redirect_uri` and nowhere else, is good for a minute and for one
   exchange: by the client with its secret, the same `redirect_uri` and the PKCE proof. PKCE with S256 is
   required (Authentik's source has it off by default: it is switched on in the source's settings). What
-  is wrong uses nothing up. A second exchange is refused, and the access token of the first is good no
-  more; an ID token already handed out stays valid for its five minutes, and a session the client made is
-  the client's.
+  is wrong uses nothing up and ends nothing. A second exchange with the right proof is refused, and the
+  access token of the first is good no more, for as long as it would have lived (a code and its access
+  token are one row, so each of these is one step on that row); an ID token already handed out stays
+  valid for its five minutes, and a session the client made is the client's.
+- **A transaction and a code belong to the client and the address they were asked under.** After a change
+  of the registration (another client id, another `redirect_uri`) what was begun before makes no code and
+  no token, at the old address or the new.
+- **The number of requests begun is bounded** (`BRIDGE_LIMIT`, 2000 in ten minutes unless told
+  otherwise): a request makes a row, so the bound stands where the row is made. The client is told
+  `temporarily_unavailable`.
 - **`sub` is the person's DID** as the library handed it out, in the ID token and at `/userinfo` alike
   (Authentik asks `/userinfo` first). The bridge gives no identifier of its own. `name` and `picture` go
   along where the person gave them. `preferred_username` is a proposal for the client's account
-  (`usernameOf`): the name in a plain form with a short piece of the identifier, or a neutral one, so
-  that the client need not ask and two people of one name do not collide. Nothing else is given: no
-  e-mail address, no group, whatever the scope asks.
+  (`usernameOf`): the name in a plain form with a piece of the identifier (ten hex digits of its hash),
+  or a neutral one, so that the client need not ask and two people of one name seldom collide. A
+  collision is the client's to settle; an account is found by `sub`, never by this name. Nothing else is
+  given: no e-mail address, no group, whatever the scope asks.
 - **A request that is not the registered client's stays at the bridge.** Every other fault of a request
   goes back to the registered address with `error` and the request's `state`.
 - **Not there, and said so:** no `auth_time` (the library does not hand out when a login was admitted),
@@ -201,7 +209,14 @@ What holds:
 - **What the bridge keeps:** rows of a transaction, a code and an access token in the service's store
   (codes and tokens as hashes), each with its end. About a person nothing beyond what the library keeps.
 - The ID tokens are signed with RS256 under a key of the bridge's own (`oidc-key.pem` beside the store,
-  made once by `bruecke-init`), apart from the keys of the service's DID.
+  made once by `bruecke-init`, complete or not at all), apart from the keys of the service's DID. The
+  JWKS holds this one key: a change of the key with an overlap (the old one still served while tokens
+  signed with it live) is not built.
+- The client's secret is taken as it is sent in the Basic header, and form-encoded as RFC 6749 says.
+
+Known limits: on the QR way the address that leads on to the client comes in one answer to the page; if
+that answer is lost, the login is done at the bridge and the page can only say that it ended, and the
+person begins anew at the client.
 
 Running it: the environment of the demo, and `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET_FILE` (at least 32
 characters), `OIDC_REDIRECT_URI`, optionally `BRIDGE_NAME` (the name the page shows). `node

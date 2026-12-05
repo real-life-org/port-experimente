@@ -104,9 +104,11 @@ export interface Tools {
 /**
  * What stands behind the login with the app: the wallet's three exchanges, the attempts and their binding
  * to a browser are the same for everyone (this file); what a login is good for is the front's. The demo
- * makes a session of it (below); the bridge hands it on as OpenID Connect (bridge.ts). A front never sees
- * an attempt's secret, and gets a login only from `collect` and `redeem` of the library, for an attempt
- * the asking browser holds the cookie of.
+ * makes a session of it (below); the bridge hands it on as OpenID Connect (bridge.ts). A front is handed
+ * no secret of an attempt, and gets a login only from `collect` and `redeem` of the library, for an
+ * attempt the asking browser holds the cookie of; with a login it gets no request at all. (Where a front
+ * is handed a request, for its own cookies, it could read the others' too: a front is this service's own
+ * code, not a guest.)
  */
 export interface Front {
   /** GET / */
@@ -119,7 +121,7 @@ export interface Front {
   /** GET /status, before anything is collected: true where the front has answered */
   status(req: IncomingMessage, res: ServerResponse, url: URL): boolean | Promise<boolean>
   /** the library handed a login out for `attempt`; `clear` is the Set-Cookie that ends the attempt's cookie */
-  login(req: IncomingMessage, res: ServerResponse, handed: Handed, attempt: string, way: 'collect' | 'redeem', clear: string): void | Promise<void>
+  login(res: ServerResponse, handed: Handed, attempt: string, way: 'collect' | 'redeem', clear: string): void | Promise<void>
   /** any route the shared part does not know: true where the front has answered */
   other(req: IncomingMessage, res: ServerResponse, url: URL): boolean | Promise<boolean>
   sweep(): void
@@ -162,7 +164,7 @@ function demoFront (t: Tools): { front: Front, sessions: () => number } {
       if (login) t.json(res, 200, login)
       return login !== null
     },
-    login: (_req, res, handed, _attempt, way, clear) => {
+    login: (res, handed, _attempt, way, clear) => {
       const s = signIn(handed, clear)
       // on the same device the code leaves the address bar with the redirect
       if (way === 'redeem') t.send(res, 303, { Location: '/', ...t.NO_STORE, 'Set-Cookie': s.cookies })
@@ -361,7 +363,7 @@ export async function serveWith (opts: ServeOptions, makeFront: (tools: Tools) =
       const secret = TOKEN.test(attempt) ? cookieOf(req, BINDING + attempt) : null
       if (secret === null || !TOKEN.test(secret)) { json(res, 200, {}); return }
       const r = await service.collect(attempt, { binding: bindingOf(secret) })
-      if (r.kind === 'login') { await front.login(req, res, r, attempt, 'collect', cookie(BINDING + attempt, '', 0)); return }
+      if (r.kind === 'login') { await front.login(res, r, attempt, 'collect', cookie(BINDING + attempt, '', 0)); return }
       if (r.kind === 'pending') { json(res, 200, { pending: true, ...(r.notice === 'user_cancelled' ? { cancelled: true } : {}) }); return }
       // nothing to wait for any more: the page begins anew. Refused and unknown look alike and use nothing up
       json(res, 200, r.kind === 'blocked' || r.kind === 'gone' ? { again: true } : {})
@@ -374,7 +376,7 @@ export async function serveWith (opts: ServeOptions, makeFront: (tools: Tools) =
       for (const held of attemptsOf(req).slice(0, RETURN_TRIES)) {
         const r = await service.redeem(held.attempt, code, { binding: bindingOf(held.secret) }).catch(() => null)
         if (r?.kind !== 'login') continue
-        await front.login(req, res, r, held.attempt, 'redeem', cookie(BINDING + held.attempt, '', 0))
+        await front.login(res, r, held.attempt, 'redeem', cookie(BINDING + held.attempt, '', 0))
         return
       }
       // one answer for every other case (a browser that did not begin, a code that is none, a time that ran

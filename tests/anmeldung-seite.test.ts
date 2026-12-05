@@ -1,14 +1,17 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { PAGE } from '../src/lab/anmeldung/page'
+import { PAGE, pageOf } from '../src/lab/anmeldung/page'
 
 // The script of the demo's page (src/lab/anmeldung/page.ts), run as it is against a document of stubs, a
 // `fetch` whose answers the test holds and releases, and the test's clock. What a person could lose by an
 // unlucky order is asked here: a tap sent twice, a new code that cannot be had, an answer that comes late.
 
-const SCRIPT = PAGE.slice(PAGE.indexOf('<script>') + 8, PAGE.indexOf('</script>'))
+const scriptOf = (html: string): string => html.slice(html.indexOf('<script>') + 8, html.indexOf('</script>'))
+const SCRIPT = scriptOf(PAGE)
+/** the page of a login someone else asked for (the bridge) */
+const ASKED = scriptOf(pageOf({ name: 'Anmeldestelle', tag: 'Anmeldung', asked: true }))
 
 interface Call { method: string, path: string, body: string, answer: (status: number, json: unknown) => void, fail: () => void }
-function page (o: { mobile?: boolean, search?: string } = {}) {
+function page (o: { mobile?: boolean, search?: string, script?: string } = {}) {
   const elements = new Map<string, Record<string, unknown>>()
   const el = (id: string) => {
     let e = elements.get(id)
@@ -27,7 +30,7 @@ function page (o: { mobile?: boolean, search?: string } = {}) {
     init.signal?.addEventListener('abort', () => { call.done = true; reject(new DOMException('timeout', 'AbortError')) })
     calls.push(call)
   })
-  new Function('document', 'matchMedia', 'fetch', 'location', 'history', SCRIPT)(
+  new Function('document', 'matchMedia', 'fetch', 'location', 'history', o.script ?? SCRIPT)(
     { getElementById: el, createElement: () => ({ style: {}, className: '', textContent: '' }) },
     () => ({ matches: o.mobile === true }), fetchStub, location, { replaceState: () => undefined },
   )
@@ -239,3 +242,61 @@ test('the way back that made no session: the page says how to go on', async () =
   expect(p.el('zurueck').hidden).toBe(false)
   expect(page({ mobile: true }).el('zurueck').hidden).toBe(true)
 })
+
+test('a login someone else asked for: the starts name it, a login leads on where the service says, and only the service’s word ends it', async () => {
+  const p = page({ script: ASKED, search: '?t=TX1' })
+  expect(p.el('abbruch').hidden).toBe(false)
+  p.take('/status').answer(200, {})
+  await p.turns()
+  const start = p.take('/start')
+  expect(Object.fromEntries(new URLSearchParams(start.body))).toEqual({ geraet: 'anderes', t: 'TX1' })
+  start.answer(200, started('A', T0))
+  await p.turns()
+  await vi.advanceTimersByTimeAsync(1500)
+  p.take('/status?vorgang=A').answer(200, { weiter: 'https://sso.example/cb?code=c&state=s' })
+  await p.turns()
+  expect(p.location.href).toBe('https://sso.example/cb?code=c&state=s')
+
+  // the login ended otherwise: the page says so, and begins nothing new by itself
+  const q = page({ script: ASKED, search: '?t=TX2' })
+  q.take('/status').answer(200, {})
+  await q.turns()
+  q.take('/start').answer(200, started('B', T0))
+  await q.turns()
+  await vi.advanceTimersByTimeAsync(1500)
+  q.take('/status?vorgang=B').answer(200, { over: true })
+  await q.turns()
+  expect([q.shown(), q.el('fehler').textContent]).toEqual([['fehlerbox'], 'Diese Anmeldung ist beendet. Beginne sie dort neu, von wo du gekommen bist.'])
+  expect(q.open('/start')).toEqual([])
+
+  // giving it up: the service's answer leads back; no answer is no answer, and the page does not call the login over
+  const c = page({ script: ASKED, search: '?t=TX3', mobile: true })
+  c.take('/status').answer(200, {})
+  await c.turns()
+  c.tap('abbruch')
+  await c.turns()
+  const cancel = c.take('/abbrechen-anmeldung')
+  expect(cancel.body).toBe('t=TX3')
+  cancel.fail()
+  await c.turns()
+  expect(c.el('fehler').textContent).toBe('Gerade nicht möglich.')
+  c.tap('abbruch')
+  await c.turns()
+  c.take('/abbrechen-anmeldung').answer(409, { error: 'over' })
+  await c.turns()
+  expect(c.el('fehler').textContent).toBe('Diese Anmeldung ist beendet. Beginne sie dort neu, von wo du gekommen bist.')
+  c.tap('abbruch')
+  await c.turns()
+  c.take('/abbrechen-anmeldung').answer(200, { weiter: 'https://sso.example/cb?error=access_denied&state=s' })
+  await c.turns()
+  expect(c.location.href).toBe('https://sso.example/cb?error=access_denied&state=s')
+})
+
+test('the demo’s page takes no notice of a t in its address', async () => {
+  const p = page({ search: '?t=TX1' })
+  expect(p.el('abbruch').hidden).not.toBe(false)
+  p.take('/status').answer(200, {})
+  await p.turns()
+  expect(p.take('/start').body).toBe('geraet=anderes')
+})
+

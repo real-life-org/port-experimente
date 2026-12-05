@@ -42,10 +42,11 @@ const HEAD = (title: string, name: string, tag: string): string => `<!doctype ht
 
 // One way per device: on a computer the QR code shows at once (scan it with the app), on a phone one
 // button opens the app on this device. The other way stays one quiet link away.
-/** The page for a service of the given name. With `?t=…` in its address it belongs to a login someone
- *  else asked for (the bridge, bridge.ts): its starts name that login, a login leads on to where the
- *  service says (`weiter`), and the person may give the whole login up. */
-export const pageOf = (o: { name: string, tag: string }): string => `${HEAD(`${o.name} · Anmelden`, o.name, o.tag)}
+/** The page for a service of the given name. `asked`: the page of a login someone else asked for (the
+ *  bridge, bridge.ts), named by `?t=…` in its address: its starts name that login, a login leads on to
+ *  where the service says (`weiter`), and the person may give the whole login up. A page that is not
+ *  `asked` takes no notice of a `t`. */
+export const pageOf = (o: { name: string, tag: string, asked?: boolean }): string => `${HEAD(`${o.name} · Anmelden`, o.name, o.tag)}
 <main><div class="card">
 <p class="muted" id="abgemeldet" hidden>Abgemeldet. Deine Kennung für diese Seite bleibt in deiner App; du findest sie dort im Profil.</p>
 <p class="muted" id="zurueck" hidden>Die Anmeldung wurde hier nicht abgeschlossen. Setze sie in dem Browser fort, in dem du sie begonnen hast, oder beginne sie neu.</p>
@@ -102,7 +103,7 @@ async function binnen(ms,frage){
 const aufgeben=()=>{for(const v of offen)post('/abbrechen',{vorgang:v}).catch(()=>{});offen=[]}
 const HINWEIS='Der Code erneuert sich von selbst.'
 // a login someone else asked for (the bridge): its name comes with the address
-const T=new URLSearchParams(location.search).get('t')
+const T=${o.asked === true ? "new URLSearchParams(location.search).get('t')" : 'null'}
 const GRUND={over:'Diese Anmeldung ist beendet. Beginne sie dort neu, von wo du gekommen bist.',busy:'Gerade sind zu viele Anmeldungen offen. Versuche es gleich noch einmal.',ended:'Diese Seite nimmt keine Anmeldungen mehr an.'}
 async function beginnen(geraet){
   let a
@@ -213,8 +214,11 @@ if(T){
   $('abbruch').hidden=false
   $('abbruch').onclick=async()=>{
     stopp()
-    try{const a=await binnen(10000,signal=>post('/abbrechen-anmeldung',{t:T},{signal}));if(a.json&&typeof a.json.weiter==='string'){location.href=a.json.weiter;return}}catch{}
-    fehler(GRUND.over)
+    // only the service's word says that the login is over; no answer is no answer
+    let a=null
+    try{a=await binnen(10000,signal=>post('/abbrechen-anmeldung',{t:T},{signal}))}catch{}
+    if(a&&a.json&&typeof a.json.weiter==='string'){location.href=a.json.weiter;return}
+    fehler(a&&a.json&&a.json.error==='over'?GRUND.over:'Gerade nicht möglich.')
   }
 }
 anfang()

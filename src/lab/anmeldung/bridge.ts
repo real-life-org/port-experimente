@@ -20,9 +20,15 @@
 //     every attempt belongs to its transaction from before the browser hears of the attempt.
 //   - The code goes to the one registered `redirect_uri` and nowhere else, is good for 60 seconds and for
 //     one exchange, by the client with its secret, the same `redirect_uri` and the PKCE proof (S256,
-//     required). A wrong secret or a wrong proof uses nothing up. A second exchange of a code is refused,
-//     and the access token of the first is good no more; an ID token already handed out stays valid until
-//     it runs out, and what the client made of it is the client's.
+//     required). A wrong secret or a wrong proof uses nothing up and ends nothing. A second exchange of a
+//     code with the right proof is refused, and the access token of the first is good no more, for as long
+//     as that token would have lived; an ID token already handed out stays valid until it runs out, and
+//     what the client made of it is the client's. A code and its access token are one row, so the
+//     exchange, the refusal and the end of the token are each one step on that row.
+//   - A transaction and a code belong to the client and the address they were asked under: after a change
+//     of the registration what was begun before makes no code and no token.
+//   - No more requests are begun in ten minutes than the bridge is told to take (`limit`): a request of
+//     the client makes a row, so their number is bounded where they are made.
 //   - `sub` is the person's DID as the library handed it out, in the ID token and at /userinfo alike.
 //     The bridge gives no identifier of its own. Name and picture go along where the person gave them.
 //   - What the bridge keeps: rows of a transaction, a code and an access token (codes and tokens only as
@@ -35,7 +41,7 @@
 
 import { createHash, createPrivateKey, createPublicKey, createSign, timingSafeEqual, type KeyObject } from 'node:crypto'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
-import type { LoginStore } from 'rltp-login/login-service'
+import type { LoginStore, RowWrites } from 'rltp-login/login-service'
 import { serveWith, type Front, type Handed, type ServeOptions, type Tools } from './http'
 import { pageOf } from './page'
 
@@ -46,6 +52,10 @@ const TX = '__Host-t_'
 const TOKEN = /^[A-Za-z0-9_-]{1,64}$/
 /** RFC 7636: a code challenge and a verifier are 43 to 128 unreserved characters */
 const PKCE = /^[A-Za-z0-9._~-]{43,128}$/
+/** the S256 challenge of any verifier: 32 bytes in base64url */
+const CHALLENGE = /^[A-Za-z0-9_-]{43}$/
+/** how many requests of the client are begun in the time one may wait, unless the bridge is told otherwise */
+export const BRIDGE_LIMIT = 2000
 const STATE_MAX = 1024
 
 export interface BridgeConfig {
@@ -59,28 +69,36 @@ export interface BridgeConfig {
   store: LoginStore
   /** the name the page shows */
   name?: string
+  /** how many requests are begun within `BRIDGE_TIMES.transaction` (default `BRIDGE_LIMIT`) */
+  limit?: number
 }
 
 const sha = (text: string): string => createHash('sha256').update(text).digest('base64url')
-const rowOf = (kind: 'tx' | 'attempt' | 'code' | 'token', id: string): string => `bridge/${kind}/${id}`
+const rowOf = (kind: 'tx' | 'attempt' | 'code', id: string): string => `bridge/${kind}/${id}`
+/** the row that counts the requests begun in the running window (it has no end: no sweep takes it) */
+const STARTED = 'bridge/started'
 const b64u = (o: unknown): string => Buffer.from(JSON.stringify(o)).toString('base64url')
 const same = (a: string, b: string): boolean => timingSafeEqual(createHash('sha256').update(a).digest(), createHash('sha256').update(b).digest())
 
 /**
  * The user name a client may make an account under, as a proposal: the name the person gave in a plain
- * form, with a short piece of the identifier, so that two people of one name do not collide; without a
- * name a neutral one from the identifier. Lower case, digits and hyphens, at most 40 characters. The
- * piece of the identifier tells the client nothing new: it gets the identifier as `sub`.
+ * form, with a piece of the identifier (ten hex digits of its hash), so that two people of one name
+ * seldom collide; without a name a neutral one from the identifier. Lower case, digits and hyphens, at
+ * most 43 characters. A collision is the client's to settle: an account is found by `sub`, never by this
+ * name. The piece of the identifier tells the client nothing new: it gets the identifier as `sub`.
  */
 export function usernameOf (did: string, name?: string): string {
-  const piece = sha(did).replace(/[^a-z0-9]/gi, '').slice(0, 6).toLowerCase()
+  const piece = createHash('sha256').update(did).digest('hex').slice(0, 10)
   const plain = (name ?? '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32).replace(/-+$/, '')
   return plain === '' ? `wot-${piece}` : `${plain}-${piece}`
 }
 
-type Tx = { binding: string, state: string | null, nonce: string | null, challenge: string, expires: number, status: 'open' | 'done' | 'denied' }
-type Code = { did: string, name: string | null, picture: string | null, nonce: string | null, challenge: string, expires: number, token: string | null }
-type Bearer = { did: string, name: string | null, picture: string | null, expires: number }
+/** who asked: a transaction and a code are theirs alone */
+type Asked = { client: string, redirect: string }
+type Tx = Asked & { binding: string, state: string | null, nonce: string | null, challenge: string, expires: number, status: 'open' | 'done' | 'denied' }
+/** a code and the access token its exchange gave, in one row: `expires` is the row's end (the code's, then
+ *  the token's), `token` the hash of the access token once the code was exchanged */
+type Code = Asked & { did: string, name: string | null, picture: string | null, nonce: string | null, challenge: string, codeExpires: number, expires: number, token: string | null, tokenExpires: number | null, revoked: boolean }
 const isRow = <T>(v: unknown): v is T => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 /** The claims a client gets of a person, by the one rule for both places they are given at. */
@@ -96,11 +114,14 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools): Front {
   }
   const back = new URL(cfg.redirectUri)
   if (back.protocol !== 'https:' || back.hash !== '') throw new TypeError('bridge: redirectUri is an https address without a fragment')
-  const key: KeyObject = createPrivateKey(cfg.signingKeyPem)
-  if (key.asymmetricKeyType !== 'rsa' || (key.asymmetricKeyDetails?.modulusLength ?? 0) < 2048) throw new TypeError('bridge: the signing key is an RSA key of at least 2048 bits')
+  const key = signingKeyOf(cfg.signingKeyPem)
+  const limit = cfg.limit ?? BRIDGE_LIMIT
+  if (!Number.isSafeInteger(limit) || limit < 1) throw new TypeError('bridge: limit is a count')
+  const asked: Asked = { client: cfg.clientId, redirect: cfg.redirectUri }
+  const theirs = (row: Asked): boolean => row.client === asked.client && row.redirect === asked.redirect
   const jwk = createPublicKey(key).export({ format: 'jwk' }) as { n: string, e: string }
   const kid = sha(`${jwk.n}.${jwk.e}`).slice(0, 16)
-  const page = pageOf({ name: cfg.name ?? 'Anmelden mit Web of Trust', tag: 'Anmeldung' })
+  const page = pageOf({ name: cfg.name ?? 'Anmelden mit Web of Trust', tag: 'Anmeldung', asked: true })
   const issuer = t.publicOrigin
 
   const sign = (claims: Record<string, unknown>): string => {
@@ -119,7 +140,7 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools): Front {
     const secret = t.cookieOf(req, TX + id)
     if (secret === null || !TOKEN.test(secret)) return null
     const row = await store.read(rowOf('tx', id))
-    if (!isRow<Tx>(row) || row.binding !== sha(secret) || row.status !== 'open' || row.expires <= t.now()) return null
+    if (!isRow<Tx>(row) || !theirs(row) || row.binding !== sha(secret) || row.status !== 'open' || row.expires <= t.now()) return null
     return row
   }
   const oauth = (res: ServerResponse, status: number, error: string, more: Record<string, string> = {}): void =>
@@ -140,9 +161,10 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools): Front {
     if (one('response_type') !== 'code') { refuse('unsupported_response_type'); return }
     if (!(one('scope') ?? '').split(' ').includes('openid')) { refuse('invalid_scope'); return }
     const challenge = one('code_challenge')
-    if (one('code_challenge_method') !== 'S256' || challenge === null || !PKCE.test(challenge)) { refuse('invalid_request'); return }
+    if (one('code_challenge_method') !== 'S256' || challenge === null || !CHALLENGE.test(challenge)) { refuse('invalid_request'); return }
     const nonce = q.has('nonce') ? one('nonce') : null
     if (q.has('nonce') && (nonce === null || nonce === '' || nonce.length > STATE_MAX)) { refuse('invalid_request'); return }
+    if (q.getAll('prompt').length > 1) { refuse('invalid_request'); return }
     const prompt = (one('prompt') ?? '').split(' ').filter(Boolean)
     if (prompt.includes('none')) { refuse('login_required'); return }
     // no time of the login can be told: a client that needs one is told so
@@ -150,8 +172,19 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools): Front {
     if (q.has('request') || q.has('request_uri')) { refuse(q.has('request') ? 'request_not_supported' : 'request_uri_not_supported'); return }
 
     const id = t.fresh(), secret = t.fresh()
-    const tx: Tx = { binding: sha(secret), state, nonce, challenge, expires: t.now() + BRIDGE_TIMES.transaction, status: 'open' }
-    await store.transact([rowOf('tx', id)], () => ({ [rowOf('tx', id)]: tx }))
+    // counted and begun in one step: no more requests are begun in the time one may wait than the limit
+    let begun = false
+    await store.transact([STARTED, rowOf('tx', id)], (rows): RowWrites => {
+      begun = false
+      const at = t.now()
+      const before = rows.get(STARTED)
+      const window = isRow<{ from: number, n: number }>(before) && typeof before.from === 'number' && typeof before.n === 'number' && at >= before.from && at < before.from + BRIDGE_TIMES.transaction ? before : { from: at, n: 0 }
+      if (window.n >= limit) return {}
+      begun = true
+      const tx: Tx = { ...asked, binding: sha(secret), state, nonce, challenge, expires: at + BRIDGE_TIMES.transaction, status: 'open' }
+      return { [STARTED]: { from: window.from, n: window.n + 1 }, [rowOf('tx', id)]: tx }
+    })
+    if (!begun) { refuse('temporarily_unavailable'); return }
     t.send(res, 303, { Location: `/?t=${id}`, ...t.NO_STORE, 'Set-Cookie': [t.cookie(TX + id, secret, BRIDGE_TIMES.transaction / 1000)] })
   }
 
@@ -168,8 +201,8 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools): Front {
       ended = null
       const tx = rows.get(txKey)
       const at = t.now()
-      if (!isRow<Tx>(tx) || tx.status !== 'open' || tx.expires <= at || rows.has(codeKey)) return {}
-      const row: Code = { did: handed.did, name: handed.name ?? null, picture: handed.picture ?? null, nonce: tx.nonce, challenge: tx.challenge, expires: at + BRIDGE_TIMES.code, token: null }
+      if (!isRow<Tx>(tx) || !theirs(tx) || tx.status !== 'open' || tx.expires <= at || rows.has(codeKey)) return {}
+      const row: Code = { ...asked, did: handed.did, name: handed.name ?? null, picture: handed.picture ?? null, nonce: tx.nonce, challenge: tx.challenge, codeExpires: at + BRIDGE_TIMES.code, expires: at + BRIDGE_TIMES.code, token: null, tokenExpires: null, revoked: false }
       ended = { state: tx.state }
       return { [txKey]: { ...tx, status: 'done' }, [codeKey]: row }
     })
@@ -180,12 +213,18 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools): Front {
   // ── /token ──────────────────────────────────────────────────────────────
   const token = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     if ((req.headers['content-type'] ?? '').split(';')[0]!.trim().toLowerCase() !== 'application/x-www-form-urlencoded') { oauth(res, 400, 'invalid_request'); return }
-    // the client, by client_secret_basic: both parts form-encoded, then base64 (RFC 6749, 2.3.1)
+    // the client, by client_secret_basic. RFC 6749 (2.3.1) form-encodes both parts before the base64;
+    // clients in the field (Authentik among them) send them as they are. Both readings are taken, each
+    // compared whole: what is sent as it is, and what is sent form-encoded
     const basic = /^Basic ([A-Za-z0-9+/=]+)$/.exec(req.headers.authorization ?? '')
     let known = false
     if (basic) {
       const [id, ...rest] = Buffer.from(basic[1]!, 'base64').toString('utf8').split(':')
-      try { known = same(decodeURIComponent(id ?? ''), cfg.clientId) && same(decodeURIComponent(rest.join(':')), cfg.clientSecret) } catch { known = false }
+      const secret = rest.join(':')
+      const formDecoded = (text: string): string | null => { try { return decodeURIComponent(text.replace(/\+/g, ' ')) } catch { return null } }
+      const plain = same(id ?? '', cfg.clientId) && same(secret, cfg.clientSecret)
+      const coded = same(formDecoded(id ?? '') ?? '', cfg.clientId) && same(formDecoded(secret) ?? '', cfg.clientSecret)
+      known = rest.length > 0 && (plain || coded)
     }
     if (!known) { oauth(res, 401, 'invalid_client', { 'WWW-Authenticate': 'Basic realm="token"' }); return }
     const body = await t.bodyOf(req, 8192)
@@ -196,26 +235,25 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools): Front {
     const code = one('code'), verifier = one('code_verifier')
     if (code === null || !TOKEN.test(code) || verifier === null || !PKCE.test(verifier) || one('redirect_uri') !== cfg.redirectUri) { oauth(res, 400, 'invalid_grant'); return }
 
-    const codeKey = rowOf('code', sha(code))
-    const access = t.fresh() + t.fresh()
-    // a code exchanged before names the token it gave: that row is part of the step, so it can be ended
-    const before = await store.read(codeKey)
-    const used = isRow<Code>(before) && typeof before.token === 'string' ? before.token : null
-    const tokenKey = rowOf('token', used ?? sha(access))
+    const codeHash = sha(code)
+    const codeKey = rowOf('code', codeHash)
+    // the access token names the row it belongs to (the code's hash, not the code), then 32 random bytes
+    const access = `${codeHash}.${t.fresh()}${t.fresh()}`
     let given: Code | null = null
-    await store.transact([codeKey, tokenKey], (rows) => {
+    // one step on the code's row: the exchange, or the refusal, or the end of a token given before
+    await store.transact([codeKey], (rows) => {
       given = null
       const row = rows.get(codeKey)
       const at = t.now()
-      if (!isRow<Code>(row) || row.expires <= at) return {}
-      // exchanged before: refused, and the access token of the first exchange is good no more
-      if (row.token !== null) return rowOf('token', row.token) === tokenKey ? { [tokenKey]: null } : {}
-      if (used !== null) return {}
-      // the proof for this very code: a wrong one uses nothing up
+      if (!isRow<Code>(row) || !theirs(row)) return {}
+      // the proof for this very code comes first: a wrong one uses nothing up and ends nothing
       if (sha256u(verifier) !== row.challenge) return {}
+      // exchanged before: refused, and the access token of the first exchange is good no more
+      if (row.token !== null) return row.revoked ? {} : { [codeKey]: { ...row, revoked: true } }
+      if (row.codeExpires <= at) return {}
       given = row
-      const bearer: Bearer = { did: row.did, name: row.name, picture: row.picture, expires: at + BRIDGE_TIMES.token }
-      return { [codeKey]: { ...row, token: sha(access) }, [tokenKey]: bearer }
+      const tokenExpires = at + BRIDGE_TIMES.token
+      return { [codeKey]: { ...row, token: sha(access), tokenExpires, expires: tokenExpires } }
     })
     const row = given as Code | null
     if (row === null) { oauth(res, 400, 'invalid_grant'); return }
@@ -226,10 +264,11 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools): Front {
 
   // ── /userinfo ───────────────────────────────────────────────────────────
   const userinfo = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
-    const bearer = /^Bearer ([A-Za-z0-9_-]{1,128})$/.exec(req.headers.authorization ?? '')
-    const row = bearer ? await store.read(rowOf('token', sha(bearer[1]!))) : undefined
-    if (!isRow<Bearer>(row) || row.expires <= t.now()) { oauth(res, 401, 'invalid_token', { 'WWW-Authenticate': 'Bearer error="invalid_token"' }); return }
-    t.send(res, 200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', Pragma: 'no-cache' }, JSON.stringify(claimsOf(row)))
+    const bearer = /^Bearer ([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{44})$/.exec(req.headers.authorization ?? '')
+    const row = bearer ? await store.read(rowOf('code', bearer[1]!)) : undefined
+    const good = bearer && isRow<Code>(row) && theirs(row) && row.token !== null && same(row.token, sha(`${bearer[1]}.${bearer[2]}`)) && !row.revoked && row.tokenExpires !== null && t.now() < row.tokenExpires
+    if (!good) { oauth(res, 401, 'invalid_token', { 'WWW-Authenticate': 'Bearer error="invalid_token"' }); return }
+    t.send(res, 200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', Pragma: 'no-cache' }, JSON.stringify(claimsOf(row as Code)))
   }
 
   const discovery = JSON.stringify({
@@ -269,7 +308,7 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools): Front {
     },
     // no session here: /status answers only for an attempt
     status: () => false,
-    login: async (_req, res, handed, attempt, way, clear) => {
+    login: async (res, handed, attempt, way, clear) => {
       const done = await finish(attempt, handed)
       if (done === null) {
         // the transaction ended otherwise meanwhile: nothing goes to the client from here
@@ -316,7 +355,7 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools): Front {
         await store.transact([key], (rows) => {
           state = undefined
           const tx = rows.get(key)
-          if (!isRow<Tx>(tx) || tx.status !== 'open' || tx.expires <= t.now()) return {}
+          if (!isRow<Tx>(tx) || !theirs(tx) || tx.status !== 'open' || tx.expires <= t.now()) return {}
           state = tx.state
           return { [key]: { ...tx, status: 'denied' } }
         })
@@ -328,6 +367,15 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools): Front {
     },
     sweep: () => { void store.sweep('bridge/', t.now()).catch(() => undefined) },
   }
+}
+
+/** The key the ID tokens are signed with, from its PEM: an RSA key of at least 2048 bits, or the caller's
+ *  error. */
+export function signingKeyOf (pem: string): KeyObject {
+  let key: KeyObject
+  try { key = createPrivateKey(pem) } catch { throw new TypeError('bridge: the signing key is no private key') }
+  if (key.asymmetricKeyType !== 'rsa' || (key.asymmetricKeyDetails?.modulusLength ?? 0) < 2048) throw new TypeError('bridge: the signing key is an RSA key of at least 2048 bits')
+  return key
 }
 
 /** the S256 challenge of a verifier (RFC 7636, 4.2) */
