@@ -1,0 +1,306 @@
+import { afterAll, beforeAll, expect, test } from 'vitest'
+import { createHash, randomBytes } from 'node:crypto'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync, statSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createHolder, seedKeys } from 'rltp-login'
+import { fetchSend, limitedTransport } from 'rltp-login/login'
+import { InMemoryStore } from 'rltp-login/testing'
+import { BRIDGE_TIMES, usernameOf } from '../src/lab/anmeldung/bridge'
+import { initBridge, mainBridge, oidcKeyPathOf } from '../src/lab/anmeldung/run'
+import { APP_LINK } from '../src/lab/anmeldung/service'
+
+// The bridge (src/lab/anmeldung/bridge.ts) over real HTTP on 127.0.0.1: a client that does what an
+// OpenID Connect source of an identity provider does (the authorization request, the exchange of the code
+// with its secret and the PKCE proof, /userinfo, the ID token checked against /jwks), browsers with their
+// cookies, and the library's own wallet. The bridge calls itself https://bruecke.example; the client's
+// address is https://sso.example and is never fetched: the test reads the redirects.
+
+const ORIGIN = 'https://bruecke.example'
+const CLIENT = { id: 'authentik', secret: 'c'.repeat(40), redirect: 'https://sso.example/source/oauth/callback/wot/' }
+const dir = mkdtempSync(join(tmpdir(), 'anmeldung-bruecke-'))
+let S: Awaited<ReturnType<typeof bridge>>, DID: string
+const closers: Array<() => Promise<void>> = []
+afterAll(async () => { for (const c of closers) await c().catch(() => undefined); rmSync(dir, { recursive: true, force: true }) })
+
+async function bridge (name: string, more: Record<string, string> = {}) {
+  const data = join(dir, `data-${name}`)
+  mkdirSync(data)
+  writeFileSync(join(dir, `secret-${name}`), `${createHash('sha256').update(name).digest('hex')}\n`)
+  writeFileSync(join(dir, `client-${name}`), `${CLIENT.secret}\n`)
+  const env = { PUBLIC_ORIGIN: ORIGIN, SECRET_FILE: join(dir, `secret-${name}`), DATA_DIR: data, PORT: '0', HOST: '127.0.0.1', OIDC_CLIENT_ID: CLIENT.id, OIDC_CLIENT_SECRET_FILE: join(dir, `client-${name}`), OIDC_REDIRECT_URI: CLIENT.redirect, ...more }
+  const did = await initBridge(env)
+  const s = await mainBridge({ ...env, SERVICE_DID: did })
+  closers.push(s.close)
+  return { ...s, base: `http://127.0.0.1:${s.port}`, did, env: { ...env, SERVICE_DID: did } }
+}
+beforeAll(async () => { const b = await bridge('main'); S = b; DID = b.did })
+
+function browser (base = S.base) {
+  const jar = new Map<string, string>()
+  const take = (res: Response): Response => {
+    for (const line of res.headers.getSetCookie()) {
+      const [pair, ...attrs] = line.split(';').map((p) => p.trim())
+      const at = pair!.indexOf('='), name = pair!.slice(0, at), value = pair!.slice(at + 1)
+      if (value === '' || attrs.some((a) => a.toLowerCase() === 'max-age=0')) jar.delete(name)
+      else jar.set(name, value)
+    }
+    return res
+  }
+  const cookie = (): Record<string, string> => (jar.size ? { Cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; ') } : {})
+  return {
+    jar,
+    get: async (path: string) => take(await fetch(base + path, { headers: cookie(), redirect: 'manual' })),
+    post: async (path: string, form: Record<string, string> = {}, origin: string | null = ORIGIN) =>
+      take(await fetch(base + path, { method: 'POST', redirect: 'manual', headers: { ...cookie(), 'Content-Type': 'application/x-www-form-urlencoded', ...(origin ? { Origin: origin } : {}) }, body: new URLSearchParams(form).toString() })),
+  }
+}
+async function wallet (seed: number, name?: string, base = S.base) {
+  const laid: typeof fetch = (input, init) => fetch(base + String(input).slice(ORIGIN.length), { ...init, headers: { ...(init?.headers as Record<string, string>), Origin: 'https://web-of-trust.de' } })
+  const holder = await createHolder({ store: new InMemoryStore(), keys: seedKeys(new Uint8Array(64).fill(seed)) }, { login: { transport: limitedTransport(fetchSend(laid)), now: () => Date.now(), appLink: APP_LINK } })
+  if (name) expect((await holder.setProfile({ name }, { when: Date.now(), actId: `p-${seed}` })).ok).toBe(true)
+  return holder
+}
+/** what the client keeps for one request: the state and the PKCE verifier */
+function request (o: Record<string, string | null> = {}) {
+  const verifier = randomBytes(48).toString('base64url'), state = randomBytes(12).toString('base64url')
+  const q = new URLSearchParams({ client_id: CLIENT.id, redirect_uri: CLIENT.redirect, response_type: 'code', scope: 'openid email profile', state, code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256' })
+  for (const [k, v] of Object.entries(o)) { if (v === null) q.delete(k); else q.set(k, v) }
+  return { verifier, state, url: `/authorize?${q.toString()}` }
+}
+const basic = (id = CLIENT.id, secret = CLIENT.secret): string => `Basic ${Buffer.from(`${encodeURIComponent(id)}:${encodeURIComponent(secret)}`).toString('base64')}`
+const exchange = (code: string, verifier: string, o: { auth?: string | null, redirect?: string, base?: string, form?: Record<string, string> } = {}) =>
+  fetch(`${o.base ?? S.base}/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...(o.auth === null ? {} : { Authorization: o.auth ?? basic() }) }, body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: o.redirect ?? CLIENT.redirect, code_verifier: verifier, ...(o.form ?? {}) }).toString() })
+const userinfo = (token: string, base = S.base) => fetch(`${base}/userinfo`, { headers: { Authorization: `Bearer ${token}` } })
+
+/** the browser from the client's request to the page of the bridge: the transaction's name */
+async function begun (b: ReturnType<typeof browser>, r = request()) {
+  const res = await b.get(r.url)
+  expect(res.status).toBe(303)
+  const t = new URL(res.headers.get('location')!, ORIGIN).searchParams.get('t')!
+  expect(t).toMatch(/^[A-Za-z0-9_-]{22}$/)
+  return { ...r, t }
+}
+/** one attempt of a transaction, confirmed by a wallet on the QR way: the address the page is sent on to */
+async function confirmedQr (b: ReturnType<typeof browser>, t: string, w: Awaited<ReturnType<typeof wallet>>) {
+  const start = await b.post('/start', { geraet: 'anderes', t })
+  expect(start.status).toBe(200)
+  const started = await start.json() as { link: string, vorgang: string }
+  const o = await w.login!.open(started.link)
+  if (!o.ok) throw new Error(`the wallet did not open the link: ${o.reason}`)
+  expect((await w.login!.confirm(o.request)).ok).toBe(true)
+  return { started, answer: await (await b.get(`/status?vorgang=${started.vorgang}`)).json() as { weiter?: string, over?: boolean } }
+}
+const codeOf = (weiter: string, state: string): string => {
+  const u = new URL(weiter)
+  expect(u.origin + u.pathname).toBe(CLIENT.redirect)
+  expect(u.searchParams.get('state')).toBe(state)
+  return u.searchParams.get('code')!
+}
+async function checked (idToken: string, base = S.base) {
+  const [h, p, sig] = idToken.split('.') as [string, string, string]
+  const header = JSON.parse(Buffer.from(h, 'base64url').toString()) as { alg: string, kid: string }
+  const { keys } = await (await fetch(`${base}/jwks`)).json() as { keys: Array<JsonWebKey & { kid: string }> }
+  const jwk = keys.find((k) => k.kid === header.kid)!
+  const key = await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify'])
+  expect(await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, Buffer.from(sig, 'base64url'), Buffer.from(`${h}.${p}`))).toBe(true)
+  expect(header.alg).toBe('RS256')
+  return JSON.parse(Buffer.from(p, 'base64url').toString()) as Record<string, unknown>
+}
+
+test('the whole way, QR: the client’s request, the app’s confirmation, the code, the tokens; the same identifier in the ID token, at /userinfo and in the wallet', async () => {
+  const b = browser()
+  const r = await begun(b, request({ nonce: 'n-0S6_WzA2Mj' }))
+  expect((await b.get(`/?t=${r.t}`)).status).toBe(200)
+  const w = await wallet(21, 'Ada Lovelace')
+  const { answer } = await confirmedQr(b, r.t, w)
+  const code = codeOf(answer.weiter!, r.state)
+  // the transaction's and the attempt's cookies are gone with the hand-over
+  expect(b.jar.size).toBe(0)
+  const res = await exchange(code, r.verifier)
+  expect([res.status, res.headers.get('cache-control'), res.headers.get('pragma')]).toEqual([200, 'no-store', 'no-cache'])
+  const tokens = await res.json() as { access_token: string, token_type: string, expires_in: number, id_token: string }
+  expect([tokens.token_type, tokens.expires_in]).toEqual(['Bearer', 300])
+  const claims = await checked(tokens.id_token)
+  const [held] = await w.logins()
+  expect(held).toMatchObject({ service: DID, host: 'bruecke.example' })
+  const now = Math.floor(Date.now() / 1000)
+  expect(claims).toEqual({ iss: ORIGIN, aud: CLIENT.id, iat: expect.any(Number), exp: expect.any(Number), nonce: 'n-0S6_WzA2Mj', sub: held!.identifier, name: 'Ada Lovelace', preferred_username: usernameOf(held!.identifier, 'Ada Lovelace') })
+  expect((claims.exp as number) - (claims.iat as number)).toBe(300)
+  expect(Math.abs((claims.iat as number) - now)).toBeLessThan(5)
+  const info = await userinfo(tokens.access_token)
+  expect([info.status, await info.json()]).toEqual([200, { sub: held!.identifier, name: 'Ada Lovelace', preferred_username: usernameOf(held!.identifier, 'Ada Lovelace') }])
+
+  // the same person again: the same sub; without a name given: no name, a neutral user name; no nonce asked, none answered
+  const again = await begun(b)
+  const start = await (await b.post('/start', { geraet: 'anderes', t: again.t })).json() as { link: string, vorgang: string }
+  const o = await w.login!.open(start.link)
+  if (!o.ok) throw new Error(o.reason)
+  await w.login!.confirm(o.request, { name: false, picture: false })
+  const next = await (await b.get(`/status?vorgang=${start.vorgang}`)).json() as { weiter: string }
+  const t2 = await (await exchange(codeOf(next.weiter, again.state), again.verifier)).json() as { id_token: string, access_token: string }
+  const c2 = await checked(t2.id_token)
+  expect([c2.sub, c2.name, c2.nonce, c2.preferred_username]).toEqual([held!.identifier, undefined, undefined, usernameOf(held!.identifier)])
+  expect(await (await userinfo(t2.access_token)).json()).toEqual({ sub: held!.identifier, preferred_username: usernameOf(held!.identifier) })
+})
+
+test('the same device: the way back from the app leads on to the client with the code, in the browser that began and in no other', async () => {
+  const b = browser(), other = browser()
+  const r = await begun(b)
+  const started = await (await b.post('/start', { geraet: 'gleich', t: r.t })).json() as { link: string }
+  const w = await wallet(22, 'Bea')
+  const o = await w.login!.open(started.link)
+  if (!o.ok) throw new Error(o.reason)
+  const d = await w.login!.confirm(o.request) as { sent: { reply: { returnTo: string } } }
+  const back = new URL(d.sent.reply.returnTo)
+  const path = back.pathname + back.search
+  const refused = await other.get(path)
+  expect([refused.status, refused.headers.get('location')]).toEqual([303, '/?zurueck=offen'])
+  const on = await b.get(path)
+  expect(on.status).toBe(303)
+  const tokens = await (await exchange(codeOf(on.headers.get('location')!, r.state), r.verifier)).json() as { id_token: string }
+  expect((await checked(tokens.id_token)).name).toBe('Bea')
+  expect(b.jar.size).toBe(0)
+})
+
+test('one request ends once: of two confirmed attempts the first login makes the code, the second makes none', async () => {
+  const b = browser()
+  const r = await begun(b)
+  // the page renewed its code: two attempts of one transaction, confirmed by two people
+  const first = await (await b.post('/start', { geraet: 'anderes', t: r.t })).json() as { link: string, vorgang: string }
+  const second = await (await b.post('/start', { geraet: 'anderes', t: r.t })).json() as { link: string, vorgang: string }
+  const [w1, w2] = [await wallet(23, 'Erste'), await wallet(24, 'Zweite')]
+  for (const [w, s] of [[w1, first], [w2, second]] as const) {
+    const o = await w.login!.open(s.link)
+    if (!o.ok) throw new Error(o.reason)
+    expect((await w.login!.confirm(o.request)).ok).toBe(true)
+  }
+  const won = await (await b.get(`/status?vorgang=${second.vorgang}`)).json() as { weiter: string }
+  const late = await (await b.get(`/status?vorgang=${first.vorgang}`)).json()
+  expect(late).toEqual({ over: true })
+  const tokens = await (await exchange(codeOf(won.weiter, r.state), r.verifier)).json() as { id_token: string }
+  expect((await checked(tokens.id_token)).name).toBe('Zweite')
+  // and nothing begins for a transaction that ended
+  expect([(await b.post('/start', { geraet: 'anderes', t: r.t })).status, (await b.post('/abbrechen-anmeldung', { t: r.t })).status]).toEqual([409, 409])
+})
+
+test('a code is exchanged once, by the client, with its secret, the registered address and the proof; what is wrong uses nothing up; a second exchange ends the first token', async () => {
+  const b = browser()
+  const r = await begun(b)
+  const { answer } = await confirmedQr(b, r.t, await wallet(25, 'Cem'))
+  const code = codeOf(answer.weiter!, r.state)
+  const other = request()
+  const wrong: Array<[number, string, Parameters<typeof exchange>[2]] | [number, string, Parameters<typeof exchange>[2], string]> = [
+    [401, 'invalid_client', { auth: null }],
+    [401, 'invalid_client', { auth: basic(CLIENT.id, 'd'.repeat(40)) }],
+    [401, 'invalid_client', { auth: basic('another', CLIENT.secret) }],
+    [401, 'invalid_client', { auth: 'Bearer x' }],
+    [400, 'invalid_grant', { redirect: 'https://sso.example/another/' }],
+    [400, 'unsupported_grant_type', { form: { grant_type: 'refresh_token' } }],
+    [400, 'invalid_grant', {}, other.verifier],                       // the proof of another request
+    [400, 'invalid_grant', {}, 'short'],
+  ]
+  for (const [status, error, o, verifier] of wrong) {
+    const res = await exchange(code, verifier ?? r.verifier, o)
+    expect([res.status, await res.json()], JSON.stringify(o)).toEqual([status, { error }])
+    if (status === 401) expect(res.headers.get('www-authenticate')).toBe('Basic realm="token"')
+  }
+  expect((await exchange('A'.repeat(44), r.verifier)).status).toBe(400)
+  // none of them used the code up
+  const ok = await exchange(code, r.verifier)
+  expect(ok.status).toBe(200)
+  const tokens = await ok.json() as { access_token: string }
+  expect((await userinfo(tokens.access_token)).status).toBe(200)
+  // again: refused, and the access token of the first exchange is good no more
+  const again = await exchange(code, r.verifier)
+  expect([again.status, await again.json()]).toEqual([400, { error: 'invalid_grant' }])
+  const ended = await userinfo(tokens.access_token)
+  expect([ended.status, ended.headers.get('www-authenticate')]).toEqual([401, 'Bearer error="invalid_token"'])
+  expect((await exchange(code, r.verifier)).status).toBe(400)
+  for (const token of ['', 'x', tokens.access_token.slice(1)]) expect((await userinfo(token)).status).toBe(401)
+})
+
+test('a request that is not the registered client’s stays at the bridge; every other fault goes back to the registered address with the state', async () => {
+  const b = browser()
+  const foreign: Array<Record<string, string | null>> = [{ client_id: 'another' }, { redirect_uri: 'https://angreifer.example/cb' }, { redirect_uri: `${CLIENT.redirect}x` }, { redirect_uri: null }, { client_id: null }]
+  for (const o of foreign) {
+    const res = await b.get(request(o).url)
+    expect([res.status, res.headers.get('location')], JSON.stringify(o)).toEqual([400, null])
+    expect(await res.text()).not.toContain('angreifer')
+  }
+  const cases: Array<[Record<string, string | null>, string]> = [
+    [{ response_type: 'token' }, 'unsupported_response_type'],
+    [{ response_type: 'code id_token' }, 'unsupported_response_type'],
+    [{ scope: 'profile' }, 'invalid_scope'],
+    [{ code_challenge: null }, 'invalid_request'],
+    [{ code_challenge_method: 'plain' }, 'invalid_request'],
+    [{ code_challenge: 'short' }, 'invalid_request'],
+    [{ prompt: 'none' }, 'login_required'],
+    [{ prompt: 'login' }, 'invalid_request'],
+    [{ max_age: '0' }, 'invalid_request'],
+    [{ nonce: '' }, 'invalid_request'],
+    [{ request: 'x.y.z' }, 'request_not_supported'],
+    [{ request_uri: 'https://x.example/r' }, 'request_uri_not_supported'],
+  ]
+  for (const [o, error] of cases) {
+    const r = request(o)
+    const res = await b.get(r.url)
+    const to = new URL(res.headers.get('location')!)
+    expect([res.status, to.origin + to.pathname, to.searchParams.get('error'), to.searchParams.get('state'), to.searchParams.get('code')], JSON.stringify(o)).toEqual([303, CLIENT.redirect, error, r.state, null])
+  }
+  expect(b.jar.size).toBe(0)
+  // parameters a client may send and the bridge does not act on are taken; the request by POST as well
+  const taken = await b.get(request({ display: 'page', ui_locales: 'de', acr_values: 'x', login_hint: 'ada' }).url)
+  expect(new URL(taken.headers.get('location')!, ORIGIN).pathname).toBe('/')
+  const r = request()
+  const posted = await fetch(`${S.base}/authorize`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: r.url.slice('/authorize?'.length) })
+  expect(new URL(posted.headers.get('location')!, ORIGIN).searchParams.get('t')).toMatch(/^[A-Za-z0-9_-]{22}$/)
+})
+
+test('a transaction is the browser’s that began it: another browser begins no attempt for it, collects nothing of it and cannot give it up; the person can', async () => {
+  const b = browser(), stranger = browser()
+  const r = await begun(b)
+  for (const post of [() => stranger.post('/start', { geraet: 'anderes', t: r.t }), () => stranger.post('/abbrechen-anmeldung', { t: r.t }), () => b.post('/start', { geraet: 'anderes' }), () => b.post('/start', { geraet: 'anderes', t: 'AAAAAAAAAAAAAAAAAAAAAA' })]) {
+    const res = await post()
+    expect([res.status, await res.json()]).toEqual([409, { error: 'over' }])
+  }
+  expect((await b.post('/abbrechen-anmeldung', { t: r.t }, 'https://anderswo.example')).status).toBe(403)
+  // a stranger with the name of one of its attempts gets nothing
+  const r2 = r
+  const start = await (await b.post('/start', { geraet: 'anderes', t: r2.t })).json() as { vorgang: string }
+  expect(await (await stranger.get(`/status?vorgang=${start.vorgang}`)).json()).toEqual({})
+  const gone = await b.post('/abbrechen-anmeldung', { t: r2.t })
+  const to = new URL((await gone.json() as { weiter: string }).weiter)
+  expect([to.origin + to.pathname, to.searchParams.get('error'), to.searchParams.get('state')]).toEqual([CLIENT.redirect, 'access_denied', r2.state])
+  expect(b.jar.has(`__Host-t_${r2.t}`)).toBe(false)
+  expect((await b.post('/start', { geraet: 'anderes', t: r2.t })).status).toBe(409)
+})
+
+test('discovery and the keys say what the bridge does; the signing key is made once, kept, and only its public part is served', async () => {
+  const d = await (await fetch(`${S.base}/.well-known/openid-configuration`)).json() as Record<string, unknown>
+  expect(d).toMatchObject({ issuer: ORIGIN, authorization_endpoint: `${ORIGIN}/authorize`, token_endpoint: `${ORIGIN}/token`, userinfo_endpoint: `${ORIGIN}/userinfo`, jwks_uri: `${ORIGIN}/jwks`, response_types_supported: ['code'], id_token_signing_alg_values_supported: ['RS256'], token_endpoint_auth_methods_supported: ['client_secret_basic'], code_challenge_methods_supported: ['S256'], subject_types_supported: ['public'] })
+  const { keys } = await (await fetch(`${S.base}/jwks`)).json() as { keys: Array<Record<string, string>> }
+  expect(keys).toHaveLength(1)
+  expect(Object.keys(keys[0]!).sort()).toEqual(['alg', 'e', 'kid', 'kty', 'n', 'use'])
+  const path = oidcKeyPathOf(S.env.DATA_DIR)
+  expect(statSync(path).mode & 0o777).toBe(0o600)
+  const pem = readFileSync(path, 'utf8')
+  // init again (a check, with SERVICE_DID): the key is kept, and a restart serves the same one
+  expect(await initBridge(S.env)).toBe(DID)
+  expect(readFileSync(path, 'utf8')).toBe(pem)
+  // what a start needs is asked before anything listens
+  for (const [env, why] of [[{ ...S.env, OIDC_CLIENT_ID: '' }, /OIDC_CLIENT_ID/], [{ ...S.env, DATA_DIR: join(dir, 'data-none') }, /signing key/], [{ ...S.env, OIDC_REDIRECT_URI: 'http://sso.example/cb' }, /https/]] as const) {
+    await expect(mainBridge(env)).rejects.toThrow(why)
+  }
+})
+
+test('the user name a client is proposed: plain, with a piece of the identifier, never empty, the same for the same person', () => {
+  const did = 'did:vh:QmExample'
+  expect(usernameOf(did, 'Ada Lovelace')).toMatch(/^ada-lovelace-[a-z0-9]{6}$/)
+  expect(usernameOf(did, 'Ada Lovelace')).toBe(usernameOf(did, 'Ada Lovelace'))
+  expect(usernameOf('did:vh:QmOther', 'Ada Lovelace')).not.toBe(usernameOf(did, 'Ada Lovelace'))
+  expect(usernameOf(did, 'Jörg Müßig-Ångström')).toMatch(/^jorg-mu-?ig-angstrom-[a-z0-9]{6}$/)
+  for (const name of [undefined, '', '   ', '😀', '---']) expect(usernameOf(did, name)).toMatch(/^wot-[a-z0-9]{6}$/)
+  expect(usernameOf(did, 'x'.repeat(200)).length).toBeLessThanOrEqual(40)
+  expect(BRIDGE_TIMES).toEqual({ transaction: 600_000, code: 60_000, token: 300_000 })
+})

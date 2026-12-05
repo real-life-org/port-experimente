@@ -7,6 +7,9 @@
 //                   init writes nothing and checks that the store opens for this DID)
 //   PORT            the port inside the container (default 8080)
 import type { Server } from 'node:http'
+import { closeSync, existsSync, openSync, readFileSync, writeSync } from 'node:fs'
+import { generateKeyPairSync } from 'node:crypto'
+import { serveBridge } from './bridge'
 import { serve } from './http'
 import { readSecret } from './keys'
 import { initService, openService } from './service'
@@ -35,4 +38,50 @@ export async function init (env: Env): Promise<string> {
   const publicOrigin = env.PUBLIC_ORIGIN, secretFile = env.SECRET_FILE
   if (!publicOrigin || !secretFile) throw new Error('PUBLIC_ORIGIN and SECRET_FILE are required')
   return initService({ publicOrigin, secret: readSecret(secretFile), dbPath: dbPathOf(env.DATA_DIR ?? '/data'), ...(env.SERVICE_DID ? { did: env.SERVICE_DID } : {}) })
+}
+
+// ── the bridge (bridge.ts) ─────────────────────────────────────────────────
+//   OIDC_CLIENT_ID            the one client's id
+//   OIDC_CLIENT_SECRET_FILE   the file with the client's secret (one line)
+//   OIDC_REDIRECT_URI         the one address a code goes to
+//   BRIDGE_NAME               the name the page shows (optional)
+// The key the ID tokens are signed with lives beside the store (`oidc-key.pem`), made by `initBridge`.
+export const oidcKeyPathOf = (dir: string): string => `${dir.replace(/\/+$/, '')}/oidc-key.pem`
+
+/** Open the service and listen as the bridge. Nothing listens before the service's own log is open and
+ *  the client, its secret and the signing key are there. */
+export async function mainBridge (env: Env): Promise<{ server: Server, port: number, close: () => Promise<void> }> {
+  const publicOrigin = env.PUBLIC_ORIGIN, did = env.SERVICE_DID, secretFile = env.SECRET_FILE
+  const clientId = env.OIDC_CLIENT_ID, clientSecretFile = env.OIDC_CLIENT_SECRET_FILE, redirectUri = env.OIDC_REDIRECT_URI
+  if (!publicOrigin || !did || !secretFile) throw new Error('PUBLIC_ORIGIN, SERVICE_DID and SECRET_FILE are required')
+  if (!clientId || !clientSecretFile || !redirectUri) throw new Error('OIDC_CLIENT_ID, OIDC_CLIENT_SECRET_FILE and OIDC_REDIRECT_URI are required')
+  const dir = env.DATA_DIR ?? '/data'
+  const clientSecret = readFileSync(clientSecretFile, 'utf8').trim()
+  if (clientSecret.length < 32) throw new Error('the client secret file holds fewer than 32 characters')
+  if (!existsSync(oidcKeyPathOf(dir))) throw new Error('there is no signing key: run init first')
+  const signingKeyPem = readFileSync(oidcKeyPathOf(dir), 'utf8')
+  const opened = await openService({ publicOrigin, did, secret: readSecret(secretFile), dbPath: dbPathOf(dir) })
+  try {
+    const { server, port } = await serveBridge(
+      { service: opened.service, publicOrigin, port: Number(env.PORT ?? 8080), host: env.HOST ?? '0.0.0.0', clientAddress: 'forwarded' },
+      { clientId, clientSecret, redirectUri, signingKeyPem, store: opened.store, ...(env.BRIDGE_NAME ? { name: env.BRIDGE_NAME } : {}) },
+    )
+    let closing: Promise<void> | null = null
+    const close = (): Promise<void> => (closing ??= new Promise<void>((done) => { server.close(() => { opened.close(); done() }); server.closeAllConnections() }))
+    return { server, port, close }
+  } catch (e) { opened.close(); throw e }
+}
+
+/** `init` for the bridge: the service's first entry as for the demo, and the key the ID tokens are signed
+ *  with, made once beside the store (a key that is there is kept). Answers the DID. */
+export async function initBridge (env: Env): Promise<string> {
+  const did = await init(env)
+  const path = oidcKeyPathOf(env.DATA_DIR ?? '/data')
+  let fd: number
+  try { fd = openSync(path, 'wx', 0o600) } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'EEXIST') return did
+    throw e
+  }
+  try { writeSync(fd, generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' }) as string) } finally { closeSync(fd) }
+  return did
 }

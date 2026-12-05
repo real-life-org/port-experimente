@@ -35,13 +35,17 @@ footer{max-width:40rem;margin:0 auto;padding:0 1.25rem 2rem;text-align:center}
 
 // the Web of Trust mark (apps/landing/public/favicon.svg)
 const LOGO = `<svg viewBox="0 0 100 100" aria-hidden="true"><rect x="5" y="5" width="90" height="90" rx="18" fill="#2563eb"/><g transform="translate(17,15.5) scale(3)" fill="#fff" stroke="#fff" stroke-width="2" stroke-linecap="round"><circle cx="18.72" cy="8.82" r="2.5"/><circle cx="5.28" cy="5.28" r="2.5"/><circle cx="8.82" cy="18.72" r="2.5"/><line x1="6.04" x2="8.06" y1="8.18" y2="15.82"/><line x1="15.81" x2="8.18" y1="8.05" y2="6.04"/><line x1="16.59" x2="10.94" y1="10.94" y2="16.59"/></g></svg>`
-const HEAD = (title: string): string => `<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
+const escapeHtml = (text: string): string => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
+const HEAD = (title: string, name: string, tag: string): string => `<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title>
 <style>${STYLE}</style>
-<header>${LOGO}<b>Beispiel-Web-App</b><span>Vorführung</span></header>`
+<header>${LOGO}<b>${escapeHtml(name)}</b><span>${escapeHtml(tag)}</span></header>`
 
 // One way per device: on a computer the QR code shows at once (scan it with the app), on a phone one
 // button opens the app on this device. The other way stays one quiet link away.
-export const PAGE = `${HEAD('Beispiel-Web-App · Anmelden')}
+/** The page for a service of the given name. With `?t=…` in its address it belongs to a login someone
+ *  else asked for (the bridge, bridge.ts): its starts name that login, a login leads on to where the
+ *  service says (`weiter`), and the person may give the whole login up. */
+export const pageOf = (o: { name: string, tag: string }): string => `${HEAD(`${o.name} · Anmelden`, o.name, o.tag)}
 <main><div class="card">
 <p class="muted" id="abgemeldet" hidden>Abgemeldet. Deine Kennung für diese Seite bleibt in deiner App; du findest sie dort im Profil.</p>
 <p class="muted" id="zurueck" hidden>Die Anmeldung wurde hier nicht abgeschlossen. Setze sie in dem Browser fort, in dem du sie begonnen hast, oder beginne sie neu.</p>
@@ -59,6 +63,7 @@ export const PAGE = `${HEAD('Beispiel-Web-App · Anmelden')}
   <button class="button" id="hier">Mit Web of Trust anmelden</button>
   <button class="quiet" id="zuQr">Mit einem anderen Gerät anmelden</button>
 </section>
+<button class="quiet" id="abbruch" hidden>Anmeldung abbrechen</button>
 <section id="drin" hidden>
   <p class="ok">Angemeldet</p>
   <div id="bild"></div>
@@ -96,10 +101,12 @@ async function binnen(ms,frage){
 }
 const aufgeben=()=>{for(const v of offen)post('/abbrechen',{vorgang:v}).catch(()=>{});offen=[]}
 const HINWEIS='Der Code erneuert sich von selbst.'
-const GRUND={busy:'Gerade sind zu viele Anmeldungen offen. Versuche es gleich noch einmal.',ended:'Diese Seite nimmt keine Anmeldungen mehr an.'}
+// a login someone else asked for (the bridge): its name comes with the address
+const T=new URLSearchParams(location.search).get('t')
+const GRUND={over:'Diese Anmeldung ist beendet. Beginne sie dort neu, von wo du gekommen bist.',busy:'Gerade sind zu viele Anmeldungen offen. Versuche es gleich noch einmal.',ended:'Diese Seite nimmt keine Anmeldungen mehr an.'}
 async function beginnen(geraet){
   let a
-  try{a=await binnen(10000,signal=>post('/start',{geraet},{signal}))}catch{throw new Error('Gerade nicht möglich.')}
+  try{a=await binnen(10000,signal=>post('/start',T?{geraet,t:T}:{geraet},{signal}))}catch{throw new Error('Gerade nicht möglich.')}
   if(!a.ok||!a.json||typeof a.json.link!=='string')throw new Error(GRUND[a.json&&a.json.error]||'Gerade nicht möglich.')
   return a.json
 }
@@ -157,6 +164,9 @@ async function fragen(){
     try{s=(await binnen(5000,signal=>fetch('/status?vorgang='+v,{signal}))).json}catch{continue}
     // a login the service handed out is shown whatever the page did meanwhile: the session exists
     if(s.user){stopp();offen=offen.filter(x=>x!==v);aufgeben();zeige(s);return}
+    // the login goes on where the service says: a navigation of the browser, not an answer read here
+    if(typeof s.weiter==='string'){stopp();location.href=s.weiter;return}
+    if(s.over){fehler(GRUND.over);return}
     if(!s.pending)offen=offen.filter(x=>x!==v)
     if(s.cancelled&&v===offen[offen.length-1])gemeldet=true
   }
@@ -199,5 +209,15 @@ async function anfang(){
   if(s&&s.user)zeige(s);else weiter()
 }
 $('nochmal').onclick=anfang
+if(T){
+  $('abbruch').hidden=false
+  $('abbruch').onclick=async()=>{
+    stopp()
+    try{const a=await binnen(10000,signal=>post('/abbrechen-anmeldung',{t:T},{signal}));if(a.json&&typeof a.json.weiter==='string'){location.href=a.json.weiter;return}}catch{}
+    fehler(GRUND.over)
+  }
+}
 anfang()
 </script>`
+
+export const PAGE = pageOf({ name: 'Beispiel-Web-App', tag: 'Vorführung' })

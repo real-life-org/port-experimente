@@ -81,16 +81,114 @@ export interface ServeOptions {
 }
 
 type Login = { user: string, name?: string, picture?: string }
+/** the login the library hands out for an attempt */
+export type Handed = { did: string, name?: string, picture?: string }
+
+/** What the shared part hands a front to answer with. */
+export interface Tools {
+  readonly publicOrigin: string
+  now(): number
+  cookie(name: string, value: string, maxAgeS?: number): string
+  cookieOf(req: IncomingMessage, name: string): string | null
+  fresh(): string
+  send(res: ServerResponse, status: number, headers: Record<string, string | string[]>, body?: string): void
+  json(res: ServerResponse, status: number, o: unknown, more?: Record<string, string | string[]>): void
+  html(res: ServerResponse, status: number, body: string, more?: Record<string, string | string[]>): void
+  /** a POST of the page: from this origin, with a small form; null where it is not (the caller answers) */
+  ownPost(req: IncomingMessage, res: ServerResponse): Promise<URLSearchParams | null>
+  /** the body of a POST, counted while it is read and given up after the reading time */
+  bodyOf(req: IncomingMessage, maxBytes: number): Promise<{ text: string } | { error: 413 | 408 | 400 }>
+  readonly NO_STORE: Record<string, string>
+}
+
+/**
+ * What stands behind the login with the app: the wallet's three exchanges, the attempts and their binding
+ * to a browser are the same for everyone (this file); what a login is good for is the front's. The demo
+ * makes a session of it (below); the bridge hands it on as OpenID Connect (bridge.ts). A front never sees
+ * an attempt's secret, and gets a login only from `collect` and `redeem` of the library, for an attempt
+ * the asking browser holds the cookie of.
+ */
+export interface Front {
+  /** GET / */
+  page(req: IncomingMessage, res: ServerResponse, url: URL): void | Promise<void>
+  /** the page asks to begin an attempt: what it will belong to (a text the front knows), or `refused` where
+   *  the front has answered itself */
+  begin(req: IncomingMessage, res: ServerResponse, form: URLSearchParams): Promise<{ belongs: string | null } | 'refused'>
+  /** an attempt began, before the browser hears of it */
+  began(attempt: string, belongs: string | null): void | Promise<void>
+  /** GET /status, before anything is collected: true where the front has answered */
+  status(req: IncomingMessage, res: ServerResponse, url: URL): boolean | Promise<boolean>
+  /** the library handed a login out for `attempt`; `clear` is the Set-Cookie that ends the attempt's cookie */
+  login(req: IncomingMessage, res: ServerResponse, handed: Handed, attempt: string, way: 'collect' | 'redeem', clear: string): void | Promise<void>
+  /** any route the shared part does not know: true where the front has answered */
+  other(req: IncomingMessage, res: ServerResponse, url: URL): boolean | Promise<boolean>
+  sweep(): void
+}
 
 /** Start the demo's HTTP part over an opened service. Port 0 picks a free one. */
 export async function serve (opts: ServeOptions): Promise<{ server: Server, port: number, sessions: () => number }> {
+  let count = (): number => 0
+  const s = await serveWith(opts, (tools) => {
+    const demo = demoFront(tools)
+    count = demo.sessions
+    return demo.front
+  })
+  return { ...s, sessions: () => count() }
+}
+
+/** The demo's front: a login makes a session of the page, in memory. */
+function demoFront (t: Tools): { front: Front, sessions: () => number } {
+  const sessions = new Map<string, { login: Login, at: number }>()
+  const signedIn = (req: IncomingMessage): Login | null => {
+    const id = t.cookieOf(req, SIGNED_IN)
+    const s = id ? sessions.get(id) : undefined
+    if (!s) return null
+    if (t.now() - s.at > SESSION_LIFETIME_MS) { sessions.delete(id!); return null }
+    return s.login
+  }
+  /** the one way a session is made: from a login the library handed out */
+  const signIn = (handed: Handed, clear: string): { cookies: string[], login: Login } => {
+    const login: Login = { user: handed.did, ...(handed.name !== undefined ? { name: handed.name } : {}), ...(handed.picture !== undefined ? { picture: handed.picture } : {}) }
+    const id = t.fresh()
+    sessions.set(id, { login, at: t.now() })
+    return { cookies: [t.cookie(SIGNED_IN, id, SESSION_LIFETIME_MS / 1000), clear], login }
+  }
+  const front: Front = {
+    page: (_req, res) => t.html(res, 200, PAGE, t.NO_STORE),
+    begin: async () => ({ belongs: null }),
+    began: () => undefined,
+    status: (req, res) => {
+      const login = signedIn(req)
+      if (login) t.json(res, 200, login)
+      return login !== null
+    },
+    login: (_req, res, handed, _attempt, way, clear) => {
+      const s = signIn(handed, clear)
+      // on the same device the code leaves the address bar with the redirect
+      if (way === 'redeem') t.send(res, 303, { Location: '/', ...t.NO_STORE, 'Set-Cookie': s.cookies })
+      else t.json(res, 200, s.login, { 'Set-Cookie': s.cookies })
+    },
+    other: async (req, res, url) => {
+      if (req.method !== 'POST' || url.pathname !== '/abmelden') return false
+      if (await t.ownPost(req, res) === null) { t.json(res, 403, { error: 'forbidden' }); return true }
+      const id = t.cookieOf(req, SIGNED_IN)
+      if (id) sessions.delete(id)
+      t.json(res, 200, {}, { 'Set-Cookie': [t.cookie(SIGNED_IN, '', 0)] })
+      return true
+    },
+    sweep: () => { const now = t.now(); for (const [id, s] of sessions) if (now - s.at > SESSION_LIFETIME_MS) sessions.delete(id) },
+  }
+  return { front, sessions: () => sessions.size }
+}
+
+/** The shared part with a front of the caller's. */
+export async function serveWith (opts: ServeOptions, makeFront: (tools: Tools) => Front): Promise<{ server: Server, port: number }> {
   const { service, publicOrigin } = opts
   const now = opts.now ?? Date.now
   const wallets = opts.walletOrigins ?? WALLET_ORIGINS
   const limits = { ...ANSWER_LIMITS, ...(opts.limits ?? {}) }
   const readTimeoutMs = opts.readTimeoutMs ?? LOGIN_SERVICE_LIMITS.readTimeoutMs
   if (!publicOrigin.startsWith('https://') || new URL(publicOrigin).origin !== publicOrigin) throw new TypeError('serve: publicOrigin is an https origin')
-  const sessions = new Map<string, { login: Login, at: number }>()
   // the bound in front of the library: answers under way, and answers taken in the running minute
   let atOnce = 0
   const atOnceBy = new Map<string, number>()
@@ -158,20 +256,6 @@ export async function serve (opts: ServeOptions): Promise<{ server: Server, port
     }
   }
 
-  const signedIn = (req: IncomingMessage): Login | null => {
-    const id = cookieOf(req, SIGNED_IN)
-    const s = id ? sessions.get(id) : undefined
-    if (!s) return null
-    if (now() - s.at > SESSION_LIFETIME_MS) { sessions.delete(id!); return null }
-    return s.login
-  }
-  /** the one way a session is made: from a login the library handed out */
-  const signIn = (handed: { did: string, name?: string, picture?: string }, clear: string): { cookies: string[], login: Login } => {
-    const login: Login = { user: handed.did, ...(handed.name !== undefined ? { name: handed.name } : {}), ...(handed.picture !== undefined ? { picture: handed.picture } : {}) }
-    const id = fresh()
-    sessions.set(id, { login, at: now() })
-    return { cookies: [cookie(SIGNED_IN, id, SESSION_LIFETIME_MS / 1000), cookie(clear, '', 0)], login }
-  }
   /** the attempts this browser holds a cookie for: name and secret, each cookie read by the one rule */
   const attemptsOf = (req: IncomingMessage): Array<{ attempt: string, secret: string }> => {
     const names = new Set<string>()
@@ -194,6 +278,8 @@ export async function serve (opts: ServeOptions): Promise<{ server: Server, port
     res.on('finish', () => req.destroy())
     return null
   }
+
+  const front = makeFront({ publicOrigin, now, cookie, cookieOf, fresh, send, json, html, ownPost, bodyOf: (req, maxBytes) => bodyOf(req, maxBytes, readTimeoutMs), NO_STORE })
 
   const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const url = new URL(req.url ?? '/', publicOrigin), path = url.pathname
@@ -245,10 +331,12 @@ export async function serve (opts: ServeOptions): Promise<{ server: Server, port
     }
 
     // ── the page ────────────────────────────────────────────────────────
-    if (req.method === 'GET' && path === '/') { html(res, 200, PAGE, NO_STORE); return }
+    if (req.method === 'GET' && path === '/') { await front.page(req, res, url); return }
     if (req.method === 'POST' && path === '/start') {
       const form = await ownPost(req, res)
       if (form === null) { json(res, 403, { error: 'forbidden' }); return }
+      const asked = await front.begin(req, res, form)
+      if (asked === 'refused') return
       const same = form.get('geraet') === 'gleich'
       const secret = fresh()
       const started = await service.start(same ? 'same-device' : 'cross-device', { binding: bindingOf(secret) })
@@ -258,6 +346,7 @@ export async function serve (opts: ServeOptions): Promise<{ server: Server, port
         json(res, status, { error })
         return
       }
+      await front.began(started.attempt, asked.belongs)
       // the cookie outlives the request's window by the time an admitted login waits to be taken
       const lifeS = (started.expiresAt - now() + (same ? CODE_LIFETIME_MS : PICKUP_LIFETIME_MS)) / 1000 + 5
       const cookies = [cookie(BINDING + started.attempt, secret, lifeS)]
@@ -267,13 +356,12 @@ export async function serve (opts: ServeOptions): Promise<{ server: Server, port
       return
     }
     if (req.method === 'GET' && path === '/status') {
-      const login = signedIn(req)
-      if (login) { json(res, 200, login); return }
+      if (await front.status(req, res, url)) return
       const attempt = url.searchParams.get('vorgang') ?? ''
       const secret = TOKEN.test(attempt) ? cookieOf(req, BINDING + attempt) : null
       if (secret === null || !TOKEN.test(secret)) { json(res, 200, {}); return }
       const r = await service.collect(attempt, { binding: bindingOf(secret) })
-      if (r.kind === 'login') { const s = signIn(r, BINDING + attempt); json(res, 200, s.login, { 'Set-Cookie': s.cookies }); return }
+      if (r.kind === 'login') { await front.login(req, res, r, attempt, 'collect', cookie(BINDING + attempt, '', 0)); return }
       if (r.kind === 'pending') { json(res, 200, { pending: true, ...(r.notice === 'user_cancelled' ? { cancelled: true } : {}) }); return }
       // nothing to wait for any more: the page begins anew. Refused and unknown look alike and use nothing up
       json(res, 200, r.kind === 'blocked' || r.kind === 'gone' ? { again: true } : {})
@@ -286,9 +374,7 @@ export async function serve (opts: ServeOptions): Promise<{ server: Server, port
       for (const held of attemptsOf(req).slice(0, RETURN_TRIES)) {
         const r = await service.redeem(held.attempt, code, { binding: bindingOf(held.secret) }).catch(() => null)
         if (r?.kind !== 'login') continue
-        // the code leaves the address bar with the redirect
-        const s = signIn(r, BINDING + held.attempt)
-        send(res, 303, { Location: '/', ...NO_STORE, 'Set-Cookie': s.cookies })
+        await front.login(req, res, r, held.attempt, 'redeem', cookie(BINDING + held.attempt, '', 0))
         return
       }
       // one answer for every other case (a browser that did not begin, a code that is none, a time that ran
@@ -307,13 +393,7 @@ export async function serve (opts: ServeOptions): Promise<{ server: Server, port
       } else json(res, 200, {})
       return
     }
-    if (req.method === 'POST' && path === '/abmelden') {
-      if (await ownPost(req, res) === null) { json(res, 403, { error: 'forbidden' }); return }
-      const id = cookieOf(req, SIGNED_IN)
-      if (id) sessions.delete(id)
-      json(res, 200, {}, { 'Set-Cookie': [cookie(SIGNED_IN, '', 0)] })
-      return
-    }
+    if (await front.other(req, res, url)) return
     send(res, 404, NO_STORE)
   }
 
@@ -326,13 +406,12 @@ export async function serve (opts: ServeOptions): Promise<{ server: Server, port
   server.headersTimeout = Math.max(1000, readTimeoutMs)
   await new Promise<void>((ok) => server.listen(opts.port ?? 0, opts.host ?? '127.0.0.1', ok))
   const sweep = (): void => {
-    const t = now()
-    for (const [id, s] of sessions) if (t - s.at > SESSION_LIFETIME_MS) sessions.delete(id)
+    front.sweep()
     void service.sweep().catch(() => undefined)
   }
   const timer = setInterval(sweep, SWEEP_EVERY_MS)
   timer.unref?.()
   server.on('close', () => clearInterval(timer))
   const addr = server.address()
-  return { server, port: typeof addr === 'object' && addr ? addr.port : (opts.port ?? 0), sessions: () => sessions.size }
+  return { server, port: typeof addr === 'object' && addr ? addr.port : (opts.port ?? 0) }
 }
