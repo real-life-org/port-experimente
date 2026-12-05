@@ -223,7 +223,17 @@ Running it: the environment of the demo, and `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECR
 characters), `OIDC_REDIRECT_URI`, optionally `BRIDGE_NAME` (the name the page shows). `node
 bruecke-init.mjs` once, then `node bruecke.mjs`. The image holds both beside the demo's commands.
 
-Not tested: a real Authentik in front of it.
+Run by hand against a real Authentik (2026.8.7 in containers, 5 December 2026), in Chromium with TLS in
+front of both and the library's wallet: an OpenID Connect source with the endpoints given one by one,
+`pkce: S256`, `authorization_code_auth_method: basic_auth`, `user_matching_mode: identifier` and the
+default source flows. Authentik sent `client_id`, the registered `redirect_uri`, `state`, the S256
+challenge and the scope `email openid profile`. The first login made an account without asking (user name
+as `usernameOf` proposed it, the name as given, the source connection's identifier the person's DID); the
+second login of the same person landed in the same account through the authentication flow; a person who
+gave no name got the neutral user name, again without a question. What an account from a source may do
+in Authentik afterwards (its default sends such a user to "permission denied" at the user interface) is
+Authentik's configuration. Not run: Authentik's discovery of the endpoints from the well-known address
+(it needs the bridge under its real https name), and the app on a phone.
 
 ## Tests
 
