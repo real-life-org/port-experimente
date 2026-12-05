@@ -52,7 +52,8 @@ What holds:
   and from one address, and how many are taken in a minute from one address and in all. Who may read an
   answer says nothing about who may send one. A refusal reads no body and ends the connection. The
   address of a sender is the last entry of `X-Forwarded-For`: the service is reached through one proxy
-  only (Traefik appends the peer it saw; the container publishes no port of its own).
+  only (Caddy writes the peer it saw and takes no such header from a sender; the container publishes no
+  port of its own).
 - **A session is made only from a login the library handed out, and only in the browser that began the
   attempt.** `start` draws a secret, sets it as a cookie of that attempt (`__Host-v_<attempt>`) and gives
   the library its hash as the attempt's binding. Every attempt has a cookie of its own, on both ways, so
@@ -76,7 +77,7 @@ What holds:
 
 ## The keys and the DID
 
-The secret is a file with 64 hex digits (`openssl rand -hex 32`). Every key is HKDF-SHA-256 of it (no
+The secret is a file with 64 hex digits (32 random bytes). Every key is HKDF-SHA-256 of it (no
 salt, info `anmeldung-demo service key v1 <role> <n>`, role `update` or `auth`, n in decimal), 32 bytes,
 the seed of an Ed25519 key. This derivation is fixed for the life of the service's DID.
 
@@ -119,7 +120,7 @@ the process waits with it.
 ```sh
 node scripts/build-anmeldung-server.mjs          # dist-anmeldung/server.mjs, init.mjs
 export PUBLIC_ORIGIN=https://anmeldung-demo.example SECRET_FILE=./secret DATA_DIR=./data
-[ -e secret ] || (umask 077; openssl rand -hex 32 > secret)   # once: a new secret is another service
+[ -e secret ] || (umask 077; head -c 32 /dev/urandom | od -An -v -tx1 | tr -d ' \n' > secret)   # once: a new secret is another service
 mkdir data                                       # secret and data are in .dockerignore
 node dist-anmeldung/init.mjs                     # prints SERVICE_DID=did:webvh:…
 SERVICE_DID=did:webvh:… node dist-anmeldung/server.mjs
@@ -128,22 +129,24 @@ SERVICE_DID=did:webvh:… node dist-anmeldung/server.mjs
 The app reaches a service over https on the host in its DID only; locally the tests stand in for that
 (below).
 
-## Switching over
+## On the server
 
-`ghcr.io/real-life-org/anmeldung-demo:latest` is the service of the earlier, experimental form, which the
-published app speaks until a version with web-of-trust#579 is in the stores. The server runs `latest` and
-pulls it by itself. This service is published as `:did` and replaces it by hand, with Anton's go:
+The demo runs on the host `anton` under `~/apps/anmeldung-demo/` with `deploy/anmeldung/docker-compose.yml`:
+the image `ghcr.io/real-life-org/anmeldung-demo:did`, behind Caddy, on the Docker network `net`, with the
+volume `anmeldung-data` and the file `secret` beside the compose file. It was set up once:
 
-1. on the server, next to `deploy/anmeldung/docker-compose.did.yml`: `.env` with `ANMELDUNG_DOMAIN`, the
-   file `secret`, made once with `(umask 077; openssl rand -hex 32 > secret)` and readable by the
-   container's user (`chown 1000 secret; chmod 400 secret`). A secret that is there is never written
-   again: another secret is another service, and the store does not open under it;
-2. `docker compose -f docker-compose.did.yml run --rm app node init.mjs`, and its line into `.env`;
-3. stop the old service (`docker compose down`), start this one
-   (`docker compose -f docker-compose.did.yml up -d`);
-4. back up the volume `anmeldung-data` and `secret`.
+1. the file `secret`, made once and readable by the container's user:
+   `(umask 077; head -c 32 /dev/urandom | od -An -v -tx1 | tr -d ' \n' > secret); chmod 400 secret`
+   (the host has no `openssl`). A secret that is there is never written again: another secret is another
+   service, and the store does not open under it;
+2. `docker compose run --rm --no-deps app node init.mjs`, and its line into `.env`;
+3. `docker compose up -d`.
 
-An app of the earlier form cannot log in afterwards, and one endpoint cannot serve both forms.
+A new build is pulled by hand (`docker compose pull && docker compose up -d`); nothing updates the
+container by itself. The volume and `secret` are backed up together (see "The keys and the DID").
+
+The app speaks this form from web-of-trust#579 on. An app of the earlier form (3.3.1 and before) cannot
+log in here, and one endpoint cannot serve both forms.
 
 ## Tests
 
@@ -163,5 +166,6 @@ An app of the earlier form cannot log in afterwards, and one endpoint cannot ser
 
 The page's script has no test in this repository. It was run by hand in Chromium against the service
 behind TLS (both ways with the library's wallet, a cancellation, signing out, the way back in another
-browser, the `__Host-` cookies as the browser takes them). Not tested: the app on a phone (the hand-over
-to the app and back), the public host, the image on the server.
+browser, the `__Host-` cookies as the browser takes them). On the public host, with the app on a phone: the
+QR way (5 December 2026, a debug build of the app at web-of-trust#579). Not tested: the same device on a
+phone (the hand-over to the app and back).

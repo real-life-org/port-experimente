@@ -8,7 +8,7 @@
 // change of the label, the roles or the coding of the number gives other keys, and the service does not
 // open its own log any more.
 //
-// The secret is a file with 64 hex digits (`openssl rand -hex 32`), never in the image or the repository.
+// The secret is a file with 64 hex digits (32 random bytes), never in the image or the repository.
 import { createPrivateKey, createPublicKey, hkdfSync, sign } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import type { ServiceKeys } from 'rltp-login/login-service'

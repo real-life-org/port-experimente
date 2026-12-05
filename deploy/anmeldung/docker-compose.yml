@@ -1,18 +1,32 @@
-# The example web app of the login prototype on the server (Traefik terminates TLS, Watchtower pulls
-# new images). ANMELDUNG_DOMAIN comes from a .env file next to this one, e.g.
-#   ANMELDUNG_DOMAIN=anmeldung-demo.web-of-trust.de
-# Start once: docker compose up -d
+# The demo's login service on the server (src/lab/anmeldung/NOTES.md, "On the server"): the service has a
+# DID of its own, and a person is known to it by a did:vh identifier per service. Caddy terminates TLS for
+# anmeldung-demo.web-of-trust.de and passes to this container on the network `net`.
+#
+# Next to this file:
+#   .env      SERVICE_DID=did:webvh:…   (what `init` printed)
+#   secret    64 hex digits, made once and never written again, readable by the container's user (uid 1000):
+#             (umask 077; head -c 32 /dev/urandom | od -An -v -tx1 | tr -d ' \n' > secret); chmod 400 secret
+# Once, before the first start:
+#   docker compose run --rm --no-deps app node init.mjs
+# The volume `anmeldung-data` and the file `secret` belong together and are backed up together.
+# The image's tag does not move by itself (no Watchtower): a new build is pulled by hand.
 services:
   app:
-    image: ghcr.io/real-life-org/anmeldung-demo:latest
-    network_mode: bridge
+    image: ghcr.io/real-life-org/anmeldung-demo:did
+    container_name: anmeldung-demo
     restart: unless-stopped
     environment:
-      PUBLIC_ORIGIN: https://${ANMELDUNG_DOMAIN}
-      ANMELDUNG_WALLET: app
+      PUBLIC_ORIGIN: https://anmeldung-demo.web-of-trust.de
+      SERVICE_DID: ${SERVICE_DID:-}
+      SECRET_FILE: /run/secrets/anmeldung
+    volumes:
+      - anmeldung-data:/data
+      - ./secret:/run/secrets/anmeldung:ro
+    networks: [net]
     labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.anmeldung-demo.rule=Host(`${ANMELDUNG_DOMAIN}`)"
-      - "traefik.http.routers.anmeldung-demo.entrypoints=websecure"
-      - "traefik.http.routers.anmeldung-demo.tls.certresolver=letsencrypt"
-      - "traefik.http.services.anmeldung-demo.loadbalancer.server.port=8080"
+      - "com.centurylinklabs.watchtower.enable=false"
+volumes:
+  anmeldung-data:
+networks:
+  net:
+    external: true

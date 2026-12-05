@@ -1,4 +1,4 @@
-// The demo as a service (deploy/anmeldung/): plain http behind a TLS-terminating proxy (Traefik). Bundled
+// The demo as a service (deploy/anmeldung/): plain http behind a TLS-terminating proxy (Caddy). Bundled
 // with everything it needs by scripts/build-anmeldung-server.mjs; the container runs `node server.mjs`.
 // Its environment: run.ts.
 import { main } from './run'
