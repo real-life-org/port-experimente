@@ -148,13 +148,11 @@ function checked (cfg: BridgeConfig): { key: KeyObject, limit: number } {
 /** what a step decides: the rows to write, and what it answers */
 interface Decided<T> { write?: RowWrites, result: T }
 
-/** The bridge's front over the shared login (http.ts `Front`). `gen` is the generation of the registration
- *  it runs under (`registrationOf`). */
-export function bridgeFront (cfg: BridgeConfig, t: Tools, gen: number): Front {
+/** The bridge's front over the shared login (http.ts `Front`). `registered` gives the generation of the
+ *  registration it runs under (`registrationOf`), once that is written: whatever judges waits for it. */
+export function bridgeFront (cfg: BridgeConfig, t: Tools, registered: Promise<number>): Front {
   const { store } = cfg
   const { key, limit } = checked(cfg)
-  const asked: Asked = { gen }
-  const theirs = (row: Asked): boolean => row.gen === gen
   /**
    * Every judgement of the bridge is one step: a transaction over the rows it names and the registration's
    * row, decided at the time of its own run. What is seen and what is written of it are one, so nothing is
@@ -162,16 +160,25 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, gen: number): Front {
    * the store holds another registration than the one this process runs under (a second process was started
    * with another client or address), nothing is decided and nothing written: the step answers `stale`.
    */
-  const step = async <T>(keys: readonly string[], stale: T, decide: (rows: ReadonlyMap<string, unknown>, at: number) => Decided<T>): Promise<T> => {
+  const step = async <T>(keys: readonly string[], stale: T, decide: (rows: ReadonlyMap<string, unknown>, at: number, own: { asked: Asked, theirs: (row: Asked) => boolean }) => Decided<T>): Promise<T> => {
+    const gen = await registered
+    const own = { asked: { gen }, theirs: (row: Asked): boolean => row.gen === gen }
     let last = stale
     await store.transact([REGISTRATION, ...keys], (rows): RowWrites => {
       const now = rows.get(REGISTRATION)
       if (!isRow<{ gen: number }>(now) || now.gen !== gen) { last = stale; return {} }
-      const decided = decide(rows, t.now())
+      const decided = decide(rows, t.now(), own)
       last = decided.result
       return decided.write ?? {}
     })
     return last
+  }
+  /** whether the store holds the registration this process runs under, as committed now. For what writes
+   *  nothing; a step judges by itself */
+  const current = async (): Promise<boolean> => {
+    const gen = await registered
+    const now = await store.read(REGISTRATION)
+    return isRow<{ gen: number }>(now) && now.gen === gen
   }
   const jwk = createPublicKey(key).export({ format: 'jwk' }) as { n: string, e: string }
   const kid = sha(`${jwk.n}.${jwk.e}`).slice(0, 16)
@@ -182,11 +189,12 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, gen: number): Front {
     const input = `${b64u({ alg: 'RS256', typ: 'JWT', kid })}.${b64u(claims)}`
     return `${input}.${createSign('RSA-SHA256').update(input).sign(key).toString('base64url')}`
   }
-  /** the address the browser is sent back to the client with: the registered one, with what is added */
+  /** the address the browser is sent back to the client with: the registered one as it was registered,
+   *  character for character, with what is added after it (the registered query is not written anew: a
+   *  client may compare it as text) */
   const backWith = (params: Record<string, string | null>): string => {
-    const u = new URL(cfg.redirectUri)
-    for (const [k, v] of Object.entries(params)) if (v !== null) u.searchParams.set(k, v)
-    return u.href
+    const added = Object.entries(params).filter((e): e is [string, string] => e[1] !== null).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&')
+    return `${cfg.redirectUri}${cfg.redirectUri.includes('?') ? (/[?&]$/.test(cfg.redirectUri) ? '' : '&') : '?'}${added}`
   }
   /** the hash of the secret this browser holds for a transaction, or null */
   const heldFor = (req: IncomingMessage, id: string): string | null => {
@@ -201,7 +209,7 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, gen: number): Front {
     const binding = heldFor(req, id)
     if (binding === null) return null
     const txKey = rowOf('tx', id)
-    return step<{ state: string | null } | null>([txKey], null, (rows, at) => {
+    return step<{ state: string | null } | null>([txKey], null, (rows, at, { asked, theirs }) => {
       const tx = rows.get(txKey)
       if (!isRow<Tx>(tx) || !theirs(tx) || tx.binding !== binding || tx.status !== 'open') return { result: null }
       if (tx.expires <= at) return { write: { [txKey]: { ...tx, status: 'expired' } }, result: null }
@@ -218,6 +226,11 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, gen: number): Front {
     // sent to an address that is not the registered one
     const foreign = (): void => t.html(res, 400, '<!doctype html><html lang="de"><meta charset="utf-8"><title>Anmeldung nicht möglich</title><p>Diese Anmeldung kann hier nicht begonnen werden: Die Anfrage kommt nicht von der eingetragenen Stelle.</p>', t.NO_STORE)
     if (one('client_id') !== cfg.clientId || one('redirect_uri') !== cfg.redirectUri) { foreign(); return }
+    // and the address is the registered one only while the store holds this registration: before anything
+    // is sent there, whatever the answer. Where the store cannot say, nothing is sent there either
+    let registeredNow: boolean
+    try { registeredNow = await current() } catch { t.html(res, 503, '<!doctype html><html lang="de"><meta charset="utf-8"><title>Anmeldung nicht möglich</title><p>Die Anmeldung ist gerade nicht möglich. Versuche es gleich noch einmal.</p>', t.NO_STORE); return }
+    if (!registeredNow) { foreign(); return }
     const state = q.has('state') ? one('state') : null
     const refuse = (error: string): void => t.send(res, 303, { Location: backWith({ error, state: state !== null && state.length <= STATE_MAX ? state : null }), ...t.NO_STORE })
     if (q.has('state') && (state === null || state.length > STATE_MAX)) { refuse('invalid_request'); return }
@@ -241,7 +254,7 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, gen: number): Front {
     const txKey = rowOf('tx', id)
     let began: 'begun' | 'full' | 'stale' | 'failed'
     try {
-      began = await step<'begun' | 'full' | 'stale'>([STARTED, txKey], 'stale', (rows, at) => {
+      began = await step<'begun' | 'full' | 'stale'>([STARTED, txKey], 'stale', (rows, at, { asked, theirs }) => {
         const before = rows.get(STARTED)
         const window = isRow<{ from: number, n: number }>(before) && typeof before.from === 'number' && typeof before.n === 'number' && at >= before.from && at < before.from + BRIDGE_TIMES.transaction ? before : { from: at, n: 0 }
         if (window.n >= limit) return { result: 'full' }
@@ -251,7 +264,8 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, gen: number): Front {
     } catch { began = 'failed' }
     // the store holds another registration by now: this address is the registered one no more
     if (began === 'stale') { foreign(); return }
-    // the client is known and its address checked: a fault of the store is told there, with the state
+    // the client is known and its address was the registered one a moment ago: a fault of the store is
+    // told there, with the state
     if (began === 'failed') { refuse('server_error'); return }
     if (began === 'full') { refuse('temporarily_unavailable'); return }
     t.send(res, 303, { Location: `/?t=${id}`, ...t.NO_STORE, 'Set-Cookie': [t.cookie(TX + id, secret, BRIDGE_TIMES.transaction / 1000)] })
@@ -263,7 +277,7 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, gen: number): Front {
   const finish = async (id: string, handed: Handed): Promise<{ code: string, state: string | null } | null> => {
     const code = t.fresh() + t.fresh()
     const txKey = rowOf('tx', id), codeKey = rowOf('code', sha(code))
-    const ended = await step<{ state: string | null } | null>([txKey, codeKey], null, (rows, at) => {
+    const ended = await step<{ state: string | null } | null>([txKey, codeKey], null, (rows, at, { asked, theirs }) => {
       const tx = rows.get(txKey)
       if (!isRow<Tx>(tx) || !theirs(tx) || tx.status !== 'open' || rows.has(codeKey)) return { result: null }
       // a transaction seen run out is ended for good
@@ -292,7 +306,7 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, gen: number): Front {
     if (!isRow<Tx>(seen) || seen.status !== 'done' || typeof seen.code !== 'string') return null
     const code = t.fresh() + t.fresh()
     const oldKey = rowOf('code', seen.code), newKey = rowOf('code', sha(code))
-    const led = await step<{ state: string | null } | null>([txKey, oldKey, newKey], null, (rows, at) => {
+    const led = await step<{ state: string | null } | null>([txKey, oldKey, newKey], null, (rows, at, { asked, theirs }) => {
       const tx = rows.get(txKey), old = rows.get(oldKey)
       if (!isRow<Tx>(tx) || !theirs(tx) || tx.binding !== binding || tx.status !== 'done' || tx.code !== seen.code) return { result: null }
       if (!isRow<Code>(old) || !theirs(old) || old.token !== null || rows.has(newKey)) return { result: null }
@@ -333,7 +347,7 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, gen: number): Front {
     // the access token names the row it belongs to (the code's hash, not the code), then 32 random bytes
     const access = `${codeHash}.${t.fresh()}${t.fresh()}`
     // one step on the code's row: the exchange, or the refusal, or the end of a token given before
-    const row = await step<Code | null>([codeKey], null, (rows, at) => {
+    const row = await step<Code | null>([codeKey], null, (rows, at, { asked, theirs }) => {
       const row = rows.get(codeKey)
       if (!isRow<Code>(row) || !theirs(row)) return { result: null }
       // the proof for this very code comes first: a wrong one uses nothing up and ends nothing
@@ -359,7 +373,7 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, gen: number): Front {
     if (!bearer) { refuse(); return }
     const codeKey = rowOf('code', bearer[1]!)
     // one step, also here: a token seen after its time is ended in its row before that is answered
-    const claims = await step<Record<string, string> | null>([codeKey], null, (rows, at) => {
+    const claims = await step<Record<string, string> | null>([codeKey], null, (rows, at, { asked, theirs }) => {
       const row = rows.get(codeKey)
       if (!isRow<Code>(row) || !theirs(row) || row.token === null || !same(row.token, sha(`${bearer[1]}.${bearer[2]}`)) || row.revoked || row.tokenExpires === null) return { result: null }
       if (row.tokenExpires <= at) return { write: { [codeKey]: { ...row, revoked: true } }, result: null }
@@ -402,7 +416,8 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, gen: number): Front {
       if (belongs === null) throw new Error('bridge: an attempt without a transaction')
       const key = rowOf('attempt', attempt)
       // the attempt's link lives as long as a login of it may still be taken
-      await store.transact([key], () => ({ [key]: { tx: belongs, expires: t.now() + BRIDGE_TIMES.transaction + 11 * 60_000 } }))
+      const written = await step<boolean>([key], false, (_rows, at) => ({ write: { [key]: { tx: belongs, expires: at + BRIDGE_TIMES.transaction + 11 * 60_000 } }, result: true }))
+      if (!written) throw new Error('bridge: the registration changed')
     },
     // no session here. Where the page names its transaction and that one made its code already, the
     // browser is led on again (the answer that did it the first time may not have arrived); else the
@@ -471,7 +486,9 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, gen: number): Front {
       }
       return false
     },
-    sweep: () => { void store.sweep('bridge/', t.now()).catch(() => undefined) },
+    // only the process of the registration that stands sweeps: one that was replaced has no say about
+    // the rows of now (its clock may differ)
+    sweep: () => { void current().then((is) => (is ? store.sweep('bridge/', t.now()) : 0)).catch(() => undefined) },
   }
 }
 
@@ -509,10 +526,18 @@ export async function registrationOf (store: LoginStore, cfg: Pick<BridgeConfig,
   return gen
 }
 
-/** Start the bridge over an opened service. Port 0 picks a free one. What it is told is checked before the
- *  registration is written: a start that is refused changes nothing in the store. */
+/** Start the bridge over an opened service. Port 0 picks a free one. The registration is written last,
+ *  once everything the bridge is told is checked and it listens: a start that fails changes nothing in the
+ *  store, and so ends nothing of a process that runs. A request that arrives before the registration is
+ *  written waits for it. */
 export async function serveBridge (opts: ServeOptions, cfg: BridgeConfig): Promise<{ server: Server, port: number }> {
   checked(cfg)
-  const gen = await registrationOf(cfg.store, cfg)
-  return serveWith(opts, (tools) => bridgeFront(cfg, tools, gen))
+  let written!: (gen: number) => void
+  const registered = new Promise<number>((ok) => { written = ok })
+  const served = await serveWith(opts, (tools) => bridgeFront(cfg, tools, registered))
+  try { written(await registrationOf(cfg.store, cfg)) } catch (e) {
+    await new Promise<void>((done) => { served.server.close(() => done()); served.server.closeAllConnections() })
+    throw e
+  }
+  return served
 }

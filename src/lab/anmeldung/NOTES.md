@@ -111,7 +111,10 @@ the log and the secret.
 the key its ID tokens are signed with. It is backed up and restored with the store and the secret.
 Without it the bridge does not start; a new key made in its place (`bruecke-init` on a directory without
 one) changes what `/jwks` serves, and a client can check no ID token signed with the old one (they live
-five minutes).
+five minutes). It is a private key, like the secret: whoever reads it can sign ID tokens in the bridge's
+name. A copy is kept where only the operator reads it (encrypted, or on a medium of its own), and after
+a restore the file is the service's user's alone again before the bridge starts (`chmod 600`, the owner
+the one the container runs as), as `bruecke-init` made it.
 
 ## The store
 
@@ -207,10 +210,13 @@ What holds:
   registration is set again. A restart with nothing changed keeps the generation. A process that still
   runs while another one was started with another registration decides nothing any more: every step of
   the bridge reads the registration's row in its own transaction, and where that is not the one the
-  process runs under, it begins no request (the browser stays at the bridge), makes no code and
-  exchanges none. A start that is refused (a callback that is none, a limit that is none) writes nothing.
+  process runs under, it begins no request and sends no answer to its former address, whatever the
+  answer (the browser stays at the bridge), makes no code, exchanges none and sweeps nothing. The
+  registration is written last in a start, once everything is checked and the bridge listens: a start
+  that fails writes nothing.
 - **The registered `redirect_uri`** is an https address without a fragment. What it carries in its query
-  stays in every answer; it must carry none of the parameters an answer sets (`code`, `state`, `error`,
+  stays in every answer as it was registered, character for character (what an answer adds comes after
+  it); it must carry none of the parameters an answer sets (`code`, `state`, `error`,
   `error_description`, `error_uri`, `iss`), and the bridge does not start with one that does.
 - **What was seen run out stays run out.** A code whose time was over at an exchange with the right
   proof is removed; one seen so by the browser that asks to be led on again too; an access token seen
@@ -234,8 +240,9 @@ What holds:
   `profile` only, in the ID token and at `/userinfo` alike. The token answer says the scope that was
   granted. (Authentik's source asks for `email openid profile`.)
 - **A request that is not the registered client's stays at the bridge.** Every other fault of a request
-  goes back to the registered address with `error` and the request's `state`, a fault of the store among
-  them (`server_error`).
+  goes back to the registered address with `error` and the request's `state`, a fault of the store while
+  the request is begun among them (`server_error`). Where the store cannot say whether the address is
+  still the registered one, the fault stays at the bridge (503).
 - **Not there, and said so:** no `auth_time` (the library does not hand out when a login was admitted),
   so `max_age` and `prompt=login` are refused; `prompt=none` is `login_required`; there is no session at
   the bridge, every login goes through the app once. `nonce` is taken where it is sent and not required.
@@ -259,9 +266,10 @@ can use a code up.
 
 If the store fails after the library handed a login out, that attempt cannot be taken again, and the
 request is as it was (or, where the answer of the store was lost, has its code already). The browser is
-not told that the login ended: the QR page goes on (it shows a new code, or is led on by its next asking
-if the code was written after all); on the same device the browser is sent off the address with the
-code to the page of its request, where the person begins again.
+not told that the login ended. The page asks by the login's name whenever it has no attempt to wait
+for (at its beginning, and before it shows a new code): where the code was written after all it is led
+on, else the QR page shows a new code, and on the same device (where the browser is sent off the address
+with the code to the page of its request) the person begins again.
 
 The names of the schemes `Basic` and `Bearer` are taken in any case.
 

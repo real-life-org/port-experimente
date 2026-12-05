@@ -117,7 +117,7 @@ async function moved (name: string) {
   const made = await bridge(name)
   await made.close()
   // `broken`: the transaction is not written; `lost`: it is written, and its answer does not come
-  const at = { now: Date.now(), broken: (_keys: readonly string[]): boolean => false, lost: (_keys: readonly string[]): boolean => false }
+  const at = { now: Date.now(), broken: (_keys: readonly string[]): boolean => false, lost: (_keys: readonly string[]): boolean => false, unread: false }
   const clock = (): number => at.now
   const opened = await openService({ publicOrigin: ORIGIN, did: made.did, secret: readSecret(made.env.SECRET_FILE), dbPath: dbPathOf(made.env.DATA_DIR), now: clock })
   const store: LoginStore = {
@@ -126,7 +126,7 @@ async function moved (name: string) {
       await opened.store.transact(keys, change)
       if (at.lost(keys)) throw new Error('the answer of the store is lost')
     },
-    read: (key) => opened.store.read(key),
+    read: async (key) => { if (at.unread) throw new Error('the store fails'); return opened.store.read(key) },
     sweep: (prefix, now) => opened.store.sweep(prefix, now),
   }
   const pem = readFileSync(oidcKeyPathOf(made.env.DATA_DIR), 'utf8')
@@ -164,6 +164,7 @@ test('the whole way, QR: the client’s request, the app’s confirmation, the c
   const w = await wallet(21, 'Ada Lovelace')
   const { answer } = await confirmedQr(b, r.t, w)
   const code = codeOf(answer.weiter!, r.state)
+  expect(answer.weiter).toBe(`${CLIENT.redirect}?code=${code}&state=${r.state}`)
   // the attempt's cookie is gone with the hand-over; the transaction's stays until its time, so that the
   // browser can be led on again if this answer did not arrive whole
   expect([...b.jar.keys()]).toEqual([`__Host-t_${r.t}`])
@@ -619,12 +620,25 @@ test('the registered address keeps what it carries and carries nothing an answer
   for (const [k, v] of kb.jar) kb2.jar.set(k, v)
   expect((await kb2.post('/start', { geraet: 'anderes', t: open.t })).status).toBe(200)
 
-  const redirect = 'https://sso.example/cb?quelle=wot'
+  // what the address carries stays as it was registered, character for character (a client may compare it
+  // as text: `%2f` is not written anew as `%2F`), and what an answer adds comes after it
+  const redirect = 'https://sso.example/cb?return=%2fhome&quelle=w%c3%b6t+x'
   const q = await bridge('query', { OIDC_REDIRECT_URI: redirect })
   const b = browser(q.base)
-  const r = request({ redirect_uri: redirect, prompt: 'none' })
-  const to = new URL((await b.get(r.url)).headers.get('location')!)
-  expect([to.origin + to.pathname, Object.fromEntries(to.searchParams)]).toEqual(['https://sso.example/cb', { quelle: 'wot', error: 'login_required', state: r.state }])
+  const r = request({ redirect_uri: redirect, prompt: 'none', state: 'a b&c=d' })
+  expect((await b.get(r.url)).headers.get('location')).toBe(`${redirect}&error=login_required&state=a%20b%26c%3Dd`)
+  const ok = await begun(b, request({ redirect_uri: redirect }))
+  const start = await (await b.post('/start', { geraet: 'anderes', t: ok.t })).json() as { link: string, vorgang: string }
+  const w = await wallet(95, undefined, q.base)
+  const o = await w.login!.open(start.link)
+  if (!o.ok) throw new Error(o.reason)
+  expect((await w.login!.confirm(o.request)).ok).toBe(true)
+  expect((await (await b.get(`/status?vorgang=${start.vorgang}`)).json() as { weiter: string }).weiter).toMatch(new RegExp(`^${redirect.replace(/[.?+]/g, '\\$&')}&code=[A-Za-z0-9_-]{44}&state=${ok.state}$`))
+  // a start that cannot listen writes nothing either: the process that runs goes on under its registration
+  const running = await begun(b, request({ redirect_uri: redirect }))
+  await expect(mainBridge({ ...q.env, OIDC_REDIRECT_URI: 'https://anderer.example/cb', PORT: String(q.port) })).rejects.toThrow(/EADDRINUSE/)
+  await expect(mainBridge({ ...q.env, OIDC_REDIRECT_URI: 'https://anderer.example/cb', PORT: 'keiner' })).rejects.toThrow()
+  expect((await b.post('/start', { geraet: 'anderes', t: running.t })).status).toBe(200)
 })
 
 test('a store that fails: a request is told so at the client’s address; after a login was handed out the person goes on at the page, and nothing is called over that is not', async () => {
@@ -638,6 +652,14 @@ test('a store that fails: a request is told so at the client’s address; after 
   expect([res.status, to.origin + to.pathname, to.searchParams.get('error'), to.searchParams.get('state')]).toEqual([303, CLIENT.redirect, 'server_error', r.state])
   expect(m.b.jar.size).toBe(0)
   m.at.broken = () => false
+  // where the store cannot say whether the address is still the registered one, nothing is sent there:
+  // not for a request that could begin, and not for one with a fault of its own
+  m.at.unread = true
+  for (const asked of [request(), request({ prompt: 'none' })]) {
+    const local = await m.b.get(asked.url)
+    expect([local.status, local.headers.get('location')]).toEqual([503, null])
+  }
+  m.at.unread = false
   // a QR login whose code cannot be written: that attempt is gone (the library handed it out), and the
   // page is told to go on, not that the login ended. The request is open: the next attempt makes the code
   const qr = await m.confirmed(81)
@@ -653,7 +675,8 @@ test('a store that fails: a request is told so at the client’s address; after 
   m.at.lost = codeRows
   expect(await (await m.b.get(unknown.poll)).json()).toEqual({})
   m.at.lost = () => false
-  const led = codeOf((await (await m.b.get(unknown.poll)).json() as { weiter: string }).weiter, unknown.r.state)
+  // (the page asks by the request's name alone: the attempt is gone for it)
+  const led = codeOf((await (await m.b.get(`/status?t=${unknown.r.t}`)).json() as { weiter: string }).weiter, unknown.r.state)
   expect((await exchange(led, unknown.r.verifier, { base: m.base })).status).toBe(200)
   // on the same device: the browser leaves the address with the code, for the page of its request, and the
   // attempt's cookie is cleared; from that page the person begins again and comes through
@@ -666,6 +689,12 @@ test('a store that fails: a request is told so at the client’s address; after 
   m.at.broken = () => false
   const again = await m.confirmed(82, 'gleich', same.r)
   expect(codeOf((await m.b.get(again.back)).headers.get('location')!, same.r.state)).toMatch(/^[A-Za-z0-9_-]{44}$/)
+  // and where the code was written after all, the page the browser lands on is led on
+  const sameLost = await m.confirmed(96, 'gleich')
+  m.at.lost = codeRows
+  expect((await m.b.get(sameLost.back)).headers.get('location')).toBe(`/?t=${sameLost.r.t}&zurueck=offen`)
+  m.at.lost = () => false
+  expect(codeOf((await (await m.b.get(`/status?t=${sameLost.r.t}`)).json() as { weiter: string }).weiter, sameLost.r.state)).toMatch(/^[A-Za-z0-9_-]{44}$/)
   // a request that ended otherwise is said to be over, on both ways
   const ended = await m.confirmed(89)
   const other = await m.confirmed(90, 'gleich', ended.r)
@@ -703,8 +732,11 @@ test('a second process with another registration on the same store: the first on
   const other = 'https://anderer.example/callback'
   const second = await m.beside(other)
   // the first begins nothing: its address is the registered one no more, so nothing is sent there
-  const refused = await m.b.get(request().url)
-  expect([refused.status, refused.headers.get('location')]).toEqual([400, null])
+  // (also where the request has a fault of its own, which would be answered at the address)
+  for (const asked of [request(), request({ prompt: 'none' }), request({ scope: 'profile' }), request({ response_type: 'token' })]) {
+    const refused = await m.b.get(asked.url)
+    expect([refused.status, refused.headers.get('location')]).toEqual([400, null])
+  }
   // and ends nothing of what it began: no attempt, no code, no exchange, no claims, no giving up
   expect((await m.b.post('/start', { geraet: 'anderes', t: open.t })).status).toBe(409)
   expect((await m.b.post('/abbrechen-anmeldung', { t: open.t })).status).toBe(409)

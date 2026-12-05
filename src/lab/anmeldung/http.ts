@@ -426,7 +426,11 @@ export async function serveWith (opts: ServeOptions, makeFront: (tools: Tools) =
   // looks every 30 s by itself, which would let a head take that long)
   const server = createServer({ connectionsCheckingInterval: 1000 }, listener)
   server.headersTimeout = Math.max(1000, readTimeoutMs)
-  await new Promise<void>((ok) => server.listen(opts.port ?? 0, opts.host ?? '127.0.0.1', ok))
+  // a port that cannot be had (taken, or none) is the start's error, not a fault thrown past it
+  await new Promise<void>((ok, fail) => {
+    server.once('error', fail)
+    server.listen(opts.port ?? 0, opts.host ?? '127.0.0.1', () => { server.off('error', fail); ok() })
+  })
   const sweep = (): void => {
     front.sweep()
     void service.sweep().catch(() => undefined)

@@ -167,6 +167,17 @@ async function hier(){
   if(!s||meiner!==lauf)return
   if(s.r)location.href=s.r.link;else fehler(s.grund)
 }
+// A login someone else asked for may have made its code although no answer said so (an answer got lost,
+// or the service could not say whether the code was written). The service is asked by the login's name,
+// with or without an attempt, and leads on where there is a code. Answers whether it did.
+async function gefuehrt(){
+  if(!T)return false
+  let s
+  try{s=(await binnen(5000,signal=>fetch('/status?t='+encodeURIComponent(T),{signal}))).json}catch{return false}
+  if(!s||typeof s.weiter!=='string')return false
+  stopp();location.href=s.weiter
+  return true
+}
 async function status(){
   if(fragt)return
   fragt=true
@@ -188,7 +199,8 @@ async function fragen(){
     if(s.cancelled&&v===offen[offen.length-1])gemeldet=true
   }
   if(meiner!==lauf)return
-  if(!offen.length){neuerCode(meiner);return}
+  // nothing left to wait for: before a new code, whether this login has its code already
+  if(!offen.length){if(await gefuehrt())return;if(meiner===lauf)neuerCode(meiner);return}
   // a cancellation was reported for the code shown; the code stays good until it runs out
   if(gemeldet)$('hinweis').textContent='Abbruch gemeldet. Du kannst den Code noch einmal scannen.'
 }
@@ -221,7 +233,9 @@ async function anfang(){
   const meiner=lauf
   nur('laden')
   let s
-  try{s=(await binnen(10000,signal=>fetch('/status',{signal}))).json}catch{if(meiner===lauf)fehler('Gerade nicht möglich.');return}
+  try{s=(await binnen(10000,signal=>fetch('/status'+(T?'?t='+encodeURIComponent(T):''),{signal}))).json}catch{if(meiner===lauf)fehler('Gerade nicht möglich.');return}
+  // the login has its code already (the page was loaded again, or came back from the app): on to the client
+  if(s&&typeof s.weiter==='string'){stopp();location.href=s.weiter;return}
   if(meiner!==lauf)return
   if(s&&s.user)zeige(s);else weiter()
 }
