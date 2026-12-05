@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { createHash, randomBytes } from 'node:crypto'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync, statSync } from 'node:fs'
+import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createHolder, seedKeys } from 'rltp-login'
@@ -117,11 +118,12 @@ async function moved (name: string) {
   const made = await bridge(name)
   await made.close()
   // `broken`: the transaction is not written; `lost`: it is written, and its answer does not come
-  const at = { now: Date.now(), broken: (_keys: readonly string[]): boolean => false, lost: (_keys: readonly string[]): boolean => false, unread: false }
+  const at = { now: Date.now(), broken: (_keys: readonly string[]): boolean => false, lost: (_keys: readonly string[]): boolean => false, unread: false, gate: async (_keys: readonly string[]): Promise<void> => undefined }
   const clock = (): number => at.now
   const opened = await openService({ publicOrigin: ORIGIN, did: made.did, secret: readSecret(made.env.SECRET_FILE), dbPath: dbPathOf(made.env.DATA_DIR), now: clock })
   const store: LoginStore = {
     transact: async (keys, change) => {
+      await at.gate(keys)
       if (at.broken(keys)) throw new Error('the store fails')
       await opened.store.transact(keys, change)
       if (at.lost(keys)) throw new Error('the answer of the store is lost')
@@ -131,8 +133,8 @@ async function moved (name: string) {
   }
   const pem = readFileSync(oidcKeyPathOf(made.env.DATA_DIR), 'utf8')
   /** one more process on the same store, as it is when a second one is started beside the first */
-  const beside = async (redirectUri: string): Promise<string> => {
-    const more = await serveBridge({ service: opened.service, publicOrigin: ORIGIN, now: clock }, { clientId: CLIENT.id, clientSecret: CLIENT.secret, redirectUri, signingKeyPem: pem, store })
+  const beside = async (redirectUri: string, port = 0): Promise<string> => {
+    const more = await serveBridge({ service: opened.service, publicOrigin: ORIGIN, now: clock, port }, { clientId: CLIENT.id, clientSecret: CLIENT.secret, redirectUri, signingKeyPem: pem, store })
     closers.push(() => new Promise<void>((done) => { more.server.close(() => done()); more.server.closeAllConnections() }))
     return `http://127.0.0.1:${more.port}`
   }
@@ -607,6 +609,11 @@ test('the registered address keeps what it carries and carries nothing an answer
   for (const name of ['code', 'state', 'error', 'error_description', 'error_uri', 'iss']) {
     await expect(mainBridge({ ...S.env, OIDC_REDIRECT_URI: `https://sso.example/cb?quelle=wot&${name}=x` }), name).rejects.toThrow(`carries the parameter ${name}`)
   }
+  // an address is taken only in a writing every reader reads alike: sent to a browser as it is, each of
+  // these would lead somewhere else than the URL parser says, or put what is added where no client reads it
+  for (const odd of ['https:sso.example/cb', 'https:/sso.example/cb', 'https:\\\\sso.example/cb', 'https://sso.example/cb#', 'https://sso.example/cb?a=1#x', 'https://sso.example/c b', ' https://sso.example/cb', 'https://sso.example/cb\n', 'HTTPS://sso.example/cb', 'https:///cb', 'sso.example/cb']) {
+    await expect(mainBridge({ ...S.env, OIDC_REDIRECT_URI: odd }), JSON.stringify(odd)).rejects.toThrow('https address without a fragment')
+  }
   // a start that is refused writes nothing: what was begun under the registration that stands goes on
   const kept = await bridge('kept')
   const kb = browser(kept.base)
@@ -634,6 +641,12 @@ test('the registered address keeps what it carries and carries nothing an answer
   if (!o.ok) throw new Error(o.reason)
   expect((await w.login!.confirm(o.request)).ok).toBe(true)
   expect((await (await b.get(`/status?vorgang=${start.vorgang}`)).json() as { weiter: string }).weiter).toMatch(new RegExp(`^${redirect.replace(/[.?+]/g, '\\$&')}&code=[A-Za-z0-9_-]{44}&state=${ok.state}$`))
+  // where the query begins and how it ends decides how what is added is joined
+  for (const [registered, joined] of [['https://sso.example/cb?', 'https://sso.example/cb?error='], ['https://sso.example/cb?a=1&', 'https://sso.example/cb?a=1&error='], ['https://sso.example/cb?quelle=?', 'https://sso.example/cb?quelle=?&error='], ['https://sso.example/cb?a=b?c', 'https://sso.example/cb?a=b?c&error=']] as const) {
+    const j = await bridge(`join-${createHash('sha256').update(registered).digest('hex').slice(0, 8)}`, { OIDC_REDIRECT_URI: registered })
+    expect((await browser(j.base).get(request({ redirect_uri: registered, prompt: 'none' }).url)).headers.get('location')!.startsWith(joined), registered).toBe(true)
+    await j.close()
+  }
   // a start that cannot listen writes nothing either: the process that runs goes on under its registration
   const running = await begun(b, request({ redirect_uri: redirect }))
   await expect(mainBridge({ ...q.env, OIDC_REDIRECT_URI: 'https://anderer.example/cb', PORT: String(q.port) })).rejects.toThrow(/EADDRINUSE/)
@@ -744,6 +757,26 @@ test('a second process with another registration on the same store: the first on
   expect(await (await m.b.get(withCode.poll)).json()).not.toHaveProperty('weiter')
   expect((await exchange(code, withCode.r.verifier, { base: m.base })).status).toBe(400)
   expect((await userinfo(token, m.base)).status).toBe(401)
+  // a start whose registration cannot be written: a request that arrived meanwhile is answered a fault at
+  // the bridge, the start fails, and the registration that stands is as it was
+  const port = await new Promise<number>((ok) => { const probe = createServer(); probe.listen(0, '127.0.0.1', () => { const at = (probe.address() as { port: number }).port; probe.close(() => ok(at)) }) })
+  let arrived = false, release!: () => void
+  const held = new Promise<void>((ok) => { release = ok })
+  m.at.gate = async (keys) => { if (keys.length === 1 && keys[0] === 'bridge/registration') { await held; throw new Error('the store fails') } }
+  const failing = m.beside('https://dritter.example/cb', port)
+  failing.catch(() => undefined)
+  const pendingRequest = (async () => {
+    for (;;) {
+      try { const res = fetch(`http://127.0.0.1:${port}${request({ redirect_uri: 'https://dritter.example/cb' }).url}`, { redirect: 'manual' }); arrived = true; return await res } catch { await new Promise((r) => setTimeout(r, 5)) }
+    }
+  })()
+  for (let i = 0; i < 400 && !arrived; i++) await new Promise((r) => setTimeout(r, 5))
+  await new Promise((r) => setTimeout(r, 50))
+  release()
+  await expect(failing).rejects.toThrow('the store fails')
+  const answered = await pendingRequest
+  expect([answered.status, answered.headers.get('location')]).toEqual([503, null])
+  m.at.gate = async () => undefined
   // the second one does its work, and takes nothing of the first's
   const b2 = browser(second)
   const r2 = request({ redirect_uri: other })

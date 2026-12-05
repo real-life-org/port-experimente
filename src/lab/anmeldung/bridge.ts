@@ -135,8 +135,13 @@ function checked (cfg: BridgeConfig): { key: KeyObject, limit: number } {
   for (const [what, value] of [['clientId', cfg.clientId], ['clientSecret', cfg.clientSecret], ['redirectUri', cfg.redirectUri]] as const) {
     if (typeof value !== 'string' || value === '') throw new TypeError(`bridge: ${what} is missing`)
   }
-  const back = new URL(cfg.redirectUri)
-  if (back.protocol !== 'https:' || back.hash !== '') throw new TypeError('bridge: redirectUri is an https address without a fragment')
+  // The address is sent to browsers as it is written here, so it is taken only in a writing every reader
+  // reads alike: absolute with `https://` and a host, no `#` at all (also no empty fragment: what an
+  // answer adds would land behind it), nothing a URL does not carry as it is (a space, a backslash, a
+  // control character)
+  let back: URL
+  try { back = new URL(cfg.redirectUri) } catch { throw new TypeError('bridge: redirectUri is an https address without a fragment') }
+  if (!/^https:\/\/[^/?#\\\s]/.test(cfg.redirectUri) || /[#\\\s\u0000-\u001f\u007f]/.test(cfg.redirectUri) || back.protocol !== 'https:' || back.host === '') throw new TypeError('bridge: redirectUri is an https address without a fragment')
   // what an answer adds must not be there already: an answer would say two things at once
   for (const name of ['code', 'state', 'error', 'error_description', 'error_uri', 'iss']) if (back.searchParams.has(name)) throw new TypeError(`bridge: redirectUri carries the parameter ${name}, which an answer sets`)
   const key = signingKeyOf(cfg.signingKeyPem)
@@ -194,7 +199,11 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, registered: Promise<nu
    *  client may compare it as text) */
   const backWith = (params: Record<string, string | null>): string => {
     const added = Object.entries(params).filter((e): e is [string, string] => e[1] !== null).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&')
-    return `${cfg.redirectUri}${cfg.redirectUri.includes('?') ? (/[?&]$/.test(cfg.redirectUri) ? '' : '&') : '?'}${added}`
+    // the query begins at the first `?`: none yet, an empty one or one that ends with `&` takes what is
+    // added as it is, any other after an `&`
+    const at = cfg.redirectUri.indexOf('?')
+    const join = at < 0 ? '?' : at === cfg.redirectUri.length - 1 || cfg.redirectUri.endsWith('&') ? '' : '&'
+    return `${cfg.redirectUri}${join}${added}`
   }
   /** the hash of the secret this browser holds for a transaction, or null */
   const heldFor = (req: IncomingMessage, id: string): string | null => {
@@ -487,7 +496,8 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, registered: Promise<nu
       return false
     },
     // only the process of the registration that stands sweeps: one that was replaced has no say about
-    // the rows of now (its clock may differ)
+    // the rows of now. (The store's sweep is a step of its own, so the look and the sweep are two: a
+    // process replaced between them sweeps once more, by its own clock.)
     sweep: () => { void current().then((is) => (is ? store.sweep('bridge/', t.now()) : 0)).catch(() => undefined) },
   }
 }
@@ -532,10 +542,14 @@ export async function registrationOf (store: LoginStore, cfg: Pick<BridgeConfig,
  *  written waits for it. */
 export async function serveBridge (opts: ServeOptions, cfg: BridgeConfig): Promise<{ server: Server, port: number }> {
   checked(cfg)
-  let written!: (gen: number) => void
-  const registered = new Promise<number>((ok) => { written = ok })
+  let written!: (gen: number) => void, failed!: (why: unknown) => void
+  const registered = new Promise<number>((ok, fail) => { written = ok; failed = fail })
+  registered.catch(() => undefined)
   const served = await serveWith(opts, (tools) => bridgeFront(cfg, tools, registered))
   try { written(await registrationOf(cfg.store, cfg)) } catch (e) {
+    // what waited for the registration is answered a fault, then the listener ends
+    failed(e)
+    await new Promise<void>((done) => setImmediate(done))
     await new Promise<void>((done) => { served.server.close(() => done()); served.server.closeAllConnections() })
     throw e
   }
