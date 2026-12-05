@@ -37,7 +37,7 @@ const followed = (b: Device, writers: Array<[string, Device]>): string => {
 
 /** The laptop meets someone; no holder is there. Then the laptop is lost,
  *  unlocked, before or after its state reached a place the holder reads. */
-function laptopLost (when: 'never' | 'before its state left it' | 'after its state left it'): Row {
+function laptopLost (when: 'never' | 'before its state left it' | 'after its state left it', onlyTheBinding = false): Row {
   const c = new Carrier(), { holder, laptop } = person(), b = device('b')
   const opened = meet(laptop, b, SEAL)
   const keyInState = laptop.own.update.size > 0
@@ -50,18 +50,18 @@ function laptopLost (when: 'never' | 'before its state left it' | 'after its sta
     heard = reads(b, 'from the lost laptop')
   }
   const known = holder.own.log.length > 0
-  const ownerWrote = known && change(holder, SEAL, [])
+  const ownerWrote = known && change(holder, SEAL, [], onlyTheBinding)
   if (ownerWrote) { send(holder, c, SEAL, 'message', 'from the owner'); settle(c, SEAL, [b, holder]) }
   if (when !== 'never') { send(laptop, c, SEAL, 'message', 'again from the lost laptop'); settle(c, SEAL, [b, holder]) }
   return {
     'the relationship is opened': opened,
     'the laptop\'s state holds a key that can write the next entry': keyInState,
-    'the lost laptop wrote a continuation': wrote,
-    'the counterpart takes what the lost laptop writes as the person': heard,
+    'the lost laptop wrote a continuation': when === 'never' ? 'not applicable' : wrote,
+    'the counterpart takes what the lost laptop writes as the person': when === 'never' ? 'not applicable' : heard,
     'the holder knows of the relationship': known,
     'the holder wrote the next entry': ownerWrote,
     'the counterpart follows': followed(b, [['the owner', holder], ['the lost laptop', laptop]]),
-    'after that the counterpart takes what the lost laptop writes': reads(b, 'again from the lost laptop'),
+    'after that the counterpart takes what the lost laptop writes': when === 'never' ? 'not applicable' : reads(b, 'again from the lost laptop'),
     'the relationship is contested at the counterpart': b.peer.contested,
   }
 }
@@ -173,6 +173,7 @@ function recoveryKeyReplaced (order: 'the owner writes first' | 'the removed hol
  *  owner's announcement arrives; what the delivery says about each teller
  *  is given. Then the laptop meets someone. */
 function toldARecoveryKey (teller: 'an own device in foreign hands, with a key of its own' | 'a removed holder, not through an own device' | 'a removed holder, through an own device in foreign hands', ownersArrives: 'first' | 'second', rules: Rules): Row {
+  // (`rules` has `recoveryByTelling` on, except in the row that shows the proposed rule)
   const c = new Carrier(), { holder, laptop } = person(), b = device('b')
   const removed = device('removed holder'); removed.own.secrets = [...holder.own.secrets]
   renew([holder])
@@ -202,10 +203,12 @@ function toldARecoveryKey (teller: 'an own device in foreign hands, with a key o
 }
 
 /** The rule the notes propose: a recovery key comes by pairing only. A
- *  holder was removed and the secret renewed. The laptop meets someone
- *  before and after it was paired again. */
-function pairedAgain (): Row {
-  const { holder, laptop } = person(), again = device('laptop, paired again')
+ *  holder was removed and the secret renewed. A laptop paired before the
+ *  renewal meets someone, and so does a second laptop paired after it.
+ *  (That pairing again replaces the key on one and the same device is held
+ *  by tests/wechsel-sealed.test.ts.) */
+function pairedAfter (): Row {
+  const { holder, laptop } = person(), again = device('second laptop, paired after the renewal')
   const removed = device('removed holder'); removed.lost = true; removed.own.secrets = [...holder.own.secrets]
   renew([holder])
   const newest = announce(holder)?.pub
@@ -214,10 +217,10 @@ function pairedAgain (): Row {
   const opens = (from: Device): boolean => { const d = device('removed holder, with the state'); d.lost = true; d.own.secrets = [...removed.own.secrets]; share(from, d, false); return change(d, SEAL, []) }
   const owner = (from: Device): boolean => { const d = device('holder, with the state'); d.own.secrets = [...holder.own.secrets]; share(from, d, false); return change(d, SEAL, []) }
   return {
-    'before pairing again, a new relationship is sealed to the new key': laptop.own.sealed[0]?.to === newest,
+    'paired before the renewal: a new relationship is sealed to the new key': laptop.own.sealed[0]?.to === newest,
     'the removed holder can write its next entry': opens(laptop),
     'the owner can write it': owner(laptop),
-    'after pairing again, a new relationship is sealed to the new key': again.own.sealed[0]?.to === newest,
+    'paired after the renewal: a new relationship is sealed to the new key': again.own.sealed[0]?.to === newest,
     'the removed holder can write that one\'s next entry': opens(again),
     'the owner can write that one': owner(again),
   }
@@ -255,11 +258,12 @@ function copyChecked (copy: 'as the laptop sealed it' | 'sealed well, with anoth
 }
 
 export function measure (): Record<string, Row> {
-  const FROM_ANYONE: Rules = { ...SEAL, recoveryFromOwn: false }, UNSIGNED: Rules = { ...SEAL, recoveryAuth: false }
+  const TOLD: Rules = { ...SEAL, recoveryByTelling: true }, FROM_ANYONE: Rules = { ...TOLD, recoveryFromOwn: false }, UNCHECKED: Rules = { ...TOLD, recoveryAuth: false }
   return {
     'the laptop meets someone, later the holder changes the keys': laptopLost('never'),
     'the laptop is lost before its state left it': laptopLost('before its state left it'),
     'the laptop is lost after its state left it': laptopLost('after its state left it'),
+    'the same; the holder\'s entry changes the binding only': laptopLost('after its state left it', true),
     'a key read from memory when it was drawn is used before the owner wrote': copiedKey('before the owner wrote', false),
     'the same; used after the owner wrote, before the counterpart knows of it': copiedKey('after the owner wrote, before the counterpart knows of it', false),
     'the same; used after the counterpart knows of it': copiedKey('after the counterpart knows of it', false),
@@ -276,13 +280,14 @@ export function measure (): Record<string, Row> {
     'a holder was removed while the laptop was offline: the owner writes first': recoveryKeyReplaced('the owner writes first', 'holds every secret'),
     'the same; the removed holder writes first': recoveryKeyReplaced('the removed holder writes first', 'holds every secret'),
     'the same; the owner tries first, restored with the newest secret only': recoveryKeyReplaced('the owner writes first', 'holds the newest secret only'),
-    'a holder was removed: a laptop that was not paired again, and one that was': pairedAgain(),
-    'told from afar: an own device in foreign hands tells a key of its own': toldARecoveryKey('an own device in foreign hands, with a key of its own', 'first', SEAL),
-    'the same; a device takes a key without a signature of the one before': toldARecoveryKey('an own device in foreign hands, with a key of its own', 'first', UNSIGNED),
-    'told from afar: a removed holder tells a successor, not through an own device, before the owner\'s arrives': toldARecoveryKey('a removed holder, not through an own device', 'second', SEAL),
+    'a holder was removed: a laptop paired before the renewal, and one paired after it': pairedAfter(),
+    'by pairing only: a removed holder tells a successor through an own device in foreign hands, before the owner\'s arrives': toldARecoveryKey('a removed holder, through an own device in foreign hands', 'second', SEAL),
+    'told from afar: an own device in foreign hands tells a key of its own': toldARecoveryKey('an own device in foreign hands, with a key of its own', 'first', TOLD),
+    'the same; the signature of the key before is not checked': toldARecoveryKey('an own device in foreign hands, with a key of its own', 'first', UNCHECKED),
+    'told from afar: a removed holder tells a successor, not through an own device, before the owner\'s arrives': toldARecoveryKey('a removed holder, not through an own device', 'second', TOLD),
     'the same; a device takes a signed key from anyone': toldARecoveryKey('a removed holder, not through an own device', 'second', FROM_ANYONE),
-    'told from afar: a removed holder tells a successor through an own device in foreign hands, after the owner\'s arrived': toldARecoveryKey('a removed holder, through an own device in foreign hands', 'first', SEAL),
-    'the same, before the owner\'s arrives': toldARecoveryKey('a removed holder, through an own device in foreign hands', 'second', SEAL),
+    'told from afar: a removed holder tells a successor through an own device in foreign hands, after the owner\'s arrived': toldARecoveryKey('a removed holder, through an own device in foreign hands', 'first', TOLD),
+    'the same, before the owner\'s arrives': toldARecoveryKey('a removed holder, through an own device in foreign hands', 'second', TOLD),
     'a stranger seals a key to the person\'s recovery key': strangerSeals(),
     'the holder checks a sealed copy when the relationship reaches it': copyChecked('as the laptop sealed it'),
     'the same; the copy is sealed well, with another key inside': copyChecked('sealed well, with another key inside'),

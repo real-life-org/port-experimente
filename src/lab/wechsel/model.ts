@@ -69,9 +69,12 @@ const recoveryOf = (w: Buffer): Recovery & { priv: KeyObject, authPriv: KeyObjec
   return { pub: createPublicKey(priv).export({ type: 'spki', format: 'der' }).toString('base64url'), auth: a.pub, priv, authPriv: a.priv }
 }
 const announced = (r: Recovery): Buffer => Buffer.from(JSON.stringify([r.pub, r.auth]))
-/** Can copies be sealed to this key, and can its `auth` key check a signature? */
+/** Seals, or says that nothing can be sealed to this key (no key, a key of another kind, a point the key agreement refuses). */
+const trySeal = (to: string, next: string, seed: Buffer): Sealed | undefined => { try { return seal(to, next, seed) } catch { return undefined } }
+/** Can copies be sealed to this key, and can its `auth` key check a signature? Asked by doing both. */
 const usable = (r: Recovery): boolean => {
-  try { return xPub(r.pub).asymmetricKeyType === 'x25519' && createPublicKey(pubKey(r.auth) as Parameters<typeof createPublicKey>[0]).asymmetricKeyType === 'ed25519' } catch { return false }
+  try { verify(null, Buffer.alloc(0), pubKey(r.auth), Buffer.alloc(64)) } catch { return false }
+  return trySeal(r.pub, '', Buffer.alloc(32)) !== undefined
 }
 /** Pairing, in person: `dev` takes the recovery key of the newest secret
  *  `holder` holds. The one way a device gets a recovery key under the rule
@@ -89,14 +92,15 @@ export function announce (holder: Device, instead?: Recovery): Announcement | un
   const r = recoveryOf(w), a = instead ?? { pub: r.pub, auth: r.auth }             // `instead`: sign this pair, to measure a signed key that is of no use
   return { ...a, sig: sign(null, announced(a), recoveryOf(prev).authPriv).toString('base64url') }
 }
-/** `dev` is told a recovery key from afar. `told` is what the delivery
- *  says about the teller, and the model takes it as given: an own device
- *  that `dev` knows as admitted, or not. Two rules, each a switch:
- *  `recoveryAuth`: the key is taken only if the one `dev` holds signed it;
- *  `recoveryFromOwn`: and only from an own device. A key that cannot be
- *  used is never taken. */
+/** `dev` is told a recovery key from afar. Without `recoveryByTelling`
+ *  nothing is taken this way: pairing is the one way. With it, two more
+ *  rules, each a switch: `recoveryAuth`: the key is taken only if the one
+ *  `dev` holds signed it; `recoveryFromOwn`: and only from an own device.
+ *  `told` is what the delivery says about the teller, and the model takes
+ *  it as given. A key that cannot be used is never taken. */
 export function takeRecovery (dev: Device, a: Announcement, rules: Rules, told: 'by an own device' | 'not by an own device'): boolean {
   const cur = dev.own.recovery[dev.own.recovery.length - 1]
+  if (!rules.recoveryByTelling) return false
   if (rules.recoveryFromOwn && told !== 'by an own device') return false
   if (!usable(a) || dev.own.recovery.some((r) => r.pub === a.pub)) return false
   if (rules.recoveryAuth) {
@@ -187,10 +191,11 @@ export type Rules = {
   stateFromSecret: boolean  // with a change secret: the everyday keys are derived from it too (else only who may write next)
   selfBind: boolean         // a device without a secret binds a new relationship to a key it draws itself, to hand over later
   sealBind: boolean         // a device without a secret binds a new relationship to a key it draws, seals it to the recovery key and keeps no plaintext
+  recoveryByTelling: boolean // a device takes a recovery key it is told from afar at all (else: by pairing only)
   recoveryAuth: boolean     // a recovery key told from afar is taken only if the one before signed it
   recoveryFromOwn: boolean  // and only when the delivery says an own device tells it
 }
-export const RULES: Rules = { heads: true, replyToSender: true, keepOldUntilAck: true, deterministic: false, graceAfterAck: false, stateFromSecret: true, selfBind: false, sealBind: false, recoveryAuth: true, recoveryFromOwn: true }
+export const RULES: Rules = { heads: true, replyToSender: true, keepOldUntilAck: true, deterministic: false, graceAfterAck: false, stateFromSecret: true, selfBind: false, sealBind: false, recoveryByTelling: false, recoveryAuth: true, recoveryFromOwn: true }
 
 /** One mailbox per address; what was fetched is gone. */
 export class Carrier {
@@ -229,13 +234,14 @@ export function open (dev: Device, holders: Device[], rules: Rules = RULES): 'bo
   // (under `sealBind` there is no stock: a device seals, and one that was told no recovery key falls through)
   const item = rules.deterministic && !derived && !rules.sealBind ? dev.own.stock.shift() : undefined
   // sealed: to the newest recovery key this device was told, if it was told one
-  const to = rules.deterministic && !derived && !item && rules.sealBind ? dev.own.recovery[dev.own.recovery.length - 1] : undefined
+  const seed = randomBytes(32), sealedKey = pairFrom(seed)
+  const told = rules.deterministic && !derived && !item && rules.sealBind ? dev.own.recovery[dev.own.recovery.length - 1] : undefined
+  const copy = told ? trySeal(told.pub, h(sealedKey.pub), seed) : undefined     // before anything is set; a key nothing can be sealed to counts as none
+  const to = copy ? told : undefined
   const self = rules.deterministic && !derived && !item && !to && rules.selfBind
   const unbound = rules.deterministic && !derived && !item && !to && !self
   const rel = item?.rel ?? 'rel-' + randomBytes(6).toString('hex')
-  const seed = randomBytes(32)
-  const up = pair(), nextUp = derived ? pairFrom(kdf(w, rel, 1, 'update')) : to ? pairFrom(seed) : pair(), { st, sigPair } = newState()
-  const copy = to ? seal(to.pub, h(nextUp.pub), seed) : undefined              // before anything is set: a key that cannot be sealed to opens nothing
+  const up = pair(), nextUp = derived ? pairFrom(kdf(w, rel, 1, 'update')) : to ? sealedKey : pair(), { st, sigPair } = newState()
   const b = { n: 0, prev: null, update: up.pub, next: unbound ? 'none' : item?.next ?? h(nextUp.pub), state: st }
   const proof = sign(null, Buffer.from(body(b)), up.priv).toString('base64url')
   const e: Entry = { ...b, proof, id: h(body(b) + proof) }

@@ -2,12 +2,12 @@
   "the laptop meets someone, later the holder changes the keys": {
     "the relationship is opened": "sealed",
     "the laptop's state holds a key that can write the next entry": false,
-    "the lost laptop wrote a continuation": false,
-    "the counterpart takes what the lost laptop writes as the person": false,
+    "the lost laptop wrote a continuation": "not applicable",
+    "the counterpart takes what the lost laptop writes as the person": "not applicable",
     "the holder knows of the relationship": true,
     "the holder wrote the next entry": true,
     "the counterpart follows": "the owner",
-    "after that the counterpart takes what the lost laptop writes": false,
+    "after that the counterpart takes what the lost laptop writes": "not applicable",
     "the relationship is contested at the counterpart": false
   },
   "the laptop is lost before its state left it": {
@@ -30,6 +30,17 @@
     "the holder wrote the next entry": true,
     "the counterpart follows": "the owner",
     "after that the counterpart takes what the lost laptop writes": false,
+    "the relationship is contested at the counterpart": false
+  },
+  "the same; the holder's entry changes the binding only": {
+    "the relationship is opened": "sealed",
+    "the laptop's state holds a key that can write the next entry": false,
+    "the lost laptop wrote a continuation": false,
+    "the counterpart takes what the lost laptop writes as the person": true,
+    "the holder knows of the relationship": true,
+    "the holder wrote the next entry": true,
+    "the counterpart follows": "the owner",
+    "after that the counterpart takes what the lost laptop writes": true,
     "the relationship is contested at the counterpart": false
   },
   "a key read from memory when it was drawn is used before the owner wrote": {
@@ -136,13 +147,20 @@
     "the relationship is contested at the counterpart": false,
     "the removed holder can write on the entry of the owner that stands": "not applicable"
   },
-  "a holder was removed: a laptop that was not paired again, and one that was": {
-    "before pairing again, a new relationship is sealed to the new key": false,
+  "a holder was removed: a laptop paired before the renewal, and one paired after it": {
+    "paired before the renewal: a new relationship is sealed to the new key": false,
     "the removed holder can write its next entry": true,
     "the owner can write it": true,
-    "after pairing again, a new relationship is sealed to the new key": true,
+    "paired after the renewal: a new relationship is sealed to the new key": true,
     "the removed holder can write that one's next entry": false,
     "the owner can write that one": true
+  },
+  "by pairing only: a removed holder tells a successor through an own device in foreign hands, before the owner's arrives": {
+    "the laptop takes the owner's new key": false,
+    "the laptop takes the other key": false,
+    "the next relationship is sealed to": "the old key",
+    "the other one can write that relationship's next entry": true,
+    "the owner can write it": true
   },
   "told from afar: an own device in foreign hands tells a key of its own": {
     "the laptop takes the owner's new key": true,
@@ -151,7 +169,7 @@
     "the other one can write that relationship's next entry": false,
     "the owner can write it": true
   },
-  "the same; a device takes a key without a signature of the one before": {
+  "the same; the signature of the key before is not checked": {
     "the laptop takes the owner's new key": true,
     "the laptop takes the other key": true,
     "the next relationship is sealed to": "the other key",

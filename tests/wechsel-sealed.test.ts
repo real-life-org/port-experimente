@@ -11,6 +11,7 @@ test('a new relationship bound to a sealed key: what it buys and what it leaves 
 })
 
 const SEAL: Rules = { ...RULES, deterministic: true, stateFromSecret: false, sealBind: true }
+const TOLD: Rules = { ...SEAL, recoveryByTelling: true }
 const orders = <T>(xs: T[]): T[][] => (xs.length < 2 ? [xs] : xs.flatMap((x, i) => orders([...xs.slice(0, i), ...xs.slice(i + 1)]).map((r) => [x, ...r])))
 
 // What must hold in every order of the events after a laptop without a
@@ -20,7 +21,7 @@ const orders = <T>(xs: T[]): T[][] => (xs.length < 2 ? [xs] : xs.flatMap((x, i) 
 // in foreign hands. And whenever the state reached the holder, the holder
 // writes, and the counterpart follows it. A key read from memory is
 // another matter (sealed-scenarios.ts).
-test('in every order: no device in its regular state writes a continuation of a sealed relationship, and the holder does', { timeout: 60_000 }, () => {
+test('in every order: no device in its regular state writes a continuation of a sealed relationship; the holder does once the state reached it', { timeout: 60_000 }, () => {
   const events = ['the state reaches the holder', 'the holder changes the keys', 'the laptop tries', 'a sibling gets the state and tries', 'the secret is renewed and the laptop is paired again', 'the laptop is lost and tries'] as const
   let holderWroteInOrder = 0
   for (const order of orders([...events])) {
@@ -61,7 +62,7 @@ test('told from afar, a recovery key is taken only if the one held signed it, an
   renew([other]); renew([other])
   const real = announce(holder), forged = announce(other)
   if (!real || !forged) throw new Error('no announcement')
-  const refused = (a: Parameters<typeof takeRecovery>[1], told: Parameters<typeof takeRecovery>[3] = 'by an own device'): void => { expect([a, takeRecovery(laptop, a, SEAL, told), laptop.own.recovery.length]).toEqual([a, false, 1]) }
+  const refused = (a: Parameters<typeof takeRecovery>[1], told: Parameters<typeof takeRecovery>[3] = 'by an own device'): void => { expect([a, takeRecovery(laptop, a, TOLD, told), laptop.own.recovery.length]).toEqual([a, false, 1]) }
   refused(forged)
   refused({ ...real, sig: forged.sig })
   refused({ ...real, auth: forged.auth })       // the successor's own signing key is covered by the signature
@@ -69,13 +70,15 @@ test('told from afar, a recovery key is taken only if the one held signed it, an
   refused(real, 'not by an own device')
   // signed by the right key, and of no use: no key to seal to, no key to check the next step with
   const signedBy = (h: Device, a: { pub: string, auth: string }): Parameters<typeof takeRecovery>[1] => announce(h, a)!
-  for (const bad of [{ pub: 'no key', auth: real.auth }, { pub: real.auth, auth: real.auth }, { pub: real.pub, auth: 'no key' }, { pub: real.pub, auth: real.pub }]) {
+  // (the last one: an X25519 point of small order, which imports as a key and which the key agreement refuses)
+  const smallOrder = Buffer.concat([Buffer.from('302a300506032b656e032100', 'hex'), Buffer.alloc(32)]).toString('base64url')
+  for (const bad of [{ pub: 'no key', auth: real.auth }, { pub: real.auth, auth: real.auth }, { pub: real.pub, auth: 'no key' }, { pub: real.pub, auth: real.pub }, { pub: smallOrder, auth: real.auth }]) {
     refused(signedBy(holder, bad))
-    expect(takeRecovery(laptop, signedBy(holder, bad), { ...SEAL, recoveryAuth: false }, 'by an own device')).toBe(false)
+    expect(takeRecovery(laptop, signedBy(holder, bad), { ...TOLD, recoveryAuth: false }, 'by an own device')).toBe(false)
   }
-  expect(takeRecovery(fresh, real, SEAL, 'by an own device')).toBe(false)     // a device that was told no key takes none
-  expect(takeRecovery(laptop, real, SEAL, 'by an own device')).toBe(true)
-  expect(takeRecovery(laptop, real, SEAL, 'by an own device')).toBe(false)    // nothing new
+  expect(takeRecovery(fresh, real, TOLD, 'by an own device')).toBe(false)     // a device that was told no key takes none
+  expect(takeRecovery(laptop, real, TOLD, 'by an own device')).toBe(true)
+  expect(takeRecovery(laptop, real, TOLD, 'by an own device')).toBe(false)    // nothing new
   expect(laptop.own.recovery.map((r) => r.pub)).toEqual([laptop.own.recovery[0]!.pub, real.pub])
   expect(announce(device('holds no secret'))).toBeUndefined()
   const one = device('one'); renew([one]); expect(announce(one)).toBeUndefined()
@@ -89,20 +92,38 @@ test('pairing sets the recovery key, whatever the device held; a device paired l
   expect(late.own.recovery.map((r) => r.pub)).toEqual([newest])
   expect(early.own.recovery[0]!.pub).not.toBe(newest)
   // from afar the early one cannot catch up over two renewals: the one step it is told does not follow the key it holds
-  expect(takeRecovery(early, announce(holder)!, SEAL, 'by an own device')).toBe(false)
+  expect(takeRecovery(early, announce(holder)!, TOLD, 'by an own device')).toBe(false)
   couple(holder, early)
   expect(early.own.recovery.map((r) => r.pub)).toEqual([newest])
   // and a device paired late takes the next step from afar
   renew([holder])
-  expect(takeRecovery(late, announce(holder)!, SEAL, 'by an own device')).toBe(true)
-  open(late, [], SEAL)
+  expect(takeRecovery(late, announce(holder)!, TOLD, 'by an own device')).toBe(true)
+  open(late, [], TOLD)
   expect(late.own.sealed[0]!.to).toBe(announce(holder)!.pub)
 })
 
-test('a device that holds a recovery key nothing can be sealed to opens no relationship', () => {
-  const laptop = device('laptop'); laptop.own.recovery = [{ pub: 'no key', auth: 'no key' }]
-  expect(() => open(laptop, [], SEAL)).toThrow()
-  expect([laptop.own.log.length, laptop.own.sealed.length, laptop.own.sig.size]).toEqual([0, 0, 0])
+test('under the proposed rule nothing told from afar is taken: pairing is the one way', () => {
+  const [holder, laptop] = [device('holder'), device('laptop')] as [Device, Device]
+  renew([holder]); couple(holder, laptop); renew([holder])
+  const before = [...laptop.own.recovery]
+  for (const rules of [SEAL, { ...SEAL, recoveryAuth: false }, { ...SEAL, recoveryFromOwn: false }, { ...SEAL, recoveryAuth: false, recoveryFromOwn: false }]) {
+    expect(takeRecovery(laptop, announce(holder)!, rules, 'by an own device')).toBe(false)
+    expect(laptop.own.recovery).toEqual(before)
+  }
+  open(laptop, [], SEAL)
+  expect(laptop.own.sealed[0]!.to).toBe(before[0]!.pub)
+  couple(holder, laptop)
+  expect(laptop.own.recovery.map((r) => r.pub)).toEqual([announce(holder)!.pub])
+})
+
+test('a recovery key nothing can be sealed to counts as none: the device opens as one that was told no key, and nothing throws', () => {
+  for (const pub of ['no key', Buffer.concat([Buffer.from('302a300506032b656e032100', 'hex'), Buffer.alloc(32)]).toString('base64url')]) {
+    const laptop = device('laptop'); laptop.own.recovery = [{ pub, auth: 'no key' }]
+    expect(open(laptop, [], SEAL)).toBe('unbound')
+    expect(laptop.own.sealed.length).toBe(0)
+    const other = device('laptop'); other.own.recovery = [{ pub, auth: 'no key' }]
+    expect(open(other, [], { ...SEAL, selfBind: true })).toBe('self-bound')
+  }
 })
 
 test('a sealed copy opens only under the secret it was sealed to, and only for the commitment it names', () => {

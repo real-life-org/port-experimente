@@ -173,21 +173,26 @@ pre-rotation; the model's entries are not did:vh entries. Measured
 | is never lost | no | | | the owner |
 | is lost before its state left it | no | no | yes / (no entry of the holder) | nobody new |
 | is lost after its state left it | no | no | yes / no | the owner |
+| the same; the holder's entry changes the binding only | no | no | yes / yes | the owner |
 
 1. **A device writes no continuation out of its regular state**: what it
    drew and what the personal group syncs. In every order of six events
    (the state reaches the holder, the holder changes the keys, the secret
    is renewed and the laptop paired again, the laptop is lost, laptop and sibling try, before and
-   after they took the holder's entry) laptop and sibling write nothing,
-   the holder writes, and the counterpart follows the holder
+   after they took the holder's entry) laptop and sibling write nothing.
+   The holder writes once the state reached it (in half of the orders
+   that is after its turn, and the test lets it write at the end), and
+   the counterpart follows the holder
    (`tests/wechsel-sealed.test.ts`). With self-binding the laptop lost
    before the handover takes the relationship over.
 2. **A lost laptop still acts as the person with the everyday key** until
-   an entry of the holder reached the counterpart. If the state never left
-   the laptop, the holder does not know of the relationship and writes no
-   such entry: the relationship stays with whoever has the laptop for as
-   long as no copy of its state turns up. That is a matter of where the
-   state lies, as with self-binding.
+   an entry of the holder that changes the everyday key reached the
+   counterpart. An entry that changes the binding only does not end it:
+   the counterpart follows the owner's log and still takes what the lost
+   laptop writes. If the state never left the laptop, the holder does not
+   know of the relationship and writes no entry: the relationship stays
+   with whoever has the laptop for as long as no copy of its state turns
+   up. That is a matter of where the state lies, as with self-binding.
 3. **A key read from the laptop's memory while it was drawn is the
    exception to finding 1.** Its holder (measured with the laptop's state
    of the relationship in hand as well) writes a valid continuation
@@ -216,8 +221,10 @@ pre-rotation; the model's entries are not did:vh entries. Measured
    model runs the check when the scenario asks, not at every sync. A
    holder that is not there can only check in the emergency.
 5. **Two restorations at the same time, from the same secret and state,
-   write the same entry only if it changes the binding alone.** An entry
-   that draws new everyday keys differs between the two, the counterpart
+   write the same entry only if it changes the binding alone**, where
+   everyday keys are drawn, as in all of these scenarios (the model can
+   also derive them from the secret; then finding 1 of the change secret
+   applies). An entry that draws new everyday keys differs between the two, the counterpart
    refuses the second, and the relationship is contested. That is finding
    1 of the main table and not a matter of sealing. Syncing first does not
    help two that start from the same state.
@@ -244,33 +251,37 @@ pre-rotation; the model's entries are not did:vh entries. Measured
    were not paired again. And **a holder needs the earlier secrets** for as long
    as a relationship can still be sealed to them: restored with the newest
    one only, it cannot open the copy, and the removed holder writes alone.
-8. **A recovery key comes by pairing, the first and every later one.**
-   After a holder was removed and the secret renewed, a laptop that was
-   not paired again seals to the old key (finding 7); paired again, it
-   seals to the new one, the removed holder cannot write that
-   relationship's next entry and the owner can. The price: after a
-   removal every own device is paired once more, and until then it seals
-   to a key the removed holder can open.
+8. **A recovery key comes by pairing, the first and every later one**
+   (`recoveryByTelling` off: a device takes no key it is told from afar,
+   whatever the other rules say). After a holder was removed and the
+   secret renewed, a laptop paired before the renewal seals to the old key
+   (finding 7); a laptop paired after it seals to the new one, the removed
+   holder cannot write that relationship's next entry and the owner can.
+   Pairing a device again replaces its key. The price: after a removal
+   every own device is paired once more, and until then it seals to a key
+   the removed holder can open.
 
    Telling a device a new key from afar was measured to see what it would
-   need (one step, signed under the key before it; what the delivery says
-   about the teller is given to the model, not checked by it):
+   need (`recoveryByTelling` on; one step, signed under the key before it;
+   what the delivery says about the teller is given to the model, not
+   checked by it):
 
-   | Told by | Rules | Taken | The next relationship is sealed to |
+   | Told by | Further rules | Taken | The next relationship is sealed to |
    |---|---|---|---|
-   | an own device in foreign hands, a key of its own | signed, by an own device | no | the owner's new key |
-   | the same | by an own device, unsigned | yes | the other key |
-   | a removed holder, not through an own device, before the owner's step arrives | signed, by an own device | no | the owner's new key |
-   | the same | signed, by anyone | yes | the other key |
-   | a removed holder through an own device in foreign hands, after the owner's step arrived | signed, by an own device | no | the owner's new key |
-   | the same, before the owner's step arrives | signed, by an own device | yes | the other key |
+   | an own device in foreign hands, a key of its own | signature of the key before, by an own device | no | the owner's new key |
+   | the same | by an own device; the signature is not checked | yes | the other key |
+   | a removed holder, not through an own device, before the owner's step arrives | signature, by an own device | no | the owner's new key |
+   | the same | signature, by anyone | yes | the other key |
+   | a removed holder through an own device in foreign hands, after the owner's step arrived | signature, by an own device | no | the owner's new key |
+   | the same, before the owner's step arrives | signature, by an own device | yes | the other key |
 
    A removed holder still holds the key that signs a successor, so a
    signature alone does not keep it out. An own device in foreign hands is
    still admitted, so the delivery alone does not either. With both rules
    the last row remains: a device that takes the other key refuses the
    owner's step afterwards and seals its next relationships to the other
-   key. The signature of the key before proves that someone held that
+   key. Under pairing only, the same attempt changes nothing on the
+   device. The signature of the key before proves that someone held that
    secret, not who. A way from afar would need the recovery key as a part
    of the person's own state, with an order for who may write it, for
    removal and for two changes at once; the model has none.
