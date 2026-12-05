@@ -1,9 +1,8 @@
 # The demo's login service as a container image (deploy/anmeldung/). A pull request builds it; a push to
 # main builds and pushes ghcr.io/real-life-org/anmeldung-demo:did.
 #
-# Not `latest`: the server runs `latest` and pulls it by itself (Watchtower), and `latest` is the service
-# of the earlier, experimental form, which the published app still speaks. The service is switched over on
-# the server (deploy/anmeldung/docker-compose.did.yml, src/lab/anmeldung/NOTES.md), by hand.
+# The server runs `:did` and pulls a new build by hand (deploy/anmeldung/docker-compose.yml,
+# src/lab/anmeldung/NOTES.md). `latest` is not written: it is the image of the earlier, experimental form.
 name: anmeldung-image
 
 on:
