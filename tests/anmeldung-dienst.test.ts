@@ -498,6 +498,25 @@ test('the service does not start where it is not itself: no store, another secre
   expect((await fetch(`${s.base}/.well-known/did.jsonl`)).status).toBe(200)
 })
 
+test('a service on a port of its own: init answers a DID with the port in its host, and the service starts under it', async () => {
+  const env = { ...place('56'.repeat(32)), PUBLIC_ORIGIN: 'https://dienst.example:8443' }
+  const { mkdirSync } = await import('node:fs')
+  mkdirSync(env.DATA_DIR)
+  const did = await init(env)
+  expect(did).toMatch(/^did:webvh:[^:]+:dienst\.example%3A8443$/)
+  const s = await up({ ...env, SERVICE_DID: did })
+  const log = await (await fetch(`${s.base}/.well-known/did.jsonl`)).text()
+  expect(await verifyService(did, log, new Date())).toMatchObject({ ok: true })
+  // an address the DID method cannot name: init refuses, and makes no store
+  const odd = { ...place('78'.repeat(32)), PUBLIC_ORIGIN: 'https://[::1]:8443' }
+  mkdirSync(odd.DATA_DIR)
+  await expect(init(odd)).rejects.toThrow()
+  const { readdirSync } = await import('node:fs')
+  expect(readdirSync(odd.DATA_DIR)).toEqual([])
+  // and the same DID without its port is not this service's
+  await expect(main({ ...env, SERVICE_DID: did.replace('%3A8443', '') })).rejects.toThrow('does not live on PUBLIC_ORIGIN')
+})
+
 test('the keys come from the secret alone, by number; a secret file that is none is refused without its content', async () => {
   const secret = new Uint8Array(32).fill(7)
   const a = serviceKeys(secret), b = serviceKeys(Uint8Array.from(secret))

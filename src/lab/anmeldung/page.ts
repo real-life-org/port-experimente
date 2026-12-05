@@ -97,23 +97,44 @@ async function beginnen(geraet){
   if(!a.ok)throw new Error(GRUND[r.error]||'Gerade nicht möglich.')
   return r
 }
+// one start at a time: a second tap while one is under way begins nothing (two attempts of one tap
+// would leave the browser with the cookie of one and the app with the link of the other)
+let startet=false
 async function qr(){
+  if(startet)return
   stopp()
-  const meiner=lauf
-  let r
-  try{r=await beginnen('anderes')}catch(e){if(meiner===lauf)fehler(e.message||'Gerade nicht möglich.');return}
+  // collecting goes on whatever becomes of the next code
+  poll=setInterval(status,1500)
+  await neuerCode(lauf)
+}
+// a new code for the QR page. It never stops the collecting of the attempts before it: a confirmation
+// that was taken in time is still collected if this start fails
+async function neuerCode(meiner){
+  if(startet)return
+  startet=true
+  let r=null,grund=''
+  try{r=await beginnen('anderes')}catch(e){grund=e.message||'Gerade nicht möglich.'}finally{startet=false}
   // the page moved on while the attempt was begun: nobody will collect it
-  if(meiner!==lauf){post('/abbrechen',{vorgang:r.vorgang}).catch(()=>{});return}
+  if(meiner!==lauf){if(r)post('/abbrechen',{vorgang:r.vorgang}).catch(()=>{});return}
+  clearTimeout(erneuern)
+  if(!r){
+    // nothing left to wait for: say so. Else the code shown stays, and the next try comes soon
+    if(!offen.length){fehler(grund);return}
+    $('hinweis').textContent='Der Code konnte nicht erneuert werden. Der nächste Versuch folgt gleich.'
+    erneuern=setTimeout(()=>neuerCode(meiner),10000)
+    return
+  }
   offen.push(r.vorgang)
   while(offen.length>3)post('/abbrechen',{vorgang:offen.shift()}).catch(()=>{})
   $('qr').innerHTML=r.qrSvg;$('hinweis').textContent=HINWEIS;nur('qrbox')
-  poll=setInterval(status,1500)
-  erneuern=setTimeout(qr,Math.max(5000,r.expiresAt-Date.now()-5000))
+  erneuern=setTimeout(()=>neuerCode(meiner),Math.max(5000,r.expiresAt-Date.now()-5000))
 }
 async function hier(){
+  if(startet)return
   stopp();aufgeben()
   const meiner=lauf
-  try{const r=await beginnen('gleich');if(meiner===lauf)location.href=r.link}catch(e){if(meiner===lauf)fehler(e.message||'Gerade nicht möglich.')}
+  startet=true
+  try{const r=await beginnen('gleich');if(meiner===lauf){location.href=r.link;return}}catch(e){if(meiner===lauf)fehler(e.message||'Gerade nicht möglich.')}finally{startet=false}
 }
 async function status(){
   if(fragt)return
@@ -128,14 +149,13 @@ async function fragen(){
     try{s=await (await fetch('/status?vorgang='+v)).json()}catch{continue}
     // a login the service handed out is shown whatever the page did meanwhile: the session exists
     if(s.user){stopp();offen=offen.filter(x=>x!==v);aufgeben();zeige(s);return}
-    if(meiner!==lauf)return
     if(!s.pending)offen=offen.filter(x=>x!==v)
     if(s.cancelled&&v===offen[offen.length-1])gemeldet=true
   }
   if(meiner!==lauf)return
-  if(!offen.length){qr();return}
+  if(!offen.length){neuerCode(meiner);return}
   // a cancellation was reported for the code shown; the code stays good until it runs out
-  $('hinweis').textContent=gemeldet?'Abbruch gemeldet. Du kannst den Code noch einmal scannen.':HINWEIS
+  if(gemeldet)$('hinweis').textContent='Abbruch gemeldet. Du kannst den Code noch einmal scannen.'
 }
 function farbe(t){let h=0;for(const c of t)h=(h*31+c.charCodeAt(0))>>>0;return 'oklch(58% 0.15 '+(h%360)+')'}
 function zeige(s){

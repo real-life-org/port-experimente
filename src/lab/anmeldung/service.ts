@@ -38,6 +38,16 @@ export function hostOf (publicOrigin: string): string {
 const random = (bytes: number): Uint8Array => webcrypto.getRandomValues(new Uint8Array(bytes))
 const iso = (ms: number): string => new Date(Math.floor(ms / 1000) * 1000).toISOString().replace(/\.000Z$/, 'Z')
 
+/** The one rule for "this DID is the service's at this address": its log is fetched on the public origin,
+ *  at the one place the service serves it. The caller's error throws. */
+function placed (publicOrigin: string, did: string): void {
+  hostOf(publicOrigin)
+  const where = locate(did)
+  if ('error' in where) throw new Error(`SERVICE_DID is no did:webvh the service can run under: ${where.error}`)
+  if (where.origin !== publicOrigin) throw new Error('SERVICE_DID does not live on PUBLIC_ORIGIN')
+  if (where.logUrl !== `${publicOrigin}/.well-known/did.jsonl`) throw new Error('SERVICE_DID has a path: the service serves its log at /.well-known/did.jsonl only')
+}
+
 function made (config: ServiceConfig, did: string): { service: LoginService, close: () => void } {
   // the store is opened, never made: the one place that makes its file is `initService`
   const store = sqliteLoginStore(config.dbPath, { mustExist: true })
@@ -62,7 +72,8 @@ export async function initService (config: ServiceConfig & { did?: string }): Pr
   }
   const keys = serviceKeys(config.secret)
   const now = (config.now ?? Date.now)()
-  const log = await create({ profile: webvh(host), updateKey: await keys.update(0), next: [(await keys.update(1)).publicKey], authKey: (await keys.auth(0)).publicKey, time: iso(now) })
+  // a port is part of the host in a did:webvh, with its colon percent-encoded
+  const log = await create({ profile: webvh(host.replace(':', '%3A')), updateKey: await keys.update(0), next: [(await keys.update(1)).publicKey], authKey: (await keys.auth(0)).publicKey, time: iso(now) })
   const did = String(log[0]?.state.id)
   // the one decision for this file: made here, exclusively, or it was there
   try { closeSync(openSync(config.dbPath, 'wx')) } catch (e) {
@@ -81,11 +92,7 @@ export async function initService (config: ServiceConfig & { did?: string }): Pr
  *  it does not keep that DID's log, where the keys are not its head's,
  *  or where the DID does not live on the public address. Nothing is made here. */
 export async function openService (config: ServiceConfig & { did: string }): Promise<{ service: LoginService, close: () => void }> {
-  hostOf(config.publicOrigin)
-  const where = locate(config.did)
-  if ('error' in where) throw new Error(`SERVICE_DID is no did:webvh the service can run under: ${where.error}`)
-  if (where.origin !== config.publicOrigin) throw new Error('SERVICE_DID does not live on PUBLIC_ORIGIN')
-  if (where.logUrl !== `${config.publicOrigin}/.well-known/did.jsonl`) throw new Error('SERVICE_DID has a path: the service serves its log at /.well-known/did.jsonl only')
+  placed(config.publicOrigin, config.did)
   if (!existsSync(config.dbPath)) throw new Error('there is no store: run init first')
   const s = made(config, config.did)
   try {
