@@ -22,10 +22,11 @@
 // answer of one start touches the cookie of another.
 //   - QR: the attempt's name is in the page, which asks for it by name.
 //   - the same device: the way back is a navigation that carries only the code. The service offers the
-//     code to each same-device attempt this browser holds a cookie for (the last few), and the one it
-//     belongs to takes it; an attempt the code is not for refuses it and uses nothing up. A browser holds
-//     no more of these cookies than are tried: a start with as many held gives the ones in front up. A
-//     way back that arrives in another browser finds no cookie and makes no session.
+//     code to each same-device attempt this browser holds a cookie for (the last `RETURN_TRIES`), and the
+//     one it belongs to takes it; an attempt the code is not for refuses it and uses nothing up. A start
+//     leaves a browser with `RETURN_HELD` of these cookies at most and gives the ones in front up (an
+//     attempt of another tab of the same browser may be among them). A way back that arrives in another
+//     browser finds no cookie and makes no session.
 // Every cookie carries the `__Host-` prefix (with `Secure`, `Path=/`, no `Domain`): a browser takes such a
 // cookie only from this very host, so another site under the same parent domain cannot plant a binding or
 // a session. A name that comes twice in a request is read as absent.
@@ -52,8 +53,12 @@ const SIGNED_IN = '__Host-sitzung'
 /** the cookie of an attempt, by its way: one the page asks for by name (QR), one the way back is offered to
  *  (the same device). Apart, so that cookies of the one way never stand in the way of the other */
 const BINDING = '__Host-v_', RETURNING = '__Host-g_'
-/** how many attempts of one browser a way back is offered to */
-export const RETURN_TRIES = 8
+/** how many same-device attempts a browser is left with after a start, and how many a way back is offered
+ *  to. Starts that run at the same instant each see the cookies of before and may leave more than
+ *  `RETURN_HELD` together; a way back tries twice as many, so it takes nine such starts at once before an
+ *  attempt is not tried */
+export const RETURN_HELD = 8
+export const RETURN_TRIES = 16
 const TOKEN = /^[A-Za-z0-9_-]{1,64}$/
 const cookieOf = (req: IncomingMessage, name: string): string | null => {
   let found: string | null = null
@@ -357,11 +362,12 @@ export async function serveWith (opts: ServeOptions, makeFront: (tools: Tools) =
       // the cookie outlives the request's window by the time an admitted login waits to be taken
       const lifeS = (started.expiresAt - now() + (same ? CODE_LIFETIME_MS : PICKUP_LIFETIME_MS)) / 1000 + 5
       const cookies = [cookie((same ? RETURNING : BINDING) + started.attempt, secret, lifeS)]
-      // a way back is offered to a few attempts (RETURN_TRIES), so a browser holds no more than those: with
-      // a new one the ones in front of the last few are given up, and the newest is always among the tried
+      // a way back is offered to a few attempts, so a browser is left with fewer than those: with a new
+      // one the ones in front (a browser sends the older first) are given up, each with its own proof, as
+      // the browser itself could. The newest is among the tried
       if (same) {
         const held = attemptsOf(req)
-        for (const old of held.slice(0, Math.max(0, held.length - (RETURN_TRIES - 1)))) {
+        for (const old of held.slice(0, Math.max(0, held.length - (RETURN_HELD - 1)))) {
           await service.forget(old.attempt, { binding: bindingOf(old.secret) }).catch(() => undefined)
           cookies.push(cookie(RETURNING + old.attempt, '', 0))
         }

@@ -112,12 +112,23 @@ const GRUND={over:'Diese Anmeldung ist beendet. Beginne sie dort neu, von wo du 
 async function beginnen(geraet){
   let a
   try{a=await binnen(10000,signal=>post('/start',T?{geraet,t:T}:{geraet},{signal}))}catch{throw new Error('Gerade nicht möglich.')}
+  if(a.json&&a.json.error==='over')vorbei=true
   if(!a.ok||!a.json||typeof a.json.link!=='string')throw new Error(GRUND[a.json&&a.json.error]||'Gerade nicht möglich.')
   return a.json
 }
 // one start at a time: a second tap while one is under way begins nothing (two attempts of one tap
 // would leave the browser with the cookie of one and the app with the link of the other)
 let startet=false
+// The one way a start runs, for a code and for this device alike. When it has ended, a wish for the QR
+// page that came meanwhile is served first: what this start brought is given up, and the answer is null.
+// Else the attempt (r) or why there is none (grund).
+async function starten(geraet){
+  startet=true
+  let r=null,grund=''
+  try{r=await beginnen(geraet)}catch(e){grund=e.message||'Gerade nicht möglich.'}finally{startet=false}
+  if(nachher){nachher=false;if(r&&r.vorgang)post('/abbrechen',{vorgang:r.vorgang}).catch(()=>{});qr();return null}
+  return {r,grund}
+}
 async function qr(){
   if(startet){nachher=true;return}
   stopp()
@@ -129,10 +140,9 @@ async function qr(){
 // that was taken in time is still collected if this start fails
 async function neuerCode(meiner){
   if(startet)return
-  startet=true
-  let r=null,grund=''
-  try{r=await beginnen('anderes')}catch(e){grund=e.message||'Gerade nicht möglich.'}finally{startet=false}
-  if(nachher){nachher=false;if(r)post('/abbrechen',{vorgang:r.vorgang}).catch(()=>{});qr();return}
+  const s=await starten('anderes')
+  if(!s)return
+  const {r,grund}=s
   // the page moved on while the attempt was begun: nobody will collect it
   if(meiner!==lauf){if(r)post('/abbrechen',{vorgang:r.vorgang}).catch(()=>{});return}
   clearTimeout(erneuern)
@@ -153,8 +163,9 @@ async function hier(){
   if(startet)return
   stopp();aufgeben()
   const meiner=lauf
-  startet=true
-  try{const r=await beginnen('gleich');if(meiner===lauf){location.href=r.link;return}}catch(e){if(meiner===lauf)fehler(e.message||'Gerade nicht möglich.')}finally{startet=false}
+  const s=await starten('gleich')
+  if(!s||meiner!==lauf)return
+  if(s.r)location.href=s.r.link;else fehler(s.grund)
 }
 async function status(){
   if(fragt)return
@@ -204,7 +215,7 @@ $('ab').onclick=async()=>{
   if(!ok){$('abfehler').hidden=false;return}
   $('abgemeldet').hidden=false;weiter()
 }
-if(new URLSearchParams(location.search).has('zurueck')){$('zurueck').hidden=false;history.replaceState(null,'','/')}
+if(new URLSearchParams(location.search).has('zurueck')){$('zurueck').hidden=false;history.replaceState(null,'',T?'/?t='+encodeURIComponent(T):'/')}
 async function anfang(){
   stopp()
   const meiner=lauf

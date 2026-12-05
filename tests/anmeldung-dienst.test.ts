@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'vitest'
+import { createHash } from 'node:crypto'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -219,9 +220,11 @@ test('a way back is offered to a few attempts only, to each by its own cookie, a
   const s = await over({
     start: async () => ({ kind: 'started', attempt: `new${String(++n).padStart(2, '0')}`, link: `${APP_LINK}#x`, requestUri: `${ORIGIN}/login/request/x`, state: 's', expiresAt: Date.now() + 300_000 }) as never,
     redeem: async (attempt: unknown) => { asked.push(String(attempt)); return { kind: 'unknown' } as never },
-    forget: async (attempt: unknown) => { forgotten.push(String(attempt)); return { kind: 'forgotten' } as never },
+    // an attempt is given up with its own proof, as the browser that holds its cookie could
+    forget: async (attempt: unknown, proof: unknown) => { forgotten.push(`${String(attempt)} ${(proof as { binding: string }).binding}`); return { kind: 'forgotten' } as never },
   })
-  const names = Array.from({ length: 12 }, (_, i) => `attempt${String(i).padStart(2, '0')}`)
+  const proofOf = (name: string): string => `${name} ${createHash('sha256').update(`anmeldung-demo binding secret${name}`).digest('base64url')}`
+  const names = Array.from({ length: 20 }, (_, i) => `attempt${String(i).padStart(2, '0')}`)
   // around them: a name that comes twice, a name that is none, a secret that is none, other cookies, and
   // the cookies of QR codes, which a way back is never offered to and which stand in nobody's way
   const qr = Array.from({ length: 10 }, (_, i) => `__Host-v_code${i}=secret${i}`)
@@ -229,7 +232,7 @@ test('a way back is offered to a few attempts only, to each by its own cookie, a
   const res = await fetch(`${s.base}/login/return?response_code=c`, { headers: { Cookie: cookie }, redirect: 'manual' })
   expect(res.headers.get('location')).toBe('/?zurueck=offen')
   // the last few, in which a browser has the newest
-  expect(asked).toEqual(names.slice(-8))
+  expect(asked).toEqual(names.slice(-16))
   // a name that comes twice is no cookie, by the one rule every cookie is read with
   asked.length = 0
   await fetch(`${s.base}/login/return?response_code=c`, { headers: { Cookie: '__Host-g_twice=a; __Host-g_twice=b; __Host-g_once=a' }, redirect: 'manual' })
@@ -241,16 +244,27 @@ test('a way back is offered to a few attempts only, to each by its own cookie, a
   for (const name of names) b.jar.set(`__Host-g_${name}`, `secret${name}`)
   for (let i = 0; i < 10; i++) b.jar.set(`__Host-v_code${i}`, `secret${i}`)
   expect((await b.post('/start', { geraet: 'gleich' })).status).toBe(200)
-  expect(forgotten).toEqual(names.slice(0, 5))
-  expect([...b.jar.keys()].filter((k) => k.startsWith('__Host-g_'))).toEqual([...names.slice(5).map((name) => `__Host-g_${name}`), '__Host-g_new01'])
+  expect(forgotten).toEqual(names.slice(0, 13).map(proofOf))
+  expect([...b.jar.keys()].filter((k) => k.startsWith('__Host-g_'))).toEqual([...names.slice(13).map((name) => `__Host-g_${name}`), '__Host-g_new01'])
   expect([...b.jar.keys()].filter((k) => k.startsWith('__Host-v_'))).toHaveLength(10)
   asked.length = 0
   await b.get('/login/return?response_code=c')
-  expect(asked).toEqual([...names.slice(5), 'new01'])
+  expect(asked).toEqual([...names.slice(13), 'new01'])
   // a start for a QR code gives none of them up
   forgotten.length = 0
   await b.post('/start', { geraet: 'anderes' })
   expect([forgotten, [...b.jar.keys()].filter((k) => k.startsWith('__Host-g_')).length]).toEqual([[], 8])
+  // starts that run at once each see the cookies of before and give nothing up: the browser then holds
+  // more than a start leaves it with, and a way back still tries every one of them
+  const many = browser(s.base)
+  for (const name of names.slice(0, 7)) many.jar.set(`__Host-g_${name}`, `secret${name}`)
+  forgotten.length = 0
+  await Promise.all([many.post('/start', { geraet: 'gleich' }), many.post('/start', { geraet: 'gleich' }), many.post('/start', { geraet: 'gleich' })])
+  const heldNow = [...many.jar.keys()].filter((k) => k.startsWith('__Host-g_')).map((k) => k.slice('__Host-g_'.length))
+  expect([forgotten, heldNow.length]).toEqual([[], 10])
+  asked.length = 0
+  await many.get('/login/return?response_code=c')
+  expect(asked).toEqual(heldNow)
 })
 
 test('a cancellation reported for a QR code is told to the page and ends nothing: another wallet’s confirmation is still collected', async () => {

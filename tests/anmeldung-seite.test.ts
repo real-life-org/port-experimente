@@ -19,6 +19,8 @@ function page (o: { mobile?: boolean, search?: string, script?: string } = {}) {
     return e
   }
   const calls: Call[] = []
+  /** the addresses the page put in place of its own */
+  const replaced: string[] = []
   const location = { search: o.search ?? '', href: 'https://dienst.example/' }
   const fetchStub = (path: string, init: { method?: string, body?: string, signal?: AbortSignal } = {}) => new Promise((resolve, reject) => {
     // a call is settled once: answered, failed, or given up by the page; it stays in `calls` for the record
@@ -32,7 +34,7 @@ function page (o: { mobile?: boolean, search?: string, script?: string } = {}) {
   })
   new Function('document', 'matchMedia', 'fetch', 'location', 'history', o.script ?? SCRIPT)(
     { getElementById: el, createElement: () => ({ style: {}, className: '', textContent: '' }) },
-    () => ({ matches: o.mobile === true }), fetchStub, location, { replaceState: () => undefined },
+    () => ({ matches: o.mobile === true }), fetchStub, location, { replaceState: (_s: unknown, _t: unknown, to: string) => { replaced.push(to) } },
   )
   const shown = () => ['laden', 'qrbox', 'hierbox', 'drin', 'fehlerbox'].filter((id) => el(id).hidden === false)
   const tap = (id: string) => (el(id).onclick as () => unknown)()
@@ -45,7 +47,7 @@ function page (o: { mobile?: boolean, search?: string, script?: string } = {}) {
     return c
   }
   const turns = async () => { for (let i = 0; i < 20; i++) await Promise.resolve() }
-  return { el, calls, location, shown, tap, open, take, turns }
+  return { el, calls, location, shown, tap, open, take, turns, replaced }
 }
 // `expiresAt` is the service's time and may be far from the browser's: the page counts from `lifeMs`
 const started = (vorgang: string, at: number) => ({ vorgang, link: `https://web-of-trust.de/a#${vorgang}`, qrSvg: `<svg id="${vorgang}"/>`, expiresAt: at + 86_400_000, lifeMs: 300_000 })
@@ -125,12 +127,35 @@ test('a tap sent twice begins one attempt: on the same device, and for a code', 
   p.take('/status').answer(200, {})
   await p.turns()
   expect(p.shown()).toEqual(['hierbox'])
-  p.tap('hier'); p.tap('hier'); p.tap('zuQr')
+  p.tap('hier'); p.tap('hier')
   await p.turns()
   expect(p.calls.filter((c) => c.path === '/start')).toHaveLength(1)
   p.take('/start').answer(200, started('S', T0))
   await p.turns()
   expect(p.location.href).toBe('https://web-of-trust.de/a#S')
+  // the other device asked for while the start for this one runs: still one start at a time, and when it
+  // has ended the page does what was asked last (it shows a code and does not leave for the app)
+  const o = page({ mobile: true })
+  o.take('/status').answer(200, {})
+  await o.turns()
+  o.tap('hier'); o.tap('zuQr')
+  await o.turns()
+  expect(o.calls.filter((c) => c.path === '/start')).toHaveLength(1)
+  o.take('/start').answer(200, { link: 'https://web-of-trust.de/a#G', expiresAt: T0, lifeMs: 300_000 })
+  await o.turns()
+  expect(o.location.href).toBe('https://dienst.example/')
+  expect(new URLSearchParams(o.take('/start').body).get('geraet')).toBe('anderes')
+  // and the same where the start for this device fails
+  const f = page({ mobile: true })
+  f.take('/status').answer(200, {})
+  await f.turns()
+  f.tap('hier'); f.tap('zuQr')
+  await f.turns()
+  f.take('/start').fail()
+  await f.turns()
+  f.take('/start').answer(200, started('Q', T0))
+  await f.turns()
+  expect(f.shown()).toEqual(['qrbox'])
   // on a computer: two taps on the way to the code
   const d = await atQr()
   d.tap('zuHier')
@@ -241,6 +266,9 @@ test('the way back that made no session: the page says how to go on', async () =
   const p = page({ mobile: true, search: '?zurueck=offen' })
   expect(p.el('zurueck').hidden).toBe(false)
   expect(page({ mobile: true }).el('zurueck').hidden).toBe(true)
+  // the note leaves the address; a login someone else asked for keeps its name there, for a reload
+  expect(p.replaced).toEqual(['/'])
+  expect(page({ script: ASKED, mobile: true, search: '?t=TX9&zurueck=offen' }).replaced).toEqual(['/?t=TX9'])
 })
 
 test('a login someone else asked for: the starts name it, a login leads on where the service says, and only the service’s word ends it', async () => {
@@ -383,6 +411,18 @@ test('a login someone else asked for: the service’s word that it is over stand
   p.take('/abbrechen-anmeldung').fail()
   await p.turns()
   expect([p.shown(), p.el('fehler').textContent]).toEqual([['fehlerbox'], over])
+  // the same where a start was told so
+  const q = page({ script: ASKED, search: '?t=TX8' })
+  q.take('/status').answer(200, {})
+  await q.turns()
+  q.take('/start').answer(409, { error: 'over' })
+  await q.turns()
+  expect(q.el('fehler').textContent).toBe(over)
+  q.tap('abbruch')
+  await q.turns()
+  q.take('/abbrechen-anmeldung').fail()
+  await q.turns()
+  expect(q.el('fehler').textContent).toBe(over)
   // an answer that leads on is still followed
   p.tap('abbruch')
   await p.turns()

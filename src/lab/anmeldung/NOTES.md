@@ -59,11 +59,14 @@ What holds:
   code, `__Host-g_<attempt>` for the same device) and gives the library its hash as the attempt's
   binding. Every attempt has a cookie of its own, on both ways, so tabs and starts that overlap stand
   beside each other and no answer of one start touches the cookie of another. On the same device the way
-  back carries only the code: the service offers it to each same-device attempt the browser holds a
-  cookie for (eight at most), and the one it is for takes it; the others refuse it and use nothing up.
-  The cookies of QR codes are never among them. A browser holds no more than those eight: a start on
-  the same device with as many held gives the ones in front up (at the service and in the browser), and
-  the way back tries the last eight, so the newest start is always among the tried. A way back that arrives in another browser makes no session, and the page says to
+  back carries only the code: the service offers it to the same-device attempts the browser holds a
+  cookie for (the last sixteen), and the one it is for takes it; the others refuse it and use nothing
+  up. The cookies of QR codes are never among them. A start on the same device leaves a browser with
+  eight of these cookies at most: the ones in front (a browser sends the older first) are given up, at
+  the service and in the browser, and an attempt of another tab of the same browser may be among them.
+  This is no bound for starts that run at the same instant, which each see the cookies of before; the
+  way back tries twice as many as a start leaves, so it takes nine such starts at once before an
+  attempt is not tried. A way back that arrives in another browser makes no session, and the page says to
   go on in the browser that began. The code leaves the address with a redirect either way.
 - **Every cookie has the `__Host-` prefix** (`Secure`, `Path=/`, no `Domain`): a browser takes it from
   this very host only, so another site under the same parent domain cannot plant a binding or a session.
@@ -201,14 +204,20 @@ What holds:
   client's id and its `redirect_uri` with a generation that goes up with every change of either
   (`bridge/registration`), and every row carries the generation it was made under. After a change what
   was begun before makes no code and no token, at the old address or the new, also where the earlier
-  registration is set again. A restart with nothing changed keeps the generation.
+  registration is set again. A restart with nothing changed keeps the generation. A process that still
+  runs while another one was started with another registration decides nothing any more: every step of
+  the bridge reads the registration's row in its own transaction, and where that is not the one the
+  process runs under, it begins no request (the browser stays at the bridge), makes no code and
+  exchanges none. A start that is refused (a callback that is none, a limit that is none) writes nothing.
 - **The registered `redirect_uri`** is an https address without a fragment. What it carries in its query
   stays in every answer; it must carry none of the parameters an answer sets (`code`, `state`, `error`,
   `error_description`, `error_uri`, `iss`), and the bridge does not start with one that does.
 - **What was seen run out stays run out.** A code whose time was over at an exchange with the right
   proof is removed; one seen so by the browser that asks to be led on again too; an access token seen
   after its time is ended in its row; a transaction seen after its time gets its end written. A clock
-  that goes back brings none of them back. (What nobody asked for while it was run out was not seen.)
+  that goes back brings none of them back. Seeing and writing are one transaction: where the store
+  fails, the answer is a fault (500) and not "run out". (What nobody asked for while it was run out was
+  not seen.)
 - **The number of requests begun is bounded** (`BRIDGE_LIMIT`, 2000 per window of ten minutes unless
   told otherwise): a request makes a row, so the bound stands where the row is made. The windows are
   fixed, one after the other, so across the edge of two up to twice the limit may be open at once. The
@@ -244,9 +253,15 @@ replaced by a new one in one step (the first is good no more, and the new one ha
 as long as it is neither exchanged nor run out. After that the page can only say that the login ended,
 and the person begins anew at the client. For this the transaction's cookie is not cleared with the
 answer that leads on (it runs out with the transaction's time): a browser that got the head of that
-answer and not its body asks again as it is. If the store fails after the library handed a login out,
-that login cannot be taken again: the page says that the login ended, and on the same device the browser
-is sent off the address with the code.
+answer and not its body asks again as it is. Only the page's own asking is led on: a request that
+another site makes the browser send (`Sec-Fetch-Site` other than `same-origin`) is not, so nobody else
+can use a code up.
+
+If the store fails after the library handed a login out, that attempt cannot be taken again, and the
+request is as it was (or, where the answer of the store was lost, has its code already). The browser is
+not told that the login ended: the QR page goes on (it shows a new code, or is led on by its next asking
+if the code was written after all); on the same device the browser is sent off the address with the
+code to the page of its request, where the person begins again.
 
 The names of the schemes `Basic` and `Bearer` are taken in any case.
 
@@ -276,9 +291,10 @@ Authentik's configuration. Not run: Authentik's discovery of the endpoints from 
   Connect source does, browsers with their cookies and the library's wallet: both ways; one request with
   two confirmed attempts; a code exchanged once and only rightly; requests that are not the client's; a
   transaction and its browser; the three times, each at its last millisecond; discovery and the key; the
-  scopes; an answer that leads on and is lost, whole or after its head; a store that fails at a request
-  and after a login was handed out; a clock that goes back after a code, a token or a request was seen
-  run out; a registration changed and set again.
+  scopes; an answer that leads on and is lost, whole or after its head; a store that fails at a request,
+  after a login was handed out (written or not) and where something is seen run out; a clock that goes
+  back after a code, a token or a request was seen run out; a registration changed and set again; a
+  second process with another registration beside the first.
 - `tests/anmeldung-dienst.test.ts`: the service over real HTTP on 127.0.0.1. The library's own wallet
   (`createHolder` with `login`, its `limitedTransport`) logs in on both ways; the service calls itself
   `https://dienst.example`, and only the `fetch` handed to the wallet's transport lays that origin on the
