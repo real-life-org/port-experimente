@@ -87,7 +87,10 @@ fails after it made the file, the file is the operator's to remove before `init`
 What the two commands print to stderr when they end is for the operator (a path, a database's word);
 the secret's content is never in it.
 
-**The store's file and the secret belong together and are backed up together.** With the whole current
+**The store's file and the secret belong together and are backed up together.** The store is a SQLite
+database in WAL mode: a copy of `login.sqlite` alone, taken while the service runs, may miss what is
+still in `login.sqlite-wal`. Back it up with the service stopped (then the three files `login.sqlite`,
+`-wal`, `-shm` as they lie), or with SQLite's own backup (`sqlite3 login.sqlite ".backup copy.sqlite"`). With the whole current
 log and the secret the same DID opens again. Without them the service gets a new DID, and an app that
 logged in before refuses the service under its host (it holds the old DID for it). What the store kept
 about people (which head of whose identifier was admitted, a conflict it saw) does not come back from
@@ -110,7 +113,8 @@ the process waits with it.
 ```sh
 node scripts/build-anmeldung-server.mjs          # dist-anmeldung/server.mjs, init.mjs
 export PUBLIC_ORIGIN=https://anmeldung-demo.example SECRET_FILE=./secret DATA_DIR=./data
-openssl rand -hex 32 > secret && mkdir data      # both are in .dockerignore
+[ -e secret ] || (umask 077; openssl rand -hex 32 > secret)   # once: a new secret is another service
+mkdir data                                       # secret and data are in .dockerignore
 node dist-anmeldung/init.mjs                     # prints SERVICE_DID=did:webvh:…
 SERVICE_DID=did:webvh:… node dist-anmeldung/server.mjs
 ```
@@ -125,7 +129,9 @@ published app speaks until a version with web-of-trust#579 is in the stores. The
 pulls it by itself. This service is published as `:did` and replaces it by hand, with Anton's go:
 
 1. on the server, next to `deploy/anmeldung/docker-compose.did.yml`: `.env` with `ANMELDUNG_DOMAIN`, the
-   file `secret`, readable by the container's user (`chown 1000 secret; chmod 400 secret`);
+   file `secret`, made once with `(umask 077; openssl rand -hex 32 > secret)` and readable by the
+   container's user (`chown 1000 secret; chmod 400 secret`). A secret that is there is never written
+   again: another secret is another service, and the store does not open under it;
 2. `docker compose -f docker-compose.did.yml run --rm app node init.mjs`, and its line into `.env`;
 3. stop the old service (`docker compose down`), start this one
    (`docker compose -f docker-compose.did.yml up -d`);

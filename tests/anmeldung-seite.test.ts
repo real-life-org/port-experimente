@@ -17,7 +17,8 @@ function page (o: { mobile?: boolean, search?: string } = {}) {
   }
   const calls: Call[] = []
   const location = { search: o.search ?? '', href: 'https://dienst.example/' }
-  const fetchStub = (path: string, init: { method?: string, body?: string } = {}) => new Promise((resolve, reject) => {
+  const fetchStub = (path: string, init: { method?: string, body?: string, signal?: AbortSignal } = {}) => new Promise((resolve, reject) => {
+    init.signal?.addEventListener('abort', () => reject(new DOMException('timeout', 'TimeoutError')))
     calls.push({ method: init.method ?? 'GET', path, body: init.body ?? '', answer: (status, json) => resolve({ ok: status >= 200 && status < 300, status, json: async () => json }), fail: () => reject(new TypeError('network')) })
   })
   new Function('document', 'matchMedia', 'fetch', 'location', 'history', SCRIPT)(
@@ -37,7 +38,8 @@ function page (o: { mobile?: boolean, search?: string } = {}) {
   const turns = async () => { for (let i = 0; i < 20; i++) await Promise.resolve() }
   return { el, calls, location, shown, tap, open, take, turns }
 }
-const started = (vorgang: string, at: number) => ({ vorgang, link: `https://web-of-trust.de/a#${vorgang}`, qrSvg: `<svg id="${vorgang}"/>`, expiresAt: at + 300_000 })
+// `expiresAt` is the service's time and may be far from the browser's: the page counts from `lifeMs`
+const started = (vorgang: string, at: number) => ({ vorgang, link: `https://web-of-trust.de/a#${vorgang}`, qrSvg: `<svg id="${vorgang}"/>`, expiresAt: at + 86_400_000, lifeMs: 300_000 })
 const T0 = Date.parse('2026-12-05T10:00:00Z')
 
 beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(T0) })
@@ -150,6 +152,20 @@ test('an answer that comes back after the page moved on changes nothing', async 
   await q.turns()
   expect(q.shown()).toEqual(['hierbox'])
   expect(q.calls.filter((c) => c.path === '/abbrechen').map((c) => c.body).sort()).toEqual(['vorgang=A', 'vorgang=B'])
+})
+
+test('a status answer that never comes does not stop the asking', async () => {
+  const p = await atQr()
+  await vi.advanceTimersByTimeAsync(1500)
+  expect(p.open('/status?vorgang=A')).toHaveLength(1)   // asked, and no answer comes
+  await vi.advanceTimersByTimeAsync(3000)
+  expect(p.open('/status?vorgang=A')).toHaveLength(1)   // one at a time
+  await vi.advanceTimersByTimeAsync(5000)               // given up after five seconds, then asked again
+  const asked = p.calls.filter((c) => c.path === '/status?vorgang=A')
+  expect(asked.length).toBeGreaterThan(1)
+  asked.at(-1)!.answer(200, { user: 'did:vh:x', name: 'Ada' })
+  await p.turns()
+  expect(p.shown()).toEqual(['drin'])
 })
 
 test('signed out is said on the service’s word only', async () => {

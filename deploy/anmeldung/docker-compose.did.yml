@@ -5,8 +5,9 @@
 # Next to this file:
 #   .env                 ANMELDUNG_DOMAIN=anmeldung-demo.web-of-trust.de
 #                        SERVICE_DID=did:webvh:…   (what `init` printed)
-#   secret               64 hex digits (`openssl rand -hex 32 > secret; chown 1000 secret; chmod 400 secret`):
-#                        the container's user (uid 1000) must be able to read it
+#   secret               64 hex digits, made once (`(umask 077; openssl rand -hex 32 > secret); chown 1000 secret;
+#                        chmod 400 secret`): the container's user (uid 1000) must be able to read it, and a
+#                        secret that is there is never written again
 # Once, before the first start:
 #   docker compose -f docker-compose.did.yml run --rm app node init.mjs
 # The volume `anmeldung-data` and the file `secret` belong together and are backed up together.

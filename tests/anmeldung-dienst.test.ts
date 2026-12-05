@@ -82,7 +82,11 @@ async function wallet (base: string | (() => string), seed: number, name?: strin
 const startOf = async (b: ReturnType<typeof browser>, geraet: 'gleich' | 'anderes') => {
   const res = await b.post('/start', { geraet })
   expect(res.status).toBe(200)
-  return await res.json() as { link: string, expiresAt: number, vorgang?: string, qrSvg?: string }
+  const started = await res.json() as { link: string, expiresAt: number, lifeMs: number, vorgang?: string, qrSvg?: string }
+  // how long the window still runs, by the service's own clock
+  expect(started.lifeMs).toBeGreaterThan(290_000)
+  expect(started.lifeMs).toBeLessThanOrEqual(300_000)
+  return started
 }
 const opened = async (w: Awaited<ReturnType<typeof wallet>>, link: string) => {
   const o = await w.login.open(link)

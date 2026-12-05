@@ -255,7 +255,8 @@ export async function serve (opts: ServeOptions): Promise<{ server: Server, port
       // the cookie outlives the request's window by the time an admitted login waits to be taken
       const lifeS = (started.expiresAt - now() + (same ? CODE_LIFETIME_MS : PICKUP_LIFETIME_MS)) / 1000 + 5
       cookies.push(same ? cookie(SAME_DEVICE, `${started.attempt}.${secret}`, lifeS) : cookie(BINDING + started.attempt, secret, lifeS))
-      const reply = { link: started.link, expiresAt: started.expiresAt }
+      // how long the attempt's window still runs, by the service's clock: the page counts from its own
+      const reply = { link: started.link, expiresAt: started.expiresAt, lifeMs: Math.max(0, started.expiresAt - now()) }
       json(res, 200, same ? reply : { ...reply, vorgang: started.attempt, qrSvg: await QRCode.toString(started.link, { type: 'svg', margin: 2, errorCorrectionLevel: 'L' }) }, { 'Set-Cookie': cookies })
       return
     }
@@ -311,8 +312,9 @@ export async function serve (opts: ServeOptions): Promise<{ server: Server, port
   const listener = (req: IncomingMessage, res: ServerResponse): void => {
     handle(req, res).catch(() => { if (!res.headersSent) res.writeHead(500, NO_STORE); res.end() })
   }
-  const server = createServer(listener)
-  // a request's head is read within the same time as a body
+  // a request's head is read within the same time as a body, and that is looked after every second (Node
+  // looks every 30 s by itself, which would let a head take that long)
+  const server = createServer({ connectionsCheckingInterval: 1000 }, listener)
   server.headersTimeout = Math.max(1000, readTimeoutMs)
   await new Promise<void>((ok) => server.listen(opts.port ?? 0, opts.host ?? '127.0.0.1', ok))
   const sweep = (): void => {

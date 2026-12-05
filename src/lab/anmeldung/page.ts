@@ -127,7 +127,8 @@ async function neuerCode(meiner){
   offen.push(r.vorgang)
   while(offen.length>3)post('/abbrechen',{vorgang:offen.shift()}).catch(()=>{})
   $('qr').innerHTML=r.qrSvg;$('hinweis').textContent=HINWEIS;nur('qrbox')
-  erneuern=setTimeout(()=>neuerCode(meiner),Math.max(5000,r.expiresAt-Date.now()-5000))
+  // the service says how long the code holds; the browser's own clock is not asked
+  erneuern=setTimeout(()=>neuerCode(meiner),Math.max(5000,r.lifeMs-5000))
 }
 async function hier(){
   if(startet)return
@@ -146,7 +147,9 @@ async function fragen(){
   let gemeldet=false
   for(const v of [...offen]){
     let s
-    try{s=await (await fetch('/status?vorgang='+v)).json()}catch{continue}
+    // an answer that does not come is given up, so that the next round asks again
+    const ab=new AbortController(),zeit=setTimeout(()=>ab.abort(),5000)
+    try{s=await (await fetch('/status?vorgang='+v,{signal:ab.signal})).json()}catch{continue}finally{clearTimeout(zeit)}
     // a login the service handed out is shown whatever the page did meanwhile: the session exists
     if(s.user){stopp();offen=offen.filter(x=>x!==v);aufgeben();zeige(s);return}
     if(!s.pending)offen=offen.filter(x=>x!==v)
