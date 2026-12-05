@@ -219,8 +219,9 @@ What holds:
   sweeps once more by its own clock (two processes on one store file share a clock).
 - **The registered `redirect_uri`** is an https address without any `#`, written as a URL parser writes
   it itself: it is sent to browsers as it is written, so only the writing with one reading is taken. A
-  host in capitals or outside ASCII (write the `xn--` form), the default port, a missing path, a space
-  or a backslash are refused at the start, and the refusal says the writing that would be taken. What it carries in its query
+  host in capitals or outside ASCII (write the `xn--` form), the default port, a missing path, a space,
+  or a backslash before the query are refused at the start, and the refusal says the writing that would
+  be taken. What it carries in its query
   stays in every answer as it was registered, character for character (what an answer adds comes after
   it); it must carry none of the parameters an answer sets (`code`, `state`, `error`,
   `error_description`, `error_uri`, `iss`), and the bridge does not start with one that does.
@@ -283,7 +284,7 @@ Running it: the environment of the demo, and `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECR
 characters), `OIDC_REDIRECT_URI`, optionally `BRIDGE_NAME` (the name the page shows). `node
 bruecke-init.mjs` once, then `node bruecke.mjs`. The image holds both beside the demo's commands.
 
-Run by hand against a real Authentik (2026.8.7 in containers, 5 December 2026), in Chromium with TLS in
+Run by hand against a real Authentik (2026.8.7 in containers, last on 6 December 2026), in Chromium with TLS in
 front of both and the library's wallet: an OpenID Connect source with the endpoints given one by one,
 `pkce: S256`, `authorization_code_auth_method: basic_auth`, `user_matching_mode: identifier` and the
 default source flows. Authentik sent `client_id`, the registered `redirect_uri`, `state`, the S256

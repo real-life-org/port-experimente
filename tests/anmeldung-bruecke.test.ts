@@ -782,6 +782,8 @@ test('a second process with another registration on the same store: the first on
   const sockets = (): Promise<number> => new Promise((ok) => { const c = connect(port, '127.0.0.1', () => { c.destroy(); ok(1) }); c.on('error', () => ok(0)) })
   expect(await sockets()).toBe(1)
   const pendingRequest = fetch(`http://127.0.0.1:${port}${request({ redirect_uri: 'https://dritter.example/cb' }).url}`, { redirect: 'manual' })
+  // (the listener is given time to take the request before the store is let go. Were that too short, the
+  // request would meet a listener that ended, and this test would fail: it cannot pass for the wrong reason)
   await new Promise((r) => setTimeout(r, 200))
   release()
   await expect(failing).rejects.toThrow('the store fails')
