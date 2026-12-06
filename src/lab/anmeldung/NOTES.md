@@ -286,8 +286,8 @@ What holds:
 - **What the bridge keeps, and for how long:** rows of a transaction, a code and an access token in the
   service's store (codes and tokens as hashes), each with its end: minutes. While a login is under way
   these rows and the library's hold the person's identifier, and the name and picture the person gave.
-  They are swept every minute and once at the start, and what is gone from the store is gone from its
-  files too (see "The store").
+  They are swept every minute and once when the start is complete (a start that fails has removed
+  nothing), and what is gone from the store goes from its files too; when, is said under "The store".
 - **What stays about a person is one thing:** the identifier, with the head of its log, in the library's
   rows. Without it a key change would lock nobody out: whoever held an old key could show the log as it
   was before the change, and the bridge could not tell. So the store holds a list of the identifiers that

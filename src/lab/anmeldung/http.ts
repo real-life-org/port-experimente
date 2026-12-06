@@ -88,8 +88,6 @@ export interface ServeOptions {
   /** the address of who sent a request, for the bound per address: `socket` (default), or `forwarded` behind
    *  one proxy that appends the peer to `X-Forwarded-For` (the last entry is the proxy's own word) */
   clientAddress?: 'socket' | 'forwarded'
-  /** how often what ran out is swept, in ms (default `SWEEP_EVERY_MS`) */
-  sweepEveryMs?: number
 }
 
 type Login = { user: string, name?: string, picture?: string }
@@ -140,17 +138,19 @@ export interface Front {
   login(res: ServerResponse, handed: Handed, attempt: string, way: 'collect' | 'redeem', clear: string): void | Promise<void>
   /** any route the shared part does not know: true where the front has answered */
   other(req: IncomingMessage, res: ServerResponse, url: URL): boolean | Promise<boolean>
-  sweep(): void
+  sweep(): void | Promise<void>
 }
 
 /** Start the demo's HTTP part over an opened service. Port 0 picks a free one. */
-export async function serve (opts: ServeOptions): Promise<{ server: Server, port: number, sessions: () => number }> {
+export async function serve (opts: ServeOptions): Promise<{ server: Server, port: number, sessions: () => number, sweep: () => Promise<void> }> {
   let count = (): number => 0
   const s = await serveWith(opts, (tools) => {
     const demo = demoFront(tools)
     count = demo.sessions
     return demo.front
   })
+  // the start is complete: what ran out while nothing ran goes now, not after the first minute
+  void s.sweep()
   return { ...s, sessions: () => count() }
 }
 
@@ -201,7 +201,7 @@ function demoFront (t: Tools): { front: Front, sessions: () => number } {
 }
 
 /** The shared part with a front of the caller's. */
-export async function serveWith (opts: ServeOptions, makeFront: (tools: Tools) => Front): Promise<{ server: Server, port: number }> {
+export async function serveWith (opts: ServeOptions, makeFront: (tools: Tools) => Front): Promise<{ server: Server, port: number, sweep: () => Promise<void> }> {
   const { service, publicOrigin } = opts
   const now = opts.now ?? Date.now
   const wallets = opts.walletOrigins ?? WALLET_ORIGINS
@@ -447,15 +447,16 @@ export async function serveWith (opts: ServeOptions, makeFront: (tools: Tools) =
     server.once('error', fail)
     server.listen(opts.port ?? 0, opts.host ?? '127.0.0.1', () => { server.off('error', fail); ok() })
   })
-  const sweep = (): void => {
-    front.sweep()
-    void service.sweep().catch(() => undefined)
+  /** What ran out is removed: the front's rows and the library's. It runs every minute, and whoever
+   *  starts the service calls it once the start is complete (a start that fails has swept nothing). A
+   *  fault of one part takes nothing of the other with it. */
+  const sweep = async (): Promise<void> => {
+    try { await front.sweep() } catch { /* the next minute tries again */ }
+    await service.sweep().catch(() => undefined)
   }
-  // once at the start too: what ran out while nothing ran is removed before the first minute is over
-  sweep()
-  const timer = setInterval(sweep, opts.sweepEveryMs ?? SWEEP_EVERY_MS)
+  const timer = setInterval(() => { void sweep() }, SWEEP_EVERY_MS)
   timer.unref?.()
   server.on('close', () => clearInterval(timer))
   const addr = server.address()
-  return { server, port: typeof addr === 'object' && addr ? addr.port : (opts.port ?? 0) }
+  return { server, port: typeof addr === 'object' && addr ? addr.port : (opts.port ?? 0), sweep }
 }

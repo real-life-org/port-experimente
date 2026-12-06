@@ -239,7 +239,7 @@ test('a reader on the file holds the write-ahead log: what was swept stands in t
   expect(await store.read('keep/3')).toEqual({ filler: 'x'.repeat(200), i: 3 })
 })
 
-test('a file that cannot be written anew at one sweep (a reader is on it) is written anew at a later one', async () => {
+test('what was removed before reaches no clean file while a reader holds the log, and does at the first sweep after it ended', async () => {
   const path = file()
   const db = new DatabaseSync(path)
   db.exec('PRAGMA journal_mode = WAL')

@@ -131,15 +131,17 @@ export function sqliteLoginStore (path: string, opts: SqliteStoreOptions = {}): 
    * Neither is certain at a given sweep: a connection that reads at that moment (another process that
    * looks at the store, a backup) holds the log, and the checkpoint cannot cut it. Then what was removed
    * is gone from the rows and still stands in the log, until a sweep after that reader ended; the sweeps
-   * come every minute and each tries again. Each of the two is tried on its own, and neither changes a
-   * row. Answers whether the log is cut now.
+   * come every minute and each tries again. The rewrite goes through the log like any write, so a reader
+   * does not stop it, but what it wrote reaches the file only with the checkpoint; another writer at
+   * that moment does stop it, and it is tried again. Each of the two is tried on its own, and neither
+   * changes a row. Answers whether the log is cut now.
    */
   let rewritten = false
   const scrub = (): boolean => {
     let c: Connection
     try { c = conn() } catch { return false }
     if (c.db.isTransaction) return false
-    if (!rewritten) { try { c.db.exec('VACUUM'); rewritten = true } catch { /* a reader is in the way: the next sweep tries again */ } }
+    if (!rewritten) { try { c.db.exec('VACUUM'); rewritten = true } catch { /* another writer is in the way: the next sweep tries again */ } }
     try {
       const done = c.db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get() as { busy?: number } | undefined
       return done?.busy === 0

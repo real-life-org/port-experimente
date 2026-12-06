@@ -121,11 +121,11 @@ async function checked (idToken: string, base = S.base) {
 }
 
 /** a bridge whose clock the test moves and whose store the test can make fail, with a wallet on the same clock */
-async function moved (name: string, more: { sweepEveryMs?: number } = {}) {
+async function moved (name: string) {
   const made = await bridge(name)
   await made.close()
   // `broken`: the transaction is not written; `lost`: it is written, and its answer does not come
-  const at = { now: Date.now(), broken: (_keys: readonly string[]): boolean => false, lost: (_keys: readonly string[]): boolean => false, unread: false, gate: async (_keys: readonly string[]): Promise<void> => undefined, afterStart: async (): Promise<void> => undefined, forgot: [] as string[], taken: 0, lines: [] as string[] }
+  const at = { now: Date.now(), broken: (_keys: readonly string[]): boolean => false, lost: (_keys: readonly string[]): boolean => false, unread: false, gate: async (_keys: readonly string[]): Promise<void> => undefined, afterStart: async (): Promise<void> => undefined, forgot: [] as string[], taken: 0, swept: 0, lines: [] as string[] }
   const clock = (): number => at.now
   const opened = await openService({ publicOrigin: ORIGIN, did: made.did, secret: readSecret(made.env.SECRET_FILE), dbPath: dbPathOf(made.env.DATA_DIR), now: clock })
   const store: LoginStore = {
@@ -147,6 +147,7 @@ async function moved (name: string, more: { sweepEveryMs?: number } = {}) {
     forget: async (...a) => { at.forgot.push(String(a[0])); return opened.service.forget(...a) },
     collect: async (...a) => { at.taken++; return opened.service.collect(...a) },
     redeem: async (...a) => { at.taken++; return opened.service.redeem(...a) },
+    sweep: async (...a) => { at.swept++; return opened.service.sweep(...a) },
   }
   /** one more process on the same store, as it is when a second one is started beside the first */
   const beside = async (redirectUri: string, port = 0): Promise<string> => {
@@ -154,7 +155,7 @@ async function moved (name: string, more: { sweepEveryMs?: number } = {}) {
     closers.push(() => new Promise<void>((done) => { more.server.close(() => done()); more.server.closeAllConnections() }))
     return `http://127.0.0.1:${more.port}`
   }
-  const s = await serveBridge({ service, publicOrigin: ORIGIN, now: clock, ...more }, { clientId: CLIENT.id, clientSecret: CLIENT.secret, redirectUris: [CLIENT.redirect], signingKeyPem: pem, store, report: (line) => { at.lines.push(line) } })
+  const s = await serveBridge({ service, publicOrigin: ORIGIN, now: clock }, { clientId: CLIENT.id, clientSecret: CLIENT.secret, redirectUris: [CLIENT.redirect], signingKeyPem: pem, store, report: (line) => { at.lines.push(line) } })
   closers.push(() => new Promise<void>((done) => { s.server.close(() => { opened.close(); done() }); s.server.closeAllConnections() }))
   const base = `http://127.0.0.1:${s.port}`
   const b = browser(base)
@@ -172,7 +173,7 @@ async function moved (name: string, more: { sweepEveryMs?: number } = {}) {
     const back = d.sent.reply.returnTo ? new URL(d.sent.reply.returnTo) : null
     return { r, start, poll: `/status?vorgang=${start.vorgang}&t=${r.t}`, back: back ? back.pathname + back.search : '' }
   }
-  return { at, base, b, confirmed, beside, walletOf, opened, dbPath: dbPathOf(made.env.DATA_DIR) }
+  return { at, base, b, confirmed, beside, walletOf, opened, dbPath: dbPathOf(made.env.DATA_DIR), sweep: s.sweep }
 }
 
 test('the whole way, QR: the client’s request, the app’s confirmation, the code, the tokens; the same identifier in the ID token, at /userinfo and in the wallet', async () => {
@@ -1167,8 +1168,9 @@ test('after a login nothing of the person stays in the store’s files but the i
 })
 
 test('the bridge says what it did in counts by kind, every ten minutes where there was anything, and keeps no record of a request', async () => {
-  const m = await moved('zaehler', { sweepEveryMs: 20 })
-  const said = async (): Promise<string> => { const before = m.at.lines.length; await until('the bridge to report', () => m.at.lines.length > before); return m.at.lines.at(-1)! }
+  const m = await moved('zaehler')
+  // the sweep is what the service's timer runs every minute: the test runs it itself
+  const said = async (): Promise<string> => { const before = m.at.lines.length; await m.sweep(); expect(m.at.lines).toHaveLength(before + 1); return m.at.lines.at(-1)! }
   // a login that comes through, a request with a fault, one that is not the client's, one given up, a
   // wrong secret, a code that is none, a token that is none
   const w = await m.walletOf(130)
@@ -1206,9 +1208,10 @@ test('the bridge says what it did in counts by kind, every ten minutes where the
   await refusal('userinfo refused: invalid_token', fetch(`${m.base}/userinfo`), 401)
   await refusal('userinfo refused: method', fetch(`${m.base}/userinfo`, { method: 'DELETE' }), 405)
   // nothing is said before the time is up
-  await new Promise((done) => setTimeout(done, 120))
+  m.at.now += 599_999
+  await m.sweep()
   expect(m.at.lines).toEqual([])
-  m.at.now += 600_000
+  m.at.now += 1
   const line = await said()
   expect(line.startsWith('Brücke, letzte 10 min: ')).toBe(true)
   const counted = Object.fromEntries(line.slice('Brücke, letzte 10 min: '.length).split(', ').map((part) => { const at = part.lastIndexOf(' '); return [part.slice(0, at), Number(part.slice(at + 1))] }))
@@ -1219,9 +1222,50 @@ test('the bridge says what it did in counts by kind, every ten minutes where the
   for (const none of [held!.identifier, 'ZAEHL-MARKE', r.t, r.state, code, 'did:']) expect(line.includes(none), none).toBe(false)
   // where nothing happened nothing is said, and the counts begin anew
   m.at.now += 600_000
-  await new Promise((done) => setTimeout(done, 120))
+  await m.sweep()
   expect(m.at.lines).toHaveLength(1)
   await m.b.get(request({ prompt: 'none' }).url)
   m.at.now += 600_000
   expect(await said()).toBe('Brücke, letzte 20 min: authorize refused: login_required 1')
+})
+
+test('a start that fails has swept nothing, one that comes through sweeps at once; a reporter that fails takes nothing with it', async () => {
+  const m = await moved('fehlstart')
+  // the start of this bridge came through: the library's rows were swept once, without waiting a minute
+  await until('the sweep of the start', () => m.at.swept === 1)
+  // a row of a login that ran out, left in the store (nothing swept it yet)
+  const c = await m.confirmed(140)
+  m.at.now += 3_600_000
+  const key = `bridge/attempt/${c.start.vorgang}`
+  expect(await m.opened.store.read(key)).toBeDefined()
+  // a second start on the same store that fails at its registration: nothing was swept, neither the
+  // bridge's rows nor the library's
+  m.at.gate = async (keys) => { if (keys.length === 1 && keys[0] === 'bridge/registration') throw new Error('the store fails') }
+  await expect(m.beside('https://dritter.example/cb')).rejects.toThrow('the store fails')
+  m.at.gate = async () => undefined
+  for (let i = 0; i < 5; i++) await new Promise((done) => setImmediate(done))
+  expect([await m.opened.store.read(key) !== undefined, m.at.swept]).toEqual([true, 1])
+  // the counts are taken by something that throws: the rows are swept all the same, and the next line comes
+  await m.b.get(request({ prompt: 'none' }).url)
+  m.at.now += 600_000
+  let fails = true
+  const lines: string[] = []
+  m.at.lines.push = (line: string) => { if (fails) throw new Error('the reporter fails'); return lines.push(line) }
+  await m.sweep()
+  fails = false
+  expect([await m.opened.store.read(key), m.at.swept]).toEqual([undefined, 2])
+  await m.b.get(request({ prompt: 'none' }).url)
+  m.at.now += 600_000
+  await m.sweep()
+  expect(lines).toEqual(['Brücke, letzte 10 min: authorize refused: login_required 1'])
+  // a start that comes through sweeps as soon as it stands: a row that ran out goes without a minute's wait
+  const d = await m.confirmed(141)
+  m.at.now += 3_600_000
+  const key2 = `bridge/attempt/${d.start.vorgang}`
+  const sweptBefore = m.at.swept
+  await m.beside('https://vierter.example/cb')
+  await until('the new start to sweep', () => m.at.swept === sweptBefore + 1)
+  let there = true
+  for (let i = 0; i < 400 && there; i++) { there = await m.opened.store.read(key2) !== undefined; if (there) await new Promise((r) => setTimeout(r, 5)) }
+  expect(there).toBe(false)
 })

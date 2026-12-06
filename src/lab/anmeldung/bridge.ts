@@ -574,17 +574,20 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, registered: Promise<nu
       }
       return false
     },
-    // only the process of the registration that stands sweeps: one that was replaced has no say about
-    // the rows of now. (The store's sweep is a step of its own, so the look and the sweep are two: a
-    // process replaced between them sweeps once more, by its own clock.)
-    sweep: () => {
-      // the counts, where there are any and the time is up: kinds in a fixed order, then forgotten
+    sweep: async () => {
+      // the rows first. Only the process of the registration that stands sweeps: one that was replaced
+      // has no say about the rows of now. (The store's sweep is a step of its own, so the look and the
+      // sweep are two: a process replaced between them sweeps once more, by its own clock.)
+      await current().then((is) => (is ? store.sweep('bridge/', t.now()) : 0)).catch(() => undefined)
+      // then the counts, where there are any and the time is up: kinds in a fixed order, then forgotten.
+      // Whoever takes the line may fail: that takes nothing else with it
       if (counts.size > 0 && t.now() - reported >= COUNT_EVERY_MS) {
-        report(`Brücke, letzte ${Math.round((t.now() - reported) / 60_000)} min: ${[...counts].sort(([a], [b]) => (a < b ? -1 : 1)).map(([what, n]) => `${what} ${n}`).join(', ')}`)
+        const line = `Brücke, letzte ${Math.round((t.now() - reported) / 60_000)} min: ${[...counts].sort(([a], [b]) => (a < b ? -1 : 1)).map(([what, n]) => `${what} ${n}`).join(', ')}`
         counts.clear()
         reported = t.now()
+        try { report(line) } catch { /* the counts of this time are lost, the bridge goes on */ }
       }
-      void current().then((is) => (is ? store.sweep('bridge/', t.now()) : 0)).catch(() => undefined) },
+    },
   }
 }
 
@@ -634,7 +637,7 @@ export async function registrationOf (store: LoginStore, cfg: Pick<BridgeConfig,
  *  nothing in the store, and so ends nothing of a process that runs. (Where the store's answer to that
  *  last write is lost, the start fails although the registration may stand.) A request that arrives
  *  before the registration is written waits for it. */
-export async function serveBridge (opts: ServeOptions, cfg: BridgeConfig): Promise<{ server: Server, port: number }> {
+export async function serveBridge (opts: ServeOptions, cfg: BridgeConfig): Promise<{ server: Server, port: number, sweep: () => Promise<void> }> {
   checked(cfg)
   let written!: (gen: number) => void, failed!: (why: unknown) => void
   const registered = new Promise<number>((ok, fail) => { written = ok; failed = fail })
@@ -647,5 +650,8 @@ export async function serveBridge (opts: ServeOptions, cfg: BridgeConfig): Promi
     await new Promise<void>((done) => { served.server.close(() => done()); served.server.closeAllConnections() })
     throw e
   }
+  // the start is complete: what ran out while nothing ran goes now. Not before: a start that fails has
+  // removed nothing
+  void served.sweep()
   return served
 }
