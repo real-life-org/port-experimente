@@ -140,8 +140,12 @@ over what is removed or written over (`secure_delete`), and after every sweep tr
 back and cut it to nothing (a checkpoint). Once per start it tries to write the file anew as well, for
 what was removed before the store did this.
 
-The promise is tied to the checkpoint that comes through: **what was removed is gone from the files
-after the first sweep whose checkpoint succeeded.** A connection that reads at the moment of a sweep
+What can be promised, step by step. A row that ran out is gone from the rows with the sweep that
+removed it: no connection reads it any more. Its earlier bytes may still stand in the write-ahead log
+until a checkpoint cuts the log: **what was removed is gone from the files after the first sweep whose
+checkpoint succeeded.** For a file that was written before the store wrote zeros (rows removed then were
+only marked free), one thing more must have come through before that checkpoint: the rewrite of the file,
+once. The store tries both again at every sweep until each succeeded. A connection that reads at the moment of a sweep
 (another process that looks at the store, a backup that runs) holds the log, and it cannot be cut; the
 removed row then still stands in the log. The next sweep tries again, every minute, also where it finds
 nothing to remove. The service's own connection never reads across a sweep, so by itself every sweep
@@ -286,8 +290,8 @@ What holds:
 - **What the bridge keeps, and for how long:** rows of a transaction, a code and an access token in the
   service's store (codes and tokens as hashes), each with its end: minutes. While a login is under way
   these rows and the library's hold the person's identifier, and the name and picture the person gave.
-  They are swept every minute and once when the start is complete (a start that fails has removed
-  nothing), and what is gone from the store goes from its files too; when, is said under "The store".
+  They are swept once when the start is complete and every minute from then on (sweeping begins at one
+  place, after the registration is written: a start that fails has removed nothing), and what is gone from the store goes from its files too; when, is said under "The store".
 - **What stays about a person is one thing:** the identifier, with the head of its log, in the library's
   rows. Without it a key change would lock nobody out: whoever held an old key could show the log as it
   was before the change, and the bridge could not tell. So the store holds a list of the identifiers that

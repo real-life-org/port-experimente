@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, test } from 'vitest'
+import { afterAll, beforeAll, expect, test, vi } from 'vitest'
 import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync, statSync } from 'node:fs'
 import { subscribe, unsubscribe } from 'node:diagnostics_channel'
@@ -1240,11 +1240,37 @@ test('a start that fails has swept nothing, one that comes through sweeps at onc
   expect(await m.opened.store.read(key)).toBeDefined()
   // a second start on the same store that fails at its registration: nothing was swept, neither the
   // bridge's rows nor the library's
-  m.at.gate = async (keys) => { if (keys.length === 1 && keys[0] === 'bridge/registration') throw new Error('the store fails') }
-  await expect(m.beside('https://dritter.example/cb')).rejects.toThrow('the store fails')
-  m.at.gate = async () => undefined
-  for (let i = 0; i < 5; i++) await new Promise((done) => setImmediate(done))
-  expect([await m.opened.store.read(key) !== undefined, m.at.swept]).toEqual([true, 1])
+  // (the minutes of the timer are the test's to move, and only they: everything else runs as it is. The
+  // registration is held while two minutes pass, so a timer that ran before the start stands would tick)
+  let asked = 0, letFail!: () => void
+  const held = new Promise<void>((ok) => { letFail = ok })
+  m.at.gate = async (keys) => { if (keys.length === 1 && keys[0] === 'bridge/registration') { asked++; await held; throw new Error('the store fails') } }
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  try {
+    const failing = m.beside('https://dritter.example/cb')
+    failing.catch(() => undefined)
+    await until('the start to ask for its registration', () => asked === 1)
+    vi.advanceTimersByTime(120_000)
+    for (let i = 0; i < 5; i++) await new Promise((done) => setImmediate(done))
+    expect(m.at.swept).toBe(1)
+    letFail()
+    await expect(failing).rejects.toThrow('the store fails')
+    vi.advanceTimersByTime(120_000)
+    for (let i = 0; i < 5; i++) await new Promise((done) => setImmediate(done))
+    expect([await m.opened.store.read(key) !== undefined, m.at.swept]).toEqual([true, 1])
+    // a start that comes through sweeps at once and then every minute
+    m.at.gate = async () => undefined
+    await m.beside(CLIENT.redirect)
+    await until('the sweep of the new start', () => m.at.swept === 2)
+    vi.advanceTimersByTime(60_000)
+    await until('the first tick of its timer', () => m.at.swept === 3)
+  } finally { vi.useRealTimers(); letFail(); m.at.gate = async () => undefined }
+  expect(await m.opened.store.read(key)).toBeUndefined()
+  // (the row for what follows: another login that ran out)
+  const c2 = await m.confirmed(142)
+  m.at.now += 3_600_000
+  const keyB = `bridge/attempt/${c2.start.vorgang}`
+  const sweptHere = m.at.swept
   // the counts are taken by something that throws: the rows are swept all the same, and the next line comes
   await m.b.get(request({ prompt: 'none' }).url)
   m.at.now += 600_000
@@ -1253,7 +1279,7 @@ test('a start that fails has swept nothing, one that comes through sweeps at onc
   m.at.lines.push = (line: string) => { if (fails) throw new Error('the reporter fails'); return lines.push(line) }
   await m.sweep()
   fails = false
-  expect([await m.opened.store.read(key), m.at.swept]).toEqual([undefined, 2])
+  expect([await m.opened.store.read(keyB), m.at.swept]).toEqual([undefined, sweptHere + 1])
   await m.b.get(request({ prompt: 'none' }).url)
   m.at.now += 600_000
   await m.sweep()

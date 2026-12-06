@@ -650,8 +650,8 @@ export async function serveBridge (opts: ServeOptions, cfg: BridgeConfig): Promi
     await new Promise<void>((done) => { served.server.close(() => done()); served.server.closeAllConnections() })
     throw e
   }
-  // the start is complete: what ran out while nothing ran goes now. Not before: a start that fails has
-  // removed nothing
-  void served.sweep()
-  return served
+  // the start is complete: sweeping begins here, the first sweep and the timer together. Not before: a
+  // start that fails has removed nothing
+  served.beginSweeping()
+  return { server: served.server, port: served.port, sweep: served.sweep }
 }
