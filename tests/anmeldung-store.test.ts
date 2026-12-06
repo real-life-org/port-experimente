@@ -217,14 +217,19 @@ test('a reader on the file holds the write-ahead log: what was swept stands in t
   for (let i = 0; i < 20; i++) await store.transact([`keep/${i}`], () => ({ [`keep/${i}`]: { filler: 'x'.repeat(200), i } }))
   await store.sweep('login/', 1)
   expect(statSync(`${path}-wal`).size).toBe(0)
+  await store.transact(['login/handed/0'], () => ({ 'login/handed/0': { name: 'MARKE-VOR-DEM-LESER', expires: 100 } }))
   // another connection begins to read and does not end (a look at the store by another process, a backup)
   const reader = new DatabaseSync(path)
   reader.exec('BEGIN')
-  expect(reader.prepare('SELECT count(*) AS n FROM login_rows').get()).toEqual({ n: 20 })
+  const seenByReader = reader.prepare('SELECT count(*) AS n FROM login_rows WHERE value LIKE ?')
+  expect(reader.prepare('SELECT count(*) AS n FROM login_rows').get()).toEqual({ n: 21 })
   await store.transact(['login/handed/1'], () => ({ 'login/handed/1': { name: 'MARKE-UNTER-LESER', expires: 100 } }))
-  // the sweep removes the row: no connection reads it any more, the reader's own view apart
-  expect(await store.sweep('login/handed/', 1_000)).toBe(1)
-  expect(await store.read('login/handed/1')).toBeUndefined()
+  // the sweep removes both rows for every read that begins after it. The reader that began before keeps
+  // its earlier view until it ends: it still reads the row that was there when it began, and never the
+  // one written after
+  expect(await store.sweep('login/handed/', 1_000)).toBe(2)
+  expect([await store.read('login/handed/0'), await store.read('login/handed/1')]).toEqual([undefined, undefined])
+  expect([seenByReader.get('%MARKE-VOR-DEM-LESER%'), seenByReader.get('%MARKE-UNTER-LESER%')]).toEqual([{ n: 1 }, { n: 0 }])
   // but the log cannot be cut while the reader holds it, and the row's bytes stand in it
   expect(statSync(`${path}-wal`).size).toBeGreaterThan(0)
   expect(standsIn(path, 'MARKE-UNTER-LESER')).toEqual(['-wal'])
@@ -235,7 +240,7 @@ test('a reader on the file holds the write-ahead log: what was swept stands in t
   reader.close()
   expect(await store.sweep('login/handed/', 1_000)).toBe(0)
   expect(statSync(`${path}-wal`).size).toBe(0)
-  expect(standsIn(path, 'MARKE-UNTER-LESER')).toEqual([])
+  expect([standsIn(path, 'MARKE-UNTER-LESER'), standsIn(path, 'MARKE-VOR-DEM-LESER')]).toEqual([[], []])
   expect(await store.read('keep/3')).toEqual({ filler: 'x'.repeat(200), i: 3 })
 })
 

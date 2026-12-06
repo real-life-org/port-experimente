@@ -140,16 +140,17 @@ over what is removed or written over (`secure_delete`), and after every sweep tr
 back and cut it to nothing (a checkpoint). Once per start it tries to write the file anew as well, for
 what was removed before the store did this.
 
-What can be promised, step by step. A row that ran out is gone from the rows with the sweep that
-removed it: no connection reads it any more. Its earlier bytes may still stand in the write-ahead log
-until a checkpoint cuts the log: **what was removed is gone from the files after the first sweep whose
-checkpoint succeeded.** For a file that was written before the store wrote zeros (rows removed then were
-only marked free), one thing more must have come through before that checkpoint: the rewrite of the file,
-once. The store tries both again at every sweep until each succeeded. A connection that reads at the moment of a sweep
-(another process that looks at the store, a backup that runs) holds the log, and it cannot be cut; the
-removed row then still stands in the log. The next sweep tries again, every minute, also where it finds
-nothing to remove. The service's own connection never reads across a sweep, so by itself every sweep
-comes through.
+What can be promised, step by step. A row that ran out is gone from the rows with the sweep that removed
+it, for every read that begins after it. (A read transaction that another connection began before the
+sweep keeps its earlier view until it ends, and still reads the row in it.) Its earlier bytes may still
+stand in the write-ahead log until a checkpoint cuts the log: **what was removed is gone from the files
+after the first sweep whose checkpoint succeeded.** For a file that was written before the store wrote
+zeros (rows removed then were only marked free), one thing more must have come through before that
+checkpoint: the rewrite of the file, once. The store tries both again at every sweep until each
+succeeded. A connection that reads at the moment of a sweep (another process that looks at the store, a
+backup that runs) holds the log, and it cannot be cut; the removed row then still stands in the log. The
+next sweep tries again, every minute, also where it finds nothing to remove. The service's own
+connection never reads across a sweep, so by itself every sweep comes through.
 
 What a sweep cannot reach is what the file system or the disk keep of blocks they freed. A copy of the
 files taken while a login is under way holds that login's rows.
