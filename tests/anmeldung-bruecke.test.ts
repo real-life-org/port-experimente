@@ -822,12 +822,13 @@ test('a second process with another registration on the same store: the first on
   // the registration is asked for only once the bridge listens. The request is sent then, and the store
   // is let go once the listener has taken this very request (Node says so) and its handler ran on to
   // where it waits for the registration
-  await until('the start to ask for its registration', () => asked === 1)
   let taken = false
   const seenByListener = (message: unknown): void => { const { request: incoming } = message as { request: { url?: string, socket: { localPort?: number } } }; if (incoming.socket.localPort === port && (incoming.url ?? '').startsWith('/authorize')) taken = true }
   subscribe('http.server.request.start', seenByListener)
-  let pendingRequest: Promise<Response>
+  let pendingRequest: Promise<Response> = Promise.reject(new Error('the request was not sent'))
+  pendingRequest.catch(() => undefined)
   try {
+    await until('the start to ask for its registration', () => asked === 1)
     pendingRequest = fetch(`http://127.0.0.1:${port}${request({ redirect_uri: 'https://dritter.example/cb' }).url}`, { redirect: 'manual' })
     pendingRequest.catch(() => undefined)
     await until('the listener to take the request', () => taken)
@@ -964,4 +965,29 @@ test('a request given up or run out while an attempt is made for it: no link for
   m.at.broken = () => false
   expect((await m.b.post('/start', { geraet: 'anderes', t: r3.t })).status).toBe(200)
   expect(m.at.forgot).toHaveLength(3)
+})
+
+test('askings that overlap: the code of the one the store took last is the good one, whichever was sent first', async () => {
+  const m = await moved('order')
+  const c = await m.confirmed(98)
+  const first = codeOf((await (await m.b.get(c.poll)).json() as { weiter: string }).weiter, c.r.state)
+  // three askings under way at once, each held where its step begins; the store takes them in an order
+  // the test sets: the second, the third, and the one sent first last
+  const held: Array<() => void> = []
+  m.at.gate = (keys) => (keys.some((k) => k.startsWith('bridge/code/')) ? new Promise<void>((ok) => { held.push(ok) }) : Promise.resolve())
+  const asked: Array<Promise<Response>> = []
+  const codes: string[] = []
+  try {
+    for (let i = 0; i < 3; i++) {
+      asked.push(m.b.get(c.poll))
+      await until(`asking ${i} to reach its step`, () => held.length === i + 1)
+    }
+    for (const i of [1, 2, 0]) {
+      held[i]!()
+      codes[i] = codeOf((await (await asked[i]!).json() as { weiter: string }).weiter, c.r.state)
+    }
+  } finally { m.at.gate = async () => undefined; for (const go of held) go() }
+  expect(new Set([first, ...codes]).size).toBe(4)
+  for (const earlier of [first, codes[1]!, codes[2]!]) expect((await exchange(earlier, c.r.verifier, { base: m.base })).status).toBe(400)
+  expect((await exchange(codes[0]!, c.r.verifier, { base: m.base })).status).toBe(200)
 })
