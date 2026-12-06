@@ -404,7 +404,7 @@ export async function serveWith (opts: ServeOptions, makeFront: (tools: Tools) =
     if (req.method === 'GET' && path === LOGIN_PATHS.return) {
       const code = url.searchParams.get('response_code') ?? ''
       // not this process's to take: the code stays in the address and unused, for the next try
-      if (!(await front.mayTake())) { send(res, 503, { ...NO_STORE, 'Retry-After': '1' }); return }
+      if (!(await front.mayTake())) { html(res, 503, '<!doctype html><html lang="de"><meta charset="utf-8"><title>Anmeldung</title><p>Die Anmeldung kann gerade nicht abgeschlossen werden. Lade die Seite neu.</p>', { ...NO_STORE, 'Retry-After': '1' }); return }
       // the code is offered to the attempts this browser began; the one it is for takes it, the others
       // refuse it and use nothing up. A fault is answered like every other case
       for (const held of attemptsOf(req).slice(-RETURN_TRIES)) {

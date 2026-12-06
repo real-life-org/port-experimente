@@ -125,7 +125,7 @@ async function moved (name: string) {
   const made = await bridge(name)
   await made.close()
   // `broken`: the transaction is not written; `lost`: it is written, and its answer does not come
-  const at = { now: Date.now(), broken: (_keys: readonly string[]): boolean => false, lost: (_keys: readonly string[]): boolean => false, unread: false, gate: async (_keys: readonly string[]): Promise<void> => undefined, afterStart: async (): Promise<void> => undefined, forgot: [] as string[] }
+  const at = { now: Date.now(), broken: (_keys: readonly string[]): boolean => false, lost: (_keys: readonly string[]): boolean => false, unread: false, gate: async (_keys: readonly string[]): Promise<void> => undefined, afterStart: async (): Promise<void> => undefined, forgot: [] as string[], taken: 0 }
   const clock = (): number => at.now
   const opened = await openService({ publicOrigin: ORIGIN, did: made.did, secret: readSecret(made.env.SECRET_FILE), dbPath: dbPathOf(made.env.DATA_DIR), now: clock })
   const store: LoginStore = {
@@ -145,6 +145,8 @@ async function moved (name: string) {
     ...opened.service,
     start: async (...a) => { const r = await opened.service.start(...a); await at.afterStart(); return r },
     forget: async (...a) => { at.forgot.push(String(a[0])); return opened.service.forget(...a) },
+    collect: async (...a) => { at.taken++; return opened.service.collect(...a) },
+    redeem: async (...a) => { at.taken++; return opened.service.redeem(...a) },
   }
   /** one more process on the same store, as it is when a second one is started beside the first */
   const beside = async (redirectUri: string, port = 0): Promise<string> => {
@@ -265,21 +267,26 @@ test('the answer that leads the browser on is lost: the browser that began is le
   const second = codeOf(resumed.weiter, r.state)
   expect(second).not.toBe(headOnly)
   expect((await exchange(headOnly, r.verifier)).status).toBe(400)
-  // two askings at once (a page loaded again while the poll of the page before is still under way): both
-  // are led on, whichever comes first, and the code of the one that came last is the one that is good
+  // two askings at once (a page loaded again while the poll of the page before is still under way): all
+  // are led on, whichever comes first, and exactly the code of the one the store took last is good
   const both = await Promise.all([again.get(poll), again.get(poll), again.get(`/status?t=${r.t}`)])
   const codes = await Promise.all(both.map(async (res) => codeOf((await res.json() as { weiter: string }).weiter, r.state)))
   expect(new Set(codes).size).toBe(3)
-  const third = codeOf((await (await again.get(poll)).json() as { weiter: string }).weiter, r.state)
-  for (const earlier of [second, ...codes]) expect((await exchange(earlier, r.verifier)).status).toBe(400)
+  expect((await exchange(second, r.verifier)).status).toBe(400)
   // a code is the transaction's name and what was drawn for it: another drawing under the same name is no code
-  expect((await exchange(`${third.split('.')[0]}.${'A'.repeat(44)}`, r.verifier)).status).toBe(400)
-  const tokens = await exchange(third, r.verifier)
-  expect(tokens.status).toBe(200)
-  expect((await checked((await tokens.json() as { id_token: string }).id_token)).name).toBe('Hal')
+  expect((await exchange(`${codes[0]!.split('.')[0]}.${'A'.repeat(44)}`, r.verifier)).status).toBe(400)
+  const answers = await Promise.all(codes.map(async (code) => { const res = await exchange(code, r.verifier); return { code, status: res.status, body: await res.json() as { id_token: string, access_token: string } } }))
+  expect(answers.map((a) => a.status).sort()).toEqual([200, 400, 400])
+  const good = answers.find((a) => a.status === 200)!
+  expect((await checked(good.body.id_token)).name).toBe('Hal')
+  // a code that was replaced, shown again with the right proof after the exchange, ends nothing: the
+  // token stays good. The code that was exchanged, shown again, ends it
+  for (const replaced of answers.filter((a) => a.status === 400)) expect((await exchange(replaced.code, r.verifier)).status).toBe(400)
+  expect((await userinfo(good.body.access_token)).status).toBe(200)
   // once the code is exchanged nothing is resumed any more
   expect(await (await again.get(poll)).json()).not.toHaveProperty('weiter')
-  expect((await exchange(third, r.verifier)).status).toBe(400)
+  expect((await exchange(good.code, r.verifier)).status).toBe(400)
+  expect((await userinfo(good.body.access_token)).status).toBe(401)
 })
 
 test('one request ends once: of two confirmed attempts the first login makes the code, the second makes none', async () => {
@@ -792,10 +799,14 @@ test('a second process with another registration on the same store: the first on
   expect((await m.b.post('/abbrechen-anmeldung', { t: open.t })).status).toBe(409)
   // nor does it take a login out of the library, which hands one out once: the confirmed attempts stay
   // as they are (the page goes on asking, the way back keeps its code and its cookie)
+  const takenBefore = m.at.taken
   expect(await (await m.b.get(waiting.poll)).json()).toEqual({ pending: true })
   expect(await (await m.b.get(waiting.poll)).json()).toEqual({ pending: true })
   const held = await m.b.get(sameDevice.back)
   expect([held.status, held.headers.get('location'), held.headers.getSetCookie()]).toEqual([503, null, []])
+  // (the person is told what to do, and the library was not asked)
+  expect(await held.text()).toContain('Lade die Seite neu')
+  expect(m.at.taken).toBe(takenBefore)
   expect(await (await m.b.get(withCode.poll)).json()).not.toHaveProperty('weiter')
   expect((await exchange(code, withCode.r.verifier, { base: m.base })).status).toBe(400)
   expect((await userinfo(token, m.base)).status).toBe(401)
