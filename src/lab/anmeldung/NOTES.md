@@ -133,6 +133,28 @@ that may still hold the transaction: it is closed, and the next call opens a new
 uncommitted is ever read. The connection is synchronous: while it waits for the lock (250 ms at most)
 the process waits with it.
 
+**What is gone from the store is gone from its files.** SQLite by itself only marks the pages of a
+removed row free, and its write-ahead log keeps earlier versions of the pages it changed: a name or a
+picture would stay readable in the files long after its row ran out. The store therefore writes zeros
+over what is removed or written over (`secure_delete`), and after every sweep tries to write the log
+back and cut it to nothing (a checkpoint). Once per start it tries to write the file anew as well, for
+what was removed before the store did this.
+
+What can be promised, step by step. A row that ran out is gone from the rows with the sweep that removed
+it, for every read that begins after it. (A read transaction that another connection began before the
+sweep keeps its earlier view until it ends, and still reads the row in it.) Its earlier bytes may still
+stand in the write-ahead log until a checkpoint cuts the log: **what was removed is gone from the files
+after the first sweep whose checkpoint succeeded.** For a file that was written before the store wrote
+zeros (rows removed then were only marked free), one thing more must have come through before that
+checkpoint: the rewrite of the file, once. The store tries both again at every sweep until each
+succeeded. A connection that reads at the moment of a sweep (another process that looks at the store, a
+backup that runs) holds the log, and it cannot be cut; the removed row then still stands in the log. The
+next sweep tries again, every minute, also where it finds nothing to remove. The service's own
+connection never reads across a sweep, so by itself every sweep comes through.
+
+What a sweep cannot reach is what the file system or the disk keep of blocks they freed. A copy of the
+files taken while a login is under way holds that login's rows.
+
 ## Running it
 
 ```sh
@@ -266,8 +288,22 @@ What holds:
 - **Not there, and said so:** no `auth_time` (the library does not hand out when a login was admitted),
   so `max_age` and `prompt=login` are refused; `prompt=none` is `login_required`; there is no session at
   the bridge, every login goes through the app once. `nonce` is taken where it is sent and not required.
-- **What the bridge keeps:** rows of a transaction, a code and an access token in the service's store
-  (codes and tokens as hashes), each with its end. About a person nothing beyond what the library keeps.
+- **What the bridge keeps, and for how long:** rows of a transaction, a code and an access token in the
+  service's store (codes and tokens as hashes), each with its end: minutes. While a login is under way
+  these rows and the library's hold the person's identifier, and the name and picture the person gave.
+  They are swept once when the start is complete and every minute from then on (sweeping begins at one
+  place, after the registration is written: a start that fails has removed nothing), and what is gone from the store goes from its files too; when, is said under "The store".
+- **What stays about a person is one thing:** the identifier, with the head of its log, in the library's
+  rows. Without it a key change would lock nobody out: whoever held an old key could show the log as it
+  was before the change, and the bridge could not tell. So the store holds a list of the identifiers that
+  ever logged in. Not there: a way to take this from the bridge's hands (the head attested by witnesses
+  and shown by the wallet, as did:webvh knows them).
+- **No record of a request.** The bridge writes no access log: no identifier, no address, no time of its
+  own. Every ten minutes in which anything happened it writes one line of counts by kind (`COUNT_EVERY_MS`:
+  logins that made a code, requests begun, and every refusal of its own endpoints by endpoint and error:
+  a refusal is counted at the one place it is answered), to stdout. An operator sees that
+  logins come through or fail and which kind of refusal there was, not who or from where. The addresses
+  of senders are held in memory only, for the bounds on answers.
 - The ID tokens are signed with RS256 under a key of the bridge's own (`oidc-key.pem` beside the store,
   made once by `bruecke-init`, complete or not at all), apart from the keys of the service's DID. The
   JWKS holds this one key: a change of the key with an overlap (the old one still served while tokens

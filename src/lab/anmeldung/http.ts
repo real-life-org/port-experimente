@@ -138,18 +138,20 @@ export interface Front {
   login(res: ServerResponse, handed: Handed, attempt: string, way: 'collect' | 'redeem', clear: string): void | Promise<void>
   /** any route the shared part does not know: true where the front has answered */
   other(req: IncomingMessage, res: ServerResponse, url: URL): boolean | Promise<boolean>
-  sweep(): void
+  sweep(): void | Promise<void>
 }
 
 /** Start the demo's HTTP part over an opened service. Port 0 picks a free one. */
-export async function serve (opts: ServeOptions): Promise<{ server: Server, port: number, sessions: () => number }> {
+export async function serve (opts: ServeOptions): Promise<{ server: Server, port: number, sessions: () => number, sweep: () => Promise<void> }> {
   let count = (): number => 0
   const s = await serveWith(opts, (tools) => {
     const demo = demoFront(tools)
     count = demo.sessions
     return demo.front
   })
-  return { ...s, sessions: () => count() }
+  // the start is complete: what ran out while nothing ran goes now, and the timer runs from here
+  s.beginSweeping()
+  return { server: s.server, port: s.port, sweep: s.sweep, sessions: () => count() }
 }
 
 /** The demo's front: a login makes a session of the page, in memory. */
@@ -199,7 +201,7 @@ function demoFront (t: Tools): { front: Front, sessions: () => number } {
 }
 
 /** The shared part with a front of the caller's. */
-export async function serveWith (opts: ServeOptions, makeFront: (tools: Tools) => Front): Promise<{ server: Server, port: number }> {
+export async function serveWith (opts: ServeOptions, makeFront: (tools: Tools) => Front): Promise<{ server: Server, port: number, sweep: () => Promise<void>, beginSweeping: () => void }> {
   const { service, publicOrigin } = opts
   const now = opts.now ?? Date.now
   const wallets = opts.walletOrigins ?? WALLET_ORIGINS
@@ -445,13 +447,27 @@ export async function serveWith (opts: ServeOptions, makeFront: (tools: Tools) =
     server.once('error', fail)
     server.listen(opts.port ?? 0, opts.host ?? '127.0.0.1', () => { server.off('error', fail); ok() })
   })
-  const sweep = (): void => {
-    front.sweep()
-    void service.sweep().catch(() => undefined)
+  /** What ran out is removed: the front's rows and the library's. A fault of one part takes nothing of
+   *  the other with it. */
+  const sweep = async (): Promise<void> => {
+    try { await front.sweep() } catch { /* the next minute tries again */ }
+    await service.sweep().catch(() => undefined)
   }
-  const timer = setInterval(sweep, SWEEP_EVERY_MS)
-  timer.unref?.()
-  server.on('close', () => clearInterval(timer))
+  /**
+   * The one place sweeping begins: the first sweep at once, and the timer for every minute after it.
+   * Whoever starts the service calls it once the start is complete, and nothing sweeps before: a start
+   * that fails has removed nothing, by its first sweep or by a tick of a timer that ran too early. A
+   * second call begins nothing more.
+   */
+  let sweeping = false
+  const beginSweeping = (): void => {
+    if (sweeping) return
+    sweeping = true
+    void sweep()
+    const timer = setInterval(() => { void sweep() }, SWEEP_EVERY_MS)
+    timer.unref?.()
+    server.on('close', () => clearInterval(timer))
+  }
   const addr = server.address()
-  return { server, port: typeof addr === 'object' && addr ? addr.port : (opts.port ?? 0) }
+  return { server, port: typeof addr === 'object' && addr ? addr.port : (opts.port ?? 0), sweep, beginSweeping }
 }

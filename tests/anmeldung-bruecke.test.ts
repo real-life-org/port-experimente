@@ -1,6 +1,6 @@
-import { afterAll, beforeAll, expect, test } from 'vitest'
+import { afterAll, beforeAll, expect, test, vi } from 'vitest'
 import { createHash, randomBytes } from 'node:crypto'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync, statSync } from 'node:fs'
 import { subscribe, unsubscribe } from 'node:diagnostics_channel'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -125,7 +125,7 @@ async function moved (name: string) {
   const made = await bridge(name)
   await made.close()
   // `broken`: the transaction is not written; `lost`: it is written, and its answer does not come
-  const at = { now: Date.now(), broken: (_keys: readonly string[]): boolean => false, lost: (_keys: readonly string[]): boolean => false, unread: false, gate: async (_keys: readonly string[]): Promise<void> => undefined, afterStart: async (): Promise<void> => undefined, forgot: [] as string[], taken: 0 }
+  const at = { now: Date.now(), broken: (_keys: readonly string[]): boolean => false, lost: (_keys: readonly string[]): boolean => false, unread: false, gate: async (_keys: readonly string[]): Promise<void> => undefined, afterStart: async (): Promise<void> => undefined, forgot: [] as string[], taken: 0, swept: 0, lines: [] as string[] }
   const clock = (): number => at.now
   const opened = await openService({ publicOrigin: ORIGIN, did: made.did, secret: readSecret(made.env.SECRET_FILE), dbPath: dbPathOf(made.env.DATA_DIR), now: clock })
   const store: LoginStore = {
@@ -147,6 +147,7 @@ async function moved (name: string) {
     forget: async (...a) => { at.forgot.push(String(a[0])); return opened.service.forget(...a) },
     collect: async (...a) => { at.taken++; return opened.service.collect(...a) },
     redeem: async (...a) => { at.taken++; return opened.service.redeem(...a) },
+    sweep: async (...a) => { at.swept++; return opened.service.sweep(...a) },
   }
   /** one more process on the same store, as it is when a second one is started beside the first */
   const beside = async (redirectUri: string, port = 0): Promise<string> => {
@@ -154,7 +155,7 @@ async function moved (name: string) {
     closers.push(() => new Promise<void>((done) => { more.server.close(() => done()); more.server.closeAllConnections() }))
     return `http://127.0.0.1:${more.port}`
   }
-  const s = await serveBridge({ service, publicOrigin: ORIGIN, now: clock }, { clientId: CLIENT.id, clientSecret: CLIENT.secret, redirectUris: [CLIENT.redirect], signingKeyPem: pem, store })
+  const s = await serveBridge({ service, publicOrigin: ORIGIN, now: clock }, { clientId: CLIENT.id, clientSecret: CLIENT.secret, redirectUris: [CLIENT.redirect], signingKeyPem: pem, store, report: (line) => { at.lines.push(line) } })
   closers.push(() => new Promise<void>((done) => { s.server.close(() => { opened.close(); done() }); s.server.closeAllConnections() }))
   const base = `http://127.0.0.1:${s.port}`
   const b = browser(base)
@@ -172,7 +173,7 @@ async function moved (name: string) {
     const back = d.sent.reply.returnTo ? new URL(d.sent.reply.returnTo) : null
     return { r, start, poll: `/status?vorgang=${start.vorgang}&t=${r.t}`, back: back ? back.pathname + back.search : '' }
   }
-  return { at, base, b, confirmed, beside }
+  return { at, base, b, confirmed, beside, walletOf, opened, dbPath: dbPathOf(made.env.DATA_DIR), sweep: s.sweep }
 }
 
 test('the whole way, QR: the client’s request, the app’s confirmation, the code, the tokens; the same identifier in the ID token, at /userinfo and in the wallet', async () => {
@@ -1126,4 +1127,171 @@ test('a bridge that knew one address is replaced by one that knows several: the 
   const again = await mainBridge({ ...old.env, OIDC_REDIRECT_URI: `${CLIENT.redirect} https://auth.example/source/oauth/callback/wot/` })
   closers.push(again.close)
   expect((await exchange(second.code, second.r.verifier, { base: `http://127.0.0.1:${again.port}` })).status).toBe(400)
+})
+
+test('after a login nothing of the person stays in the store’s files but the identifier and the head of its log', async () => {
+  const m = await moved('spurlos')
+  const standsIn = (text: string): string[] => ['', '-wal', '-shm'].filter((x) => existsSync(m.dbPath + x) && readFileSync(m.dbPath + x).includes(text)).map((x) => x || 'file')
+  // a person with a name and a picture logs in on both ways; one code is exchanged, one is left to run out
+  // (the smallest JPEG there is: one pixel)
+  const picture = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA='
+  const login = async (geraet: 'anderes' | 'gleich') => {
+    const r = await begun(m.b, request({ nonce: 'NONCE-MARKE-0123456789' }))
+    const start = await (await m.b.post('/start', { geraet, t: r.t })).json() as { link: string, vorgang: string }
+    const o = await w.login!.open(start.link)
+    if (!o.ok) throw new Error(o.reason)
+    const d = await w.login!.confirm(o.request) as { ok: boolean, sent: { reply: { returnTo?: string } } }
+    expect(d.ok).toBe(true)
+    const back = d.sent.reply.returnTo ? new URL(d.sent.reply.returnTo) : null
+    const weiter = back ? (await m.b.get(back.pathname + back.search)).headers.get('location')! : (await (await m.b.get(`/status?vorgang=${start.vorgang}&t=${r.t}`)).json() as { weiter: string }).weiter
+    return { r, code: codeOf(weiter, r.state) }
+  }
+  const w = await m.walletOf(120)
+  expect((await w.setProfile({ name: 'NAMENS-MARKE Lovelace', image: picture }, { when: m.at.now, actId: 'p' })).ok).toBe(true)
+  const qr = await login('anderes'), same = await login('gleich')
+  const tokens = await (await exchange(qr.code, qr.r.verifier, { base: m.base })).json() as { access_token: string, id_token: string }
+  expect(await checked(tokens.id_token, m.base)).toMatchObject({ name: 'NAMENS-MARKE Lovelace', picture })
+  const [held] = await w.logins()
+  // while the login is under way its rows are there: this is what has to go
+  expect(standsIn('NAMENS-MARKE')).not.toEqual([])
+  // everything runs out, and the service sweeps as its timer does
+  m.at.now += 3_600_000
+  await m.opened.service.sweep()
+  await m.opened.store.sweep('bridge/', m.at.now)
+  for (const gone of ['NAMENS-MARKE', picture.slice(0, 60), 'NONCE-MARKE', qr.r.state, same.r.state, qr.r.t, same.code.split('.')[1]!, tokens.access_token.split('.')[1]!]) expect(standsIn(gone), gone.slice(0, 24)).toEqual([])
+  // what stays about the person, and is meant to: the identifier, with the head of its log (a key change
+  // would not lock an old key out otherwise). And the same person is the same again
+  expect(standsIn(held!.identifier)).toEqual(['file'])
+  const again = await login('anderes')
+  const t2 = await (await exchange(again.code, again.r.verifier, { base: m.base })).json() as { id_token: string }
+  expect((await checked(t2.id_token, m.base)).sub).toBe(held!.identifier)
+})
+
+test('the bridge says what it did in counts by kind, every ten minutes where there was anything, and keeps no record of a request', async () => {
+  const m = await moved('zaehler')
+  // the sweep is what the service's timer runs every minute: the test runs it itself
+  const said = async (): Promise<string> => { const before = m.at.lines.length; await m.sweep(); expect(m.at.lines).toHaveLength(before + 1); return m.at.lines.at(-1)! }
+  // a login that comes through, a request with a fault, one that is not the client's, one given up, a
+  // wrong secret, a code that is none, a token that is none
+  const w = await m.walletOf(130)
+  expect((await w.setProfile({ name: 'ZAEHL-MARKE' }, { when: m.at.now, actId: 'p' })).ok).toBe(true)
+  const r = await begun(m.b)
+  const start = await (await m.b.post('/start', { geraet: 'anderes', t: r.t })).json() as { link: string, vorgang: string }
+  const o = await w.login!.open(start.link)
+  if (!o.ok) throw new Error(o.reason)
+  expect((await w.login!.confirm(o.request)).ok).toBe(true)
+  const code = codeOf((await (await m.b.get(`/status?vorgang=${start.vorgang}&t=${r.t}`)).json() as { weiter: string }).weiter, r.state)
+  const { access_token: token } = await (await exchange(code, r.verifier, { base: m.base })).json() as { access_token: string }
+  expect((await userinfo(token, m.base)).status).toBe(200)
+  // every answer of the bridge's own endpoints that is no success, each kind of it: the test keeps its own
+  // tally of the answers it got, and the bridge's counts must come to the same
+  const got: Record<string, number> = {}
+  const refusal = async (what: string, answer: Promise<Response>, status: number): Promise<void> => { expect((await answer).status, what).toBe(status); got[what] = (got[what] ?? 0) + 1 }
+  await refusal('authorize refused: login_required', m.b.get(request({ prompt: 'none' }).url), 303)
+  await refusal('authorize refused: not the client', m.b.get(request({ client_id: 'another' }).url), 400)
+  await refusal('authorize refused: method', fetch(`${m.base}/authorize`, { method: 'PUT' }), 405)
+  const given = await begun(m.b)
+  expect((await m.b.post('/abbrechen-anmeldung', { t: given.t })).status).toBe(200)
+  await refusal('giving up refused: over', m.b.post('/abbrechen-anmeldung', { t: given.t }), 409)
+  await refusal('giving up refused: forbidden', m.b.post('/abbrechen-anmeldung', { t: given.t }, 'https://anderswo.example'), 403)
+  await refusal('attempt refused: over', m.b.post('/start', { geraet: 'anderes', t: given.t }), 409)
+  await refusal('token refused: invalid_client', exchange(code, r.verifier, { base: m.base, auth: basic(CLIENT.id, 'd'.repeat(40)) }), 401)
+  await refusal('token refused: invalid_client', exchange(code, r.verifier, { base: m.base, auth: null }), 401)
+  await refusal('token refused: invalid_grant', exchange(`${r.t}.${'A'.repeat(44)}`, r.verifier, { base: m.base }), 400)
+  await refusal('token refused: invalid_grant', exchange('no-code', r.verifier, { base: m.base }), 400)
+  await refusal('token refused: unsupported_grant_type', exchange(code, r.verifier, { base: m.base, form: { grant_type: 'refresh_token' } }), 400)
+  await refusal('token refused: invalid_request', fetch(`${m.base}/token`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: basic() }, body: '{}' }), 400)
+  await refusal('token refused: method', fetch(`${m.base}/token`), 405)
+  // a token that is none, one that is no token at all, and no header: each is a refusal, and each is counted
+  await refusal('userinfo refused: invalid_token', userinfo(`${r.t}.${'A'.repeat(44)}`, m.base), 401)
+  await refusal('userinfo refused: invalid_token', userinfo('x', m.base), 401)
+  await refusal('userinfo refused: invalid_token', fetch(`${m.base}/userinfo`), 401)
+  await refusal('userinfo refused: method', fetch(`${m.base}/userinfo`, { method: 'DELETE' }), 405)
+  // nothing is said before the time is up
+  m.at.now += 599_999
+  await m.sweep()
+  expect(m.at.lines).toEqual([])
+  m.at.now += 1
+  const line = await said()
+  expect(line.startsWith('Brücke, letzte 10 min: ')).toBe(true)
+  const counted = Object.fromEntries(line.slice('Brücke, letzte 10 min: '.length).split(', ').map((part) => { const at = part.lastIndexOf(' '); return [part.slice(0, at), Number(part.slice(at + 1))] }))
+  expect(counted).toEqual({ ...got, 'authorize begun': 2, 'login: code made': 1, 'request given up': 1, 'token given': 1, 'userinfo given': 1 })
+  expect(Object.keys(counted)).toEqual(Object.keys(counted).slice().sort())
+  // no identifier, no name, no name of a request, no state, no code in it
+  const [held] = await w.logins()
+  for (const none of [held!.identifier, 'ZAEHL-MARKE', r.t, r.state, code, 'did:']) expect(line.includes(none), none).toBe(false)
+  // where nothing happened nothing is said, and the counts begin anew
+  m.at.now += 600_000
+  await m.sweep()
+  expect(m.at.lines).toHaveLength(1)
+  await m.b.get(request({ prompt: 'none' }).url)
+  m.at.now += 600_000
+  expect(await said()).toBe('Brücke, letzte 20 min: authorize refused: login_required 1')
+})
+
+test('a start that fails has swept nothing, one that comes through sweeps at once; a reporter that fails takes nothing with it', async () => {
+  const m = await moved('fehlstart')
+  // the start of this bridge came through: the library's rows were swept once, without waiting a minute
+  await until('the sweep of the start', () => m.at.swept === 1)
+  // a row of a login that ran out, left in the store (nothing swept it yet)
+  const c = await m.confirmed(140)
+  m.at.now += 3_600_000
+  const key = `bridge/attempt/${c.start.vorgang}`
+  expect(await m.opened.store.read(key)).toBeDefined()
+  // a second start on the same store that fails at its registration: nothing was swept, neither the
+  // bridge's rows nor the library's
+  // (the minutes of the timer are the test's to move, and only they: everything else runs as it is. The
+  // registration is held while two minutes pass, so a timer that ran before the start stands would tick)
+  let asked = 0, letFail!: () => void
+  const held = new Promise<void>((ok) => { letFail = ok })
+  m.at.gate = async (keys) => { if (keys.length === 1 && keys[0] === 'bridge/registration') { asked++; await held; throw new Error('the store fails') } }
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  try {
+    const failing = m.beside('https://dritter.example/cb')
+    failing.catch(() => undefined)
+    await until('the start to ask for its registration', () => asked === 1)
+    vi.advanceTimersByTime(120_000)
+    for (let i = 0; i < 5; i++) await new Promise((done) => setImmediate(done))
+    expect(m.at.swept).toBe(1)
+    letFail()
+    await expect(failing).rejects.toThrow('the store fails')
+    vi.advanceTimersByTime(120_000)
+    for (let i = 0; i < 5; i++) await new Promise((done) => setImmediate(done))
+    expect([await m.opened.store.read(key) !== undefined, m.at.swept]).toEqual([true, 1])
+    // a start that comes through sweeps at once and then every minute
+    m.at.gate = async () => undefined
+    await m.beside(CLIENT.redirect)
+    await until('the sweep of the new start', () => m.at.swept === 2)
+    vi.advanceTimersByTime(60_000)
+    await until('the first tick of its timer', () => m.at.swept === 3)
+  } finally { vi.useRealTimers(); letFail(); m.at.gate = async () => undefined }
+  expect(await m.opened.store.read(key)).toBeUndefined()
+  // (the row for what follows: another login that ran out)
+  const c2 = await m.confirmed(142)
+  m.at.now += 3_600_000
+  const keyB = `bridge/attempt/${c2.start.vorgang}`
+  const sweptHere = m.at.swept
+  // the counts are taken by something that throws: the rows are swept all the same, and the next line comes
+  await m.b.get(request({ prompt: 'none' }).url)
+  m.at.now += 600_000
+  let fails = true
+  const lines: string[] = []
+  m.at.lines.push = (line: string) => { if (fails) throw new Error('the reporter fails'); return lines.push(line) }
+  await m.sweep()
+  fails = false
+  expect([await m.opened.store.read(keyB), m.at.swept]).toEqual([undefined, sweptHere + 1])
+  await m.b.get(request({ prompt: 'none' }).url)
+  m.at.now += 600_000
+  await m.sweep()
+  expect(lines).toEqual(['Brücke, letzte 10 min: authorize refused: login_required 1'])
+  // a start that comes through sweeps as soon as it stands: a row that ran out goes without a minute's wait
+  const d = await m.confirmed(141)
+  m.at.now += 3_600_000
+  const key2 = `bridge/attempt/${d.start.vorgang}`
+  const sweptBefore = m.at.swept
+  await m.beside('https://vierter.example/cb')
+  await until('the new start to sweep', () => m.at.swept === sweptBefore + 1)
+  let there = true
+  for (let i = 0; i < 400 && there; i++) { there = await m.opened.store.read(key2) !== undefined; if (there) await new Promise((r) => setTimeout(r, 5)) }
+  expect(there).toBe(false)
 })
