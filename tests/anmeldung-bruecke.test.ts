@@ -150,11 +150,11 @@ async function moved (name: string) {
   }
   /** one more process on the same store, as it is when a second one is started beside the first */
   const beside = async (redirectUri: string, port = 0): Promise<string> => {
-    const more = await serveBridge({ service, publicOrigin: ORIGIN, now: clock, port }, { clientId: CLIENT.id, clientSecret: CLIENT.secret, redirectUri, signingKeyPem: pem, store })
+    const more = await serveBridge({ service, publicOrigin: ORIGIN, now: clock, port }, { clientId: CLIENT.id, clientSecret: CLIENT.secret, redirectUris: [redirectUri], signingKeyPem: pem, store })
     closers.push(() => new Promise<void>((done) => { more.server.close(() => done()); more.server.closeAllConnections() }))
     return `http://127.0.0.1:${more.port}`
   }
-  const s = await serveBridge({ service, publicOrigin: ORIGIN, now: clock }, { clientId: CLIENT.id, clientSecret: CLIENT.secret, redirectUri: CLIENT.redirect, signingKeyPem: pem, store })
+  const s = await serveBridge({ service, publicOrigin: ORIGIN, now: clock }, { clientId: CLIENT.id, clientSecret: CLIENT.secret, redirectUris: [CLIENT.redirect], signingKeyPem: pem, store })
   closers.push(() => new Promise<void>((done) => { s.server.close(() => { opened.close(); done() }); s.server.closeAllConnections() }))
   const base = `http://127.0.0.1:${s.port}`
   const b = browser(base)
@@ -447,7 +447,7 @@ test('the times: a request waits ten minutes for the person, a code a minute for
   let now = Date.now()
   const clock = (): number => now
   const opened = await openService({ publicOrigin: ORIGIN, did: made.did, secret: readSecret(made.env.SECRET_FILE), dbPath: dbPathOf(made.env.DATA_DIR), now: clock })
-  const s = await serveBridge({ service: opened.service, publicOrigin: ORIGIN, now: clock }, { clientId: CLIENT.id, clientSecret: CLIENT.secret, redirectUri: CLIENT.redirect, signingKeyPem: readFileSync(oidcKeyPathOf(made.env.DATA_DIR), 'utf8'), store: opened.store })
+  const s = await serveBridge({ service: opened.service, publicOrigin: ORIGIN, now: clock }, { clientId: CLIENT.id, clientSecret: CLIENT.secret, redirectUris: [CLIENT.redirect], signingKeyPem: readFileSync(oidcKeyPathOf(made.env.DATA_DIR), 'utf8'), store: opened.store })
   closers.push(() => new Promise<void>((done) => { s.server.close(() => { opened.close(); done() }); s.server.closeAllConnections() }))
   const base = `http://127.0.0.1:${s.port}`
   const b = browser(base)
@@ -596,7 +596,7 @@ test('what was begun under one registration makes no code under another; the num
   let now = Date.now()
   const clock = (): number => now
   const opened = await openService({ publicOrigin: ORIGIN, did: w10.did, secret: readSecret(w10.env.SECRET_FILE), dbPath: dbPathOf(w10.env.DATA_DIR), now: clock })
-  const s = await serveBridge({ service: opened.service, publicOrigin: ORIGIN, now: clock }, { clientId: CLIENT.id, clientSecret: CLIENT.secret, redirectUri: CLIENT.redirect, signingKeyPem: readFileSync(oidcKeyPathOf(w10.env.DATA_DIR), 'utf8'), store: opened.store, limit: 2 })
+  const s = await serveBridge({ service: opened.service, publicOrigin: ORIGIN, now: clock }, { clientId: CLIENT.id, clientSecret: CLIENT.secret, redirectUris: [CLIENT.redirect], signingKeyPem: readFileSync(oidcKeyPathOf(w10.env.DATA_DIR), 'utf8'), store: opened.store, limit: 2 })
   closers.push(() => new Promise<void>((done) => { s.server.close(() => { opened.close(); done() }); s.server.closeAllConnections() }))
   const wb = browser(`http://127.0.0.1:${s.port}`)
   const begins = async (): Promise<boolean> => new URL((await wb.get(request().url)).headers.get('location')!, ORIGIN).searchParams.has('t')
@@ -639,9 +639,14 @@ test('the registered address keeps what it carries and carries nothing an answer
   }
   // an address is taken only in a writing every reader reads alike: sent to a browser as it is, each of
   // these would lead somewhere else than the URL parser says, or put what is added where no client reads it
-  for (const odd of ['https:sso.example/cb', 'https:/sso.example/cb', 'https:\\\\sso.example/cb', 'https://sso.example/cb#', 'https://sso.example/cb?a=1#x', 'https://sso.example/c b', ' https://sso.example/cb', 'https://sso.example/cb\n', 'HTTPS://sso.example/cb', 'https:///cb', 'sso.example/cb', 'https://例.example/cb', 'https://SSO.example/cb', 'https://sso.example:443/cb', 'https://sso.example', 'https://sso.example/a/../cb', 'https://sso.example/cb?a=ä']) {
+  for (const odd of ['https:sso.example/cb', 'https:/sso.example/cb', 'https:\\\\sso.example/cb', 'https://sso.example/cb#', 'https://sso.example/cb?a=1#x', 'https://sso.example/c b', 'HTTPS://sso.example/cb', 'https:///cb', 'sso.example/cb', 'https://例.example/cb', 'https://SSO.example/cb', 'https://sso.example:443/cb', 'https://sso.example', 'https://sso.example/a/../cb', 'https://sso.example/cb?a=ä']) {
     await expect(mainBridge({ ...S.env, OIDC_REDIRECT_URI: odd }), JSON.stringify(odd)).rejects.toThrow('https address without a fragment')
   }
+  // several addresses stand apart by blanks, so a blank around one is no part of it; none twice, and
+  // not more than a client can sensibly have
+  await expect(mainBridge({ ...S.env, OIDC_REDIRECT_URI: 'https://sso.example/cb https://sso.example/cb' })).rejects.toThrow('names an address twice')
+  await expect(mainBridge({ ...S.env, OIDC_REDIRECT_URI: Array.from({ length: 9 }, (_, n) => `https://sso.example/cb${n}`).join(' ') })).rejects.toThrow('1 to 8 addresses')
+  await expect(mainBridge({ ...S.env, OIDC_REDIRECT_URI: '  \n ' })).rejects.toThrow('OIDC_REDIRECT_URI')
   // the refusal says the writing that is taken, and that one is: a host outside ASCII in its `xn--` form
   await expect(mainBridge({ ...S.env, OIDC_REDIRECT_URI: 'https://例.example/cb' })).rejects.toThrow('https://xn--fsq.example/cb')
   const idn = await bridge('idn', { OIDC_REDIRECT_URI: 'https://xn--fsq.example/cb' })
@@ -990,4 +995,135 @@ test('askings that overlap: the code of the one the store took last is the good 
   expect(new Set([first, ...codes]).size).toBe(4)
   for (const earlier of [first, codes[1]!, codes[2]!]) expect((await exchange(earlier, c.r.verifier, { base: m.base })).status).toBe(400)
   expect((await exchange(codes[0]!, c.r.verifier, { base: m.base })).status).toBe(200)
+})
+
+test('a client reached under several names: a request names one registered address, and everything that comes of it goes to that one', async () => {
+  const A = 'https://sso.example/source/oauth/callback/wot/', B = 'https://auth.example/source/oauth/callback/wot/?haus=b'
+  const two = await bridge('two', { OIDC_REDIRECT_URI: ` ${A}\n${B} ` })
+  const b = browser(two.base)
+  const through = async (redirect: string, seed: number) => {
+    const r = await begun(b, request({ redirect_uri: redirect }))
+    const start = await (await b.post('/start', { geraet: 'anderes', t: r.t })).json() as { link: string, vorgang: string }
+    const w = await wallet(seed, undefined, two.base)
+    const o = await w.login!.open(start.link)
+    if (!o.ok) throw new Error(o.reason)
+    expect((await w.login!.confirm(o.request)).ok).toBe(true)
+    return { r, weiter: (await (await b.get(`/status?vorgang=${start.vorgang}&t=${r.t}`)).json() as { weiter: string }).weiter, poll: `/status?vorgang=${start.vorgang}&t=${r.t}` }
+  }
+  // each request's code goes to the address it named, as text
+  const a = await through(A, 101), viaB = await through(B, 102)
+  expect(a.weiter.startsWith(`${A}?code=`)).toBe(true)
+  expect(viaB.weiter.startsWith(`${B}&code=`)).toBe(true)
+  // led on again: to the same address
+  expect((await (await b.get(viaB.poll)).json() as { weiter: string }).weiter.startsWith(`${B}&code=`)).toBe(true)
+  const codeA = new URL(a.weiter).searchParams.get('code')!
+  // the exchange names the address the code was sent to: the other registered one is refused and uses
+  // nothing up, as is none at all
+  expect((await exchange(codeA, a.r.verifier, { base: two.base, redirect: B })).status).toBe(400)
+  const none = await fetch(`${two.base}/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Authorization: basic() }, body: new URLSearchParams({ grant_type: 'authorization_code', code: codeA, code_verifier: a.r.verifier }).toString() })
+  expect(none.status).toBe(400)
+  expect((await exchange(codeA, a.r.verifier, { base: two.base, redirect: A })).status).toBe(200)
+  // a fault of a request and a request given up go back to the address that request named
+  const faulty = request({ redirect_uri: B, prompt: 'none' })
+  expect((await b.get(faulty.url)).headers.get('location')!.startsWith(`${B}&error=login_required`)).toBe(true)
+  const given = await begun(b, request({ redirect_uri: B }))
+  expect(((await (await b.post('/abbrechen-anmeldung', { t: given.t })).json()) as { weiter: string }).weiter.startsWith(`${B}&error=access_denied`)).toBe(true)
+  // an address that is none of the registered ones stays at the bridge, also one that only looks alike
+  for (const other of ['https://sso.example/source/oauth/callback/wot', 'https://auth.example/source/oauth/callback/wot/', `${A} ${B}`, 'https://evil.example/cb']) {
+    const res = await b.get(request({ redirect_uri: other }).url)
+    expect([res.status, res.headers.get('location')], other).toEqual([400, null])
+  }
+  // the addresses are a set: the same ones in another order are the same registration, and what was
+  // begun goes on; one more or one fewer is another registration
+  const open = await begun(b, request({ redirect_uri: A }))
+  await two.close()
+  const again = await mainBridge({ ...two.env, OIDC_REDIRECT_URI: `${B} ${A}` })
+  closers.push(again.close)
+  const b2 = browser(`http://127.0.0.1:${again.port}`)
+  for (const [k, v] of b.jar) b2.jar.set(k, v)
+  expect((await b2.post('/start', { geraet: 'anderes', t: open.t })).status).toBe(200)
+  await again.close()
+  const fewer = await mainBridge({ ...two.env, OIDC_REDIRECT_URI: A })
+  closers.push(fewer.close)
+  const b3 = browser(`http://127.0.0.1:${fewer.port}`)
+  for (const [k, v] of b.jar) b3.jar.set(k, v)
+  expect((await b3.post('/start', { geraet: 'anderes', t: open.t })).status).toBe(409)
+  expect((await b3.get(request({ redirect_uri: B }).url)).status).toBe(400)
+  // and one more is another registration too
+  const under = await begun(b3, request({ redirect_uri: A }))
+  await fewer.close()
+  // (an address that sorts behind the one that stands: the set before is the beginning of the new one)
+  const more = await mainBridge({ ...two.env, OIDC_REDIRECT_URI: `${A} https://zuletzt.example/cb` })
+  closers.push(more.close)
+  const b4 = browser(`http://127.0.0.1:${more.port}`)
+  for (const [k, v] of b3.jar) b4.jar.set(k, v)
+  expect((await b4.post('/start', { geraet: 'anderes', t: under.t })).status).toBe(409)
+})
+
+test('a bridge that knew one address is replaced by one that knows several: the same client and the same address are the same registration, and what was begun goes on', async () => {
+  const old = await bridge('upgrade')
+  const b = browser(old.base)
+  const confirmedOf = async (seed: number) => {
+    const r = await begun(b)
+    const { answer } = await confirmedQr(b, r.t, await wallet(seed, undefined, old.base))
+    return { r, code: codeOf(answer.weiter!, r.state) }
+  }
+  // under way before the change: a request left open, one to be given up, two codes, a token
+  const open = await begun(b), given = await begun(b)
+  const first = await confirmedOf(111), second = await confirmedOf(112), third = await confirmedOf(113)
+  const { access_token: token } = await (await exchange(third.code, third.r.verifier, { base: old.base })).json() as { access_token: string }
+  await old.close()
+  // the store as the bridge before wrote it: the registration with its one address under `redirect`,
+  // at a generation of its own, and rows of requests and codes that name no address
+  const rewrite = async (change: (key: string, row: Record<string, unknown>) => Record<string, unknown>) => {
+    const s = await openService({ publicOrigin: ORIGIN, did: old.did, secret: readSecret(old.env.SECRET_FILE), dbPath: dbPathOf(old.env.DATA_DIR) })
+    try {
+      for (const key of ['bridge/registration', ...[open, given, first.r, second.r, third.r].flatMap((r) => [`bridge/tx/${r.t}`, `bridge/code/${r.t}`])]) {
+        await s.store.transact([key], (rows) => (rows.has(key) ? { [key]: change(key, rows.get(key) as Record<string, unknown>) as never } : {}))
+      }
+      return await s.store.read('bridge/registration')
+    } finally { s.close() }
+  }
+  expect(await rewrite((key, row) => {
+    if (key === 'bridge/registration') return { client: CLIENT.id, redirect: CLIENT.redirect, gen: 7 }
+    const { redirect: _named, ...rest } = row
+    return { ...rest, gen: 7 }
+  })).toEqual({ client: CLIENT.id, redirect: CLIENT.redirect, gen: 7 })
+
+  // the bridge of now, with the same client and the same one address: the same generation
+  const now = await mainBridge(old.env)
+  closers.push(now.close)
+  const base = `http://127.0.0.1:${now.port}`
+  const b2 = browser(base)
+  for (const [k, v] of b.jar) b2.jar.set(k, v)
+  // the open request goes on, and a login of it makes its code for the address it was asked under
+  const went = await confirmedQr(b2, open.t, await wallet(114, undefined, base))
+  expect(went.answer.weiter!.startsWith(`${CLIENT.redirect}?code=`)).toBe(true)
+  expect((await exchange(codeOf(went.answer.weiter!, open.state), open.verifier, { base })).status).toBe(200)
+  // a code made before is exchanged at its address, and at no other; a token given before is good
+  expect((await exchange(first.code, first.r.verifier, { base, redirect: 'https://sso.example/another/' })).status).toBe(400)
+  expect((await exchange(first.code, first.r.verifier, { base })).status).toBe(200)
+  expect((await userinfo(token, base)).status).toBe(200)
+  // a request given up goes back to that address
+  expect(((await (await b2.post('/abbrechen-anmeldung', { t: given.t })).json()) as { weiter: string }).weiter.startsWith(`${CLIENT.redirect}?error=access_denied`)).toBe(true)
+  await now.close()
+  // the registration is kept in the form of now, at the generation it had
+  expect(await rewrite((_key, row) => row)).toEqual({ client: CLIENT.id, redirects: [CLIENT.redirect], gen: 7 })
+
+  // an address more is another registration: what was begun before makes nothing, also the rows that name no address
+  const more = await mainBridge({ ...old.env, OIDC_REDIRECT_URI: `${CLIENT.redirect} https://auth.example/source/oauth/callback/wot/` })
+  closers.push(more.close)
+  const base2 = `http://127.0.0.1:${more.port}`
+  expect((await exchange(second.code, second.r.verifier, { base: base2 })).status).toBe(400)
+  expect((await userinfo(token, base2)).status).toBe(401)
+  const b3 = browser(base2)
+  for (const [k, v] of b.jar) b3.jar.set(k, v)
+  expect(await (await b3.get(`/status?t=${second.r.t}`)).json()).not.toHaveProperty('weiter')
+  await more.close()
+  // a row that names no address means the one address of its registration. Were such a row ever of a
+  // generation with several (none is written so), it would mean none of them, not the first
+  expect(await rewrite((key, row) => (key === 'bridge/registration' ? row : { ...row, gen: 8 }))).toMatchObject({ gen: 8 })
+  const again = await mainBridge({ ...old.env, OIDC_REDIRECT_URI: `${CLIENT.redirect} https://auth.example/source/oauth/callback/wot/` })
+  closers.push(again.close)
+  expect((await exchange(second.code, second.r.verifier, { base: `http://127.0.0.1:${again.port}` })).status).toBe(400)
 })

@@ -199,15 +199,25 @@ What holds:
   attempts brings (the page renews its QR code, so there may be several), with the person giving it up,
   or with its time (ten minutes). The end and the code are written in one step; a later login of another
   attempt makes no second code.
-- **A code** goes to the one registered `redirect_uri` and nowhere else, is good for a minute and for one
-  exchange: by the client with its secret, the same `redirect_uri` and the PKCE proof. PKCE with S256 is
+- **A request names one of the client's registered addresses,** and everything that comes of it goes to
+  that one and nowhere else: its code, a fault, its being given up. A client that is reached under
+  several names (an identity provider with two host names makes its callback from the name it was
+  called under) is registered with an address for each, up to eight; an address that is none of them,
+  also one that only looks alike, stays at the bridge.
+- **A code** is good for a minute and for one exchange: by the client with its secret, the
+  `redirect_uri` the code was sent to (another registered one is refused and uses nothing up) and the
+  PKCE proof. PKCE with S256 is
   required (Authentik's source has it off by default: it is switched on in the source's settings). What
   is wrong uses nothing up and ends nothing. A second exchange with the right proof is refused, and the
   access token of the first is good no more, for as long as it would have lived (a code and its access
   token are one row, so each of these is one step on that row); an ID token already handed out stays
   valid for its five minutes, and a session the client made is the client's.
 - **A transaction and a code belong to the registration they were made under.** The store keeps the
-  client's id and its `redirect_uri` with a generation that goes up with every change of either
+  client's id and its addresses (as a set: their order says nothing) with a generation that goes up
+  with every change of either, also when an address is added or taken away. The generation says which
+  client and which addresses, not how they are kept: a store written by a bridge that knew one address
+  is read as that set of one, keeps its generation, and its rows of requests and codes (which name no
+  address) mean that one
   (`bridge/registration`), and every row carries the generation it was made under. After a change what
   was begun before makes no code and no token, at the old address or the new, also where the earlier
   registration is set again. A restart with nothing changed keeps the generation. A process that still
@@ -220,7 +230,7 @@ What holds:
   lost, the start fails although the registration may stand (start again); and the store's sweep is a
   step of its own, so a process that is replaced between its look at the registration and its sweep
   sweeps once more by its own clock (two processes on one store file share a clock).
-- **The registered `redirect_uri`** is an https address without any `#`, written as a URL parser writes
+- **A registered `redirect_uri`** is an https address without any `#`, written as a URL parser writes
   it itself: it is sent to browsers as it is written, so only the writing with one reading is taken. A
   host in capitals or outside ASCII (write the `xn--` form), the default port, a missing path, a space,
   or a backslash before the query are refused at the start, and the refusal says the writing that would
@@ -297,7 +307,8 @@ with the code to the page of its request) the person begins again.
 The names of the schemes `Basic` and `Bearer` are taken in any case.
 
 Running it: the environment of the demo, and `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET_FILE` (at least 32
-characters), `OIDC_REDIRECT_URI`, optionally `BRIDGE_NAME` (the name the page shows). `node
+characters), `OIDC_REDIRECT_URI` (one address, or several apart by blanks), optionally `BRIDGE_NAME`
+(the name the page shows). `node
 bruecke-init.mjs` once, then `node bruecke.mjs`. The image holds both beside the demo's commands.
 
 Run by hand against a real Authentik (2026.8.7 in containers, last on 6 December 2026), in Chromium with TLS in
