@@ -10,7 +10,7 @@ import { webcrypto } from 'node:crypto'
 import { closeSync, existsSync, openSync } from 'node:fs'
 import { create, toJsonl, vh, webvh } from 'rltp-login/did-log'
 import { locate } from 'rltp-login/login'
-import { createLoginService, type LoginService } from 'rltp-login/login-service'
+import { createLoginService, type LoginService, type LoginStore } from 'rltp-login/login-service'
 import { serviceKeys } from './keys'
 import { sqliteLoginStore } from './store-sqlite'
 
@@ -48,13 +48,13 @@ function placed (publicOrigin: string, did: string): void {
   if (where.logUrl !== `${publicOrigin}/.well-known/did.jsonl`) throw new Error('SERVICE_DID has a path: the service serves its log at /.well-known/did.jsonl only')
 }
 
-function made (config: ServiceConfig, did: string, o: { init: boolean }): { service: LoginService, close: () => void } {
+function made (config: ServiceConfig, did: string, o: { init: boolean }): { service: LoginService, store: LoginStore, close: () => void } {
   // a start opens the store and changes nothing in its file on the way in; the one place that makes the
   // file and its table is `initService`
   const store = sqliteLoginStore(config.dbPath, { mustExist: !o.init })
   try {
     const service = createLoginService({ did, keys: serviceKeys(config.secret), now: config.now ?? Date.now, store, profile: vh, random, appLink: APP_LINK, name: SERVICE_NAME })
-    return { service, close: () => store.close() }
+    return { service, store, close: () => store.close() }
   } catch (e) { store.close(); throw e }
 }
 
@@ -92,7 +92,7 @@ export async function initService (config: ServiceConfig & { did?: string }): Pr
 /** Open the service for the DID configured. Throws, and nothing listens, where there is no store, where
  *  it does not keep that DID's log, where the keys are not its head's,
  *  or where the DID does not live on the public address. Nothing is made here. */
-export async function openService (config: ServiceConfig & { did: string }): Promise<{ service: LoginService, close: () => void }> {
+export async function openService (config: ServiceConfig & { did: string }): Promise<{ service: LoginService, store: LoginStore, close: () => void }> {
   placed(config.publicOrigin, config.did)
   if (!existsSync(config.dbPath)) throw new Error('there is no store: run init first')
   const s = made(config, config.did, { init: false })

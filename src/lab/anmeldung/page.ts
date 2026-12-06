@@ -35,13 +35,18 @@ footer{max-width:40rem;margin:0 auto;padding:0 1.25rem 2rem;text-align:center}
 
 // the Web of Trust mark (apps/landing/public/favicon.svg)
 const LOGO = `<svg viewBox="0 0 100 100" aria-hidden="true"><rect x="5" y="5" width="90" height="90" rx="18" fill="#2563eb"/><g transform="translate(17,15.5) scale(3)" fill="#fff" stroke="#fff" stroke-width="2" stroke-linecap="round"><circle cx="18.72" cy="8.82" r="2.5"/><circle cx="5.28" cy="5.28" r="2.5"/><circle cx="8.82" cy="18.72" r="2.5"/><line x1="6.04" x2="8.06" y1="8.18" y2="15.82"/><line x1="15.81" x2="8.18" y1="8.05" y2="6.04"/><line x1="16.59" x2="10.94" y1="10.94" y2="16.59"/></g></svg>`
-const HEAD = (title: string): string => `<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
+const escapeHtml = (text: string): string => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
+const HEAD = (title: string, name: string, tag: string): string => `<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title>
 <style>${STYLE}</style>
-<header>${LOGO}<b>Beispiel-Web-App</b><span>Vorführung</span></header>`
+<header>${LOGO}<b>${escapeHtml(name)}</b><span>${escapeHtml(tag)}</span></header>`
 
 // One way per device: on a computer the QR code shows at once (scan it with the app), on a phone one
 // button opens the app on this device. The other way stays one quiet link away.
-export const PAGE = `${HEAD('Beispiel-Web-App · Anmelden')}
+/** The page for a service of the given name. `asked`: the page of a login someone else asked for (the
+ *  bridge, bridge.ts), named by `?t=…` in its address: its starts name that login, a login leads on to
+ *  where the service says (`weiter`), and the person may give the whole login up. A page that is not
+ *  `asked` takes no notice of a `t`. */
+export const pageOf = (o: { name: string, tag: string, asked?: boolean }): string => `${HEAD(`${o.name} · Anmelden`, o.name, o.tag)}
 <main><div class="card">
 <p class="muted" id="abgemeldet" hidden>Abgemeldet. Deine Kennung für diese Seite bleibt in deiner App; du findest sie dort im Profil.</p>
 <p class="muted" id="zurueck" hidden>Die Anmeldung wurde hier nicht abgeschlossen. Setze sie in dem Browser fort, in dem du sie begonnen hast, oder beginne sie neu.</p>
@@ -59,6 +64,7 @@ export const PAGE = `${HEAD('Beispiel-Web-App · Anmelden')}
   <button class="button" id="hier">Mit Web of Trust anmelden</button>
   <button class="quiet" id="zuQr">Mit einem anderen Gerät anmelden</button>
 </section>
+<button class="quiet" id="abbruch" hidden>Anmeldung abbrechen</button>
 <section id="drin" hidden>
   <p class="ok">Angemeldet</p>
   <div id="bild"></div>
@@ -83,8 +89,12 @@ let poll=0,erneuern=0,offen=[]
 // every change of what the page is doing begins a new run; an answer that comes back into another run
 // changes nothing, and one poll runs at a time
 let lauf=0,fragt=false
+// the QR page was asked for while a start was still under way: it comes once that start has ended
+let nachher=false
+// the service said that this login is over: no later failure of the page takes that back
+let vorbei=false
 const nur=id=>{for(const s of ['laden','qrbox','hierbox','drin','fehlerbox'])$(s).hidden=s!==id}
-const stopp=()=>{lauf++;clearInterval(poll);clearTimeout(erneuern)}
+const stopp=()=>{lauf++;nachher=false;clearInterval(poll);clearTimeout(erneuern)}
 const fehler=t=>{stopp();nur('fehlerbox');$('fehler').textContent=t}
 const weiter=()=>mobil?nur('hierbox'):qr()
 const post=(p,f,o)=>fetch(p,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(f).toString(),...(o||{})})
@@ -96,18 +106,31 @@ async function binnen(ms,frage){
 }
 const aufgeben=()=>{for(const v of offen)post('/abbrechen',{vorgang:v}).catch(()=>{});offen=[]}
 const HINWEIS='Der Code erneuert sich von selbst.'
-const GRUND={busy:'Gerade sind zu viele Anmeldungen offen. Versuche es gleich noch einmal.',ended:'Diese Seite nimmt keine Anmeldungen mehr an.'}
+// a login someone else asked for (the bridge): its name comes with the address
+const T=${o.asked === true ? "new URLSearchParams(location.search).get('t')" : 'null'}
+const GRUND={over:'Diese Anmeldung ist beendet. Beginne sie dort neu, von wo du gekommen bist.',busy:'Gerade sind zu viele Anmeldungen offen. Versuche es gleich noch einmal.',ended:'Diese Seite nimmt keine Anmeldungen mehr an.'}
 async function beginnen(geraet){
   let a
-  try{a=await binnen(10000,signal=>post('/start',{geraet},{signal}))}catch{throw new Error('Gerade nicht möglich.')}
+  try{a=await binnen(10000,signal=>post('/start',T?{geraet,t:T}:{geraet},{signal}))}catch{throw new Error('Gerade nicht möglich.')}
+  if(a.json&&a.json.error==='over')vorbei=true
   if(!a.ok||!a.json||typeof a.json.link!=='string')throw new Error(GRUND[a.json&&a.json.error]||'Gerade nicht möglich.')
   return a.json
 }
 // one start at a time: a second tap while one is under way begins nothing (two attempts of one tap
 // would leave the browser with the cookie of one and the app with the link of the other)
 let startet=false
+// The one way a start runs, for a code and for this device alike. When it has ended, a wish for the QR
+// page that came meanwhile is served first: what this start brought is given up, and the answer is null.
+// Else the attempt (r) or why there is none (grund).
+async function starten(geraet){
+  startet=true
+  let r=null,grund=''
+  try{r=await beginnen(geraet)}catch(e){grund=e.message||'Gerade nicht möglich.'}finally{startet=false}
+  if(nachher){nachher=false;if(r&&r.vorgang)post('/abbrechen',{vorgang:r.vorgang}).catch(()=>{});qr();return null}
+  return {r,grund}
+}
 async function qr(){
-  if(startet)return
+  if(startet){nachher=true;return}
   stopp()
   // collecting goes on whatever becomes of the next code
   poll=setInterval(status,1500)
@@ -117,9 +140,9 @@ async function qr(){
 // that was taken in time is still collected if this start fails
 async function neuerCode(meiner){
   if(startet)return
-  startet=true
-  let r=null,grund=''
-  try{r=await beginnen('anderes')}catch(e){grund=e.message||'Gerade nicht möglich.'}finally{startet=false}
+  const s=await starten('anderes')
+  if(!s)return
+  const {r,grund}=s
   // the page moved on while the attempt was begun: nobody will collect it
   if(meiner!==lauf){if(r)post('/abbrechen',{vorgang:r.vorgang}).catch(()=>{});return}
   clearTimeout(erneuern)
@@ -140,8 +163,20 @@ async function hier(){
   if(startet)return
   stopp();aufgeben()
   const meiner=lauf
-  startet=true
-  try{const r=await beginnen('gleich');if(meiner===lauf){location.href=r.link;return}}catch(e){if(meiner===lauf)fehler(e.message||'Gerade nicht möglich.')}finally{startet=false}
+  const s=await starten('gleich')
+  if(!s||meiner!==lauf)return
+  if(s.r)location.href=s.r.link;else fehler(s.grund)
+}
+// A login someone else asked for may have made its code although no answer said so (an answer got lost,
+// or the service could not say whether the code was written). The service is asked by the login's name,
+// with or without an attempt, and leads on where there is a code. Answers whether it did.
+async function gefuehrt(){
+  if(!T)return false
+  let s
+  try{s=(await binnen(5000,signal=>fetch('/status?t='+encodeURIComponent(T),{signal}))).json}catch{return false}
+  if(!s||typeof s.weiter!=='string')return false
+  stopp();location.href=s.weiter
+  return true
 }
 async function status(){
   if(fragt)return
@@ -154,14 +189,18 @@ async function fragen(){
   for(const v of [...offen]){
     let s
     // an answer that does not come is given up, so that the next round asks again
-    try{s=(await binnen(5000,signal=>fetch('/status?vorgang='+v,{signal}))).json}catch{continue}
+    try{s=(await binnen(5000,signal=>fetch('/status?vorgang='+v+(T?'&t='+encodeURIComponent(T):''),{signal}))).json}catch{continue}
     // a login the service handed out is shown whatever the page did meanwhile: the session exists
     if(s.user){stopp();offen=offen.filter(x=>x!==v);aufgeben();zeige(s);return}
+    // the login goes on where the service says: a navigation of the browser, not an answer read here
+    if(typeof s.weiter==='string'){stopp();location.href=s.weiter;return}
+    if(s.over){vorbei=true;fehler(GRUND.over);return}
     if(!s.pending)offen=offen.filter(x=>x!==v)
     if(s.cancelled&&v===offen[offen.length-1])gemeldet=true
   }
   if(meiner!==lauf)return
-  if(!offen.length){neuerCode(meiner);return}
+  // nothing left to wait for: before a new code, whether this login has its code already
+  if(!offen.length){if(await gefuehrt())return;if(meiner===lauf)neuerCode(meiner);return}
   // a cancellation was reported for the code shown; the code stays good until it runs out
   if(gemeldet)$('hinweis').textContent='Abbruch gemeldet. Du kannst den Code noch einmal scannen.'
 }
@@ -188,16 +227,32 @@ $('ab').onclick=async()=>{
   if(!ok){$('abfehler').hidden=false;return}
   $('abgemeldet').hidden=false;weiter()
 }
-if(new URLSearchParams(location.search).has('zurueck')){$('zurueck').hidden=false;history.replaceState(null,'','/')}
+if(new URLSearchParams(location.search).has('zurueck')){$('zurueck').hidden=false;history.replaceState(null,'',T?'/?t='+encodeURIComponent(T):'/')}
 async function anfang(){
   stopp()
   const meiner=lauf
   nur('laden')
   let s
-  try{s=(await binnen(10000,signal=>fetch('/status',{signal}))).json}catch{if(meiner===lauf)fehler('Gerade nicht möglich.');return}
+  try{s=(await binnen(10000,signal=>fetch('/status'+(T?'?t='+encodeURIComponent(T):''),{signal}))).json}catch{if(meiner===lauf)fehler('Gerade nicht möglich.');return}
+  // the login has its code already (the page was loaded again, or came back from the app): on to the client
+  if(s&&typeof s.weiter==='string'){stopp();location.href=s.weiter;return}
   if(meiner!==lauf)return
   if(s&&s.user)zeige(s);else weiter()
 }
 $('nochmal').onclick=anfang
+if(T){
+  $('abbruch').hidden=false
+  $('abbruch').onclick=async()=>{
+    stopp()
+    // only the service's word says that the login is over; no answer is no answer
+    let a=null
+    try{a=await binnen(10000,signal=>post('/abbrechen-anmeldung',{t:T},{signal}))}catch{}
+    if(a&&a.json&&typeof a.json.weiter==='string'){location.href=a.json.weiter;return}
+    if(a&&a.json&&a.json.error==='over')vorbei=true
+    fehler(vorbei?GRUND.over:'Gerade nicht möglich.')
+  }
+}
 anfang()
 </script>`
+
+export const PAGE = pageOf({ name: 'Beispiel-Web-App', tag: 'Vorführung' })
