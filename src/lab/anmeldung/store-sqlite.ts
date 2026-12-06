@@ -65,6 +65,9 @@ export function sqliteLoginStore (path: string, opts: SqliteStoreOptions = {}): 
         db.exec('CREATE TABLE IF NOT EXISTS login_rows (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID')
       }
       db.exec('PRAGMA synchronous = FULL')
+      // what is removed or written over is written over with zeros in the file, not only marked free: a
+      // row that is gone is gone from the pages too (a setting of the connection, not of the file)
+      db.exec('PRAGMA secure_delete = ON')
       return {
         db,
         get: db.prepare('SELECT value FROM login_rows WHERE key = ?'),
@@ -119,6 +122,22 @@ export function sqliteLoginStore (path: string, opts: SqliteStoreOptions = {}): 
     if (fault === 'unknown-written') throw new LoginStoreError('unknown', 'fault of the test')
     return result
   }
+  /**
+   * After a sweep nothing of what is gone lingers in the files. The write-ahead log holds earlier
+   * versions of the pages it changed: it is written back and cut to nothing. Once per store the file is
+   * written anew as well, for what was removed before this connection (by a store that only marked its
+   * pages free). Both are best effort: a reader or writer in the way lets them wait for the next sweep,
+   * and neither changes a row.
+   */
+  let rewritten = false
+  const scrub = (): void => {
+    try {
+      const c = conn()
+      if (c.db.isTransaction) return
+      if (!rewritten) { c.db.exec('VACUUM'); rewritten = true }
+      c.db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+    } catch { /* the next sweep tries again */ }
+  }
   /** a database call: its error is the store's, not the caller's */
   const sql = <T>(call: () => T): T => { try { return call() } catch (e) { throw failed('the store failed', e) } }
 
@@ -147,7 +166,7 @@ export function sqliteLoginStore (path: string, opts: SqliteStoreOptions = {}): 
       if (typeof prefix !== 'string' || prefix === '') throw new TypeError('sweep: the prefix is text and not empty')
       if (typeof now !== 'number' || !Number.isFinite(now)) throw new TypeError('sweep: now is a time')
       // one transaction: a row renewed by another connection is seen renewed or removed before, never between
-      return transaction((c) => {
+      const swept = transaction((c) => {
         let removed = 0
         // the image of a key begins with the image of the prefix exactly where the key begins with the prefix
         const image = held(prefix)
@@ -158,6 +177,8 @@ export function sqliteLoginStore (path: string, opts: SqliteStoreOptions = {}): 
         }
         return removed
       })
+      scrub()
+      return swept
     },
     close () { closed = true; discard() },
   }

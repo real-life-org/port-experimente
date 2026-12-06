@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from 'vitest'
-import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -158,4 +158,55 @@ test('sweep removes the rows under the exact prefix that have run out, and no ot
   expect(await store.read('LOGIN/a/attempt/1')).toEqual({ expires: 1 })
   await expect(store.sweep('', 1)).rejects.toThrow(TypeError)
   await expect(store.read('')).rejects.toThrow(TypeError)
+})
+
+/** in which of the store's files a text stands, as bytes */
+const standsIn = (path: string, text: string): string[] => ['', '-wal', '-shm'].filter((x) => existsSync(path + x) && readFileSync(path + x).includes(text)).map((x) => x || 'file')
+
+test('what is gone from the store is gone from its files after a sweep: removed, written over, run out; what stays, stays', async () => {
+  const path = file()
+  const store = open(path)
+  for (let i = 0; i < 40; i++) await store.transact([`keep/${i}`], () => ({ [`keep/${i}`]: { filler: 'x'.repeat(200), i } }))
+  await store.transact(['login/handed/1', 'login/handed/2', 'login/handed/3', 'login/self'], () => ({
+    'login/handed/1': { name: 'MARKE-ERSTE-FASSUNG', picture: 'P'.repeat(3000), expires: 100 },
+    'login/handed/2': { name: 'MARKE-ENTFERNT', expires: 5_000 },
+    'login/handed/3': { name: 'MARKE-ABGELAUFEN', expires: 100 },
+    'login/self': { name: 'MARKE-BLEIBT' },
+  }))
+  // written over by a shorter row, removed by a change, and left to run out
+  await store.transact(['login/handed/1'], () => ({ 'login/handed/1': { name: 'MARKE-ZWEITE-FASSUNG', expires: 5_000 } }))
+  await store.transact(['login/handed/1', 'login/handed/2'], () => ({ 'login/handed/1': null, 'login/handed/2': null }))
+  // before a sweep the earlier pages are still in the write-ahead log (this is what the sweep is for)
+  expect(standsIn(path, 'MARKE-ENTFERNT')).not.toEqual([])
+  expect(await store.sweep('login/handed/', 1_000)).toBe(1)
+  for (const gone of ['MARKE-ERSTE-FASSUNG', 'MARKE-ZWEITE-FASSUNG', 'MARKE-ENTFERNT', 'MARKE-ABGELAUFEN']) expect(standsIn(path, gone), gone).toEqual([])
+  expect(standsIn(path, 'MARKE-BLEIBT')).toEqual(['file'])
+  expect(await store.read('login/self')).toEqual({ name: 'MARKE-BLEIBT' })
+  expect(await store.read('keep/7')).toEqual({ filler: 'x'.repeat(200), i: 7 })
+  // also with a second connection open on the file (the service's own check opens one)
+  const other = open(path)
+  await store.transact(['login/handed/4'], () => ({ 'login/handed/4': { name: 'MARKE-SPAETER', expires: 100 } }))
+  expect(await other.read('login/handed/4')).toEqual({ name: 'MARKE-SPAETER', expires: 100 })
+  await store.sweep('login/handed/', 1_000)
+  expect(standsIn(path, 'MARKE-SPAETER')).toEqual([])
+  expect(await other.read('login/self')).toEqual({ name: 'MARKE-BLEIBT' })
+})
+
+test('a file whose rows were removed by a store that only marked its pages free is written anew at the first sweep', async () => {
+  const path = file()
+  // as the store before did it: no zeros over what is removed
+  const db = new DatabaseSync(path)
+  db.exec('PRAGMA journal_mode = WAL')
+  db.exec('CREATE TABLE login_rows (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID')
+  const put = db.prepare('INSERT INTO login_rows (key, value) VALUES (?, ?)')
+  for (let i = 0; i < 40; i++) put.run(`k${i}`, JSON.stringify({ filler: 'x'.repeat(200), i }))
+  put.run('alt', JSON.stringify({ name: 'MARKE-VON-FRUEHER' }))
+  db.prepare('DELETE FROM login_rows WHERE key = ?').run('alt')
+  db.close()
+  expect(standsIn(path, 'MARKE-VON-FRUEHER')).toEqual(['file'])
+  const store = open(path, { mustExist: true })
+  // opening changes nothing
+  expect(standsIn(path, 'MARKE-VON-FRUEHER')).toEqual(['file'])
+  expect(await store.sweep('login/', 1)).toBe(0)
+  expect(standsIn(path, 'MARKE-VON-FRUEHER')).toEqual([])
 })

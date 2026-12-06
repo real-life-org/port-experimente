@@ -88,6 +88,8 @@ export interface ServeOptions {
   /** the address of who sent a request, for the bound per address: `socket` (default), or `forwarded` behind
    *  one proxy that appends the peer to `X-Forwarded-For` (the last entry is the proxy's own word) */
   clientAddress?: 'socket' | 'forwarded'
+  /** how often what ran out is swept, in ms (default `SWEEP_EVERY_MS`) */
+  sweepEveryMs?: number
 }
 
 type Login = { user: string, name?: string, picture?: string }
@@ -449,7 +451,9 @@ export async function serveWith (opts: ServeOptions, makeFront: (tools: Tools) =
     front.sweep()
     void service.sweep().catch(() => undefined)
   }
-  const timer = setInterval(sweep, SWEEP_EVERY_MS)
+  // once at the start too: what ran out while nothing ran is removed before the first minute is over
+  sweep()
+  const timer = setInterval(sweep, opts.sweepEveryMs ?? SWEEP_EVERY_MS)
   timer.unref?.()
   server.on('close', () => clearInterval(timer))
   const addr = server.address()

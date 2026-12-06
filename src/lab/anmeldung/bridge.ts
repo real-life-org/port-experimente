@@ -78,6 +78,10 @@ const CHALLENGE = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/
  *  requests may be open at once */
 export const BRIDGE_LIMIT = 2000
 const STATE_MAX = 1024
+/** How often the bridge says what it did, where it did anything: counts by kind and nothing else. The
+ *  bridge keeps no record of a request (no identifier, no address, no time of its own): an operator sees
+ *  that logins come through or fail, and which kind of refusal there was, not who or from where */
+export const COUNT_EVERY_MS = 10 * 60_000
 /** how many addresses a client may be registered with */
 const REDIRECTS_MAX = 8
 /** the scopes the bridge knows: `openid` (the identifier) and `profile` (name, user name, picture). A request
@@ -99,6 +103,8 @@ export interface BridgeConfig {
   name?: string
   /** how many requests are begun within `BRIDGE_TIMES.transaction` (default `BRIDGE_LIMIT`) */
   limit?: number
+  /** where the counts go (default: one line to stdout). See `COUNT_EVERY_MS` */
+  report?: (line: string) => void
 }
 
 const sha = (text: string): string => createHash('sha256').update(text).digest('base64url')
@@ -206,6 +212,11 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, registered: Promise<nu
   }
   const jwk = createPublicKey(key).export({ format: 'jwk' }) as { n: string, e: string }
   const kid = sha(`${jwk.n}.${jwk.e}`).slice(0, 16)
+  // what happened, by kind, since the last report; in memory only
+  const counts = new Map<string, number>()
+  const count = (what: string): void => { counts.set(what, (counts.get(what) ?? 0) + 1) }
+  let reported = t.now()
+  const report = cfg.report ?? ((line: string): void => { console.log(line) })
   const page = pageOf({ name: cfg.name ?? 'Anmelden mit Web of Trust', tag: 'Anmeldung', asked: true })
   const issuer = t.publicOrigin
 
@@ -265,7 +276,7 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, registered: Promise<nu
     const foreign = (): void => t.html(res, 400, '<!doctype html><html lang="de"><meta charset="utf-8"><title>Anmeldung nicht möglich</title><p>Diese Anmeldung kann hier nicht begonnen werden: Die Anfrage kommt nicht von der eingetragenen Stelle.</p>', t.NO_STORE)
     // (the address is one of the registered ones, as text: nothing is mended or read anew here)
     const to = one('redirect_uri')
-    if (one('client_id') !== cfg.clientId || to === null || !cfg.redirectUris.includes(to)) { foreign(); return }
+    if (one('client_id') !== cfg.clientId || to === null || !cfg.redirectUris.includes(to)) { count('authorize refused: not the client'); foreign(); return }
     // and the address is the registered one only while the store holds this registration: before anything
     // is sent there, whatever the answer. Where the store cannot say, nothing is sent there either
     let registeredNow: boolean
@@ -273,7 +284,7 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, registered: Promise<nu
     try { registeredNow = await current() } catch { unavailable(); return }
     if (!registeredNow) { foreign(); return }
     const state = q.has('state') ? one('state') : null
-    const refuse = (error: string): void => t.send(res, 303, { Location: backWith(to, { error, state: state !== null && state.length <= STATE_MAX ? state : null }), ...t.NO_STORE })
+    const refuse = (error: string): void => { count(`authorize refused: ${error}`); t.send(res, 303, { Location: backWith(to, { error, state: state !== null && state.length <= STATE_MAX ? state : null }), ...t.NO_STORE }) }
     if (q.has('state') && (state === null || state.length > STATE_MAX)) { refuse('invalid_request'); return }
     if (one('response_type') !== 'code') { refuse('unsupported_response_type'); return }
     const wanted = (one('scope') ?? '').split(' ')
@@ -315,6 +326,7 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, registered: Promise<nu
       return
     }
     if (began === 'full') { refuse('temporarily_unavailable'); return }
+    count('authorize begun')
     t.send(res, 303, { Location: `/?t=${id}`, ...t.NO_STORE, 'Set-Cookie': [t.cookie(TX + id, secret, BRIDGE_TIMES.transaction / 1000)] })
   }
 
@@ -385,7 +397,7 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, registered: Promise<nu
       const coded = same(formDecoded(id ?? '') ?? '', cfg.clientId) && same(formDecoded(secret) ?? '', cfg.clientSecret)
       known = rest.length > 0 && (plain || coded)
     }
-    if (!known) { oauth(res, 401, 'invalid_client', { 'WWW-Authenticate': 'Basic realm="token"' }); return }
+    if (!known) { count('token refused: invalid_client'); oauth(res, 401, 'invalid_client', { 'WWW-Authenticate': 'Basic realm="token"' }); return }
     const body = await t.bodyOf(req, 8192)
     if ('error' in body) { res.on('finish', () => req.destroy()); oauth(res, body.error, 'invalid_request', { Connection: 'close' }); return }
     const form = new URLSearchParams(body.text)
@@ -415,7 +427,8 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, registered: Promise<nu
       const tokenExpires = at + BRIDGE_TIMES.token
       return { write: { [codeKey]: { ...row, token: sha(access), tokenExpires, expires: tokenExpires } }, result: row }
     })
-    if (row === null) { oauth(res, 400, 'invalid_grant'); return }
+    if (row === null) { count('token refused: invalid_grant'); oauth(res, 400, 'invalid_grant'); return }
+    count('token given')
     const iat = Math.floor(t.now() / 1000)
     const idToken = sign({ iss: issuer, aud: cfg.clientId, iat, exp: iat + BRIDGE_TIMES.token / 1000, ...(row.nonce !== null ? { nonce: row.nonce } : {}), ...claimsOf(row) })
     // the scope that was granted is said, whatever was asked (RFC 6749, 5.1): the client may have asked for more
@@ -435,7 +448,8 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, registered: Promise<nu
       if (row.tokenExpires <= at) return { write: { [codeKey]: { ...row, revoked: true } }, result: null }
       return { result: claimsOf(row) }
     })
-    if (claims === null) { refuse(); return }
+    if (claims === null) { count('userinfo refused'); refuse(); return }
+    count('userinfo given')
     t.send(res, 200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', Pragma: 'no-cache' }, JSON.stringify(claims))
   }
 
@@ -505,6 +519,7 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, registered: Promise<nu
         tx = isRow<{ tx: string }>(link) && typeof link.tx === 'string' && TOKEN.test(link.tx) ? link.tx : null
         done = tx === null ? null : await finish(tx, handed)
       } catch { done = 'failed' }
+      count(done === 'failed' ? 'login: store fault' : done === null ? 'login: request over' : 'login: code made')
       if (done === null || done === 'failed') {
         // nothing goes to the client from here. On the same device the browser leaves the address with the
         // code, for the page of its transaction where that is known
@@ -547,6 +562,7 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, registered: Promise<nu
         const id = form.get('t') ?? ''
         const denied = await onOpen(req, id, true)
         if (denied === null) { t.json(res, 409, { error: 'over' }); return true }
+        count('request given up')
         t.json(res, 200, { weiter: backWith(denied.redirect, { error: 'access_denied', state: denied.state }) }, { 'Set-Cookie': [t.cookie(TX + id, '', 0)] })
         return true
       }
@@ -555,7 +571,14 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, registered: Promise<nu
     // only the process of the registration that stands sweeps: one that was replaced has no say about
     // the rows of now. (The store's sweep is a step of its own, so the look and the sweep are two: a
     // process replaced between them sweeps once more, by its own clock.)
-    sweep: () => { void current().then((is) => (is ? store.sweep('bridge/', t.now()) : 0)).catch(() => undefined) },
+    sweep: () => {
+      // the counts, where there are any and the time is up: kinds in a fixed order, then forgotten
+      if (counts.size > 0 && t.now() - reported >= COUNT_EVERY_MS) {
+        report(`Brücke, letzte ${Math.round((t.now() - reported) / 60_000)} min: ${[...counts].sort(([a], [b]) => (a < b ? -1 : 1)).map(([what, n]) => `${what} ${n}`).join(', ')}`)
+        counts.clear()
+        reported = t.now()
+      }
+      void current().then((is) => (is ? store.sweep('bridge/', t.now()) : 0)).catch(() => undefined) },
   }
 }
 
