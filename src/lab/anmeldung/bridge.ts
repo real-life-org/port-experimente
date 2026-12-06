@@ -124,13 +124,14 @@ export function usernameOf (did: string, name?: string): string {
 /** under which registration a row was made: its generation (`registrationOf`). A row of another
  *  generation is nobody's any more, also where the registration it was made under comes back */
 type Asked = { gen: number }
-/** `redirect`: the registered address the request named; its answers go there and nowhere else */
-type Tx = Asked & { redirect: string, binding: string, scope: string, state: string | null, nonce: string | null, challenge: string, expires: number, status: 'open' | 'done' | 'denied' | 'expired' }
+/** `redirect`: the registered address the request named; its answers go there and nowhere else. A row
+ *  written while a client had one address only carries none (`addressOf`) */
+type Tx = Asked & { redirect?: string, binding: string, scope: string, state: string | null, nonce: string | null, challenge: string, expires: number, status: 'open' | 'done' | 'denied' | 'expired' }
 /** The code of a transaction and the access token its exchange gave, in one row, named after the
  *  transaction: `code` is the hash of the code that is good now, `expires` the row's end (the code's, then
  *  the token's), `token` the hash of the access token once the code was exchanged. A code and an access
  *  token are written `<transaction>.<random>`: each names its row, so a step on it needs no look before */
-type Code = Asked & { redirect: string, code: string, scope: string, did: string, name: string | null, picture: string | null, nonce: string | null, challenge: string, codeExpires: number, expires: number, token: string | null, tokenExpires: number | null, revoked: boolean }
+type Code = Asked & { redirect?: string, code: string, scope: string, did: string, name: string | null, picture: string | null, nonce: string | null, challenge: string, codeExpires: number, expires: number, token: string | null, tokenExpires: number | null, revoked: boolean }
 const isRow = <T>(v: unknown): v is T => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 /** The claims a client gets of a person, by the one rule for both places they are given at. */
@@ -212,6 +213,14 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, registered: Promise<nu
     const input = `${b64u({ alg: 'RS256', typ: 'JWT', kid })}.${b64u(claims)}`
     return `${input}.${createSign('RSA-SHA256').update(input).sign(key).toString('base64url')}`
   }
+  /**
+   * The address a row's answers go to. A row names it; one written while a client had one address only
+   * names none, and means that one: such a row is of a generation whose registration is one address, and
+   * where it is still of the generation of now (`theirs`), that address is the one registered now. Null
+   * where a row names none and more than one is registered: no such row can be of this generation.
+   */
+  const addressOf = (row: { redirect?: string }): string | null =>
+    typeof row.redirect === 'string' ? row.redirect : cfg.redirectUris.length === 1 ? cfg.redirectUris[0]! : null
   /** the address the browser is sent back to the client with: the registered one the request named, as
    *  it was registered, character for character, with what is added after it (the registered query is not
    *  written anew: a client may compare it as text) */
@@ -239,8 +248,10 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, registered: Promise<nu
     return step<{ state: string | null, redirect: string } | null>([txKey], null, (rows, at, { theirs }) => {
       const tx = rows.get(txKey)
       if (!isRow<Tx>(tx) || !theirs(tx) || tx.binding !== binding || tx.status !== 'open') return { result: null }
+      const redirect = addressOf(tx)
+      if (redirect === null) return { result: null }
       if (tx.expires <= at) return { write: { [txKey]: { ...tx, status: 'expired' } }, result: null }
-      return { ...(deny ? { write: { [txKey]: { ...tx, status: 'denied' } } } : {}), result: { state: tx.state, redirect: tx.redirect } }
+      return { ...(deny ? { write: { [txKey]: { ...tx, status: 'denied' } } } : {}), result: { state: tx.state, redirect } }
     })
   }
   const oauth = (res: ServerResponse, status: number, error: string, more: Record<string, string> = {}): void =>
@@ -316,10 +327,12 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, registered: Promise<nu
     const ended = await step<{ state: string | null, redirect: string } | null>([txKey, codeKey], null, (rows, at, { asked, theirs }) => {
       const tx = rows.get(txKey)
       if (!isRow<Tx>(tx) || !theirs(tx) || tx.status !== 'open' || rows.has(codeKey)) return { result: null }
+      const redirect = addressOf(tx)
+      if (redirect === null) return { result: null }
       // a transaction seen run out is ended for good
       if (tx.expires <= at) return { write: { [txKey]: { ...tx, status: 'expired' } }, result: null }
-      const row: Code = { ...asked, redirect: tx.redirect, code: sha(code), scope: tx.scope, did: handed.did, name: handed.name ?? null, picture: handed.picture ?? null, nonce: tx.nonce, challenge: tx.challenge, codeExpires: at + BRIDGE_TIMES.code, expires: at + BRIDGE_TIMES.code, token: null, tokenExpires: null, revoked: false }
-      return { write: { [txKey]: { ...tx, status: 'done' }, [codeKey]: row }, result: { state: tx.state, redirect: tx.redirect } }
+      const row: Code = { ...asked, redirect, code: sha(code), scope: tx.scope, did: handed.did, name: handed.name ?? null, picture: handed.picture ?? null, nonce: tx.nonce, challenge: tx.challenge, codeExpires: at + BRIDGE_TIMES.code, expires: at + BRIDGE_TIMES.code, token: null, tokenExpires: null, revoked: false }
+      return { write: { [txKey]: { ...tx, status: 'done' }, [codeKey]: row }, result: { state: tx.state, redirect } }
     })
     return ended ? { code, state: ended.state, redirect: ended.redirect } : null
   }
@@ -346,10 +359,12 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, registered: Promise<nu
       const tx = rows.get(txKey), row = rows.get(codeKey)
       if (!isRow<Tx>(tx) || !theirs(tx) || tx.binding !== binding || tx.status !== 'done') return { result: null }
       if (!isRow<Code>(row) || !theirs(row) || row.token !== null) return { result: null }
+      const redirect = addressOf(row)
+      if (redirect === null) return { result: null }
       // a code seen run out is gone for good
       if (row.codeExpires <= at) return { write: { [codeKey]: null }, result: null }
       // whichever code was good before (two askings may overlap): this one is good from now, and no other
-      return { write: { [codeKey]: { ...row, code: sha(code) } }, result: { state: tx.state, redirect: row.redirect } }
+      return { write: { [codeKey]: { ...row, code: sha(code) } }, result: { state: tx.state, redirect } }
     })
     return led === null ? null : backWith(led.redirect, { code, state: led.state })
   }
@@ -390,7 +405,7 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, registered: Promise<nu
       // a code that is not the one good now (never made, or replaced for a browser that asked again) is none
       if (!isRow<Code>(row) || !theirs(row) || !same(row.code, sha(code))) return { result: null }
       // the address is the one this code was sent to (RFC 6749, 4.1.3), not any of the registered ones
-      if (row.redirect !== redirect) return { result: null }
+      if (addressOf(row) !== redirect) return { result: null }
       // the proof for this very code comes first: a wrong one uses nothing up and ends nothing
       if (sha256u(verifier) !== row.challenge) return { result: null }
       // exchanged before: refused, and the access token of the first exchange is good no more
@@ -573,11 +588,14 @@ export async function registrationOf (store: LoginStore, cfg: Pick<BridgeConfig,
   let gen = 0
   await store.transact([REGISTRATION], (rows): RowWrites => {
     const row = rows.get(REGISTRATION)
-    const before = isRow<{ client: string, redirects?: unknown, gen: number }>(row) && Number.isSafeInteger(row.gen) ? row : null
-    const same = before !== null && before.client === cfg.clientId && Array.isArray(before.redirects) && before.redirects.length === redirects.length && before.redirects.every((uri, n) => uri === redirects[n])
-    if (before && same) { gen = before.gen; return {} }
-    gen = (before?.gen ?? 0) + 1
-    return { [REGISTRATION]: { client: cfg.clientId, redirects, gen } }
+    const before = isRow<{ client: string, redirects?: unknown, redirect?: unknown, gen: number }>(row) && Number.isSafeInteger(row.gen) ? row : null
+    // what stood before, read as a set whichever way it was written: a list, or (by a bridge that knew
+    // one address) the one. The generation says which client and which addresses, not how they are kept
+    const stood: unknown[] | null = before === null ? null : Array.isArray(before.redirects) ? before.redirects : typeof before.redirect === 'string' ? [before.redirect] : null
+    const same = before !== null && stood !== null && before.client === cfg.clientId && stood.length === redirects.length && stood.every((uri, n) => uri === redirects[n])
+    gen = before && same ? before.gen : (before?.gen ?? 0) + 1
+    // written in the one form of now also where the generation stays
+    return before && same && Array.isArray(before.redirects) ? {} : { [REGISTRATION]: { client: cfg.clientId, redirects, gen } }
   })
   return gen
 }

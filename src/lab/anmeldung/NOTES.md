@@ -214,7 +214,10 @@ What holds:
   valid for its five minutes, and a session the client made is the client's.
 - **A transaction and a code belong to the registration they were made under.** The store keeps the
   client's id and its addresses (as a set: their order says nothing) with a generation that goes up
-  with every change of either, also when an address is added or taken away
+  with every change of either, also when an address is added or taken away. The generation says which
+  client and which addresses, not how they are kept: a store written by a bridge that knew one address
+  is read as that set of one, keeps its generation, and its rows of requests and codes (which name no
+  address) mean that one
   (`bridge/registration`), and every row carries the generation it was made under. After a change what
   was begun before makes no code and no token, at the old address or the new, also where the earlier
   registration is set again. A restart with nothing changed keeps the generation. A process that still
