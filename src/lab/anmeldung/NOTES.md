@@ -136,10 +136,19 @@ the process waits with it.
 **What is gone from the store is gone from its files.** SQLite by itself only marks the pages of a
 removed row free, and its write-ahead log keeps earlier versions of the pages it changed: a name or a
 picture would stay readable in the files long after its row ran out. The store therefore writes zeros
-over what is removed or written over (`secure_delete`), and after every sweep writes the log back and
-cuts it to nothing. Once per start the file is written anew as well, for what was removed before the
-store did this. What a sweep cannot reach is what the file system or the disk keep of blocks they freed.
-A copy of the files taken while a login is under way holds that login's rows.
+over what is removed or written over (`secure_delete`), and after every sweep tries to write the log
+back and cut it to nothing (a checkpoint). Once per start it tries to write the file anew as well, for
+what was removed before the store did this.
+
+The promise is tied to the checkpoint that comes through: **what was removed is gone from the files
+after the first sweep whose checkpoint succeeded.** A connection that reads at the moment of a sweep
+(another process that looks at the store, a backup that runs) holds the log, and it cannot be cut; the
+removed row then still stands in the log. The next sweep tries again, every minute, also where it finds
+nothing to remove. The service's own connection never reads across a sweep, so by itself every sweep
+comes through.
+
+What a sweep cannot reach is what the file system or the disk keep of blocks they freed. A copy of the
+files taken while a login is under way holds that login's rows.
 
 ## Running it
 
@@ -286,7 +295,8 @@ What holds:
   and shown by the wallet, as did:webvh knows them).
 - **No record of a request.** The bridge writes no access log: no identifier, no address, no time of its
   own. Every ten minutes in which anything happened it writes one line of counts by kind (`COUNT_EVERY_MS`:
-  logins that made a code, requests begun, refusals by their error), to stdout. An operator sees that
+  logins that made a code, requests begun, and every refusal of its own endpoints by endpoint and error:
+  a refusal is counted at the one place it is answered), to stdout. An operator sees that
   logins come through or fail and which kind of refusal there was, not who or from where. The addresses
   of senders are held in memory only, for the bounds on answers.
 - The ID tokens are signed with RS256 under a key of the bridge's own (`oidc-key.pem` beside the store,

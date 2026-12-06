@@ -215,6 +215,10 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, registered: Promise<nu
   // what happened, by kind, since the last report; in memory only
   const counts = new Map<string, number>()
   const count = (what: string): void => { counts.set(what, (counts.get(what) ?? 0) + 1) }
+  /** The one place a refusal is counted: where it is answered. `where` is the endpoint, `why` its error.
+   *  Every answer of the bridge's own endpoints that is no success goes through here (`oauth`, and the
+   *  refusals of /authorize and of the page's posts), so none is left out of the counts. */
+  const refused = (where: string, why: string): void => count(`${where} refused: ${why}`)
   let reported = t.now()
   const report = cfg.report ?? ((line: string): void => { console.log(line) })
   const page = pageOf({ name: cfg.name ?? 'Anmelden mit Web of Trust', tag: 'Anmeldung', asked: true })
@@ -265,26 +269,28 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, registered: Promise<nu
       return { ...(deny ? { write: { [txKey]: { ...tx, status: 'denied' } } } : {}), result: { state: tx.state, redirect } }
     })
   }
-  const oauth = (res: ServerResponse, status: number, error: string, more: Record<string, string> = {}): void =>
+  const oauth = (res: ServerResponse, where: 'token' | 'userinfo', status: number, error: string, more: Record<string, string> = {}): void => {
+    refused(where, error)
     t.send(res, status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', Pragma: 'no-cache', ...more }, JSON.stringify({ error }))
+  }
 
   // ── /authorize ──────────────────────────────────────────────────────────
   const authorize = async (res: ServerResponse, q: URLSearchParams): Promise<void> => {
     const one = (name: string): string | null => (q.getAll(name).length === 1 ? q.get(name) : null)
     // who asks and where the answer goes are checked first, and a fault of either stays here: nothing is
     // sent to an address that is not the registered one
-    const foreign = (): void => t.html(res, 400, '<!doctype html><html lang="de"><meta charset="utf-8"><title>Anmeldung nicht möglich</title><p>Diese Anmeldung kann hier nicht begonnen werden: Die Anfrage kommt nicht von der eingetragenen Stelle.</p>', t.NO_STORE)
+    const foreign = (why: 'not the client' | 'registration changed'): void => { refused('authorize', why); t.html(res, 400, '<!doctype html><html lang="de"><meta charset="utf-8"><title>Anmeldung nicht möglich</title><p>Diese Anmeldung kann hier nicht begonnen werden: Die Anfrage kommt nicht von der eingetragenen Stelle.</p>', t.NO_STORE) }
     // (the address is one of the registered ones, as text: nothing is mended or read anew here)
     const to = one('redirect_uri')
-    if (one('client_id') !== cfg.clientId || to === null || !cfg.redirectUris.includes(to)) { count('authorize refused: not the client'); foreign(); return }
+    if (one('client_id') !== cfg.clientId || to === null || !cfg.redirectUris.includes(to)) { foreign('not the client'); return }
     // and the address is the registered one only while the store holds this registration: before anything
     // is sent there, whatever the answer. Where the store cannot say, nothing is sent there either
     let registeredNow: boolean
-    const unavailable = (): void => t.html(res, 503, '<!doctype html><html lang="de"><meta charset="utf-8"><title>Anmeldung nicht möglich</title><p>Die Anmeldung ist gerade nicht möglich. Versuche es gleich noch einmal.</p>', t.NO_STORE)
+    const unavailable = (): void => { refused('authorize', 'store fault'); t.html(res, 503, '<!doctype html><html lang="de"><meta charset="utf-8"><title>Anmeldung nicht möglich</title><p>Die Anmeldung ist gerade nicht möglich. Versuche es gleich noch einmal.</p>', t.NO_STORE) }
     try { registeredNow = await current() } catch { unavailable(); return }
-    if (!registeredNow) { foreign(); return }
+    if (!registeredNow) { foreign('registration changed'); return }
     const state = q.has('state') ? one('state') : null
-    const refuse = (error: string): void => { count(`authorize refused: ${error}`); t.send(res, 303, { Location: backWith(to, { error, state: state !== null && state.length <= STATE_MAX ? state : null }), ...t.NO_STORE }) }
+    const refuse = (error: string): void => { refused('authorize', error); t.send(res, 303, { Location: backWith(to, { error, state: state !== null && state.length <= STATE_MAX ? state : null }), ...t.NO_STORE }) }
     if (q.has('state') && (state === null || state.length > STATE_MAX)) { refuse('invalid_request'); return }
     if (one('response_type') !== 'code') { refuse('unsupported_response_type'); return }
     const wanted = (one('scope') ?? '').split(' ')
@@ -315,7 +321,7 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, registered: Promise<nu
       })
     } catch { began = 'failed' }
     // the store holds another registration by now: this address is the registered one no more
-    if (began === 'stale') { foreign(); return }
+    if (began === 'stale') { foreign('registration changed'); return }
     // the client is known and its address was the registered one a moment ago: a fault of the store is
     // told there, with the state
     // (where the store still holds this registration: asked again, because the fault came after the look)
@@ -383,7 +389,7 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, registered: Promise<nu
 
   // ── /token ──────────────────────────────────────────────────────────────
   const token = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
-    if ((req.headers['content-type'] ?? '').split(';')[0]!.trim().toLowerCase() !== 'application/x-www-form-urlencoded') { oauth(res, 400, 'invalid_request'); return }
+    if ((req.headers['content-type'] ?? '').split(';')[0]!.trim().toLowerCase() !== 'application/x-www-form-urlencoded') { oauth(res, 'token', 400, 'invalid_request'); return }
     // the client, by client_secret_basic. RFC 6749 (2.3.1) form-encodes both parts before the base64;
     // clients in the field (Authentik among them) send them as they are. Both readings are taken, each
     // compared whole: what is sent as it is, and what is sent form-encoded
@@ -397,15 +403,15 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, registered: Promise<nu
       const coded = same(formDecoded(id ?? '') ?? '', cfg.clientId) && same(formDecoded(secret) ?? '', cfg.clientSecret)
       known = rest.length > 0 && (plain || coded)
     }
-    if (!known) { count('token refused: invalid_client'); oauth(res, 401, 'invalid_client', { 'WWW-Authenticate': 'Basic realm="token"' }); return }
+    if (!known) { oauth(res, 'token', 401, 'invalid_client', { 'WWW-Authenticate': 'Basic realm="token"' }); return }
     const body = await t.bodyOf(req, 8192)
-    if ('error' in body) { res.on('finish', () => req.destroy()); oauth(res, body.error, 'invalid_request', { Connection: 'close' }); return }
+    if ('error' in body) { res.on('finish', () => req.destroy()); oauth(res, 'token', body.error, 'invalid_request', { Connection: 'close' }); return }
     const form = new URLSearchParams(body.text)
     const one = (name: string): string | null => (form.getAll(name).length === 1 ? form.get(name) : null)
-    if (one('grant_type') !== 'authorization_code') { oauth(res, 400, 'unsupported_grant_type'); return }
+    if (one('grant_type') !== 'authorization_code') { oauth(res, 'token', 400, 'unsupported_grant_type'); return }
     const code = one('code'), verifier = one('code_verifier')
     const named = NAMED.exec(code ?? '')
-    if (code === null || named === null || verifier === null || !PKCE.test(verifier)) { oauth(res, 400, 'invalid_grant'); return }
+    if (code === null || named === null || verifier === null || !PKCE.test(verifier)) { oauth(res, 'token', 400, 'invalid_grant'); return }
     const redirect = one('redirect_uri')
 
     const codeKey = rowOf('code', named[1]!)
@@ -427,7 +433,7 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, registered: Promise<nu
       const tokenExpires = at + BRIDGE_TIMES.token
       return { write: { [codeKey]: { ...row, token: sha(access), tokenExpires, expires: tokenExpires } }, result: row }
     })
-    if (row === null) { count('token refused: invalid_grant'); oauth(res, 400, 'invalid_grant'); return }
+    if (row === null) { oauth(res, 'token', 400, 'invalid_grant'); return }
     count('token given')
     const iat = Math.floor(t.now() / 1000)
     const idToken = sign({ iss: issuer, aud: cfg.clientId, iat, exp: iat + BRIDGE_TIMES.token / 1000, ...(row.nonce !== null ? { nonce: row.nonce } : {}), ...claimsOf(row) })
@@ -438,7 +444,7 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, registered: Promise<nu
   // ── /userinfo ───────────────────────────────────────────────────────────
   const userinfo = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const bearer = /^[Bb][Ee][Aa][Rr][Ee][Rr] ([A-Za-z0-9_-]{1,64})\.([A-Za-z0-9_-]{44})$/.exec(req.headers.authorization ?? '')
-    const refuse = (): void => oauth(res, 401, 'invalid_token', { 'WWW-Authenticate': 'Bearer error="invalid_token"' })
+    const refuse = (): void => oauth(res, 'userinfo', 401, 'invalid_token', { 'WWW-Authenticate': 'Bearer error="invalid_token"' })
     if (!bearer) { refuse(); return }
     const codeKey = rowOf('code', bearer[1]!)
     // one step, also here: a token seen after its time is ended in its row before that is answered
@@ -448,7 +454,7 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, registered: Promise<nu
       if (row.tokenExpires <= at) return { write: { [codeKey]: { ...row, revoked: true } }, result: null }
       return { result: claimsOf(row) }
     })
-    if (claims === null) { count('userinfo refused'); refuse(); return }
+    if (claims === null) { refuse(); return }
     count('userinfo given')
     t.send(res, 200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', Pragma: 'no-cache' }, JSON.stringify(claims))
   }
@@ -479,7 +485,7 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, registered: Promise<nu
     // an attempt is begun for a transaction this browser holds, and for nothing else
     begin: async (req, res, form) => {
       const id = form.get('t') ?? ''
-      if (await onOpen(req, id, false) === null) { t.json(res, 409, { error: 'over' }); return 'refused' }
+      if (await onOpen(req, id, false) === null) { refused('attempt', 'over'); t.json(res, 409, { error: 'over' }); return 'refused' }
       return { belongs: id }
     },
     // The attempt is linked to its transaction in one step with the look whether that one is still open
@@ -540,28 +546,28 @@ export function bridgeFront (cfg: BridgeConfig, t: Tools, registered: Promise<nu
       if (req.method === 'GET' && path === '/jwks') { t.send(res, 200, open, jwks); return true }
       if (path === '/authorize') {
         if (req.method === 'GET') { await authorize(res, url.searchParams); return true }
-        if (req.method !== 'POST' || (req.headers['content-type'] ?? '').split(';')[0]!.trim().toLowerCase() !== 'application/x-www-form-urlencoded') { t.send(res, 405, { Allow: 'GET, POST', ...t.NO_STORE }); return true }
+        if (req.method !== 'POST' || (req.headers['content-type'] ?? '').split(';')[0]!.trim().toLowerCase() !== 'application/x-www-form-urlencoded') { refused('authorize', 'method'); t.send(res, 405, { Allow: 'GET, POST', ...t.NO_STORE }); return true }
         const body = await t.bodyOf(req, 8192)
-        if ('error' in body) { res.on('finish', () => req.destroy()); t.send(res, body.error, { Connection: 'close', ...t.NO_STORE }); return true }
+        if ('error' in body) { refused('authorize', 'body'); res.on('finish', () => req.destroy()); t.send(res, body.error, { Connection: 'close', ...t.NO_STORE }); return true }
         await authorize(res, new URLSearchParams(body.text))
         return true
       }
       if (path === '/token') {
-        if (req.method !== 'POST') { t.send(res, 405, { Allow: 'POST', ...t.NO_STORE }); return true }
+        if (req.method !== 'POST') { refused('token', 'method'); t.send(res, 405, { Allow: 'POST', ...t.NO_STORE }); return true }
         await token(req, res)
         return true
       }
       if (path === '/userinfo') {
-        if (req.method !== 'GET' && req.method !== 'POST') { t.send(res, 405, { Allow: 'GET, POST', ...t.NO_STORE }); return true }
+        if (req.method !== 'GET' && req.method !== 'POST') { refused('userinfo', 'method'); t.send(res, 405, { Allow: 'GET, POST', ...t.NO_STORE }); return true }
         await userinfo(req, res)
         return true
       }
       if (req.method === 'POST' && path === '/abbrechen-anmeldung') {
         const form = await t.ownPost(req, res)
-        if (form === null) { t.json(res, 403, { error: 'forbidden' }); return true }
+        if (form === null) { refused('giving up', 'forbidden'); t.json(res, 403, { error: 'forbidden' }); return true }
         const id = form.get('t') ?? ''
         const denied = await onOpen(req, id, true)
-        if (denied === null) { t.json(res, 409, { error: 'over' }); return true }
+        if (denied === null) { refused('giving up', 'over'); t.json(res, 409, { error: 'over' }); return true }
         count('request given up')
         t.json(res, 200, { weiter: backWith(denied.redirect, { error: 'access_denied', state: denied.state }) }, { 'Set-Cookie': [t.cookie(TX + id, '', 0)] })
         return true

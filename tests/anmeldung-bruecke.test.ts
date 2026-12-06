@@ -1181,19 +1181,39 @@ test('the bridge says what it did in counts by kind, every ten minutes where the
   const code = codeOf((await (await m.b.get(`/status?vorgang=${start.vorgang}&t=${r.t}`)).json() as { weiter: string }).weiter, r.state)
   const { access_token: token } = await (await exchange(code, r.verifier, { base: m.base })).json() as { access_token: string }
   expect((await userinfo(token, m.base)).status).toBe(200)
-  await m.b.get(request({ prompt: 'none' }).url)
-  await m.b.get(request({ client_id: 'another' }).url)
+  // every answer of the bridge's own endpoints that is no success, each kind of it: the test keeps its own
+  // tally of the answers it got, and the bridge's counts must come to the same
+  const got: Record<string, number> = {}
+  const refusal = async (what: string, answer: Promise<Response>, status: number): Promise<void> => { expect((await answer).status, what).toBe(status); got[what] = (got[what] ?? 0) + 1 }
+  await refusal('authorize refused: login_required', m.b.get(request({ prompt: 'none' }).url), 303)
+  await refusal('authorize refused: not the client', m.b.get(request({ client_id: 'another' }).url), 400)
+  await refusal('authorize refused: method', fetch(`${m.base}/authorize`, { method: 'PUT' }), 405)
   const given = await begun(m.b)
-  await m.b.post('/abbrechen-anmeldung', { t: given.t })
-  await exchange(code, r.verifier, { base: m.base, auth: basic(CLIENT.id, 'd'.repeat(40)) })
-  await exchange(`${r.t}.${'A'.repeat(44)}`, r.verifier, { base: m.base })
-  await userinfo(`${r.t}.${'A'.repeat(44)}`, m.base)
+  expect((await m.b.post('/abbrechen-anmeldung', { t: given.t })).status).toBe(200)
+  await refusal('giving up refused: over', m.b.post('/abbrechen-anmeldung', { t: given.t }), 409)
+  await refusal('giving up refused: forbidden', m.b.post('/abbrechen-anmeldung', { t: given.t }, 'https://anderswo.example'), 403)
+  await refusal('attempt refused: over', m.b.post('/start', { geraet: 'anderes', t: given.t }), 409)
+  await refusal('token refused: invalid_client', exchange(code, r.verifier, { base: m.base, auth: basic(CLIENT.id, 'd'.repeat(40)) }), 401)
+  await refusal('token refused: invalid_client', exchange(code, r.verifier, { base: m.base, auth: null }), 401)
+  await refusal('token refused: invalid_grant', exchange(`${r.t}.${'A'.repeat(44)}`, r.verifier, { base: m.base }), 400)
+  await refusal('token refused: invalid_grant', exchange('no-code', r.verifier, { base: m.base }), 400)
+  await refusal('token refused: unsupported_grant_type', exchange(code, r.verifier, { base: m.base, form: { grant_type: 'refresh_token' } }), 400)
+  await refusal('token refused: invalid_request', fetch(`${m.base}/token`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: basic() }, body: '{}' }), 400)
+  await refusal('token refused: method', fetch(`${m.base}/token`), 405)
+  // a token that is none, one that is no token at all, and no header: each is a refusal, and each is counted
+  await refusal('userinfo refused: invalid_token', userinfo(`${r.t}.${'A'.repeat(44)}`, m.base), 401)
+  await refusal('userinfo refused: invalid_token', userinfo('x', m.base), 401)
+  await refusal('userinfo refused: invalid_token', fetch(`${m.base}/userinfo`), 401)
+  await refusal('userinfo refused: method', fetch(`${m.base}/userinfo`, { method: 'DELETE' }), 405)
   // nothing is said before the time is up
   await new Promise((done) => setTimeout(done, 120))
   expect(m.at.lines).toEqual([])
   m.at.now += 600_000
   const line = await said()
-  expect(line).toBe('Brücke, letzte 10 min: authorize begun 2, authorize refused: login_required 1, authorize refused: not the client 1, login: code made 1, request given up 1, token given 1, token refused: invalid_client 1, token refused: invalid_grant 1, userinfo given 1, userinfo refused 1')
+  expect(line.startsWith('Brücke, letzte 10 min: ')).toBe(true)
+  const counted = Object.fromEntries(line.slice('Brücke, letzte 10 min: '.length).split(', ').map((part) => { const at = part.lastIndexOf(' '); return [part.slice(0, at), Number(part.slice(at + 1))] }))
+  expect(counted).toEqual({ ...got, 'authorize begun': 2, 'login: code made': 1, 'request given up': 1, 'token given': 1, 'userinfo given': 1 })
+  expect(Object.keys(counted)).toEqual(Object.keys(counted).slice().sort())
   // no identifier, no name, no name of a request, no state, no code in it
   const [held] = await w.logins()
   for (const none of [held!.identifier, 'ZAEHL-MARKE', r.t, r.state, code, 'did:']) expect(line.includes(none), none).toBe(false)
