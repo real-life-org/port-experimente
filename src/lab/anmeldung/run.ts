@@ -43,7 +43,8 @@ export async function init (env: Env): Promise<string> {
 // ── the bridge (bridge.ts) ─────────────────────────────────────────────────
 //   OIDC_CLIENT_ID            the one client's id
 //   OIDC_CLIENT_SECRET_FILE   the file with the client's secret (one line)
-//   OIDC_REDIRECT_URI         the one address a code goes to
+//   OIDC_REDIRECT_URI         the address a code goes to; several, apart by blanks, where the client is
+//                             reached under several names (a request names one of them)
 //   BRIDGE_NAME               the name the page shows (optional)
 //   BRIDGE_LIMIT              how many requests are begun in ten minutes (optional)
 // The key the ID tokens are signed with lives beside the store (`oidc-key.pem`), made by `initBridge`.
@@ -53,9 +54,10 @@ export const oidcKeyPathOf = (dir: string): string => `${dir.replace(/\/+$/, '')
  *  the client, its secret and the signing key are there. */
 export async function mainBridge (env: Env): Promise<{ server: Server, port: number, close: () => Promise<void> }> {
   const publicOrigin = env.PUBLIC_ORIGIN, did = env.SERVICE_DID, secretFile = env.SECRET_FILE
-  const clientId = env.OIDC_CLIENT_ID, clientSecretFile = env.OIDC_CLIENT_SECRET_FILE, redirectUri = env.OIDC_REDIRECT_URI
+  const clientId = env.OIDC_CLIENT_ID, clientSecretFile = env.OIDC_CLIENT_SECRET_FILE
+  const redirectUris = (env.OIDC_REDIRECT_URI ?? '').split(/\s+/).filter((uri) => uri !== '')
   if (!publicOrigin || !did || !secretFile) throw new Error('PUBLIC_ORIGIN, SERVICE_DID and SECRET_FILE are required')
-  if (!clientId || !clientSecretFile || !redirectUri) throw new Error('OIDC_CLIENT_ID, OIDC_CLIENT_SECRET_FILE and OIDC_REDIRECT_URI are required')
+  if (!clientId || !clientSecretFile || redirectUris.length === 0) throw new Error('OIDC_CLIENT_ID, OIDC_CLIENT_SECRET_FILE and OIDC_REDIRECT_URI are required')
   const dir = env.DATA_DIR ?? '/data'
   const clientSecret = readFileSync(clientSecretFile, 'utf8').trim()
   if (clientSecret.length < 32) throw new Error('the client secret file holds fewer than 32 characters')
@@ -66,7 +68,7 @@ export async function mainBridge (env: Env): Promise<{ server: Server, port: num
   try {
     const { server, port } = await serveBridge(
       { service: opened.service, publicOrigin, port: Number(env.PORT ?? 8080), host: env.HOST ?? '0.0.0.0', clientAddress: 'forwarded' },
-      { clientId, clientSecret, redirectUri, signingKeyPem, store: opened.store, ...(env.BRIDGE_NAME ? { name: env.BRIDGE_NAME } : {}), ...(limit !== undefined ? { limit } : {}) },
+      { clientId, clientSecret, redirectUris, signingKeyPem, store: opened.store, ...(env.BRIDGE_NAME ? { name: env.BRIDGE_NAME } : {}), ...(limit !== undefined ? { limit } : {}) },
     )
     let closing: Promise<void> | null = null
     const close = (): Promise<void> => (closing ??= new Promise<void>((done) => { server.close(() => { opened.close(); done() }); server.closeAllConnections() }))
