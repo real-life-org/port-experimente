@@ -117,7 +117,7 @@ export function build (): Trace[] {
       { fetchProbe: 't2', on: 'a1' }, { fetchProbe: 't3', on: 'a1' },
       { fetchMapping: 't1+t2', on: 'b1' }, { fetchMapping: 't2+t3', on: 'b1' }, { fetchMapping: 't1+t2', on: 'a1' }, { fetchMapping: 't2+t3', on: 'a1' },
     ]),
-    traceOf('fresh-ones-first', 'Two people share a tuple and meet twice more before anything is read. The two fresh tuples are joined first, by the pair of them; only then the mappings that join each to the old tuple arrive. Two grown relationships are joined by a pair: one relationship of all three, whichever pair came first.', { tuples: ['t1', 't2', 't3'], single: true }, [
+    traceOf('fresh-ones-first', 'Two people share a tuple and meet twice more before anything is read. The two fresh tuples are joined first, by the pair of them; only then the mappings that join them to the old tuple arrive. A relationship of two tuples is joined with the old one: one relationship of all three.', { tuples: ['t1', 't2', 't3'], single: true }, [
       { open: 't1', on: 'a1' }, { open: 't1', on: 'b1' }, { fetchProbe: 't1', on: 'a1' }, { fetchProbe: 't1', on: 'b1' },
       { open: 't2', on: 'a1' }, { open: 't2', on: 'b1' }, { open: 't3', on: 'a1' }, { open: 't3', on: 'b1' },
       { fetchProbe: 't3', on: 'a1' }, { fetchProbe: 't3', on: 'b1' },

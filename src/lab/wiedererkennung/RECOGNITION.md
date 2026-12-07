@@ -244,7 +244,9 @@ replayed under that rank.
 The library is measured under its own name here (`rltp-wiedererkennung`);
 the other test benches keep the version they document.
 
-The outcome is the same under both ceremonies:
+At rest the relationships and their heads are the same under both
+ceremonies. Who owes a mapping, at a step and where a run ends with
+mappings still owed, differs between them (`lib-run.expected.json`):
 
 | Trace | Library |
 |---|---|
