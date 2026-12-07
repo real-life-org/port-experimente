@@ -238,8 +238,10 @@ tuples, the head of each, and the pairs a mapping is still owed over.
 A run has one rank, the trace's. The holders draw their random values from
 a fixed generator, and the run takes the first drawing under which the
 record anchors of the tuples the library makes stand in the trace's order
-(R9). The rule's candidates, heads and owed pairs all come from the trace
-replayed under that rank.
+(R9), compared name by name for the tuples the trace opens on both sides.
+The rule's candidates, heads and owed pairs are read from the rule's own
+state after each step of the trace replayed under that rank, a sync
+included; a tuple the trace opens and the library does not is reported.
 
 The library is measured under its own name here (`rltp-wiedererkennung`);
 the other test benches keep the version they document.

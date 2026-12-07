@@ -226,6 +226,33 @@
           }
         },
         {
+          "step": 7,
+          "library": {
+            "a": {
+              "relationships": "t1 t2",
+              "heads": "t1 t2",
+              "owed": ""
+            },
+            "b": {
+              "relationships": "t1 t2",
+              "heads": "t1 t2",
+              "owed": ""
+            }
+          },
+          "rule": {
+            "a": {
+              "relationships": "t1 t2",
+              "heads": "t1 t2",
+              "owed": "t1+t2"
+            },
+            "b": {
+              "relationships": "t1 t2",
+              "heads": "t1 t2",
+              "owed": ""
+            }
+          }
+        },
+        {
           "step": 8,
           "library": {
             "a": {
@@ -307,7 +334,61 @@
           }
         },
         {
+          "step": 11,
+          "library": {
+            "a": {
+              "relationships": "t1 t2",
+              "heads": "t1 t2",
+              "owed": ""
+            },
+            "b": {
+              "relationships": "t1 t2",
+              "heads": "t1 t2",
+              "owed": ""
+            }
+          },
+          "rule": {
+            "a": {
+              "relationships": "t1+t2",
+              "heads": "t2",
+              "owed": "t1+t2"
+            },
+            "b": {
+              "relationships": "t1 t2",
+              "heads": "t1 t2",
+              "owed": ""
+            }
+          }
+        },
+        {
           "step": 12,
+          "library": {
+            "a": {
+              "relationships": "t1 t2",
+              "heads": "t1 t2",
+              "owed": ""
+            },
+            "b": {
+              "relationships": "t1 t2",
+              "heads": "t1 t2",
+              "owed": ""
+            }
+          },
+          "rule": {
+            "a": {
+              "relationships": "t1+t2",
+              "heads": "t2",
+              "owed": ""
+            },
+            "b": {
+              "relationships": "t1+t2",
+              "heads": "t2",
+              "owed": ""
+            }
+          }
+        },
+        {
+          "step": 13,
           "library": {
             "a": {
               "relationships": "t1 t2",
@@ -337,10 +418,13 @@
       "holdsDifferAt": [
         5,
         6,
+        7,
         8,
         9,
         10,
-        12
+        11,
+        12,
+        13
       ],
       "atRest": {
         "library": {
@@ -1273,6 +1357,33 @@
           }
         },
         {
+          "step": 7,
+          "library": {
+            "a": {
+              "relationships": "t1 t2",
+              "heads": "t1 t2",
+              "owed": "t1+t2"
+            },
+            "b": {
+              "relationships": "t1 t2",
+              "heads": "t1 t2",
+              "owed": ""
+            }
+          },
+          "rule": {
+            "a": {
+              "relationships": "t1 t2",
+              "heads": "t1 t2",
+              "owed": "t1+t2"
+            },
+            "b": {
+              "relationships": "t1 t2",
+              "heads": "t1 t2",
+              "owed": ""
+            }
+          }
+        },
+        {
           "step": 8,
           "library": {
             "a": {
@@ -1354,7 +1465,61 @@
           }
         },
         {
+          "step": 11,
+          "library": {
+            "a": {
+              "relationships": "t1+t2",
+              "heads": "t2",
+              "owed": ""
+            },
+            "b": {
+              "relationships": "t1 t2",
+              "heads": "t1 t2",
+              "owed": "t1+t2"
+            }
+          },
+          "rule": {
+            "a": {
+              "relationships": "t1+t2",
+              "heads": "t1",
+              "owed": "t1+t2"
+            },
+            "b": {
+              "relationships": "t1 t2",
+              "heads": "t1 t2",
+              "owed": ""
+            }
+          }
+        },
+        {
           "step": 12,
+          "library": {
+            "a": {
+              "relationships": "t1+t2",
+              "heads": "t2",
+              "owed": ""
+            },
+            "b": {
+              "relationships": "t1+t2",
+              "heads": "t2",
+              "owed": "t1+t2"
+            }
+          },
+          "rule": {
+            "a": {
+              "relationships": "t1+t2",
+              "heads": "t1",
+              "owed": ""
+            },
+            "b": {
+              "relationships": "t1+t2",
+              "heads": "t1",
+              "owed": ""
+            }
+          }
+        },
+        {
+          "step": 13,
           "library": {
             "a": {
               "relationships": "t1+t2",
@@ -1383,7 +1548,9 @@
       ],
       "holdsDifferAt": [
         10,
-        12
+        11,
+        12,
+        13
       ],
       "atRest": {
         "library": {
@@ -1643,6 +1810,33 @@
           }
         },
         {
+          "step": 7,
+          "library": {
+            "a": {
+              "relationships": "t1 t2",
+              "heads": "t1 t2",
+              "owed": "t1+t2"
+            },
+            "b": {
+              "relationships": "t1 t2",
+              "heads": "t1 t2",
+              "owed": ""
+            }
+          },
+          "rule": {
+            "a": {
+              "relationships": "t1 t2",
+              "heads": "t1 t2",
+              "owed": "t1+t2"
+            },
+            "b": {
+              "relationships": "t1 t2",
+              "heads": "t1 t2",
+              "owed": ""
+            }
+          }
+        },
+        {
           "step": 8,
           "library": {
             "a": {
@@ -1724,7 +1918,61 @@
           }
         },
         {
+          "step": 11,
+          "library": {
+            "a": {
+              "relationships": "t1+t2",
+              "heads": "t2",
+              "owed": "t1+t2"
+            },
+            "b": {
+              "relationships": "t1 t2",
+              "heads": "t1 t2",
+              "owed": "t1+t2"
+            }
+          },
+          "rule": {
+            "a": {
+              "relationships": "t1+t2",
+              "heads": "t2",
+              "owed": "t1+t2"
+            },
+            "b": {
+              "relationships": "t1 t2",
+              "heads": "t1 t2",
+              "owed": ""
+            }
+          }
+        },
+        {
           "step": 12,
+          "library": {
+            "a": {
+              "relationships": "t1+t2",
+              "heads": "t2",
+              "owed": "t1+t2"
+            },
+            "b": {
+              "relationships": "t1+t2",
+              "heads": "t2",
+              "owed": ""
+            }
+          },
+          "rule": {
+            "a": {
+              "relationships": "t1+t2",
+              "heads": "t2",
+              "owed": ""
+            },
+            "b": {
+              "relationships": "t1+t2",
+              "heads": "t2",
+              "owed": ""
+            }
+          }
+        },
+        {
+          "step": 13,
           "library": {
             "a": {
               "relationships": "t1+t2",
@@ -1753,7 +2001,9 @@
       ],
       "holdsDifferAt": [
         10,
-        12
+        11,
+        12,
+        13
       ],
       "atRest": {
         "library": {
@@ -2703,6 +2953,33 @@
           }
         },
         {
+          "step": 7,
+          "library": {
+            "a": {
+              "relationships": "t1 t2",
+              "heads": "t1 t2",
+              "owed": ""
+            },
+            "b": {
+              "relationships": "t1 t2",
+              "heads": "t1 t2",
+              "owed": ""
+            }
+          },
+          "rule": {
+            "a": {
+              "relationships": "t1 t2",
+              "heads": "t1 t2",
+              "owed": "t1+t2"
+            },
+            "b": {
+              "relationships": "t1 t2",
+              "heads": "t1 t2",
+              "owed": ""
+            }
+          }
+        },
+        {
           "step": 8,
           "library": {
             "a": {
@@ -2784,7 +3061,61 @@
           }
         },
         {
+          "step": 11,
+          "library": {
+            "a": {
+              "relationships": "t1 t2",
+              "heads": "t1 t2",
+              "owed": ""
+            },
+            "b": {
+              "relationships": "t1 t2",
+              "heads": "t1 t2",
+              "owed": ""
+            }
+          },
+          "rule": {
+            "a": {
+              "relationships": "t1+t2",
+              "heads": "t2",
+              "owed": "t1+t2"
+            },
+            "b": {
+              "relationships": "t1 t2",
+              "heads": "t1 t2",
+              "owed": ""
+            }
+          }
+        },
+        {
           "step": 12,
+          "library": {
+            "a": {
+              "relationships": "t1 t2",
+              "heads": "t1 t2",
+              "owed": ""
+            },
+            "b": {
+              "relationships": "t1 t2",
+              "heads": "t1 t2",
+              "owed": ""
+            }
+          },
+          "rule": {
+            "a": {
+              "relationships": "t1+t2",
+              "heads": "t2",
+              "owed": ""
+            },
+            "b": {
+              "relationships": "t1+t2",
+              "heads": "t2",
+              "owed": ""
+            }
+          }
+        },
+        {
+          "step": 13,
           "library": {
             "a": {
               "relationships": "t1 t2",
@@ -2814,10 +3145,13 @@
       "holdsDifferAt": [
         5,
         6,
+        7,
         8,
         9,
         10,
-        12
+        11,
+        12,
+        13
       ],
       "atRest": {
         "library": {
@@ -3750,6 +4084,33 @@
           }
         },
         {
+          "step": 7,
+          "library": {
+            "a": {
+              "relationships": "t1 t2",
+              "heads": "t1 t2",
+              "owed": "t1+t2"
+            },
+            "b": {
+              "relationships": "t1 t2",
+              "heads": "t1 t2",
+              "owed": ""
+            }
+          },
+          "rule": {
+            "a": {
+              "relationships": "t1 t2",
+              "heads": "t1 t2",
+              "owed": "t1+t2"
+            },
+            "b": {
+              "relationships": "t1 t2",
+              "heads": "t1 t2",
+              "owed": ""
+            }
+          }
+        },
+        {
           "step": 8,
           "library": {
             "a": {
@@ -3831,7 +4192,61 @@
           }
         },
         {
+          "step": 11,
+          "library": {
+            "a": {
+              "relationships": "t1+t2",
+              "heads": "t2",
+              "owed": "t1+t2"
+            },
+            "b": {
+              "relationships": "t1 t2",
+              "heads": "t1 t2",
+              "owed": "t1+t2"
+            }
+          },
+          "rule": {
+            "a": {
+              "relationships": "t1+t2",
+              "heads": "t1",
+              "owed": "t1+t2"
+            },
+            "b": {
+              "relationships": "t1 t2",
+              "heads": "t1 t2",
+              "owed": ""
+            }
+          }
+        },
+        {
           "step": 12,
+          "library": {
+            "a": {
+              "relationships": "t1+t2",
+              "heads": "t2",
+              "owed": "t1+t2"
+            },
+            "b": {
+              "relationships": "t1+t2",
+              "heads": "t2",
+              "owed": ""
+            }
+          },
+          "rule": {
+            "a": {
+              "relationships": "t1+t2",
+              "heads": "t1",
+              "owed": ""
+            },
+            "b": {
+              "relationships": "t1+t2",
+              "heads": "t1",
+              "owed": ""
+            }
+          }
+        },
+        {
+          "step": 13,
           "library": {
             "a": {
               "relationships": "t1+t2",
@@ -3860,7 +4275,9 @@
       ],
       "holdsDifferAt": [
         10,
-        12
+        11,
+        12,
+        13
       ],
       "atRest": {
         "library": {
@@ -4120,6 +4537,33 @@
           }
         },
         {
+          "step": 7,
+          "library": {
+            "a": {
+              "relationships": "t1 t2",
+              "heads": "t1 t2",
+              "owed": "t1+t2"
+            },
+            "b": {
+              "relationships": "t1 t2",
+              "heads": "t1 t2",
+              "owed": ""
+            }
+          },
+          "rule": {
+            "a": {
+              "relationships": "t1 t2",
+              "heads": "t1 t2",
+              "owed": "t1+t2"
+            },
+            "b": {
+              "relationships": "t1 t2",
+              "heads": "t1 t2",
+              "owed": ""
+            }
+          }
+        },
+        {
           "step": 8,
           "library": {
             "a": {
@@ -4201,7 +4645,61 @@
           }
         },
         {
+          "step": 11,
+          "library": {
+            "a": {
+              "relationships": "t1+t2",
+              "heads": "t2",
+              "owed": ""
+            },
+            "b": {
+              "relationships": "t1 t2",
+              "heads": "t1 t2",
+              "owed": "t1+t2"
+            }
+          },
+          "rule": {
+            "a": {
+              "relationships": "t1+t2",
+              "heads": "t2",
+              "owed": "t1+t2"
+            },
+            "b": {
+              "relationships": "t1 t2",
+              "heads": "t1 t2",
+              "owed": ""
+            }
+          }
+        },
+        {
           "step": 12,
+          "library": {
+            "a": {
+              "relationships": "t1+t2",
+              "heads": "t2",
+              "owed": ""
+            },
+            "b": {
+              "relationships": "t1+t2",
+              "heads": "t2",
+              "owed": "t1+t2"
+            }
+          },
+          "rule": {
+            "a": {
+              "relationships": "t1+t2",
+              "heads": "t2",
+              "owed": ""
+            },
+            "b": {
+              "relationships": "t1+t2",
+              "heads": "t2",
+              "owed": ""
+            }
+          }
+        },
+        {
+          "step": 13,
           "library": {
             "a": {
               "relationships": "t1+t2",
@@ -4230,7 +4728,9 @@
       ],
       "holdsDifferAt": [
         10,
-        12
+        11,
+        12,
+        13
       ],
       "atRest": {
         "library": {
