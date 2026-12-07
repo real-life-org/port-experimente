@@ -82,11 +82,14 @@ importers:
         specifier: 1.5.4
         version: 1.5.4
       rltp-lib:
-        specifier: npm:@real-life/trust-protocol@0.40.3
-        version: '@real-life/trust-protocol@0.40.3'
+        specifier: npm:@real-life/trust-protocol@0.22.0
+        version: '@real-life/trust-protocol@0.22.0'
       rltp-login:
         specifier: npm:@real-life/trust-protocol@0.40.0
         version: '@real-life/trust-protocol@0.40.0'
+      rltp-wiedererkennung:
+        specifier: npm:@real-life/trust-protocol@0.40.3
+        version: '@real-life/trust-protocol@0.40.3'
       typescript:
         specifier: ~5.7.2
         version: 5.7.3
@@ -675,6 +678,10 @@ packages:
 
   '@pinojs/redact@0.4.0':
     resolution: {integrity: sha512-k2ENnmBugE/rzQfEcdWHcCY+/FM3VLzH9cYEsbdsoqrvzAKRhUZeRNhAZvB8OitQJ1TBed3yqWtdjzS6wJKBwg==}
+
+  '@real-life/trust-protocol@0.22.0':
+    resolution: {integrity: sha512-Eq6MonVwvpt3JimwZkNAp1FBU5R+PuH6FgWA6kT/KZ1Xg3cB3klWpoPVnNQXm5pXlnObaiZR7oJsf270DpFCkg==}
+    engines: {node: '>=20'}
 
   '@real-life/trust-protocol@0.3.2':
     resolution: {integrity: sha512-o9VLt+6pOu10O36sNe8VWDi6dmOyAGPtLcP4sAm99z7WVjr3I4qu5hpBVpUzpprTjabDNrtMCi1R5h3NRtJehg==}
@@ -2586,6 +2593,8 @@ snapshots:
       '@noble/hashes': 2.4.0
 
   '@pinojs/redact@0.4.0': {}
+
+  '@real-life/trust-protocol@0.22.0': {}
 
   '@real-life/trust-protocol@0.3.2': {}
 

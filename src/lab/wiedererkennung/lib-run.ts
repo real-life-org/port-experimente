@@ -33,8 +33,8 @@
 // at that step, so a mapping that takes effect later than its step shows.
 // Type
 // checking is off: the library's results are read loosely here.
-import { seedKeys, createHolder } from 'rltp-lib'
-import { InMemoryStore } from 'rltp-lib/testing'
+import { seedKeys, createHolder } from 'rltp-wiedererkennung'
+import { InMemoryStore } from 'rltp-wiedererkennung/testing'
 import { otherPerson, pairOf, relationships as groups, rule, start, type Device, type Event, type Person } from './rule'
 import type { Trace } from './traces'
 
@@ -47,11 +47,12 @@ const BUNDLE = 'https://real-life.org/trust-tasks/spec/encounter-bundle/0.1'
 export type Holds = { relationships: string, heads: string, owed: string }
 /** `afterStep`: per step that is not a sync, the contacts each person holds then, as "a/b", in the library and by the rule;
  *  `differsAt`: the steps (counted from 1) after which the two differ.
- *  `holds`: the same per person in full, library and rule; the rule's heads are taken by the record anchors of the tuples
- *  the library made (R9), so they are the heads the rule gives for this run. `holdsDifferAt`: the steps after which
- *  relationships, heads or owed pairs differ for either person. */
+ *  `holds`: the same per person in full, library and rule. `holdsDifferAt`: the steps after which relationships, heads or
+ *  owed pairs differ for either person. The run has one rank, the trace's: the holders' random values are drawn so that
+ *  the record anchors of the tuples the library makes stand in that order (`draw`: which drawing did), and the rule's
+ *  candidates, heads and owed pairs all come from the trace replayed under it. */
 export type LibRun = {
-  runnable: boolean, why?: string, notFollowed: string[], afterStep: Array<{ step: number, library: string, rule: string }>, differsAt: number[],
+  runnable: boolean, why?: string, draw?: number, notFollowed: string[], afterStep: Array<{ step: number, library: string, rule: string }>, differsAt: number[],
   holds: Array<{ step: number, library: Record<Person, Holds>, rule: Record<Person, Holds> }>, holdsDifferAt: number[],
   /** the same once everything still held was delivered and nothing goes out any more; `sameAtRest`: whether the two agree there */
   atRest: { library: Record<Person, Holds>, rule: Record<Person, Holds> } | null, sameAtRest: boolean,
@@ -61,13 +62,25 @@ export type LibRun = {
 export type Ceremony = 'encounter-scan' | 'shared-connect'
 const RELAYS = [{ kind: 'tsp-mediator', address: 'did:web:mediator.example' }]
 
+/** The trace against the library, with the holders' random values drawn so that the tuples it makes rank as the trace
+ *  says (R9: by their record anchors). The drawings are tried in a fixed order; the first that gives the rank is the run. */
 export async function runOnLibrary (t: Trace, ceremony: Ceremony = 'shared-connect'): Promise<LibRun> {
+  const wanted = (t.setup.rank ?? t.setup.tuples).join(' ')
+  for (let draw = 1; draw <= 200; draw++) {
+    const r = await runOnce(t, ceremony, draw)
+    if (!r.run.runnable) return r.run
+    if (r.rank === wanted) return { ...r.run, draw }
+  }
+  throw new Error(`no drawing gave the rank ${wanted} for ${t.name}`)
+}
+
+async function runOnce (t: Trace, ceremony: Ceremony, draw: number): Promise<{ run: LibRun, rank: string }> {
   // the devices that act (a sync is no act of the person): a trace can run where each person acts on one, whatever its name
   const acting = { a: new Set<string>(), b: new Set<string>() }
   for (const s of t.steps) if (!('sync' in s)) acting[s.on[0]].add(s.on)
   const device = { a: ([...acting.a][0] ?? 'a1') as Device, b: ([...acting.b][0] ?? 'b1') as Device }
   const expected = { a: t.expect.relationships[device.a].length, b: t.expect.relationships[device.b].length }
-  if (acting.a.size > 1 || acting.b.size > 1) return { runnable: false, why: 'a person acts on two devices; the library has one device per holder', notFollowed: [], afterStep: [], differsAt: [], holds: [], holdsDifferAt: [], atRest: null, sameAtRest: false, contacts: { a: 0, b: 0 }, expected, asExpected: false }
+  if (acting.a.size > 1 || acting.b.size > 1) return { rank: '', run: { runnable: false, why: 'a person acts on two devices; the library has one device per holder', notFollowed: [], afterStep: [], differsAt: [], holds: [], holdsDifferAt: [], atRest: null, sameAtRest: false, contacts: { a: 0, b: 0 }, expected, asExpected: false } }
   // the rule beside the library, step by step
   const model = rule(t.setup)
   let byRule = start()
@@ -77,8 +90,7 @@ export async function runOnLibrary (t: Trace, ceremony: Ceremony = 'shared-conne
   let clock = Date.parse('2026-10-15T09:00:00Z'), acts = 0
   const now = (): number => (clock += 10_000)
   const at = (extra = {}) => ({ when: now(), actId: 'run-' + (++acts), ...extra })
-  // every random value of a holder from a counter-fed generator, so that a run makes the same anchors every time: the
-  // heads the rule gives go by them (R9)
+  // every random value of a holder from a fixed generator, so that a drawing makes the same anchors every time
   const drawn = (seed: number) => {
     let x = (seed * 2654435761) >>> 0
     const next = (): number => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x & 0xff }
@@ -87,7 +99,7 @@ export async function runOnLibrary (t: Trace, ceremony: Ceremony = 'shared-conne
     return { bytes, id }
   }
   const make = async (fill: number) => { const store = new InMemoryStore(); return { h: await createHolder({ store, keys: seedKeys(new Uint8Array(64).fill(fill)), entropy: drawn(fill) }, { modules: [], invariants: true }), store } }
-  const P = { a: await make(1), b: await make(2) }
+  const P = { a: await make(draw * 2 - 1), b: await make(draw * 2) }
   const other = (p) => (p === 'a' ? 'b' : 'a')
   /** held back: probes and mappings, with the person they are for and the tuple they travel on; bundles by tuple */
   const held: Array<{ to: string, type: string, tuple: string | null, pair: string | null, envelope: unknown }> = []
@@ -129,16 +141,16 @@ export async function runOnLibrary (t: Trace, ceremony: Ceremony = 'shared-conne
     }
     return { relationships: rels.map((r) => r.tuples.join('+')).join(' '), heads: rels.map((r) => r.head).join(' '), owed: byName([...owed]).join(' ') }
   }
-  /** what the rule gives for a person at this step; the head of a relationship by the record anchors of this run */
-  function ruleHolds (p: Person, anchors: Map<string, string>): Holds {
+  /** what the rule gives for a person at this step; the head of a relationship is its tuple of the highest rank (R9) */
+  const ranked = t.setup.rank ?? t.setup.tuples
+  function ruleHolds (p: Person): Holds {
     const dev = byRule.devices[device[p]], rels = groups(dev.tuples, dev.united)
-    const head = (g: string[]): string => (g.length === 1 ? g[0] as string : g.every((t) => anchors.has(t)) ? g.reduce((x, y) => ((anchors.get(x) as string) > (anchors.get(y) as string) ? x : y)) : '?')
+    const head = (g: string[]): string => g.reduce((x, y) => (ranked.indexOf(x) > ranked.indexOf(y) ? x : y))
     return { relationships: rels.map((g) => g.join('+')).join(' '), heads: rels.map(head).join(' '), owed: byName(model.outstanding(byRule, p)).join(' ') }
   }
   const holds: LibRun['holds'] = [], holdsDifferAt: number[] = []
   async function both (): Promise<{ library: Record<Person, Holds>, rule: Record<Person, Holds> }> {
-    const anchors = await recordAnchors()
-    return { library: { a: await libraryHolds('a'), b: await libraryHolds('b') }, rule: { a: ruleHolds('a', anchors), b: ruleHolds('b', anchors) } }
+    return { library: { a: await libraryHolds('a'), b: await libraryHolds('b') }, rule: { a: ruleHolds('a'), b: ruleHolds('b') } }
   }
   async function compare (step: number): Promise<void> {
     const now = await both()
@@ -253,5 +265,8 @@ export async function runOnLibrary (t: Trace, ceremony: Ceremony = 'shared-conne
   }
   const contacts = { a: (await P.a.h.contacts()).length, b: (await P.b.h.contacts()).length }
   const atRest = await both(), sameAtRest = JSON.stringify(atRest.library) === JSON.stringify(atRest.rule)
-  return { runnable: true, notFollowed, afterStep, differsAt, holds, holdsDifferAt, atRest, sameAtRest, contacts, expected, asExpected: notFollowed.length === 0 && differsAt.length === 0 && holdsDifferAt.length === 0 && sameAtRest && contacts.a === expected.a && contacts.b === expected.b }
+  // the rank the library's tuples have: by their record anchors, lowest first
+  const anchors = await recordAnchors()
+  const rank = [...anchors.keys()].sort((x, y) => ((anchors.get(x) as string) < (anchors.get(y) as string) ? -1 : 1)).join(' ')
+  return { rank, run: { runnable: true, notFollowed, afterStep, differsAt, holds, holdsDifferAt, atRest, sameAtRest, contacts, expected, asExpected: notFollowed.length === 0 && differsAt.length === 0 && holdsDifferAt.length === 0 && sameAtRest && contacts.a === expected.a && contacts.b === expected.b } }
 }

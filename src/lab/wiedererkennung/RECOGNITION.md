@@ -147,7 +147,9 @@ tuples grouped by the pairs it united. The head of a relationship is its
 tuple of the highest rank. The rank is the order of the tuples' record
 anchors; the record anchor of a tuple is the smaller, by the bytes of the
 `did:key` string, of its two pair anchors.
-*Pinned by:* the pair `traces/stale-device.json` and
+*Pinned by:* `traces/met-again-older-ranks-higher.json` (the head is the
+older tuple where it ranks higher; run against the library it shows the
+library's head, the tuple appended last, beside it); the pair `traces/stale-device.json` and
 `traces/stale-device-other-rank.json` (same steps, other rank: the other
 person lists another tuple, and the pair that joins is another).
 
@@ -231,19 +233,23 @@ not a requirement on it.
 After every step, and again once everything still held is delivered, it
 compares what each person holds in the library with what the rule gives:
 the number of contact entries, and in full the relationships with their
-tuples, the head of each, and the pairs a mapping is still owed over. The
-rule's heads are taken by the record anchors of the tuples the run made
-(R9); the holders draw their random values from a fixed generator, so a
-run makes the same anchors every time.
+tuples, the head of each, and the pairs a mapping is still owed over.
 
-The outcome is the same under both ceremonies. The anchors differ between
-them, and with them the head the rule gives: in these runs the library's
-head (the tuple appended last) is the rule's in every run that ends in one
-relationship but `settled-by-a-path` under `encounter-scan`.
+A run has one rank, the trace's. The holders draw their random values from
+a fixed generator, and the run takes the first drawing under which the
+record anchors of the tuples the library makes stand in the trace's order
+(R9). The rule's candidates, heads and owed pairs all come from the trace
+replayed under that rank.
+
+The library is measured under its own name here (`rltp-wiedererkennung`);
+the other test benches keep the version they document.
+
+The outcome is the same under both ceremonies:
 
 | Trace | Library |
 |---|---|
 | `met-again` | relationships and heads as the rule gives them at every step, one relationship on both sides at rest. Who still owes the mapping differs for the two mapping steps: the library has a chooser whose choice stands until it is answered, the rule has each side owe its own mapping until it is acknowledged |
+| `met-again-older-ranks-higher` | one relationship on both sides, but its head is the fresh tuple, the one appended last; the rule gives the older tuple, which ranks higher |
 | `crossed-opening` | issues no mapping: two contacts and two relationships on both sides at rest; the rule gives one relationship (R3: the library does not admit the pair the other way round) |
 | `settled-by-a-path` (three tuples, one device each) | ends with one contact and one relationship on both sides, but not by the rule's steps: it chains, so on t3 it issues a mapping over t1+t3 where the rule asks for t2+t3; from there on it differs at every step and four steps are not followed |
 | `fresh-ones-first` (three tuples, one device each; `traces/fresh-ones-first.json`) | ends with two contacts on both sides, and the two sides hold **different** relationships: one has t1+t3 and t2, the other t1+t2 and t3. Each still owes mappings that nothing will answer. The rule gives one relationship of all three. A fresh tuple is appended onto one prior, and a tuple already appended is no prior for the other pair |

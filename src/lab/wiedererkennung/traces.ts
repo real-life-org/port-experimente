@@ -87,6 +87,7 @@ export function build (): Trace[] {
 
   return [
     traceOf('met-again', 'Two people who share a tuple meet again, one device each. Both proofs cross; one contact.', setup, pick.again as Event[]),
+    traceOf('met-again-older-ranks-higher', 'The schedule of met-again with the first tuple ranking above the second: one relationship, and its head is the older tuple, on both sides. The rank is not the order in which the tuples came about.', { ...setup, rank: ['t2', 't1'] }, pick.again as Event[]),
     traceOf('crossed-opening', 'The two people open the two tuples in opposite order (each scans the other at once). Neither probe lists the other tuple where the receiver looks first; the pair is admitted the other way round. One contact.', setup, pick.crossed as Event[]),
     traceOf('two-devices-apart', 'One person opens the second tuple on a device that has not heard of the first. Its relation does not hold the pair; it stays two relationships on both sides, also after everything is synced.', setup, pick.apart as Event[]),
     traceOf('probe-read-again', 'A device fetches a probe before it holds the other tuple; the tuple arrives later by sync. Reading the kept probe again gives the hit. Read once, the two people end with two relationships although both relations hold the pair.', setup, pick.readAgain as Event[], 'readOnce'),
