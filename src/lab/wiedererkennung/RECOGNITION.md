@@ -179,7 +179,8 @@ contact into the relationship.
 A session that was given this page, the format of the traces and their
 steps without results wrote the rule in Rust, without the model and the
 library. Its output equals the traces at every step (eleven traces, 198
-steps; one of the traces was written after its program). It listed where
+steps; one of the traces was written after its program, and
+`fresh-ones-first` after the reading). It listed where
 the page left it to decide; the section on the four events and the words
 "own candidates", "took on" and "one pair, not a path" above come from
 that list.
@@ -220,21 +221,32 @@ Trust 0.31; the ceremony that opens a tuple.
 
 ## Against the library
 
-`lib-run.ts` runs the same traces against the published library (0.22.0,
+`lib-run.ts` runs the same traces against the published library (0.40.3,
 which implements Trust 0.31: chaining, one device per holder), under both
 ceremonies that open a tuple: `shared-connect` 0.1, which the app uses, and
-`encounter-scan`. `lib-run.expected.json` pins what it does. A measurement
-of where the library stands, not a requirement on it. It compares the
-number of contact entries the library shows with the number of
-relationships the rule gives, after every step.
+`encounter-scan`. `lib-run.expected.json` pins what it does
+(`write-lib-run.ts` writes it). A measurement of where the library stands,
+not a requirement on it.
 
-The outcome is the same under both ceremonies:
+After every step, and again once everything still held is delivered, it
+compares what each person holds in the library with what the rule gives:
+the number of contact entries, and in full the relationships with their
+tuples, the head of each, and the pairs a mapping is still owed over. The
+rule's heads are taken by the record anchors of the tuples the run made
+(R9); the holders draw their random values from a fixed generator, so a
+run makes the same anchors every time.
+
+The outcome is the same under both ceremonies. The anchors differ between
+them, and with them the head the rule gives: in these runs the library's
+head (the tuple appended last) is the rule's in every run that ends in one
+relationship but `settled-by-a-path` under `encounter-scan`.
 
 | Trace | Library |
 |---|---|
-| `met-again` | after every step each person holds as many contacts as the rule gives there (the receiver goes from two to one at the step it is handed the mapping); one contact on both sides at the end |
-| `crossed-opening` | issues no mapping: differs from the rule at the two mapping steps and ends with two contacts on both sides; the rule gives one relationship (R3: it does not admit the pair the other way round) |
-| `settled-by-a-path` (three tuples, one device each) | ends with one contact on both sides, but not by the rule's steps: it chains, so on t3 it issues a mapping over t1+t3 where the rule asks for t2+t3 (that one is never issued, and the run leaves the other held); from there on it differs at every step and four steps are not followed |
+| `met-again` | relationships and heads as the rule gives them at every step, one relationship on both sides at rest. Who still owes the mapping differs for the two mapping steps: the library has a chooser whose choice stands until it is answered, the rule has each side owe its own mapping until it is acknowledged |
+| `crossed-opening` | issues no mapping: two contacts and two relationships on both sides at rest; the rule gives one relationship (R3: the library does not admit the pair the other way round) |
+| `settled-by-a-path` (three tuples, one device each) | ends with one contact and one relationship on both sides, but not by the rule's steps: it chains, so on t3 it issues a mapping over t1+t3 where the rule asks for t2+t3; from there on it differs at every step and four steps are not followed |
+| `fresh-ones-first` (three tuples, one device each; `traces/fresh-ones-first.json`) | ends with two contacts on both sides, and the two sides hold **different** relationships: one has t1+t3 and t2, the other t1+t2 and t3. Each still owes mappings that nothing will answer. The rule gives one relationship of all three. A fresh tuple is appended onto one prior, and a tuple already appended is no prior for the other pair |
 | the eight traces with two devices of one person | not runnable |
 
 For `shared-connect`, each side opens its tuple when it has taken both the

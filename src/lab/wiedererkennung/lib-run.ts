@@ -42,9 +42,21 @@ const PROBE = 'https://real-life.org/trust-tasks/spec/continuity-probe/0.1'
 const MAPPING = 'https://real-life.org/trust-tasks/spec/continuity-mapping/0.1'
 const BUNDLE = 'https://real-life.org/trust-tasks/spec/encounter-bundle/0.1'
 
+/** What a person holds: its relationships as the tuples of each ("t1+t2 t3"), the head of each in the same order, and
+ *  the pairs it still owes a mapping over. A tuple the run cannot name yet (nothing arrived on it) is "?". */
+export type Holds = { relationships: string, heads: string, owed: string }
 /** `afterStep`: per step that is not a sync, the contacts each person holds then, as "a/b", in the library and by the rule;
- *  `differsAt`: the steps (counted from 1) after which the two differ. */
-export type LibRun = { runnable: boolean, why?: string, notFollowed: string[], afterStep: Array<{ step: number, library: string, rule: string }>, differsAt: number[], contacts: { a: number, b: number }, expected: { a: number, b: number }, asExpected: boolean }
+ *  `differsAt`: the steps (counted from 1) after which the two differ.
+ *  `holds`: the same per person in full, library and rule; the rule's heads are taken by the record anchors of the tuples
+ *  the library made (R9), so they are the heads the rule gives for this run. `holdsDifferAt`: the steps after which
+ *  relationships, heads or owed pairs differ for either person. */
+export type LibRun = {
+  runnable: boolean, why?: string, notFollowed: string[], afterStep: Array<{ step: number, library: string, rule: string }>, differsAt: number[],
+  holds: Array<{ step: number, library: Record<Person, Holds>, rule: Record<Person, Holds> }>, holdsDifferAt: number[],
+  /** the same once everything still held was delivered and nothing goes out any more; `sameAtRest`: whether the two agree there */
+  atRest: { library: Record<Person, Holds>, rule: Record<Person, Holds> } | null, sameAtRest: boolean,
+  contacts: { a: number, b: number }, expected: { a: number, b: number }, asExpected: boolean,
+}
 
 export type Ceremony = 'encounter-scan' | 'shared-connect'
 const RELAYS = [{ kind: 'tsp-mediator', address: 'did:web:mediator.example' }]
@@ -55,7 +67,7 @@ export async function runOnLibrary (t: Trace, ceremony: Ceremony = 'shared-conne
   for (const s of t.steps) if (!('sync' in s)) acting[s.on[0]].add(s.on)
   const device = { a: ([...acting.a][0] ?? 'a1') as Device, b: ([...acting.b][0] ?? 'b1') as Device }
   const expected = { a: t.expect.relationships[device.a].length, b: t.expect.relationships[device.b].length }
-  if (acting.a.size > 1 || acting.b.size > 1) return { runnable: false, why: 'a person acts on two devices; the library has one device per holder', notFollowed: [], afterStep: [], differsAt: [], contacts: { a: 0, b: 0 }, expected, asExpected: false }
+  if (acting.a.size > 1 || acting.b.size > 1) return { runnable: false, why: 'a person acts on two devices; the library has one device per holder', notFollowed: [], afterStep: [], differsAt: [], holds: [], holdsDifferAt: [], atRest: null, sameAtRest: false, contacts: { a: 0, b: 0 }, expected, asExpected: false }
   // the rule beside the library, step by step
   const model = rule(t.setup)
   let byRule = start()
@@ -65,7 +77,16 @@ export async function runOnLibrary (t: Trace, ceremony: Ceremony = 'shared-conne
   let clock = Date.parse('2026-10-15T09:00:00Z'), acts = 0
   const now = (): number => (clock += 10_000)
   const at = (extra = {}) => ({ when: now(), actId: 'run-' + (++acts), ...extra })
-  const make = async (fill: number) => { const store = new InMemoryStore(); return { h: await createHolder({ store, keys: seedKeys(new Uint8Array(64).fill(fill)) }, { modules: [], invariants: true }), store } }
+  // every random value of a holder from a counter-fed generator, so that a run makes the same anchors every time: the
+  // heads the rule gives go by them (R9)
+  const drawn = (seed: number) => {
+    let x = (seed * 2654435761) >>> 0
+    const next = (): number => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x & 0xff }
+    const bytes = (_purpose: string, n: number): Uint8Array => Uint8Array.from({ length: n }, next)
+    const id = (): string => { const b = bytes('', 16); b[6] = ((b[6] as number) & 0x0f) | 0x40; b[8] = ((b[8] as number) & 0x3f) | 0x80; const h = [...b].map((v) => v.toString(16).padStart(2, '0')).join(''); return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}` }
+    return { bytes, id }
+  }
+  const make = async (fill: number) => { const store = new InMemoryStore(); return { h: await createHolder({ store, keys: seedKeys(new Uint8Array(64).fill(fill)), entropy: drawn(fill) }, { modules: [], invariants: true }), store } }
   const P = { a: await make(1), b: await make(2) }
   const other = (p) => (p === 'a' ? 'b' : 'a')
   /** held back: probes and mappings, with the person they are for and the tuple they travel on; bundles by tuple */
@@ -82,6 +103,47 @@ export async function runOnLibrary (t: Trace, ceremony: Ceremony = 'shared-conne
     const prior = issued && (await tuplesOf(other(from))).find((x) => x.counterpartAnchor === issued.continuityOut.body?.prior)
     const next = issued && tupleOf.get(String(issued.rkid)), before = prior && tupleOf.get(String(prior.rkid))
     return next && before ? pairOf(before, next) : null
+  }
+
+  const nameOf = (t: any): string => tupleOf.get(String(t.rkid)) ?? '?'
+  const byName = (xs: string[]): string[] => [...xs].sort()
+  /** the record anchor of a tuple as the library made it: the smaller of its two pair anchors, each read where it is the counterpart's */
+  async function recordAnchors (): Promise<Map<string, string>> {
+    const seen = new Map<string, string[]>()
+    for (const p of ['a', 'b']) for (const t of await tuplesOf(p)) seen.set(nameOf(t), [...(seen.get(nameOf(t)) ?? []), String(t.counterpartAnchor)])
+    return new Map([...seen].filter(([, v]) => v.length === 2).map(([k, v]) => [k, v.sort()[0] as string]))
+  }
+  /** what the library holds for a person: its relationships with their tuples and active head, and the pairs a mapping is owed or stands over */
+  async function libraryHolds (p: string): Promise<Holds> {
+    const st = (await P[p].h.snapshot()).state as any
+    const rels = (Object.values(st.relationships) as any[]).filter((r) => r.tuples.length > 0)
+      .map((r) => ({ tuples: byName(r.tuples.map(nameOf)), head: nameOf(r.tuples.find((t: any) => t.ownPairLabel === r.activeHead) ?? {}) }))
+      .sort((g, h) => String(g.tuples[0]).localeCompare(String(h.tuples[0])))
+    const all = rels.length ? (Object.values(st.relationships) as any[]).flatMap((r) => r.tuples) : []
+    const owed = new Set<string>()
+    for (const d of Object.values(st.duties) as any[]) {
+      if (d.kind !== 'continuity' || d.step !== 'mapping') continue
+      const t = all.find((x) => x.ownPairLabel === d.tuple), o = t?.continuityOut
+      const prior = all.find((x) => x.ownPairLabel === (o?.due?.prior ?? o?.chosen ?? o?.reported))
+      if (t && prior) owed.add(pairOf(nameOf(t), nameOf(prior)))
+    }
+    return { relationships: rels.map((r) => r.tuples.join('+')).join(' '), heads: rels.map((r) => r.head).join(' '), owed: byName([...owed]).join(' ') }
+  }
+  /** what the rule gives for a person at this step; the head of a relationship by the record anchors of this run */
+  function ruleHolds (p: Person, anchors: Map<string, string>): Holds {
+    const dev = byRule.devices[device[p]], rels = groups(dev.tuples, dev.united)
+    const head = (g: string[]): string => (g.length === 1 ? g[0] as string : g.every((t) => anchors.has(t)) ? g.reduce((x, y) => ((anchors.get(x) as string) > (anchors.get(y) as string) ? x : y)) : '?')
+    return { relationships: rels.map((g) => g.join('+')).join(' '), heads: rels.map(head).join(' '), owed: byName(model.outstanding(byRule, p)).join(' ') }
+  }
+  const holds: LibRun['holds'] = [], holdsDifferAt: number[] = []
+  async function both (): Promise<{ library: Record<Person, Holds>, rule: Record<Person, Holds> }> {
+    const anchors = await recordAnchors()
+    return { library: { a: await libraryHolds('a'), b: await libraryHolds('b') }, rule: { a: ruleHolds('a', anchors), b: ruleHolds('b', anchors) } }
+  }
+  async function compare (step: number): Promise<void> {
+    const now = await both()
+    holds.push({ step, ...now })
+    if (JSON.stringify(now.library) !== JSON.stringify(now.rule)) holdsDifferAt.push(step)
   }
 
   /** Take what a person sends: hold back probes, mappings and bundles, deliver the rest at once. */
@@ -132,6 +194,7 @@ export async function runOnLibrary (t: Trace, ceremony: Ceremony = 'shared-conne
     const library = `${(await P.a.h.contacts()).length}/${(await P.b.h.contacts()).length}`
     afterStep.push({ step: i + 1, library, rule: ruleShows() })
     if (library !== ruleShows()) differsAt.push(i + 1)
+    await compare(i + 1)
     async function act (): Promise<void> {
     if ('open' in s) {
       opening = s.open
@@ -163,7 +226,10 @@ export async function runOnLibrary (t: Trace, ceremony: Ceremony = 'shared-conne
         if (!prompt) { notFollowed.push(`${label}: no prompt after the bundle`); return }
         await take(me, (await P[me].h.decide(prompt.id, 'accept', at())).outbound)
       }
-      await turn(); opening = null
+      await turn()
+      // the tuple this opening made on this side: the one the run has no name for yet
+      for (const t of await tuplesOf(me)) if (!tupleOf.has(String(t.rkid))) tupleOf.set(String(t.rkid), s.open)
+      opening = null
       return
     }
     const doc = 'fetchProbe' in s ? pull(me, PROBE, s.fetchProbe) : pull(me, MAPPING, mappingOn, s.fetchMapping)
@@ -186,5 +252,6 @@ export async function runOnLibrary (t: Trace, ceremony: Ceremony = 'shared-conne
     for (const d of held.splice(0)) await hand(d.to, d.envelope)
   }
   const contacts = { a: (await P.a.h.contacts()).length, b: (await P.b.h.contacts()).length }
-  return { runnable: true, notFollowed, afterStep, differsAt, contacts, expected, asExpected: notFollowed.length === 0 && differsAt.length === 0 && contacts.a === expected.a && contacts.b === expected.b }
+  const atRest = await both(), sameAtRest = JSON.stringify(atRest.library) === JSON.stringify(atRest.rule)
+  return { runnable: true, notFollowed, afterStep, differsAt, holds, holdsDifferAt, atRest, sameAtRest, contacts, expected, asExpected: notFollowed.length === 0 && differsAt.length === 0 && holdsDifferAt.length === 0 && sameAtRest && contacts.a === expected.a && contacts.b === expected.b }
 }
