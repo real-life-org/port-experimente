@@ -42,9 +42,10 @@ const PROBE = 'https://real-life.org/trust-tasks/spec/continuity-probe/0.1'
 const MAPPING = 'https://real-life.org/trust-tasks/spec/continuity-mapping/0.1'
 const BUNDLE = 'https://real-life.org/trust-tasks/spec/encounter-bundle/0.1'
 
-/** What a person holds: its relationships as the tuples of each ("t1+t2 t3"), the head of each in the same order, and
- *  the pairs it still owes a mapping over. A tuple the run cannot name yet (nothing arrived on it) is "?". */
-export type Holds = { relationships: string, heads: string, owed: string }
+/** What a person holds: its relationships as the tuples of each, the head of each in the same order, and the pairs it
+ *  still owes a mapping over (a pair as the rule writes it, its two names joined by "+", which no name holds). Lists,
+ *  not joined text: a name may hold a space. A tuple the run cannot name yet (nothing arrived on it) is "?". */
+export type Holds = { relationships: string[][], heads: string[], owed: string[] }
 /** `afterStep`: per step that is not a sync, the contacts each person holds then, as "a/b", in the library and by the rule;
  *  `differsAt`: the steps (counted from 1) after which the two differ.
  *  `holds`: the same per person in full, library and rule, after every step, a sync included. `holdsDifferAt`: the steps after which relationships, heads or
@@ -144,13 +145,13 @@ async function runOnce (t: Trace, ceremony: Ceremony, draw: number): Promise<{ r
       const prior = all.find((x) => x.ownPairLabel === (o?.due?.prior ?? o?.chosen ?? o?.reported))
       if (t && prior) owed.add(pairOf(nameOf(t), nameOf(prior)))
     }
-    return { relationships: rels.map((r) => r.tuples.join('+')).join(' '), heads: rels.map((r) => r.head).join(' '), owed: byName([...owed]).join(' ') }
+    return { relationships: rels.map((r) => r.tuples), heads: rels.map((r) => r.head), owed: byName([...owed]) }
   }
   /** what the rule gives for a person at this step: its relationships, the heads the rule names for them (R9) and what it still owes */
   function ruleHolds (p: Person): Holds {
     const dev = byRule.devices[device[p]], rels = groups(dev.tuples, dev.united), heads = model.heads(dev)
     const head = (g: string[]): string => heads.find((h) => g.includes(h)) ?? '?'
-    return { relationships: rels.map((g) => g.join('+')).join(' '), heads: rels.map(head).join(' '), owed: byName(model.outstanding(byRule, p)).join(' ') }
+    return { relationships: rels, heads: rels.map(head), owed: byName(model.outstanding(byRule, p)) }
   }
   const holds: LibRun['holds'] = [], holdsDifferAt: number[] = []
   async function both (): Promise<{ library: Record<Person, Holds>, rule: Record<Person, Holds> }> {
