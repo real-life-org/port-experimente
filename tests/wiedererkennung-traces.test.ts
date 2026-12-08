@@ -55,3 +55,15 @@ test('proven-by-the-acknowledgement: the mapping over t2+t3 is owed from the ste
   expect((t.steps[probe] as Trace['steps'][number]).after.stillOwed.a).toEqual(['t1+t2'])
   expect((t.steps[probe + 1] as Trace['steps'][number]).after.stillOwed.a).toEqual(['t2+t3'])
 })
+
+// The head is the tuple of the highest rank, not the one that came about last: read from the rule itself.
+test('met-again-older-ranks-higher: the rule names the older tuple as the head for both people', () => {
+  const t = traces.find((x) => x.name === 'met-again-older-ranks-higher') as Trace
+  expect(t.setup.rank).toEqual(['t2', 't1'])
+  const r = rule(t.setup), end = replay(t.setup, t.steps as Event[]).state
+  for (const d of ['a1', 'b1'] as const) expect(r.heads(end.devices[d])).toEqual(['t1'])
+  // the same schedule in the order the tuples came about: the later one
+  const again = traces.find((x) => x.name === 'met-again') as Trace
+  const r2 = rule(again.setup), end2 = replay(again.setup, again.steps as Event[]).state
+  for (const d of ['a1', 'b1'] as const) expect(r2.heads(end2.devices[d])).toEqual(['t2'])
+})

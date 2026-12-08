@@ -47,6 +47,7 @@
     "qrcode": "1.5.4",
     "rltp-lib": "npm:@real-life/trust-protocol@0.22.0",
     "rltp-login": "npm:@real-life/trust-protocol@0.40.0",
+    "rltp-wiedererkennung": "npm:@real-life/trust-protocol@0.40.3",
     "typescript": "~5.7.2",
     "vite": "^6.0.7",
     "vitest": "^4.1.0",

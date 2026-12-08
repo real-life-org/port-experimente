@@ -147,7 +147,9 @@ tuples grouped by the pairs it united. The head of a relationship is its
 tuple of the highest rank. The rank is the order of the tuples' record
 anchors; the record anchor of a tuple is the smaller, by the bytes of the
 `did:key` string, of its two pair anchors.
-*Pinned by:* the pair `traces/stale-device.json` and
+*Pinned by:* `traces/met-again-older-ranks-higher.json` (the head is the
+older tuple where it ranks higher; run against the library it shows the
+library's head, the tuple appended last, beside it); the pair `traces/stale-device.json` and
 `traces/stale-device-other-rank.json` (same steps, other rank: the other
 person lists another tuple, and the pair that joins is another).
 
@@ -179,7 +181,8 @@ contact into the relationship.
 A session that was given this page, the format of the traces and their
 steps without results wrote the rule in Rust, without the model and the
 library. Its output equals the traces at every step (eleven traces, 198
-steps; one of the traces was written after its program). It listed where
+steps; one of the traces was written after its program, and
+`fresh-ones-first` after the reading). It listed where
 the page left it to decide; the section on the four events and the words
 "own candidates", "took on" and "one pair, not a path" above come from
 that list.
@@ -220,21 +223,40 @@ Trust 0.31; the ceremony that opens a tuple.
 
 ## Against the library
 
-`lib-run.ts` runs the same traces against the published library (0.22.0,
+`lib-run.ts` runs the same traces against the published library (0.40.3,
 which implements Trust 0.31: chaining, one device per holder), under both
 ceremonies that open a tuple: `shared-connect` 0.1, which the app uses, and
-`encounter-scan`. `lib-run.expected.json` pins what it does. A measurement
-of where the library stands, not a requirement on it. It compares the
-number of contact entries the library shows with the number of
-relationships the rule gives, after every step.
+`encounter-scan`. `lib-run.expected.json` pins what it does
+(`write-lib-run.ts` writes it). A measurement of where the library stands,
+not a requirement on it.
 
-The outcome is the same under both ceremonies:
+After every step, and again once everything still held is delivered, it
+compares what each person holds in the library with what the rule gives:
+the number of contact entries, and in full the relationships with their
+tuples, the head of each, and the pairs a mapping is still owed over.
+
+A run has one rank, the trace's. The holders draw their random values from
+a fixed generator, and the run takes the first drawing under which the
+record anchors of the tuples the library makes stand in the trace's order
+(R9), compared name by name for the tuples the trace opens on both sides.
+The rule's candidates, heads and owed pairs are read from the rule's own
+state after each step of the trace replayed under that rank, a sync
+included; a tuple the trace opens and the library does not is reported.
+
+The library is measured under its own name here (`rltp-wiedererkennung`);
+the other test benches keep the version they document.
+
+At rest the relationships and their heads are the same under both
+ceremonies. Who owes a mapping, at a step and where a run ends with
+mappings still owed, differs between them (`lib-run.expected.json`):
 
 | Trace | Library |
 |---|---|
-| `met-again` | after every step each person holds as many contacts as the rule gives there (the receiver goes from two to one at the step it is handed the mapping); one contact on both sides at the end |
-| `crossed-opening` | issues no mapping: differs from the rule at the two mapping steps and ends with two contacts on both sides; the rule gives one relationship (R3: it does not admit the pair the other way round) |
-| `settled-by-a-path` (three tuples, one device each) | ends with one contact on both sides, but not by the rule's steps: it chains, so on t3 it issues a mapping over t1+t3 where the rule asks for t2+t3 (that one is never issued, and the run leaves the other held); from there on it differs at every step and four steps are not followed |
+| `met-again` | relationships and heads as the rule gives them at every step, one relationship on both sides at rest. Who still owes the mapping differs for the two mapping steps: the library has a chooser whose choice stands until it is answered, the rule has each side owe its own mapping until it is acknowledged |
+| `met-again-older-ranks-higher` | one relationship on both sides, but its head is the fresh tuple, the one appended last; the rule gives the older tuple, which ranks higher |
+| `crossed-opening` | issues no mapping: two contacts and two relationships on both sides at rest; the rule gives one relationship (R3: the library does not admit the pair the other way round) |
+| `settled-by-a-path` (three tuples, one device each) | ends with one contact and one relationship on both sides, but not by the rule's steps: it chains, so on t3 it issues a mapping over t1+t3 where the rule asks for t2+t3; from there on it differs at every step and four steps are not followed |
+| `fresh-ones-first` (three tuples, one device each; `traces/fresh-ones-first.json`) | ends with two contacts on both sides, and the two sides hold **different** relationships: one has t1+t3 and t2, the other t1+t2 and t3. Each still owes mappings that nothing will answer. The rule gives one relationship of all three. A fresh tuple is appended onto one prior, and a tuple already appended is no prior for the other pair |
 | the eight traces with two devices of one person | not runnable |
 
 For `shared-connect`, each side opens its tuple when it has taken both the
