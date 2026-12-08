@@ -55,7 +55,8 @@ export type Holds = { relationships: string[][], heads: string[], owed: string[]
 export type LibRun = {
   runnable: boolean, why?: string, draw?: number, notFollowed: string[], afterStep: Array<{ step: number, library: string, rule: string }>, differsAt: number[],
   holds: Array<{ step: number, library: Record<Person, Holds>, rule: Record<Person, Holds> }>, holdsDifferAt: number[],
-  /** the same once everything still held was delivered and nothing goes out any more; `sameAtRest`: whether the two agree there */
+  /** the same once everything still held was delivered and a round found nothing waiting any more (null where the
+   *  rounds of delivery ran out before that: the run is not at rest); `sameAtRest`: whether the two agree there */
   atRest: { library: Record<Person, Holds>, rule: Record<Person, Holds> } | null, sameAtRest: boolean,
   contacts: { a: number, b: number }, expected: { a: number, b: number }, asExpected: boolean,
 }
@@ -65,12 +66,12 @@ const RELAYS = [{ kind: 'tsp-mediator', address: 'did:web:mediator.example' }]
 
 /** The trace against the library, with the holders' random values drawn so that the tuples it makes rank as the trace
  *  says (R9: by their record anchors). The drawings are tried in a fixed order; the first that gives the rank is the run. */
-export async function runOnLibrary (t: Trace, ceremony: Ceremony = 'shared-connect'): Promise<LibRun> {
+export async function runOnLibrary (t: Trace, ceremony: Ceremony = 'shared-connect', rounds = 12): Promise<LibRun> {
   // the rank of the tuples the trace opens on both sides: only those get anchors
   const opens = (p: string): string[] => t.steps.flatMap((s) => ('open' in s && s.on[0] === p ? [s.open] : []))
   const wanted = (t.setup.rank ?? t.setup.tuples).filter((x) => opens('a').includes(x) && opens('b').includes(x))
   for (let draw = 1; draw <= 200; draw++) {
-    const r = await runOnce(t, ceremony, draw)
+    const r = await runOnce(t, ceremony, draw, rounds)
     if (!r.run.runnable) return r.run
     // a tuple the trace opens and the library did not: no rank to meet; the run says so and stands as it is
     const missing = wanted.filter((x) => !r.rank.includes(x))
@@ -80,7 +81,7 @@ export async function runOnLibrary (t: Trace, ceremony: Ceremony = 'shared-conne
   throw new Error(`no drawing gave the rank ${JSON.stringify(wanted)} for ${t.name}`)
 }
 
-async function runOnce (t: Trace, ceremony: Ceremony, draw: number): Promise<{ run: LibRun, rank: string[] }> {
+async function runOnce (t: Trace, ceremony: Ceremony, draw: number, rounds: number): Promise<{ run: LibRun, rank: string[] }> {
   // the devices that act (a sync is no act of the person): a trace can run where each person acts on one, whatever its name
   const acting = { a: new Set<string>(), b: new Set<string>() }
   for (const s of t.steps) if (!('sync' in s)) acting[s.on[0]].add(s.on)
@@ -263,14 +264,18 @@ async function runOnce (t: Trace, ceremony: Ceremony, draw: number): Promise<{ r
     await turn()
     }
   }
-  // to rest: deliver whatever is still held, and what that causes
-  for (let round = 0; round < 12; round++) {
+  // to rest: deliver whatever is still held, and what that causes. At rest is a round that found nothing waiting; a run
+  // that used up its rounds before one did is not at rest, and says so instead of giving a state in the middle
+  let rested = false
+  for (let round = 0; round <= rounds; round++) {
     await turn()
-    if (!held.length) break
+    if (!held.length) { rested = true; break }
+    if (round === rounds) break
     for (const d of held.splice(0)) await hand(d.to, d.envelope)
   }
+  if (!rested) notFollowed.push(`not at rest after ${rounds} rounds of delivery: ${held.length} documents still wait`)
   const contacts = { a: (await P.a.h.contacts()).length, b: (await P.b.h.contacts()).length }
-  const atRest = await both(), sameAtRest = JSON.stringify(atRest.library) === JSON.stringify(atRest.rule)
+  const atRest = rested ? await both() : null, sameAtRest = atRest !== null && JSON.stringify(atRest.library) === JSON.stringify(atRest.rule)
   // the rank the library's tuples have: by their record anchors, lowest first
   const anchors = await recordAnchors()
   const rank = [...anchors.keys()].sort((x, y) => ((anchors.get(x) as string) < (anchors.get(y) as string) ? -1 : 1))

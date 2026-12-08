@@ -55,3 +55,17 @@ test('settled-by-a-path: a mapping over another pair on the same tuple is not ha
   const at = (n: number): string => (r.afterStep.find((x) => x.step === n) as { library: string }).library
   expect(at(10)).toBe(at(9))
 }, 120_000)
+
+// At rest is observed, not assumed: a round of delivery that found nothing waiting. Where the rounds run out first,
+// the run gives no state at rest and says that documents still wait.
+test('fresh-ones-first: with too few rounds of delivery the run is not at rest and says so; with enough it is', async () => {
+  const t = read('fresh-ones-first')
+  const short = await runOnLibrary(t, 'shared-connect', 1)
+  expect(short.atRest).toBeNull()
+  expect(short.sameAtRest).toBe(false)
+  expect(short.asExpected).toBe(false)
+  expect(short.notFollowed.at(-1)).toMatch(/^not at rest after 1 rounds of delivery: \d+ documents still wait$/)
+  const full = await runOnLibrary(t)
+  expect(full.atRest).not.toBeNull()
+  expect(full.notFollowed.some((x) => x.startsWith('not at rest'))).toBe(false)
+}, 120_000)
