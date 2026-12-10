@@ -21,6 +21,12 @@ const PASSES: Array<{ name: string, same: boolean, tick?: number } & Bounds> = [
   { name: 'the laptop\'s process ends twice', same: false, attempts: { T: 1, L: 1 }, stops: { T: 0, L: 2 }, both: true },
   { name: 'the phone alone: two attempts, its process ends twice', same: false, attempts: { T: 2, L: 0 }, stops: { T: 2, L: 0 }, both: true },
   { name: 'the phone alone: three attempts, a time of 61 seconds', same: false, tick: 61, attempts: { T: 3, L: 0 }, stops: { T: 0, L: 0 }, both: true },
+  // the service changes its key once. `stays`: the phone is neither lost nor removed
+  { name: 'key change: one attempt each', same: false, attempts: { T: 1, L: 1 }, stops: { T: 0, L: 0 }, both: true, rotates: 1 },
+  { name: 'key change: the phone alone, three attempts', same: false, attempts: { T: 3, L: 0 }, stops: { T: 0, L: 0 }, both: true, rotates: 1 },
+  // (with a phone that stays the two devices differ in their names only: two attempts of the phone is the same pass)
+  { name: 'key change: two attempts of the laptop, the phone stays', same: false, attempts: { T: 1, L: 2 }, stops: { T: 0, L: 0 }, both: true, rotates: 1, stays: true },
+  { name: 'key change: one end of the process each, the phone stays', same: false, attempts: { T: 1, L: 1 }, stops: { T: 1, L: 1 }, both: true, rotates: 1, stays: true },
 ]
 
 const brief = (s: State, e?: Edge): string => (e ? `${e.step} (${e.outcome}) from ` : '') + JSON.stringify(s).slice(0, 900)
@@ -39,7 +45,7 @@ function kindOf (step: string): string {
   return k
 }
 /** outcomes of a step that did not do what it was for */
-const FAILED = ['request-unavailable', 'outside-window', 'recover-first', 'not-sent', 'refused', 'nothing']
+const FAILED = ['request-unavailable', 'request-invalid', 'outside-window', 'service-newer', 'recover-first', 'not-sent', 'refused', 'nothing']
 
 function visit (s: State, next: Edge[], rests: boolean): void {
   const two = s.T.holds !== null && s.L.holds !== null && s.T.holds !== s.L.holds
@@ -60,9 +66,34 @@ function visit (s: State, next: Edge[], rests: boolean): void {
   // 3: two identifiers only where each device wrote its own
   if (two) { count('3 two identifiers'); if (!s.T.own || !s.L.own) fail('3', s) }
   if (s.same && s.T.own && s.L.own && !two) count('3 the same second, one identifier')
+  // 10: a device holds a head of the service exactly where it holds an identifier, and never a later one than the service's
+  for (const x of DEVS) if ((s[x].head === null) !== (s[x].holds === null) || (s[x].head ?? 0) > s.head) fail('10 head', s)
   // ---- at every step
   for (const e of next) {
     const to = e.to
+    for (const x of DEVS) {
+      const a = Number(/a(\d)$/.exec(e.step)?.[1] ?? 0) - 1, mine = e.step.startsWith(`${x}.`), was = s[x].attempts[a]
+      // 10: no head held falls; a head is written by a decision (the head the request is signed under) or by taking
+      // an identifier over (the service's head of that moment), and by nothing else
+      if (s[x].head !== null && (to[x].head ?? 0) < s[x].head) fail('10 a head fell', s, e)
+      if (to[x].head !== s[x].head) {
+        const by = mine && e.outcome === 'decided' ? was!.signed : mine && e.outcome === 'adopted' ? s.head : -1
+        count(`10 head written by ${mine ? e.outcome : 'another step'}`)
+        if (to[x].head !== by) fail('10 how', s, e)
+      }
+      if (!mine || was === undefined) continue
+      // 10: the two outcomes of the key change come from it and from nothing else, and a request signed under the
+      // service's head of now is never turned down for its head
+      if (e.outcome === 'request-invalid' && !(was.signed < s.head)) fail('10 invalid', s, e)
+      if (e.outcome === 'service-newer' && !(s[x].head !== null && was.signed < s[x].head)) fail('10 newer', s, e)
+      if (e.step.startsWith(`${x}.open`) && was.signed === s.head && was.age < s.closes) { count('10 a request of the head of now opened'); if (e.outcome !== 'shown') fail('10 locked out at open', s, e) }
+      if (e.step.startsWith(`${x}.confirm`) && was.signed === s.head && s.head > 1) {
+        count(`10 after the change: a confirmation under the head of now, ${s[x].holds === null ? 'nothing held' : s[x].own ? 'an own identifier' : 'an identifier taken over'}: ${e.outcome}`)
+        if (e.outcome === 'service-newer') fail('10 locked out at confirm', s, e)
+      }
+      // a session after the change, by a request signed after it
+      if (e.outcome === 'session' && s.head > 1 && s[x].head === s.head) count(`10 after the change: a session, ${s[x].own ? 'own identifier' : 'identifier taken over'}`)
+    }
     count(`outcome ${kindOf(e.step)}: ${e.outcome}`)
     for (const x of DEVS) {
       // 1: an identifier held is never replaced
@@ -167,6 +198,16 @@ describe('one login, two devices: every reachable state', () => {
       'X.send:a: sent', 'X.send:a: not-sent', 'S.receive:a: accepted', 'S.receive:a: refused', 'X.back:a: code', 'X.back:a: nothing', 'X.redeem:a: session', 'X.redeem:a: nothing',
       'X.note: written', 'X.apply: adopted', 'X.apply: same', 'X.apply: other']) expect([o, seen[`outcome ${o}`] ?? 0]).not.toEqual([o, 0])
     expect(broken['a failed step gave something']).toBeUndefined()
+  })
+  test('10 the key change of the service: a device holds a head where it holds an identifier, never past the service\'s, and no head falls; a head is written by a decision or a take-over only', () => {
+    for (const k of ['10 head written by decided', '10 head written by adopted']) expect([k, seen[k] ?? 0]).not.toEqual([k, 0])
+    expect([broken['10 head'], broken['10 a head fell'], broken['10 how']]).toEqual([undefined, undefined, undefined])
+  })
+  test('10 the key change locks no device out: a request signed under the service\'s head of now always opens and is never refused for its head; `request-invalid` and `service-newer` come only of a request signed before; after the change both a device with its own identifier and one that took it over come to a session', () => {
+    for (const k of ['10 a request of the head of now opened', 'outcome X.open:a: request-invalid', 'outcome X.confirm:a: service-newer',
+      '10 after the change: a confirmation under the head of now, nothing held: decided', '10 after the change: a confirmation under the head of now, an own identifier: decided', '10 after the change: a confirmation under the head of now, an identifier taken over: decided',
+      '10 after the change: a session, own identifier', '10 after the change: a session, identifier taken over']) expect([k, seen[k] ?? 0]).not.toEqual([k, 0])
+    expect([broken['10 invalid'], broken['10 newer'], broken['10 locked out at open'], broken['10 locked out at confirm']]).toEqual([undefined, undefined, undefined, undefined])
   })
   test('1 an identifier held is never replaced; a device comes to one by its own decision or by taking a sister\'s over', () => {
     expect([broken['1'], broken['1 how']]).toEqual([undefined, undefined])

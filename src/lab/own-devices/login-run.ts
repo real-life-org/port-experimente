@@ -19,7 +19,7 @@ import { create, toJsonl, vh, webvh } from 'rltp-own-devices/did-log'
 import { REQUEST_MEDIA_TYPE, locate } from 'rltp-own-devices/login'
 import { createLoginService, memoryLoginStock, type LoginService } from 'rltp-own-devices/login-service'
 import { Device, type LoginSide } from './device'
-import { heldFor } from './login-adopt'
+import { heldFor, heldHeadFor } from './login-adopt'
 import type { Person } from './fixture'
 import { DEVS, LATE as LATE_S, run, type Dev, type Seen, type SeenDevice } from './login-rule'
 
@@ -81,6 +81,8 @@ export type World = {
   /** what the service wrote into its store when it accepted an answer, by the attempt's id: the identifier, and
    *  the code it made for the browser */
   admitted: Map<string, string>, issued: Map<string, string>,
+  /** the head of the service a signed request verifies under: which of the service's keys signed it (null: none) */
+  signedUnder: (jwt: string) => Promise<number | null>,
 }
 
 /** A with phone and laptop over one seed and two stores, and the service. `late`: how far the laptop's clock is ahead. */
@@ -148,6 +150,14 @@ export async function world (fill: number, late = LATE): Promise<World> {
   const W = {
     now: () => now, pass: (ms: number) => { now += ms }, service, did, down: false,
     app: { accounts: new Set(), sessions: new Map() }, admitted, issued,
+    async signedUnder (jwt: string) {
+      const [h, p, sig] = jwt.split('.')
+      for (let n = 0; n < 4; n++) {
+        const key = await globalThis.crypto.subtle.importKey('raw', (await keys.auth(n)).publicKey as BufferSource, { name: 'Ed25519' }, false, ['verify'])
+        if (await globalThis.crypto.subtle.verify({ name: 'Ed25519' }, key, Buffer.from(sig ?? '', 'base64url'), new TextEncoder().encode(`${h}.${p}`))) return n + 1
+      }
+      return null
+    },
   } as unknown as World
   W.T = await side('T', 0); W.L = await side('L', late)
   return W
@@ -233,6 +243,7 @@ export async function runAgainstLibrary (steps: string[], o: { same?: boolean, f
     const S = w[x], there = !(x === 'T' && gone)
     return {
       holds: k(heldFor((await S.inner.read()).state, w.did)),
+      head: heldHeadFor((await S.inner.read()).state, w.did),
           shown: there ? [...S.D.shown].map(([place, v]) => at(place, whose.shown(x, v.request))).sort() : [],
       codes: there ? of(x, (t) => t.back !== null && !t.redeemed, (t) => at(t.a, whose.code(x, t.back!))) : [],
       entries: [...S.D.entries.values()].map((e) => e.id).sort(),
@@ -244,6 +255,7 @@ export async function runAgainstLibrary (steps: string[], o: { same?: boolean, f
   for (const step of steps) {
     let outcome = ''
     if (step === 'time') w.pass(tick)
+    else if (step === 'S.rotate') { const r = await w.service.rotateKey(); if (r.kind !== 'published') outcome = r.kind }
     else if (step === 'T.gone') gone = true   // the phone takes no step any more, and the run asks it nothing
     else if (step.startsWith('learn:')) w[step[8] as Dev].D.learn(w[step[6] as Dev].D)
     else if (step.startsWith('S.start:')) {
@@ -312,7 +324,13 @@ export async function runAgainstLibrary (steps: string[], o: { same?: boolean, f
     // the phone is gone: nobody waits for a reply there
     if (gone) for (const u of tries.values()) if (u.x === 'T') { u.pending = null; u.reply = null }
     const open: string[] = []
-    for (const [name, t] of tries) { const jwt = await w.service.requestObject(t.requestId); if (jwt !== null) open.push(at(name, whose.served(jwt))) }
+    // every request the service serves: whose it is, and which of the service's keys signed it
+    const signed: Record<string, number | null> = {}
+    for (const [name, t] of tries) {
+      const jwt = await w.service.requestObject(t.requestId)
+      if (jwt !== null) { open.push(at(name, whose.served(jwt))); signed[name] = await w.signedUnder(jwt) }
+    }
+    const head = ((await w.service.didLog()) ?? '').trim().split('\n').length
     const T = await seenDevice('T'), L = await seenDevice('L')
     const sessions: Partial<Record<Dev, string>> = {}, browsers: Partial<Record<Dev, string | null>> = {}
     for (const x of DEVS) {
@@ -327,7 +345,7 @@ export async function runAgainstLibrary (steps: string[], o: { same?: boolean, f
       outcome,
       after: {
         T, L, wire: [...tries].filter(([, t]) => t.post !== null && !t.received).map(([name, t]) => at(name, whose.answer(t.post!.body))).sort(),
-        service: { open: open.sort(), accepted }, browsers,
+        service: { head, open: open.sort(), signed: signed as Record<string, number>, accepted }, browsers,
         app: { accounts: [...w.app.accounts].map((d) => k(d)!).sort(), sessions },
         hint: w.L.D.hint,
       },

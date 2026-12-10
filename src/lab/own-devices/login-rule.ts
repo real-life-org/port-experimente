@@ -16,12 +16,17 @@
 // Every step has one effect. A step can be taken as soon as it can be
 // done, not only where it succeeds: what came of it is its outcome.
 //
-//   S.start:X.a    the service made the attempt for the browser on X, and the browser has the link
+//   S.start:X.a    the service made the attempt for the browser on X, signed under its head, and the
+//                  browser has the link
+//   S.rotate       the service changed its key: its log has one entry more, its head is the next
 //   X.open:a       X read the link and checked the request and the service's log
 //                    shown | request-unavailable (the service closed the attempt)
+//                    | request-invalid (signed under a head that is not the service's any more)
 //   X.confirm:a    X's decision stands in its store: for a first login the identifier it wrote,
-//                  else the one it holds; nothing is sent
+//                  else the one it holds; with it the head of the service the request was checked
+//                  under; nothing is sent
 //                    decided | outside-window | recover-first (nothing written, the request stays shown)
+//                    | service-newer (X holds a later head of the service than the request's)
 //   X.send:a       X's answer is on its way
 //                    sent | not-sent (the request ran out since the decision)
 //   S.receive:X.a  the answer arrived at the service; no session yet
@@ -38,7 +43,9 @@
 //   X.restart      X's process runs again; nothing else
 //   learn:X>Y      Y knows every entry X knows; nothing is applied
 //   Y.apply:e      Y judged the entry e
-//                    adopted | same | other (Y holds another identifier, and keeps that as a finding)
+//                    adopted (with the head of the service as Y verified it now, not as the entry
+//                    says) | same | other (Y holds another identifier, and keeps that as a finding);
+//                    neither of the last two writes a head
 //   time           TICK seconds pass
 //   T.gone         the phone is gone, with its browser
 //   L.remove       the human removes the phone on the laptop; the laptop names the phone's newest
@@ -68,6 +75,12 @@
 // device's clock it was written in. With `same` clocks two devices that
 // write one with no `time` between them write the same one; with the
 // laptop ahead, never.
+//
+// The head of the service is counted: 1 at first, 2 after a change of
+// its key. A device holds a head with its identifier and never an earlier
+// one than before. A request opened before the change can still be
+// confirmed after it, under the head it was checked under, unless the
+// device holds the later head by then.
 //
 // The wallet's holder begins one act at a time: between a decision in the
 // store and its answer leaving it opens no link and decides nothing else
@@ -99,11 +112,15 @@ export type Stage = 'link' | 'shown' | 'decided' | 'wire' | 'unheard' | 'accepte
 /** `age`: the `time` since its start (up to `closes`), or since the acceptance (`accepted`, `code`: 0 or 1) */
 export type Attempt = {
   stage: Stage, age: number
+  /** the head of the service its request is signed under, while the service serves it or the wallet shows it (0 after that) */
+  signed: number
   /** the service accepted its answer */
   took: boolean
 }
 export type Device = {
   holds: string | null
+  /** the head of the service it holds with the identifier */
+  head: number | null
   /** it wrote the identifier it holds itself */
   own: boolean
   /** the wallet's process runs */
@@ -122,6 +139,8 @@ export type State = {
   same: boolean
   /** seconds in a `time`, and after how many of them an attempt is closed */
   tick: number, closes: number
+  /** the head of the service: how many entries its log has */
+  head: number
   /** how many identifiers were written: they are named `k1`, `k2` in that order */
   names: number
   /** the identifier written since the last `time` (with `same` clocks) */
@@ -133,11 +152,15 @@ export type State = {
   hint: string | null
   accepted: string[], accounts: string[]
 }
-/** How far the enumeration goes: attempts and ends of the process per device, and whether the phone also learns from the laptop. */
-export type Bounds = { attempts: Record<Dev, number>, stops: Record<Dev, number>, both: boolean }
+/** How far the enumeration goes: attempts and ends of the process per device, whether the phone also learns
+ *  from the laptop, how often the service changes its key (not at all unless said), and `stays`: the phone is neither lost nor
+ *  removed. */
+export type Bounds = { attempts: Record<Dev, number>, stops: Record<Dev, number>, both: boolean, rotates?: number, stays?: boolean }
 
 export type SeenDevice = {
   holds: string | null
+  /** the head of the service it holds */
+  head: number | null
   /** the attempts whose request the wallet shows, and those whose code the browser holds */
   shown: string[], codes: string[]
   entries: string[], open: string[], other: string | null
@@ -146,8 +169,9 @@ export type Seen = {
   T: SeenDevice, L: SeenDevice
   /** the attempts whose answer is on its way */
   wire: string[]
-  /** the service: the attempts whose request it serves, and the identifier it accepted for each attempt it accepted one for */
-  service: { open: string[], accepted: Record<string, string> }
+  /** the service: its head; the attempts whose request it serves, and the head each of those requests is signed
+   *  under; the identifier it accepted for each attempt it accepted one for */
+  service: { head: number, open: string[], signed: Record<string, number>, accepted: Record<string, string> }
   /** each browser that is there: the account it is in, or null. A browser that is gone with its phone is not named */
   browsers: Partial<Record<Dev, string | null>>
   /** the application behind the service: its accounts, and the account it keeps a session of each browser in,
@@ -156,9 +180,9 @@ export type Seen = {
   hint: string | null
 }
 
-const device = (): Device => ({ holds: null, own: false, runs: true, stops: 0, attempts: [], known: [], applied: [], other: null, session: null })
+const device = (): Device => ({ holds: null, head: null, own: false, runs: true, stops: 0, attempts: [], known: [], applied: [], other: null, session: null })
 export const start = (same = false, tick = TICK): State => ({
-  same, tick, closes: closesAfter(tick), names: 0, fresh: null, T: device(), L: device(), entries: {}, gone: false, removed: false, recovered: false, hint: null, accepted: [], accounts: [],
+  same, tick, closes: closesAfter(tick), head: 1, names: 0, fresh: null, T: device(), L: device(), entries: {}, gone: false, removed: false, recovered: false, hint: null, accepted: [], accounts: [],
 })
 
 const add = (list: string[], x: string): string[] => (list.includes(x) ? list : [...list, x].sort())
@@ -172,7 +196,7 @@ export const unnoted = (s: State, D: Device): boolean => D.holds !== null && !D.
 const served = (s: State, a: Attempt): boolean => ['link', 'shown', 'decided', 'wire', 'unheard', 'dead'].includes(a.stage) && a.age < s.closes
 /** a `time` changes something about the attempt */
 const ages = (s: State, a: Attempt): boolean => (a.stage === 'accepted' || a.stage === 'code' ? a.age < 1 : a.stage !== 'refused' && a.stage !== 'end' && a.age < s.closes)
-const copy = (D: Device): Device => ({ ...D, attempts: D.attempts.map((a) => ({ stage: a.stage, age: a.age, took: a.took })) })
+const copy = (D: Device): Device => ({ ...D, attempts: D.attempts.map((a) => ({ stage: a.stage, age: a.age, took: a.took, signed: a.signed })) })
 
 type Read = { act: string, x: Dev, a: number, arg: string }
 function read (step: string): Read | null {
@@ -180,6 +204,7 @@ function read (step: string): Read | null {
   const r = (act: string, x = 'T', a = 0, arg = ''): Read => ({ act, x: x as Dev, a, arg })
   if (step === 'time') return r('time')
   if (step === 'T.gone') return r('gone')
+  if (step === 'S.rotate') return r('rotate')
   if (step === 'L.remove' || step === 'L.recover') return r(step.slice(2), 'L')
   if ((m = /^S\.(start|receive):([TL])\.a([1-9])$/.exec(step))) return r(m[1]!, m[2], Number(m[3]) - 1)
   if ((m = /^([TL])\.(open|confirm|send|back|redeem):a([1-9])$/.exec(step))) return r(m[2]!, m[1], Number(m[3]) - 1)
@@ -196,7 +221,7 @@ function why (s: State, p: Read): string | null {
   /** an act the wallet's holder begins */
   const act = (): string | null => wallet() ?? (busy(D) ? 'the wallet is between a decision and its answer' : null)
   switch (p.act) {
-    case 'time': return null
+    case 'time': case 'rotate': return null
     case 'gone': return s.gone ? 'the phone is gone' : null
     case 'remove': return wallet() ?? (s.removed ? 'the phone is removed' : null)
     case 'recover': return wallet() ?? (!s.removed ? 'no device was removed' : s.recovered ? 'it was said' : null)
@@ -230,6 +255,8 @@ function move (before: State, p: Read): { state: State, outcome: string } {
   const D = s[p.x], a = D.attempts[p.a]!
   const done = (outcome: string, stage?: Stage): { state: State, outcome: string } => {
     if (stage !== undefined) { a.stage = stage; if (stage === 'end' || stage === 'refused') a.age = 0 }
+    // (a request that is shown is still confirmed against its head, also when the service serves it no more)
+    for (const x of DEVS) for (const t of s[x].attempts) if (!served(s, t) && t.stage !== 'shown') t.signed = 0
     return { state: s, outcome }
   }
   switch (p.act) {
@@ -250,16 +277,24 @@ function move (before: State, p: Read): { state: State, outcome: string } {
     case 'remove': s.removed = true; s.hint = s.L.known.includes('T.login') ? 'T.login' : 'none'; return done('')
     case 'recover': s.recovered = true; return done('')
     case 'learn': { const y = s[other(p.x)]; for (const id of D.known) y.known = add(y.known, id); return done('') }
-    case 'start': D.attempts.push({ stage: 'link', age: 0, took: false }); return { state: s, outcome: 'started' }
-    case 'open': return a.age < s.closes ? done('shown', 'shown') : done('request-unavailable', 'end')
+    case 'rotate': s.head++; return done('')
+    case 'start': D.attempts.push({ stage: 'link', age: 0, took: false, signed: s.head }); return { state: s, outcome: 'started' }
+    case 'open':
+      // a closed attempt is not served at all; one that is served is checked against the service's key of now
+      if (a.age >= s.closes) return done('request-unavailable', 'end')
+      // (a request the wallet turned down is still the service's: it serves it until its time is over)
+      return a.signed === s.head ? done('shown', 'shown') : done('request-invalid', 'dead')
     case 'confirm':
       // after the phone was removed, a first login is a new identifier only where the human said so
       if (D.holds === null && p.x === 'L' && s.removed && !s.recovered) return done('recover-first')
+      // the device holds a later head than the one this request was checked under: asked before the window
+      if (D.head !== null && D.head > a.signed) return done('service-newer', a.age < s.closes ? 'dead' : 'end')
       if (a.age >= s.closes) return done('outside-window', 'end')
       if (D.holds === null) {
         D.holds = s.fresh ?? `k${++s.names}`; D.own = true
         if (s.same) s.fresh = D.holds
       }
+      D.head = a.signed
       return done('decided', 'decided')
     case 'send': return a.age < s.closes ? done('sent', 'wire') : done('not-sent', 'end')
     case 'receive': {
@@ -294,7 +329,7 @@ function move (before: State, p: Read): { state: State, outcome: string } {
     case 'apply': {
       const ident = s.entries[p.arg]!
       D.applied = add(D.applied, p.arg)
-      if (D.holds === null) { D.holds = ident; return done('adopted') }
+      if (D.holds === null) { D.holds = ident; D.head = s.head; return done('adopted') }
       if (D.holds === ident) return done('same')
       D.other = ident
       return done('other')
@@ -329,12 +364,13 @@ export function edges (s: State, b: Bounds): Edge[] {
     if ((b.both || y === 'L') && D.known.some((id) => !s[y].known.includes(id))) offer(`learn:${x}>${y}`, 'learn', x)
   }
   if (s.fresh !== null || DEVS.some((x) => s[x].attempts.some((a) => ages(s, a)))) offer('time', 'time')
-  offer('T.gone', 'gone'); offer('L.remove', 'remove', 'L'); offer('L.recover', 'recover', 'L')
+  if (b.stays !== true) { offer('T.gone', 'gone'); offer('L.remove', 'remove', 'L'); offer('L.recover', 'recover', 'L') }
+  if (s.head - 1 < (b.rotates ?? 0)) offer('S.rotate', 'rotate')
   return out
 }
 
-/** What the human, the process and the place the phone is in do; everything else follows from them. */
-const CHOSEN = /^(S\.start|T\.gone|L\.remove|L\.recover|[TL]\.stop)/
+/** What the human, the process, the service's operator and the place the phone is in do; everything else follows from them. */
+const CHOSEN = /^(S\.start|S\.rotate|T\.gone|L\.remove|L\.recover|[TL]\.stop)/
 /** A state rests: nothing follows by itself. What is left is chosen (a new attempt, a process ending, the phone
  *  going, the human's words on the laptop), or leads back to the same state (a confirmation that waits for the
  *  human's word). `loops`: which of the steps lead back. */
@@ -346,21 +382,22 @@ export function seen (s: State): Seen {
   const dev = (x: Dev): SeenDevice => {
     const D = s[x]
     return {
-      holds: D.holds, shown: names(x, (a) => a.stage === 'shown'), codes: names(x, (a) => a.stage === 'code'),
+      holds: D.holds, head: D.head, shown: names(x, (a) => a.stage === 'shown'), codes: names(x, (a) => a.stage === 'code'),
       entries: D.known, open: D.known.filter((id) => !D.applied.includes(id)), other: D.other,
     }
   }
   const all = (f: (a: Attempt) => boolean): string[] => DEVS.flatMap((x) => names(x, f).map((n) => `${x}.${n}`)).sort()
-  const sessions: Partial<Record<Dev, string>> = {}, browsers: Partial<Record<Dev, string | null>> = {}, accepted: Record<string, string> = {}
+  const sessions: Partial<Record<Dev, string>> = {}, browsers: Partial<Record<Dev, string | null>> = {}, accepted: Record<string, string> = {}, signed: Record<string, number> = {}
   for (const x of DEVS) {
     if (s[x].session !== null) sessions[x] = s[x].session!
     if (here(s, x)) browsers[x] = s[x].session
     // (the identifier a device holds never changes: what it answered under is what it holds)
     for (const n of names(x, (a) => a.took)) accepted[`${x}.${n}`] = s[x].holds!
+    s[x].attempts.forEach((a, i) => { if (served(s, a)) signed[`${x}.a${i + 1}`] = a.signed })
   }
   return {
     T: dev('T'), L: dev('L'), wire: all((a) => a.stage === 'wire' || a.stage === 'unheard'),
-    service: { open: all((a) => served(s, a)), accepted }, browsers, app: { accounts: s.accounts, sessions }, hint: s.hint,
+    service: { head: s.head, open: all((a) => served(s, a)), signed, accepted }, browsers, app: { accounts: s.accounts, sessions }, hint: s.hint,
   }
 }
 

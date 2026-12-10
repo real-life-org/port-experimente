@@ -8,6 +8,7 @@
       "after": {
         "T": {
           "holds": null,
+          "head": null,
           "shown": [],
           "codes": [],
           "entries": [],
@@ -16,6 +17,7 @@
         },
         "L": {
           "holds": null,
+          "head": null,
           "shown": [],
           "codes": [],
           "entries": [],
@@ -24,9 +26,13 @@
         },
         "wire": [],
         "service": {
+          "head": 1,
           "open": [
             "T.a1"
           ],
+          "signed": {
+            "T.a1": 1
+          },
           "accepted": {}
         },
         "browsers": {
@@ -46,6 +52,7 @@
       "after": {
         "T": {
           "holds": null,
+          "head": null,
           "shown": [
             "a1"
           ],
@@ -56,6 +63,7 @@
         },
         "L": {
           "holds": null,
+          "head": null,
           "shown": [],
           "codes": [],
           "entries": [],
@@ -64,9 +72,13 @@
         },
         "wire": [],
         "service": {
+          "head": 1,
           "open": [
             "T.a1"
           ],
+          "signed": {
+            "T.a1": 1
+          },
           "accepted": {}
         },
         "browsers": {
@@ -86,6 +98,7 @@
       "after": {
         "T": {
           "holds": "k1",
+          "head": 1,
           "shown": [],
           "codes": [],
           "entries": [],
@@ -94,6 +107,7 @@
         },
         "L": {
           "holds": null,
+          "head": null,
           "shown": [],
           "codes": [],
           "entries": [],
@@ -102,9 +116,13 @@
         },
         "wire": [],
         "service": {
+          "head": 1,
           "open": [
             "T.a1"
           ],
+          "signed": {
+            "T.a1": 1
+          },
           "accepted": {}
         },
         "browsers": {
@@ -124,6 +142,7 @@
       "after": {
         "T": {
           "holds": "k1",
+          "head": 1,
           "shown": [],
           "codes": [],
           "entries": [
@@ -134,6 +153,7 @@
         },
         "L": {
           "holds": null,
+          "head": null,
           "shown": [],
           "codes": [],
           "entries": [],
@@ -142,9 +162,13 @@
         },
         "wire": [],
         "service": {
+          "head": 1,
           "open": [
             "T.a1"
           ],
+          "signed": {
+            "T.a1": 1
+          },
           "accepted": {}
         },
         "browsers": {
@@ -164,6 +188,7 @@
       "after": {
         "T": {
           "holds": "k1",
+          "head": 1,
           "shown": [],
           "codes": [],
           "entries": [
@@ -174,6 +199,7 @@
         },
         "L": {
           "holds": null,
+          "head": null,
           "shown": [],
           "codes": [],
           "entries": [],
@@ -184,9 +210,13 @@
           "T.a1"
         ],
         "service": {
+          "head": 1,
           "open": [
             "T.a1"
           ],
+          "signed": {
+            "T.a1": 1
+          },
           "accepted": {}
         },
         "browsers": {
@@ -206,6 +236,7 @@
       "after": {
         "T": {
           "holds": "k1",
+          "head": 1,
           "shown": [],
           "codes": [],
           "entries": [
@@ -216,6 +247,7 @@
         },
         "L": {
           "holds": null,
+          "head": null,
           "shown": [],
           "codes": [],
           "entries": [],
@@ -226,10 +258,15 @@
           "T.a1"
         ],
         "service": {
+          "head": 1,
           "open": [
             "T.a1",
             "T.a2"
           ],
+          "signed": {
+            "T.a1": 1,
+            "T.a2": 1
+          },
           "accepted": {}
         },
         "browsers": {
@@ -249,6 +286,7 @@
       "after": {
         "T": {
           "holds": "k1",
+          "head": 1,
           "shown": [],
           "codes": [],
           "entries": [
@@ -259,6 +297,7 @@
         },
         "L": {
           "holds": null,
+          "head": null,
           "shown": [],
           "codes": [],
           "entries": [],
@@ -267,9 +306,13 @@
         },
         "wire": [],
         "service": {
+          "head": 1,
           "open": [
             "T.a2"
           ],
+          "signed": {
+            "T.a2": 1
+          },
           "accepted": {
             "T.a1": "k1"
           }
@@ -291,6 +334,7 @@
       "after": {
         "T": {
           "holds": "k1",
+          "head": 1,
           "shown": [
             "a2"
           ],
@@ -303,6 +347,7 @@
         },
         "L": {
           "holds": null,
+          "head": null,
           "shown": [],
           "codes": [],
           "entries": [],
@@ -311,9 +356,13 @@
         },
         "wire": [],
         "service": {
+          "head": 1,
           "open": [
             "T.a2"
           ],
+          "signed": {
+            "T.a2": 1
+          },
           "accepted": {
             "T.a1": "k1"
           }
@@ -335,6 +384,7 @@
       "after": {
         "T": {
           "holds": "k1",
+          "head": 1,
           "shown": [
             "a2"
           ],
@@ -349,6 +399,7 @@
         },
         "L": {
           "holds": null,
+          "head": null,
           "shown": [],
           "codes": [],
           "entries": [],
@@ -357,9 +408,13 @@
         },
         "wire": [],
         "service": {
+          "head": 1,
           "open": [
             "T.a2"
           ],
+          "signed": {
+            "T.a2": 1
+          },
           "accepted": {
             "T.a1": "k1"
           }
@@ -381,6 +436,7 @@
       "after": {
         "T": {
           "holds": "k1",
+          "head": 1,
           "shown": [
             "a2"
           ],
@@ -393,6 +449,7 @@
         },
         "L": {
           "holds": null,
+          "head": null,
           "shown": [],
           "codes": [],
           "entries": [],
@@ -401,9 +458,13 @@
         },
         "wire": [],
         "service": {
+          "head": 1,
           "open": [
             "T.a2"
           ],
+          "signed": {
+            "T.a2": 1
+          },
           "accepted": {
             "T.a1": "k1"
           }
@@ -429,6 +490,7 @@
       "after": {
         "T": {
           "holds": "k1",
+          "head": 1,
           "shown": [],
           "codes": [],
           "entries": [
@@ -439,6 +501,7 @@
         },
         "L": {
           "holds": null,
+          "head": null,
           "shown": [],
           "codes": [],
           "entries": [],
@@ -447,9 +510,13 @@
         },
         "wire": [],
         "service": {
+          "head": 1,
           "open": [
             "T.a2"
           ],
+          "signed": {
+            "T.a2": 1
+          },
           "accepted": {
             "T.a1": "k1"
           }
@@ -475,6 +542,7 @@
       "after": {
         "T": {
           "holds": "k1",
+          "head": 1,
           "shown": [],
           "codes": [],
           "entries": [
@@ -485,6 +553,7 @@
         },
         "L": {
           "holds": null,
+          "head": null,
           "shown": [],
           "codes": [],
           "entries": [],
@@ -495,9 +564,13 @@
           "T.a2"
         ],
         "service": {
+          "head": 1,
           "open": [
             "T.a2"
           ],
+          "signed": {
+            "T.a2": 1
+          },
           "accepted": {
             "T.a1": "k1"
           }
@@ -523,6 +596,7 @@
       "after": {
         "T": {
           "holds": "k1",
+          "head": 1,
           "shown": [],
           "codes": [],
           "entries": [
@@ -533,6 +607,7 @@
         },
         "L": {
           "holds": null,
+          "head": null,
           "shown": [],
           "codes": [],
           "entries": [],
@@ -541,7 +616,9 @@
         },
         "wire": [],
         "service": {
+          "head": 1,
           "open": [],
+          "signed": {},
           "accepted": {
             "T.a1": "k1",
             "T.a2": "k1"
@@ -568,6 +645,7 @@
       "after": {
         "T": {
           "holds": "k1",
+          "head": 1,
           "shown": [],
           "codes": [
             "a2"
@@ -580,6 +658,7 @@
         },
         "L": {
           "holds": null,
+          "head": null,
           "shown": [],
           "codes": [],
           "entries": [],
@@ -588,7 +667,9 @@
         },
         "wire": [],
         "service": {
+          "head": 1,
           "open": [],
+          "signed": {},
           "accepted": {
             "T.a1": "k1",
             "T.a2": "k1"
@@ -615,6 +696,7 @@
       "after": {
         "T": {
           "holds": "k1",
+          "head": 1,
           "shown": [],
           "codes": [
             "a2"
@@ -627,6 +709,7 @@
         },
         "L": {
           "holds": null,
+          "head": null,
           "shown": [],
           "codes": [],
           "entries": [],
@@ -635,7 +718,9 @@
         },
         "wire": [],
         "service": {
+          "head": 1,
           "open": [],
+          "signed": {},
           "accepted": {
             "T.a1": "k1",
             "T.a2": "k1"
@@ -662,6 +747,7 @@
       "after": {
         "T": {
           "holds": "k1",
+          "head": 1,
           "shown": [],
           "codes": [],
           "entries": [
@@ -672,6 +758,7 @@
         },
         "L": {
           "holds": null,
+          "head": null,
           "shown": [],
           "codes": [],
           "entries": [],
@@ -680,7 +767,9 @@
         },
         "wire": [],
         "service": {
+          "head": 1,
           "open": [],
+          "signed": {},
           "accepted": {
             "T.a1": "k1",
             "T.a2": "k1"

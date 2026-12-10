@@ -8,7 +8,7 @@ import { describe, expect, test } from 'vitest'
 import { build, type Trace } from '../src/lab/own-devices/login-traces'
 import { COARSE, edges, run, seen, start, type Bounds } from '../src/lab/own-devices/login-rule'
 import { logIn, runAgainstLibrary, world } from '../src/lab/own-devices/login-run'
-import { heldFor } from '../src/lab/own-devices/login-adopt'
+import { heldFor, heldHeadFor } from '../src/lab/own-devices/login-adopt'
 
 const dir = new URL('../src/lab/own-devices/traces-login/', import.meta.url)
 const stored: Trace[] = readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(new URL(f, dir), 'utf8')))
@@ -48,10 +48,10 @@ describe('own-devices login: runs chosen at random', () => {
   let x = 20261210
   const pick = (): number => { x = (x * 1103515245 + 12345) % 2147483648; return x / 2147483648 }
   const RUNS = Number(process.env.OWN_DEVICES_RUNS ?? 200)
-  /** wider than any pass of the enumeration: three attempts and two ends of the process per device */
-  const WIDE: Bounds = { attempts: { T: 3, L: 3 }, stops: { T: 2, L: 2 }, both: true }
+  /** wider than any pass of the enumeration: three attempts and two ends of the process per device, two key changes of the service */
+  const WIDE: Bounds = { attempts: { T: 3, L: 3 }, stops: { T: 2, L: 2 }, both: true, rotates: 2 }
   /** what is chosen from outside comes more seldom than what follows by itself, and time more seldom still */
-  const weight = (step: string): number => (step === 'time' ? 2 : /^(T\.gone|L\.remove|L\.recover|[TL]\.stop)/.test(step) ? 1 : step.startsWith('S.start') ? 4 : 12)
+  const weight = (step: string): number => (step === 'time' ? 2 : /^(T\.gone|L\.remove|L\.recover|[TL]\.stop|S\.rotate)/.test(step) ? 1 : step.startsWith('S.start') ? 4 : 12)
   function walk (same: boolean, tick: number): string[] {
     let s = start(same, tick)
     const steps: string[] = []
@@ -73,7 +73,7 @@ describe('own-devices login: runs chosen at random', () => {
       steps.forEach((step, n) => outcomes.add(`${step.replace(/^[TL]\./, 'X.').replace(/[TL]\.a\d|a\d|[TL]\.login|[TL]>[TL]/, '')}${want[n]!.outcome}`))
     }
     // the runs reach the outcomes that are not a success too
-    if (RUNS >= 200) for (const o of ['X.open:request-unavailable', 'X.confirm:outside-window', 'X.confirm:recover-first', 'X.send:not-sent', 'S.receive:refused', 'X.back:nothing', 'X.redeem:nothing', 'X.apply:other', 'X.apply:same']) expect([...outcomes]).toContain(o)
+    if (RUNS >= 200) for (const o of ['X.open:request-unavailable', 'X.open:request-invalid', 'X.confirm:service-newer', 'X.confirm:outside-window', 'X.confirm:recover-first', 'X.send:not-sent', 'S.receive:refused', 'X.back:nothing', 'X.redeem:nothing', 'X.apply:other', 'X.apply:same']) expect([...outcomes]).toContain(o)
   }, 600_000)
 })
 
@@ -235,6 +235,83 @@ describe('own-devices login: time and what is no run', () => {
     expect((await w.service.redeem(one.attempt, one.code, { binding: 'browser, second tab' })).kind).toBe('refused')
     expect((await w.service.redeem(one.attempt, one.code, { binding: 'browser, first tab' })).kind).toBe('login')
     expect((await w.service.redeem(one.attempt, one.code, { binding: 'browser, first tab' })).kind).toBe('unknown')
+  })
+})
+
+describe('own-devices login: the key change of the service, asked of the holder directly', () => {
+  // The random runs take only steps the rule allows: a lock too wide in the rule would not show there. These
+  // go to the holder and the service without the rule.
+  const head = async (w: any, x: 'T' | 'L'): Promise<number | null> => heldHeadFor((await w[x].inner.read()).state, w.did)
+  const start = async (w: any, binding: string): Promise<any> => w.service.start('same-device', { binding })
+  /** confirms the request shown under `name` and delivers the answer at once */
+  async function confirm (w: any, x: 'T' | 'L', name: string): Promise<{ code?: string, status?: number, back?: boolean }> {
+    const S = w[x], posted = new Promise<void>((ok) => { S.posted = ok }), p = S.D.confirmLogin(name)
+    if ((await Promise.race([posted.then(() => 'posted'), p])) !== 'posted') return { code: (await p).code }
+    const post = S.post; S.post = null
+    const reply = await w.service.receiveForm(post.body)
+    post.answer({ status: reply.status, type: 'application/json', text: reply.body })
+    return { status: reply.status, back: typeof (await p)?.sent?.reply?.returnTo === 'string' }
+  }
+
+  test('a request signed before the change does not open after it, on a device that holds nothing and on one that holds the earlier head; the service still serves it', async () => {
+    for (const logged of [false, true]) {
+      const w = await world(0x41)
+      if (logged) expect((await logIn(w, 'T')).handed.kind).toBe('login')
+      const a = await start(w, 'tab')
+      expect((await w.service.rotateKey()).kind).toBe('published')
+      const opened = await w.T.D.openLogin(a.link, 'a')
+      expect([logged, opened.ok, opened.reason, (await w.service.requestObject(a.requestUri.split('/').pop())) !== null, await head(w, 'T')]).toEqual([logged, false, 'request-invalid', true, logged ? 1 : null])
+    }
+  })
+
+  test('a request opened before the change is confirmed after it under the earlier head, and the service accepts; a request signed after the change opens on that device and moves its head on', async () => {
+    const w = await world(0x42)
+    const a = await start(w, 'tab 1')
+    expect((await w.T.D.openLogin(a.link, 'a')).ok).toBe(true)
+    await w.service.rotateKey()
+    expect([await confirm(w, 'T', 'a'), await head(w, 'T')]).toEqual([{ status: 200, back: true }, 1])
+    const b = await start(w, 'tab 2')
+    expect((await w.T.D.openLogin(b.link, 'b')).ok).toBe(true)
+    expect([await confirm(w, 'T', 'b'), await head(w, 'T')]).toEqual([{ status: 200, back: true }, 2])
+  })
+
+  test('a device that came to the later head meanwhile, by a login or by taking a sister\'s identifier over, refuses the request it opened before: `service-newer`, nothing written, nothing sent', async () => {
+    // by a login
+    const w = await world(0x43)
+    expect((await logIn(w, 'T')).handed.kind).toBe('login')
+    const old = await start(w, 'tab 1')
+    expect((await w.T.D.openLogin(old.link, 'old')).ok).toBe(true)
+    await w.service.rotateKey()
+    const fresh = await start(w, 'tab 2')
+    expect((await w.T.D.openLogin(fresh.link, 'fresh')).ok).toBe(true)
+    expect([await confirm(w, 'T', 'fresh'), await head(w, 'T')]).toEqual([{ status: 200, back: true }, 2])
+    const before = (await w.T.inner.read()).version
+    expect([await confirm(w, 'T', 'old'), (await w.T.inner.read()).version, w.T.post, await head(w, 'T')]).toEqual([{ code: 'service-newer' }, before, null, 2])
+    // by a take-over: the laptop holds nothing when it opens, and the phone's entry names the earlier head
+    const v = await world(0x44)
+    expect((await logIn(v, 'T')).handed.kind).toBe('login')
+    await v.T.D.noteLogins()
+    const shown = await start(v, 'laptop')
+    expect((await v.L.D.openLogin(shown.link, 'shown')).ok).toBe(true)
+    await v.service.rotateKey()
+    v.L.D.learn(v.T.D); await v.L.D.step(v.now())
+    expect([v.L.D.judged.get('T.login'), await head(v, 'L'), await head(v, 'T')]).toMatchObject([{ kind: 'adopted', headHint: 'differs' }, 2, 1])
+    expect([await confirm(v, 'L', 'shown'), v.L.post]).toEqual([{ code: 'service-newer' }, null])
+    // and a new attempt logs the laptop in, in the phone's account
+    expect([(await logIn(v, 'L')).handed.kind, v.app.accounts.size]).toEqual(['login', 1])
+  })
+
+  test('an entry judged `same` or `other` after the change writes no head', async () => {
+    const w = await world(0x45)
+    expect([(await logIn(w, 'T')).handed.kind, (await logIn(w, 'L')).handed.kind]).toEqual(['login', 'login'])
+    await w.T.D.noteLogins(); await w.L.D.noteLogins()
+    await w.service.rotateKey()
+    w.L.D.learn(w.T.D); await w.L.D.step(w.now())
+    expect([w.L.D.judged.get('T.login')?.kind, await head(w, 'L')]).toEqual(['other', 1])
+    // the phone's own identifier in an entry of its own making, handed back by the laptop
+    const mine = { ...w.T.D.entries.get('T.login')!, id: 'L.copy', writer: 'L' }
+    w.T.D.entries.set(mine.id, mine as any); await w.T.D.step(w.now())
+    expect([w.T.D.judged.get('L.copy')?.kind, await head(w, 'T')]).toEqual(['same', 1])
   })
 })
 
