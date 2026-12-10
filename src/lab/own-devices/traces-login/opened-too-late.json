@@ -27,7 +27,11 @@
           "open": [
             "T.a1"
           ],
-          "accepted": []
+          "accepted": {}
+        },
+        "browsers": {
+          "T": null,
+          "L": null
         },
         "app": {
           "accounts": [],
@@ -61,7 +65,11 @@
           "open": [
             "T.a1"
           ],
-          "accepted": []
+          "accepted": {}
+        },
+        "browsers": {
+          "T": null,
+          "L": null
         },
         "app": {
           "accounts": [],
@@ -95,7 +103,11 @@
           "open": [
             "T.a1"
           ],
-          "accepted": []
+          "accepted": {}
+        },
+        "browsers": {
+          "T": null,
+          "L": null
         },
         "app": {
           "accounts": [],
@@ -129,7 +141,11 @@
           "open": [
             "T.a1"
           ],
-          "accepted": []
+          "accepted": {}
+        },
+        "browsers": {
+          "T": null,
+          "L": null
         },
         "app": {
           "accounts": [],
@@ -163,7 +179,11 @@
           "open": [
             "T.a1"
           ],
-          "accepted": []
+          "accepted": {}
+        },
+        "browsers": {
+          "T": null,
+          "L": null
         },
         "app": {
           "accounts": [],
@@ -195,7 +215,11 @@
         "wire": [],
         "service": {
           "open": [],
-          "accepted": []
+          "accepted": {}
+        },
+        "browsers": {
+          "T": null,
+          "L": null
         },
         "app": {
           "accounts": [],
@@ -227,7 +251,11 @@
         "wire": [],
         "service": {
           "open": [],
-          "accepted": []
+          "accepted": {}
+        },
+        "browsers": {
+          "T": null,
+          "L": null
         },
         "app": {
           "accounts": [],
@@ -261,7 +289,11 @@
           "open": [
             "T.a2"
           ],
-          "accepted": []
+          "accepted": {}
+        },
+        "browsers": {
+          "T": null,
+          "L": null
         },
         "app": {
           "accounts": [],
@@ -297,7 +329,11 @@
           "open": [
             "T.a2"
           ],
-          "accepted": []
+          "accepted": {}
+        },
+        "browsers": {
+          "T": null,
+          "L": null
         },
         "app": {
           "accounts": [],
@@ -333,7 +369,11 @@
           "open": [
             "T.a2"
           ],
-          "accepted": []
+          "accepted": {}
+        },
+        "browsers": {
+          "T": null,
+          "L": null
         },
         "app": {
           "accounts": [],
@@ -369,7 +409,11 @@
           "open": [
             "T.a2"
           ],
-          "accepted": []
+          "accepted": {}
+        },
+        "browsers": {
+          "T": null,
+          "L": null
         },
         "app": {
           "accounts": [],
@@ -405,7 +449,11 @@
           "open": [
             "T.a2"
           ],
-          "accepted": []
+          "accepted": {}
+        },
+        "browsers": {
+          "T": null,
+          "L": null
         },
         "app": {
           "accounts": [],
@@ -441,7 +489,11 @@
           "open": [
             "T.a2"
           ],
-          "accepted": []
+          "accepted": {}
+        },
+        "browsers": {
+          "T": null,
+          "L": null
         },
         "app": {
           "accounts": [],
@@ -475,7 +527,11 @@
         "wire": [],
         "service": {
           "open": [],
-          "accepted": []
+          "accepted": {}
+        },
+        "browsers": {
+          "T": null,
+          "L": null
         },
         "app": {
           "accounts": [],
@@ -507,7 +563,11 @@
         "wire": [],
         "service": {
           "open": [],
-          "accepted": []
+          "accepted": {}
+        },
+        "browsers": {
+          "T": null,
+          "L": null
         },
         "app": {
           "accounts": [],

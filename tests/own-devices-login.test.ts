@@ -127,7 +127,7 @@ describe('own-devices login: time and what is no run', () => {
       const steps = ['S.start:T.a1', 'T.open:a1', 'T.confirm:a1', 'T.send:a1', leaves, 'S.receive:T.a1']
       const got = await runAgainstLibrary(steps)
       same(steps, got, rule(steps))
-      expect([last(got).outcome, last(got).after.service.accepted, last(got).after.T.codes]).toEqual(['accepted', ['k1'], []])
+      expect([last(got).outcome, last(got).after.service.accepted, last(got).after.T.codes]).toEqual(['accepted', { 'T.a1': 'k1' }, []])
       await expect(runAgainstLibrary([...steps, 'T.back:a1'])).rejects.toThrow()
     }
   }, 60_000)
@@ -143,6 +143,27 @@ describe('own-devices login: time and what is no run', () => {
     } })
     expect([written, entries, t.steps.at(-1)!.after.T.holds, t.steps.at(-1)!.after.L.holds]).toEqual([[0, 0, 0], ['L.login'], 'k1', 'k1'])
   })
+
+  test('an identifier accepted is its attempt\'s: where the service keeps another one at the third of three attempts, and the phone is gone before any code comes back, the run sees it at that step', async () => {
+    const steps = [...FIRST.slice(0, 6), 'S.start:L.a1', 'L.open:a1', 'L.confirm:a1', 'L.send:a1', 'S.receive:L.a1', 'S.start:T.a2', 'T.open:a2', 'T.confirm:a2', 'T.send:a2', 'S.receive:T.a2', 'T.gone']
+    const want = rule(steps) as any[]
+    expect(last(want).after.service.accepted).toEqual({ 'L.a1': 'k2', 'T.a1': 'k1', 'T.a2': 'k1' })
+    same(steps, await runAgainstLibrary(steps), want)
+    // stands in for a service with that fault: what it wrote for the third attempt is read as the laptop's identifier
+    const faulty = await runAgainstLibrary(steps, { before: (w) => {
+      const set = w.admitted.set.bind(w.admitted)
+      w.admitted.set = (id, did) => set(id, [...w.admitted.keys()].indexOf(id) === 2 || (!w.admitted.has(id) && w.admitted.size === 2) ? [...w.admitted.values()][1]! : did)
+    } })
+    expect(faulty[15]!.after.service.accepted).toEqual({ 'L.a1': 'k2', 'T.a1': 'k1', 'T.a2': 'k2' })
+    expect(() => same(steps, faulty, want)).toThrow()
+  }, 60_000)
+
+  test('a browser that is gone is not a browser with a session: the application keeps the session, and what is seen differs before and after the phone went', async () => {
+    const steps = [...FIRST, 'T.redeem:a1', 'T.gone']
+    const got = await runAgainstLibrary(steps)
+    same(steps, got, rule(steps))
+    expect([got[7]!.after.browsers, got[8]!.after.browsers, got[8]!.after.app.sessions]).toEqual([{ T: 'k1', L: null }, { L: null }, { T: 'k1' }])
+  }, 60_000)
 
   test('a code is its attempt\'s and its browser\'s, once: under another attempt or another binding it gives nothing and is not used up; then it gives the login, and a second time nothing', async () => {
     const w = await world(0x5b)

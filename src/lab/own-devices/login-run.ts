@@ -174,14 +174,14 @@ export type Step = { outcome: string, after: Seen }
 
 /** Runs the steps and returns, for each, what came of it and what is seen after it. A run the rule does not
  *  take (a step after the phone is gone, an answer sent with no decision) is refused here, before anything is
- *  done; the rule is asked for nothing else. `tick`: the seconds in a `time`. `then`: called with the world after
- *  the last step. */
-export async function runAgainstLibrary (steps: string[], o: { same?: boolean, fill?: number, tick?: number, then?: (w: World) => Promise<void> } = {}): Promise<Step[]> {
+ *  done; the rule is asked for nothing else. `tick`: the seconds in a `time`. `before`, `then`: called with
+ *  the world before the first step and after the last. */
+export async function runAgainstLibrary (steps: string[], o: { same?: boolean, fill?: number, tick?: number, before?: (w: World) => void, then?: (w: World) => Promise<void> } = {}): Promise<Step[]> {
   run(steps, o.same === true, o.tick)
   const w = await world(o.fill ?? 0x61, o.same ? 0 : LATE)
   const tick = (o.tick ?? 61) * 1000
+  o.before?.(w)
   const tries = new Map<string, Try>()
-  const accepted = new Set<string>()
   const names: string[] = []
   const k = (did: string | null): string | null => {
     if (did === null) return null
@@ -219,11 +219,7 @@ export async function runAgainstLibrary (steps: string[], o: { same?: boolean, f
       const t = tries.get(step.slice(10))!
       const reply = await w.service.receiveForm(t.post!.body)
       t.received = true
-      // what the service accepted is read from what it wrote for this attempt, not from what was sent to it
-      const did = w.admitted.get(t.id)
-      outcome = reply.status === 200 ? (did === undefined ? 'accepted, and no identifier stands at the attempt' : 'accepted') : /not open/.test(reply.body) ? 'refused' : `refused: ${reply.body}`
-      if (reply.status !== 200 && did !== undefined) outcome = 'refused, and an identifier stands at the attempt'
-      if (did !== undefined) accepted.add(did)
+      outcome = reply.status === 200 ? 'accepted' : /not open/.test(reply.body) ? 'refused' : `refused: ${reply.body}`
       // the reply is on its way back; a device that does not wait for it any more never takes it
       if (t.pending !== null) t.reply = reply
     } else {
@@ -278,14 +274,21 @@ export async function runAgainstLibrary (steps: string[], o: { same?: boolean, f
     if (gone) for (const u of tries.values()) if (u.x === 'T') { u.pending = null; u.reply = null }
     const open: string[] = []
     for (const [name, t] of tries) if ((await w.service.requestObject(t.requestId)) !== null) open.push(name)
-    const sessions: Partial<Record<Dev, string>> = {}
-    for (const x of DEVS) if (w.app.sessions.has(x)) sessions[x] = k(w.app.sessions.get(x)!)!
     const T = await seenDevice('T'), L = await seenDevice('L')
+    const sessions: Partial<Record<Dev, string>> = {}, browsers: Partial<Record<Dev, string | null>> = {}
+    for (const x of DEVS) {
+      if (w.app.sessions.has(x)) sessions[x] = k(w.app.sessions.get(x)!)!
+      if (!(x === 'T' && gone)) browsers[x] = sessions[x] ?? null
+    }
+    // what the service accepted, per attempt: read after every step from what it wrote into its store for that
+    // attempt, not from what was sent to it
+    const accepted: Record<string, string> = {}
+    for (const [name, t] of tries) if (w.admitted.has(t.id)) accepted[name] = k(w.admitted.get(t.id)!)!
     out.push({
       outcome,
       after: {
         T, L, wire: [...tries].filter(([, t]) => t.post !== null && !t.received).map(([name]) => name).sort(),
-        service: { open: open.sort(), accepted: [...accepted].map((d) => k(d)!).sort() },
+        service: { open: open.sort(), accepted }, browsers,
         app: { accounts: [...w.app.accounts].map((d) => k(d)!).sort(), sessions },
         hint: w.L.D.hint,
       },

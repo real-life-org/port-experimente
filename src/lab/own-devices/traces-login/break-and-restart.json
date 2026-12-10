@@ -27,7 +27,11 @@
           "open": [
             "T.a1"
           ],
-          "accepted": []
+          "accepted": {}
+        },
+        "browsers": {
+          "T": null,
+          "L": null
         },
         "app": {
           "accounts": [],
@@ -63,7 +67,11 @@
           "open": [
             "T.a1"
           ],
-          "accepted": []
+          "accepted": {}
+        },
+        "browsers": {
+          "T": null,
+          "L": null
         },
         "app": {
           "accounts": [],
@@ -97,7 +105,11 @@
           "open": [
             "T.a1"
           ],
-          "accepted": []
+          "accepted": {}
+        },
+        "browsers": {
+          "T": null,
+          "L": null
         },
         "app": {
           "accounts": [],
@@ -131,7 +143,11 @@
           "open": [
             "T.a1"
           ],
-          "accepted": []
+          "accepted": {}
+        },
+        "browsers": {
+          "T": null,
+          "L": null
         },
         "app": {
           "accounts": [],
@@ -165,7 +181,11 @@
           "open": [
             "T.a1"
           ],
-          "accepted": []
+          "accepted": {}
+        },
+        "browsers": {
+          "T": null,
+          "L": null
         },
         "app": {
           "accounts": [],
@@ -201,7 +221,11 @@
           "open": [
             "T.a1"
           ],
-          "accepted": []
+          "accepted": {}
+        },
+        "browsers": {
+          "T": null,
+          "L": null
         },
         "app": {
           "accounts": [],
@@ -238,7 +262,11 @@
             "T.a1",
             "T.a2"
           ],
-          "accepted": []
+          "accepted": {}
+        },
+        "browsers": {
+          "T": null,
+          "L": null
         },
         "app": {
           "accounts": [],
@@ -277,7 +305,11 @@
             "T.a1",
             "T.a2"
           ],
-          "accepted": []
+          "accepted": {}
+        },
+        "browsers": {
+          "T": null,
+          "L": null
         },
         "app": {
           "accounts": [],
@@ -314,7 +346,11 @@
             "T.a1",
             "T.a2"
           ],
-          "accepted": []
+          "accepted": {}
+        },
+        "browsers": {
+          "T": null,
+          "L": null
         },
         "app": {
           "accounts": [],
@@ -353,7 +389,11 @@
             "T.a1",
             "T.a2"
           ],
-          "accepted": []
+          "accepted": {}
+        },
+        "browsers": {
+          "T": null,
+          "L": null
         },
         "app": {
           "accounts": [],
@@ -389,9 +429,13 @@
           "open": [
             "T.a1"
           ],
-          "accepted": [
-            "k1"
-          ]
+          "accepted": {
+            "T.a2": "k1"
+          }
+        },
+        "browsers": {
+          "T": null,
+          "L": null
         },
         "app": {
           "accounts": [],
@@ -429,9 +473,13 @@
           "open": [
             "T.a1"
           ],
-          "accepted": [
-            "k1"
-          ]
+          "accepted": {
+            "T.a2": "k1"
+          }
+        },
+        "browsers": {
+          "T": null,
+          "L": null
         },
         "app": {
           "accounts": [],
@@ -467,9 +515,13 @@
           "open": [
             "T.a1"
           ],
-          "accepted": [
-            "k1"
-          ]
+          "accepted": {
+            "T.a2": "k1"
+          }
+        },
+        "browsers": {
+          "T": "k1",
+          "L": null
         },
         "app": {
           "accounts": [
@@ -513,9 +565,13 @@
           "open": [
             "T.a1"
           ],
-          "accepted": [
-            "k1"
-          ]
+          "accepted": {
+            "T.a2": "k1"
+          }
+        },
+        "browsers": {
+          "T": "k1",
+          "L": null
         },
         "app": {
           "accounts": [
@@ -557,9 +613,13 @@
           "open": [
             "T.a1"
           ],
-          "accepted": [
-            "k1"
-          ]
+          "accepted": {
+            "T.a2": "k1"
+          }
+        },
+        "browsers": {
+          "T": "k1",
+          "L": null
         },
         "app": {
           "accounts": [

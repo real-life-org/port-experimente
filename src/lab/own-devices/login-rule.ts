@@ -97,7 +97,11 @@ export function closesAfter (tick: number): number {
  *  dead: nothing more happens on the device, the service still serves the request · end: over */
 export type Stage = 'link' | 'shown' | 'decided' | 'wire' | 'unheard' | 'accepted' | 'refused' | 'code' | 'dead' | 'end'
 /** `age`: the `time` since its start (up to `closes`), or since the acceptance (`accepted`, `code`: 0 or 1) */
-export type Attempt = { stage: Stage, age: number }
+export type Attempt = {
+  stage: Stage, age: number
+  /** the service accepted its answer */
+  took: boolean
+}
 export type Device = {
   holds: string | null
   /** it wrote the identifier it holds itself */
@@ -142,10 +146,12 @@ export type Seen = {
   T: SeenDevice, L: SeenDevice
   /** the attempts whose answer is on its way */
   wire: string[]
-  /** the service: the attempts whose request it serves, the identifiers it accepted */
-  service: { open: string[], accepted: string[] }
-  /** the application behind the service: its accounts, and the account it keeps a session of each browser in
-   *  (also of a browser that is gone with its phone) */
+  /** the service: the attempts whose request it serves, and the identifier it accepted for each attempt it accepted one for */
+  service: { open: string[], accepted: Record<string, string> }
+  /** each browser that is there: the account it is in, or null. A browser that is gone with its phone is not named */
+  browsers: Partial<Record<Dev, string | null>>
+  /** the application behind the service: its accounts, and the account it keeps a session of each browser in,
+   *  also of a browser that is gone with its phone */
   app: { accounts: string[], sessions: Partial<Record<Dev, string>> }
   hint: string | null
 }
@@ -166,7 +172,7 @@ export const unnoted = (s: State, D: Device): boolean => D.holds !== null && !D.
 const served = (s: State, a: Attempt): boolean => ['link', 'shown', 'decided', 'wire', 'unheard', 'dead'].includes(a.stage) && a.age < s.closes
 /** a `time` changes something about the attempt */
 const ages = (s: State, a: Attempt): boolean => (a.stage === 'accepted' || a.stage === 'code' ? a.age < 1 : a.stage !== 'refused' && a.stage !== 'end' && a.age < s.closes)
-const copy = (D: Device): Device => ({ ...D, attempts: D.attempts.map((a) => ({ stage: a.stage, age: a.age })) })
+const copy = (D: Device): Device => ({ ...D, attempts: D.attempts.map((a) => ({ stage: a.stage, age: a.age, took: a.took })) })
 
 type Read = { act: string, x: Dev, a: number, arg: string }
 function read (step: string): Read | null {
@@ -244,7 +250,7 @@ function move (before: State, p: Read): { state: State, outcome: string } {
     case 'remove': s.removed = true; s.hint = s.L.known.includes('T.login') ? 'T.login' : 'none'; return done('')
     case 'recover': s.recovered = true; return done('')
     case 'learn': { const y = s[other(p.x)]; for (const id of D.known) y.known = add(y.known, id); return done('') }
-    case 'start': D.attempts.push({ stage: 'link', age: 0 }); return { state: s, outcome: 'started' }
+    case 'start': D.attempts.push({ stage: 'link', age: 0, took: false }); return { state: s, outcome: 'started' }
     case 'open': return a.age < s.closes ? done('shown', 'shown') : done('request-unavailable', 'end')
     case 'confirm':
       // after the phone was removed, a first login is a new identifier only where the human said so
@@ -260,7 +266,7 @@ function move (before: State, p: Read): { state: State, outcome: string } {
       const heard = a.stage === 'wire'
       if (a.age >= s.closes) return done('refused', heard ? 'refused' : 'end')
       s.accepted = add(s.accepted, D.holds!)
-      a.age = 0
+      a.age = 0; a.took = true
       return done('accepted', heard ? 'accepted' : 'end')
     }
     case 'back': return a.stage === 'accepted' ? done('code', 'code') : done('nothing', 'end')
@@ -345,11 +351,16 @@ export function seen (s: State): Seen {
     }
   }
   const all = (f: (a: Attempt) => boolean): string[] => DEVS.flatMap((x) => names(x, f).map((n) => `${x}.${n}`)).sort()
-  const sessions: Partial<Record<Dev, string>> = {}
-  for (const x of DEVS) if (s[x].session !== null) sessions[x] = s[x].session!
+  const sessions: Partial<Record<Dev, string>> = {}, browsers: Partial<Record<Dev, string | null>> = {}, accepted: Record<string, string> = {}
+  for (const x of DEVS) {
+    if (s[x].session !== null) sessions[x] = s[x].session!
+    if (here(s, x)) browsers[x] = s[x].session
+    // (the identifier a device holds never changes: what it answered under is what it holds)
+    for (const n of names(x, (a) => a.took)) accepted[`${x}.${n}`] = s[x].holds!
+  }
   return {
     T: dev('T'), L: dev('L'), wire: all((a) => a.stage === 'wire' || a.stage === 'unheard'),
-    service: { open: all((a) => served(s, a)), accepted: s.accepted }, app: { accounts: s.accounts, sessions }, hint: s.hint,
+    service: { open: all((a) => served(s, a)), accepted }, browsers, app: { accounts: s.accounts, sessions }, hint: s.hint,
   }
 }
 

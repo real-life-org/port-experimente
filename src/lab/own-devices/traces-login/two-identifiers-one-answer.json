@@ -27,7 +27,11 @@
           "open": [
             "T.a1"
           ],
-          "accepted": []
+          "accepted": {}
+        },
+        "browsers": {
+          "T": null,
+          "L": null
         },
         "app": {
           "accounts": [],
@@ -63,7 +67,11 @@
           "open": [
             "T.a1"
           ],
-          "accepted": []
+          "accepted": {}
+        },
+        "browsers": {
+          "T": null,
+          "L": null
         },
         "app": {
           "accounts": [],
@@ -97,7 +105,11 @@
           "open": [
             "T.a1"
           ],
-          "accepted": []
+          "accepted": {}
+        },
+        "browsers": {
+          "T": null,
+          "L": null
         },
         "app": {
           "accounts": [],
@@ -132,7 +144,11 @@
             "L.a1",
             "T.a1"
           ],
-          "accepted": []
+          "accepted": {}
+        },
+        "browsers": {
+          "T": null,
+          "L": null
         },
         "app": {
           "accounts": [],
@@ -169,7 +185,11 @@
             "L.a1",
             "T.a1"
           ],
-          "accepted": []
+          "accepted": {}
+        },
+        "browsers": {
+          "T": null,
+          "L": null
         },
         "app": {
           "accounts": [],
@@ -204,7 +224,11 @@
             "L.a1",
             "T.a1"
           ],
-          "accepted": []
+          "accepted": {}
+        },
+        "browsers": {
+          "T": null,
+          "L": null
         },
         "app": {
           "accounts": [],
@@ -241,7 +265,11 @@
             "L.a1",
             "T.a1"
           ],
-          "accepted": []
+          "accepted": {}
+        },
+        "browsers": {
+          "T": null,
+          "L": null
         },
         "app": {
           "accounts": [],
@@ -280,7 +308,11 @@
             "L.a1",
             "T.a1"
           ],
-          "accepted": []
+          "accepted": {}
+        },
+        "browsers": {
+          "T": null,
+          "L": null
         },
         "app": {
           "accounts": [],
@@ -321,7 +353,11 @@
             "L.a1",
             "T.a1"
           ],
-          "accepted": []
+          "accepted": {}
+        },
+        "browsers": {
+          "T": null,
+          "L": null
         },
         "app": {
           "accounts": [],
@@ -359,9 +395,13 @@
           "open": [
             "L.a1"
           ],
-          "accepted": [
-            "k1"
-          ]
+          "accepted": {
+            "T.a1": "k1"
+          }
+        },
+        "browsers": {
+          "T": null,
+          "L": null
         },
         "app": {
           "accounts": [],
@@ -401,9 +441,13 @@
           "open": [
             "L.a1"
           ],
-          "accepted": [
-            "k1"
-          ]
+          "accepted": {
+            "T.a1": "k1"
+          }
+        },
+        "browsers": {
+          "T": null,
+          "L": null
         },
         "app": {
           "accounts": [],
@@ -441,9 +485,13 @@
           "open": [
             "L.a1"
           ],
-          "accepted": [
-            "k1"
-          ]
+          "accepted": {
+            "T.a1": "k1"
+          }
+        },
+        "browsers": {
+          "T": "k1",
+          "L": null
         },
         "app": {
           "accounts": [

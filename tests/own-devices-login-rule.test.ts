@@ -54,7 +54,8 @@ function visit (s: State, next: Edge[], rests: boolean): void {
     // 5: an entry of a device names the identifier that device holds
     if (s.entries[`${x}.login`] !== undefined && s.entries[`${x}.login`] !== D.holds) fail('5 entry', s)
   }
-  // 2: an account is an identifier the service accepted, and that is one a device holds
+  // 2: an account is an identifier the service accepted, and that is one a device holds; each of them was accepted for an attempt
+  if (s.accepted.some((k) => !DEVS.some((x) => s[x].holds === k && s[x].attempts.some((a) => a.took)))) fail('2 counts', s)
   if (!s.accounts.every((k) => s.accepted.includes(k)) || !s.accepted.every((k) => k === s.T.holds || k === s.L.holds)) fail('2 counts', s)
   // 3: two identifiers only where each device wrote its own
   if (two) { count('3 two identifiers'); if (!s.T.own || !s.L.own) fail('3', s) }
@@ -104,8 +105,15 @@ function visit (s: State, next: Edge[], rests: boolean): void {
     count('rest: a request waits for the word')
     if (a.stage !== 'shown' || x !== 'L' || !s.removed || s.recovered || L.holds !== null) fail('rest: an attempt is under way', s)
   }
-  // the phone's browser: gone with the phone, also where the application still keeps its session
-  if (T.session !== null) count(s.gone ? 'sessions: the application keeps one of a browser that is gone' : 'sessions: the phone is in its account')
+  // each browser: gone with its phone (the application may still keep its session), in the account of the identifier
+  // its device holds, or with no session
+  if (s.gone) count(`sessions: the phone's browser is gone, the application keeps ${T.session !== null ? 'its session' : 'none of it'}`)
+  for (const x of DEVS) {
+    if (x === 'T' && s.gone) continue
+    const name = x === 'T' ? 'phone' : 'laptop', D = s[x]
+    count(`sessions: the ${name} ${D.session !== null ? 'is in its account' : D.holds === null ? 'holds nothing and has none' : D.attempts.length > 0 ? 'holds an identifier and has none after an attempt' : 'holds an identifier and never tried'}`)
+    if (D.session !== null && (D.session !== D.holds || !s.accounts.includes(D.session))) fail('rest: a session beside the identifier held', s)
+  }
   // who can use the phone's identifier
   if (T.holds !== null) {
     const who = L.holds === T.holds ? 'the laptop holds the phone\'s identifier' : L.holds === null ? 'the laptop holds none' : 'the laptop holds another'
@@ -197,9 +205,11 @@ describe('one login, two devices: every reachable state', () => {
     // the laptop holds nothing only where the phone went first, before its entry was written or before the laptop learned it
     for (const k of ['who: the laptop holds the phone\'s identifier', 'who: the laptop holds another', 'who: none, the phone went before its entry was written', 'who: none, the phone went before the laptop learned',
       'accounts: 0', 'accounts: 1', 'accounts: 2',
-      'rest: a request waits for the word', 'sessions: the application keeps one of a browser that is gone', 'sessions: the phone is in its account',
+      'rest: a request waits for the word', 'sessions: the phone\'s browser is gone, the application keeps its session', 'sessions: the phone\'s browser is gone, the application keeps none of it',
+      'sessions: the phone is in its account', 'sessions: the phone holds an identifier and has none after an attempt', 'sessions: the phone holds nothing and has none',
+      'sessions: the laptop is in its account', 'sessions: the laptop holds an identifier and has none after an attempt', 'sessions: the laptop holds an identifier and never tried', 'sessions: the laptop holds nothing and has none',
       'sessions: the laptop holds the phone\'s identifier and is in its account', 'sessions: the laptop holds the phone\'s identifier and has no session after an attempt', 'sessions: the laptop holds the phone\'s identifier and never tried']) expect([k, seen[k] ?? 0]).not.toEqual([k, 0])
-    expect([broken['rest: the laptop holds nothing'], broken['rest: the phone holds nothing'], broken['rest: two accounts, one identifier'], broken['rest: an attempt is under way']]).toEqual([undefined, undefined, undefined, undefined])
+    expect([broken['rest: the laptop holds nothing'], broken['rest: the phone holds nothing'], broken['rest: two accounts, one identifier'], broken['rest: an attempt is under way'], broken['rest: a session beside the identifier held']]).toEqual([undefined, undefined, undefined, undefined, undefined])
   })
   test('nothing else was found broken', () => {
     expect(broken).toEqual({})
