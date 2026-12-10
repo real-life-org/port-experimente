@@ -64,8 +64,9 @@ export class StandingStore {
 export type Post = { body: string, answer: (reply: any) => void }
 export type Side = {
   D: Device, inner: InMemoryStore, store: StandingStore, post: Post | null, posted: () => void,
-  /** the ids of the requests the device fetched from the service, in their order */
-  fetched: string[],
+  /** every request the device fetched from the service, in their order: the id it asked for, and the `state` of
+   *  the request it was given (null where it was given none) */
+  fetched: Array<{ asked: string, got: unknown }>,
   /** the process ends: what the device showed is gone */
   end: () => void,
   /** the process runs (again): a new holder over the store, and the device from what it keeps */
@@ -124,8 +125,9 @@ export async function world (fill: number, late = LATE): Promise<World> {
         if (W.down) return { error: 'unreachable' }
         if (url === where.logUrl) return { status: 200, type: 'text/jsonl', text: await service.didLog() }
         const asked = url.startsWith(`${where.origin}/login/request/`) ? url.slice(url.lastIndexOf('/') + 1) : null
-        if (asked !== null) S.fetched.push(asked)
-        const jwt = asked !== null ? await service.requestObject(asked) : null
+        // (through the world's service, as the run asks it: one way to the service for both)
+        const jwt = asked !== null ? await W.service.requestObject(asked) : null
+        if (asked !== null) S.fetched.push({ asked, got: jwt === null ? null : stateOf(jwt) })
         return jwt === null ? { status: 404, type: '', text: '' } : { status: 200, type: REQUEST_MEDIA_TYPE, text: jwt }
       },
       // the answer is held: the run delivers it to the service as a step of its own
@@ -176,11 +178,14 @@ export async function logIn (w: World, x: Dev, o: { binding?: string, redeem?: b
   return { opened, decision, handed, attempt: st.attempt, code }
 }
 
+/** the `state` a signed request carries (its payload is read; its signature is the device's to check) */
+const stateOf = (jwt: string): unknown => { try { return JSON.parse(Buffer.from(jwt.split('.')[1]!, 'base64url').toString()).state } catch { return undefined } }
+
 type Try = {
   x: Dev, a: string, id: string, link: string, requestId: string, state: string, binding: string,
-  /** what came of opening this attempt's link: the id of the request the device fetched, and the request the
-   *  holder handed out */
-  fetched: string | null, request: unknown,
+  /** what came of opening this attempt's link: what the device asked the service for and was given, and the
+   *  request the holder handed out */
+  fetched: { asked: string, got: unknown } | null, request: unknown,
   /** the device's confirmation, the answer the transport holds, the service's reply the run holds, the way back */
   pending: Promise<any> | null, post: Post | null, received: boolean, reply: { status: number, body: string } | null, back: string | null, redeemed: boolean,
 }
@@ -204,18 +209,22 @@ export async function runAgainstLibrary (steps: string[], o: { same?: boolean, f
   }
   const out: Step[] = []
   let gone = false
-  // What a thing belongs to is read from the thing, not from the place it lies in: a request by its id, an
-  // answer by the attempt it names, a code by the attempt the service made it for. `?`: it is nobody's.
-  const named = (x: Dev, f: (t: Try) => boolean): string => [...tries.values()].find((t) => t.x === x && f(t))?.a ?? '?'
-  /** the `state` a signed request carries (its payload is read, its signature is the device's to check) */
-  const stateOf = (jwt: string): unknown => { try { return JSON.parse(Buffer.from(jwt.split('.')[1]!, 'base64url').toString()).state } catch { return undefined } }
+  // The one rule of what is seen of an attempt: two things are kept, the attempt that was addressed (the place:
+  // the name a request is shown under, the id the service was asked for, the attempt an answer was sent or a
+  // reply taken for) and the attempt the thing found there belongs to, read from the thing itself. `a2` says
+  // that both are a2; `a2: a1` that a1's lies where a2's was asked for; `a2: ?` that it is nobody's.
+  const at = (place: string, is: string | undefined): string => (is === place ? place : `${place}: ${is ?? '?'}`)
+  const find = (f: (t: Try) => boolean): Try | undefined => [...tries.values()].find(f)
   const whose = {
-    /** a request the device shows: the attempt whose link gave the holder this very request, fetched under that attempt's id */
-    shown: (x: Dev, request: unknown): string => named(x, (u) => u.request === request && u.fetched === u.requestId),
-    /** a request the service serves under an attempt's id: the attempt it is for */
-    served: (jwt: string): string => { const u = [...tries.values()].find((v) => v.state === stateOf(jwt)); return u ? `${u.x}.${u.a}` : '?' },
-    answer: (body: string): string => { const u = [...tries.values()].find((v) => v.state === new URLSearchParams(body).get('state')); return u ? `${u.x}.${u.a}` : '?' },
-    code: (x: Dev, t: Try): string => { const code = new URL(t.back!).searchParams.get('response_code'); return named(x, (u) => code !== null && w.issued.get(u.id) === code) },
+    /** a request the device shows: the attempt whose link gave the holder this very request, where the device
+     *  asked for that attempt's id and was given that attempt's request */
+    shown: (x: Dev, request: unknown): string | undefined => find((u) => u.x === x && u.request === request && u.fetched?.asked === u.requestId && u.fetched.got === u.state)?.a,
+    /** a request the service serves: the attempt it names */
+    served: (jwt: string): string | undefined => { const u = find((v) => v.state === stateOf(jwt)); return u && `${u.x}.${u.a}` },
+    /** an answer: the attempt it names */
+    answer: (body: string): string | undefined => { const u = find((v) => v.state === new URLSearchParams(body).get('state')); return u && `${u.x}.${u.a}` },
+    /** a code: the attempt the service made it for */
+    code: (x: Dev, back: string): string | undefined => { const code = new URL(back).searchParams.get('response_code'); return find((u) => u.x === x && code !== null && w.issued.get(u.id) === code)?.a },
   }
   const of = (x: Dev, f: (t: Try) => boolean, name: (t: Try) => string): string[] => [...tries.values()].filter((t) => t.x === x && f(t)).map(name).sort()
 
@@ -224,10 +233,8 @@ export async function runAgainstLibrary (steps: string[], o: { same?: boolean, f
     const S = w[x], there = !(x === 'T' && gone)
     return {
       holds: k(heldFor((await S.inner.read()).state, w.did)),
-      // every place the device shows a request in, with the request that would be confirmed there: `a2` where it
-      // is that attempt's own, `a2: a1` where another one's lies there
-      shown: there ? [...S.D.shown].map(([place, v]) => { const is = whose.shown(x, v.request); return is === place ? place : `${place}: ${is}` }).sort() : [],
-      codes: there ? of(x, (t) => t.back !== null && !t.redeemed, (t) => whose.code(x, t)) : [],
+          shown: there ? [...S.D.shown].map(([place, v]) => at(place, whose.shown(x, v.request))).sort() : [],
+      codes: there ? of(x, (t) => t.back !== null && !t.redeemed, (t) => at(t.a, whose.code(x, t.back!))) : [],
       entries: [...S.D.entries.values()].map((e) => e.id).sort(),
       open: [...S.D.entries.values()].filter((e) => !S.D.applied.has(e.id)).map((e) => e.id).sort(),
       other: k(S.D.other),
@@ -305,7 +312,7 @@ export async function runAgainstLibrary (steps: string[], o: { same?: boolean, f
     // the phone is gone: nobody waits for a reply there
     if (gone) for (const u of tries.values()) if (u.x === 'T') { u.pending = null; u.reply = null }
     const open: string[] = []
-    for (const t of tries.values()) { const jwt = await w.service.requestObject(t.requestId); if (jwt !== null) open.push(whose.served(jwt)) }
+    for (const [name, t] of tries) { const jwt = await w.service.requestObject(t.requestId); if (jwt !== null) open.push(at(name, whose.served(jwt))) }
     const T = await seenDevice('T'), L = await seenDevice('L')
     const sessions: Partial<Record<Dev, string>> = {}, browsers: Partial<Record<Dev, string | null>> = {}
     for (const x of DEVS) {
@@ -319,7 +326,7 @@ export async function runAgainstLibrary (steps: string[], o: { same?: boolean, f
     out.push({
       outcome,
       after: {
-        T, L, wire: [...tries.values()].filter((t) => t.post !== null && !t.received).map((t) => whose.answer(t.post!.body)).sort(),
+        T, L, wire: [...tries].filter(([, t]) => t.post !== null && !t.received).map(([name, t]) => at(name, whose.answer(t.post!.body))).sort(),
         service: { open: open.sort(), accepted }, browsers,
         app: { accounts: [...w.app.accounts].map((d) => k(d)!).sort(), sessions },
         hint: w.L.D.hint,

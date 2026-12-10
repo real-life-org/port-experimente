@@ -164,7 +164,7 @@ describe('own-devices login: time and what is no run', () => {
     expect([steps[15], firstDifference(faulty, want)]).toEqual(['S.receive:T.a2', 16])
   }, 60_000)
 
-  test('what is seen of an attempt is that attempt\'s: a second attempt that opens the first one\'s link, shows the first one\'s request though it fetched its own, has its place swapped with the first one\'s, is served the first one\'s request, sends the first one\'s answer or gets the first one\'s code is seen at that step, with the phone gone right after', async () => {
+  test('what is seen of an attempt is that attempt\'s: a second attempt that opens the first one\'s link, shows the first one\'s request though it fetched its own, has its place swapped with the first one\'s; or two attempts whose requests, answers or codes the service and the transport give for each other: each is seen at the first step at which it can be, with the phone gone right after', async () => {
     const two = ['S.start:T.a1', 'S.start:T.a2', 'T.open:a1', 'T.open:a2']
     for (const [name, steps, at, seenThere, tamper] of [
       ['link', [...two, 'T.gone'], 'T.open:a2', (s: any) => s.T.shown, (w: any) => {
@@ -185,25 +185,37 @@ describe('own-devices login: time and what is no run', () => {
           return r
         }
       }],
-      // the service serves the first request under the second attempt's id (as the run asks it; the device is served rightly)
+      // from here: two attempts side by side, and what belongs to one is given for the other, both ways.
+      // The service serves each one's request under the other one's id, to the run and to the device
       ['served', ['S.start:T.a1', 'S.start:T.a2', 'T.gone'], 'S.start:T.a2', (s: any) => s.service.open, (w: any) => {
-        const service = w.service; let first: string | undefined
-        w.service = { ...service, requestObject: async (id: string) => { const jwt = await service.requestObject(id); return jwt === null ? null : (first ??= jwt) } }
+        const service = w.service, ids: string[] = []
+        w.service = { ...service, requestObject: (id: string) => { if (!ids.includes(id)) ids.push(id); return service.requestObject(ids.length === 2 ? ids[1 - ids.indexOf(id)]! : id) } }
       }],
+      // each attempt's place in the transport holds the other one's answer
       ['answer', [...two, 'T.confirm:a1', 'T.send:a1', 'T.confirm:a2', 'T.send:a2', 'T.gone'], 'T.send:a2', (s: any) => s.wire, (w: any) => {
         let kept: any = null, first: any
-        Object.defineProperty(w.T, 'post', { get: () => kept, set: (p: any) => { kept = p === null ? null : { ...p, body: (first ??= p).body } } })
+        Object.defineProperty(w.T, 'post', { get: () => kept, set: (p: any) => { kept = p; if (p !== null && first !== undefined && first !== p) { const body = first.body; first.body = p.body; p.body = body } if (p !== null) first ??= p } })
       }],
-      ['code', [...two, 'T.confirm:a1', 'T.send:a1', 'S.receive:T.a1', 'T.back:a1', 'T.confirm:a2', 'T.send:a2', 'S.receive:T.a2', 'T.back:a2', 'T.gone'], 'T.back:a2', (s: any) => s.T.codes, (w: any) => {
+      // each attempt is given the other one's reply, and with it the other one's code
+      ['code', [...two, 'T.confirm:a1', 'T.send:a1', 'S.receive:T.a1', 'T.confirm:a2', 'T.send:a2', 'S.receive:T.a2', 'T.back:a1', 'T.back:a2', 'T.gone'], 'T.back:a1', (s: any) => s.T.codes, (w: any) => {
         const service = w.service; let first: any
-        w.service = { ...service, receiveForm: async (body: string) => { const r = await service.receiveForm(body); return (first ??= r) } }
+        w.service = { ...service, receiveForm: async (body: string) => {
+          const r = await service.receiveForm(body), mine = { status: r.status, body: r.body }
+          if (first === undefined) { first = mine; return mine }
+          const theirs = first.body; first.body = mine.body; mine.body = theirs
+          return mine
+        } }
       }],
     ] as const) {
       const want = rule([...steps]) as any[], i = steps.indexOf(at as any)
       same([...steps], await runAgainstLibrary([...steps]), want)
       const faulty = await runAgainstLibrary([...steps], { before: tamper })
-      const full = name === 'answer' || name === 'served'
-      expect([name, firstDifference(faulty, want), seenThere(want[i].after), seenThere(faulty[i]!.after)]).toEqual([name, i + 1, full ? ['T.a1', 'T.a2'] : ['a1', 'a2'], { link: ['a1', 'a2: ?'], request: ['a1', 'a2: a1'], places: ['a1: a2', 'a2: a1'] }[name as string] ?? (full ? ['T.a1', 'T.a1'] : ['a1', 'a1'])])
+      // the first step at which something wrong can be seen is the step at which the comparison differs
+      expect([name, firstDifference(faulty, want), seenThere(faulty[i]!.after)]).toEqual([name, i + 1, {
+        link: ['a1', 'a2: ?'], request: ['a1', 'a2: a1'], places: ['a1: a2', 'a2: a1'],
+        // (the stand-in knows the second id only once it was asked for: from the next step on both are swapped)
+        served: ['T.a1', 'T.a2: T.a1'], answer: ['T.a1: T.a2', 'T.a2: T.a1'], code: ['a1: a2'],
+      }[name as string]])
     }
   }, 60_000)
 

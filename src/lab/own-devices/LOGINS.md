@@ -333,15 +333,18 @@ too. A browser that is there can start another attempt.
   After every step the run says what came of it, as the library answered,
   and reads: each device's store (the identifier held), the requests it
   shows and the codes its browser holds, its entries and the open ones, its
-  finding; the answers held by the transport. Each thing is named by what
-  it is, not by the place it lies in: a request shown by the request the
-  holder handed out and the id the device fetched for it, said for each
-  place a confirmation would take it from, a request served
-  by the attempt it names, an answer by the attempt it names, a code by
-  the attempt the service made it for, an entry by its own id (a second
-  attempt that opens the first one's link, keeps the first one's request,
-  has its place swapped with the first one's,
-  is served it, sends its answer or gets its code is a test); the attempts whose request
+  finding; the answers held by the transport. For everything that is an
+  attempt's, the run keeps two things: the attempt that was addressed (the
+  name a request is shown under, the id the service was asked for, the
+  attempt an answer was sent or a reply taken for) and the attempt the
+  thing found there belongs to, read from the thing itself (the request
+  the holder handed out and what the device was given for the id it asked
+  for; the attempt a served request or an answer names; the attempt the
+  service made a code for). Where the two differ, what is seen says so
+  (`a2: a1`), and the comparison differs at the first step at which that
+  can be seen. Tests hold it for a link, a request kept, two places
+  swapped, and for requests served, answers and codes given for each
+  other between two attempts; the attempts whose request
   the service serves; for every attempt, the identifier the service
   accepted for it, read after every step from what the service wrote into
   its own store for that attempt (not from the answer sent to it, and not
