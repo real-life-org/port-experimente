@@ -8,6 +8,9 @@ it step by step under a device written for this bench
 (`device.ts`, `lib-run.ts`, `tests/own-devices.test.ts`). Nothing here is in
 the library or in an application.
 
+The second cut of this bench is [a login made on the phone, used on the
+laptop](LOGINS.md).
+
 ## What it is for
 
 A person has a phone and a laptop. A friend writes one message. The phone

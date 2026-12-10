@@ -1,6 +1,7 @@
 // One device of the person over the published library: the holder, the
 // log of the person's devices as far as this device knows it, and what the
-// application keeps (the conversation and the read mark).
+// application keeps (the conversation and the read mark); for the logins
+// (LOGINS.md) the request it shows and what it found in a sister's entry.
 //
 // The log here is the smallest thing that carries entries between two
 // devices: in memory, unsealed, unsigned. It stands in for the exchange of
@@ -13,19 +14,25 @@
 // Unlike that layer, every effect has its own call, so a run can look at
 // the device between any two of them: learning does not apply, and one
 // call applies one entry.
+import { readLink } from 'rltp-own-devices/login'
 import { clk, ok, type Person } from './fixture'
+import { adopt, heldFor, heldLogins, type Adopted, type AdoptPorts, type LoginHint } from './login-adopt'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export type Body =
   | { kind: 'received', digest: string, envelope: any }   // an envelope this device's library took
   | { kind: 'taken', ids: string[] }                      // the application took these inbox entries over into the conversation
   | { kind: 'read', upTo: number }                        // the human read the conversation up to this place
+  | { kind: 'login', hint: LoginHint }                    // this device holds an identifier toward a service (login-adopt.ts)
 /** `n`: the place of the entry among its writer's entries */
 export type Entry = { id: string, writer: string, n: number, deps: string[], body: Body }
 export type Line = { text: string, at: number }
 export type Applied = { entry: string | null, outbound: any[], waits?: string, broke?: true }
 /** The break a test asks for. Nothing else that throws counts as a break. */
 class BrokeOff extends Error {}
+const identOf = (hint: LoginHint): unknown => (hint.log[0] as any)?.state?.id
+/** What a device with logins needs beside its holder: the ports of the take-over and the wallet's address. */
+export type LoginSide = AdoptPorts & { appLink: string }
 
 export class Device {
   readonly entries = new Map<string, Entry>()
@@ -38,15 +45,29 @@ export class Device {
   readonly took = new Set<string>()
   /** a test sets it: the next take-over breaks off after the conversation line, before the inbox is emptied */
   breakTake = false
+  /** how this device judged each entry `login` it applied */
+  readonly judged = new Map<string, Adopted>()
+  /** a second identifier for a service this device holds one for, named by a sister's entry: a finding, shown */
+  other: string | null = null
+  /** the request the device shows, and the service it is from */
+  asked: { request: unknown, service: string } | null = null
+  /** the human removed a sister device here; the human said that there is no other device any more */
+  removed = false
+  recovered = false
+  /** what the device said when the human removed a sister: her newest entry it holds, or that it holds none */
+  hint: string | null = null
+  /** the entries this device wrote itself: by what it did, not by the writer an entry names */
+  private readonly own = new Set<string>()
   private written = 0
 
-  constructor (readonly name: string, readonly P: Person) {}
+  constructor (readonly name: string, readonly P: Person, private readonly logins?: LoginSide) {}
 
   private write (body: Body, done: boolean): Entry {
     const count = [...this.entries.values()].filter((e) => e.writer === this.name && e.body.kind === body.kind).length
     const id = `${this.name}.${body.kind}${count ? '#' + (count + 1) : ''}`
     const e: Entry = { id, writer: this.name, n: ++this.written, deps: [...this.entries.keys()].sort(), body }
     this.entries.set(id, e)
+    this.own.add(id)
     if (done) this.applied.add(id)
     return e
   }
@@ -90,10 +111,39 @@ export class Device {
   /** The entries this device knows and has not applied. */
   open (): string[] { return [...this.entries.keys()].filter((id) => !this.applied.has(id)).sort() }
 
-  /** Applies one entry: of the open ones whose dependencies are applied, the first by name. */
+  /** The device as it is after its process ended and runs again, over the holder `P`: the log, what was applied
+   *  and judged, the finding, the human's words. What it showed (a request) is gone. */
+  again (P: Person): Device {
+    const D = new Device(this.name, P, this.logins)
+    for (const [id, e] of this.entries) D.entries.set(id, e)
+    for (const id of this.applied) D.applied.add(id)
+    for (const [id, r] of this.judged) D.judged.set(id, r)
+    for (const id of this.own) D.own.add(id)
+    for (const [id, l] of this.conversation) D.conversation.set(id, l)
+    for (const d of this.took) D.took.add(d)
+    Object.assign(D, { mark: this.mark, other: this.other, removed: this.removed, recovered: this.recovered, hint: this.hint, written: this.written })
+    return D
+  }
+
+  /** The human removes the sister device `writer` here: the device says what it holds of her. */
+  remove (writer: string): string {
+    this.removed = true
+    return (this.hint = this.newestOf(writer) ?? 'none')
+  }
+
+  /** Applies one entry: of the open ones whose dependencies are applied, the first by name. An entry `login`
+   *  that waits for its service does not hold up the entries after it. */
   async step (t: number): Promise<Applied> {
-    const id = this.open().find((o) => this.entries.get(o)!.deps.every((d) => this.applied.has(d)))
-    if (id === undefined) return { entry: null, outbound: [] }
+    let waiting: Applied | null = null
+    for (const id of this.open().filter((o) => this.entries.get(o)!.deps.every((d) => this.applied.has(d)))) {
+      const r = await this.stepOn(id, t)
+      if (r.waits === undefined || this.entries.get(id)!.body.kind !== 'login') return r
+      waiting ??= r
+    }
+    return waiting ?? { entry: null, outbound: [] }
+  }
+
+  private async stepOn (id: string, t: number): Promise<Applied> {
     const { body } = this.entries.get(id)!
     let outbound: any[] = []
     try {
@@ -104,7 +154,16 @@ export class Device {
         // the library hands out its acknowledgement also for an envelope it knows
         outbound = got.outbound
       } else if (body.kind === 'taken') await this.take(body.ids, t)
-      else this.mark = Math.max(this.mark, body.upTo)
+      else if (body.kind === 'read') this.mark = Math.max(this.mark, body.upTo)
+      else {
+        // judged once: taken over, held already, a finding, or not taken; only a service out of reach waits
+        const r = await adopt(this.logins!, body.hint)
+        if (r.kind === 'waits') return { entry: id, outbound, waits: r.why }
+        if (r.kind === 'other') this.other = r.named
+        this.judged.set(id, r)
+        this.applied.add(id)
+        return { entry: id, outbound }
+      }
     } catch (err) {
       if (!(err instanceof BrokeOff)) throw err
       return { entry: id, outbound, broke: true }
@@ -112,6 +171,35 @@ export class Device {
     this.applied.add(id)
     await this.arrived(t)
     return { entry: id, outbound }
+  }
+
+  /** Writes the entry `login`, done, for every identifier the state holds and no entry carries that this device
+   *  wrote itself or took the identifier from (`adopted`, `same`). An entry that only names the identifier, or
+   *  this device as its writer, does not count: it may not carry the log. From the state alone: a device that runs again after a break writes
+   *  what is missing, once. What is there is asked after the state was read, with nothing waiting before the write. */
+  async noteLogins (): Promise<Entry[]> {
+    const held = heldLogins((await this.P.store.read()).state)
+    const carries = (e: Entry): boolean => this.own.has(e.id) || ['adopted', 'same'].includes(this.judged.get(e.id)?.kind ?? '')
+    const known = new Set([...this.entries.values()].flatMap((e) => (e.body.kind === 'login' && carries(e) ? [identOf(e.body.hint)] : [])))
+    return held.filter((hint) => !known.has(identOf(hint))).map((hint) => this.write({ kind: 'login', hint }, true))
+  }
+
+  /** The human opens a login link: the request is shown. */
+  async openLogin (link: string): Promise<any> {
+    const read = readLink(link, this.logins!.appLink)
+    const opened = await this.P.h.login.open(link)
+    this.asked = opened.ok && read.ok ? { request: opened.request, service: read.did } : null
+    return opened
+  }
+
+  /** The human says yes to the request shown. After a sister device was removed here, a first login at a
+   *  service would write a new identifier, and a second account: it waits for the human's word (`recovered`). */
+  async confirmLogin (): Promise<any> {
+    const asked = this.asked
+    if (asked === null) throw new Error('no request is shown')
+    if (this.removed && !this.recovered && heldFor((await this.P.store.read()).state, asked.service) === null) return { ok: false, code: 'recover-first' }
+    this.asked = null
+    return this.P.h.login.confirm(asked.request)
   }
 
   /** A message the person's devices took over before it arrived here goes into the conversation on arrival. */
