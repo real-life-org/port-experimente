@@ -224,8 +224,9 @@ export async function runAgainstLibrary (steps: string[], o: { same?: boolean, f
     const S = w[x], there = !(x === 'T' && gone)
     return {
       holds: k(heldFor((await S.inner.read()).state, w.did)),
-      // every request the device shows, under whatever name: by the request, not by the name it lies under
-      shown: there ? [...S.D.shown.values()].map((v) => whose.shown(x, v.request)).sort() : [],
+      // every place the device shows a request in, with the request that would be confirmed there: `a2` where it
+      // is that attempt's own, `a2: a1` where another one's lies there
+      shown: there ? [...S.D.shown].map(([place, v]) => { const is = whose.shown(x, v.request); return is === place ? place : `${place}: ${is}` }).sort() : [],
       codes: there ? of(x, (t) => t.back !== null && !t.redeemed, (t) => whose.code(x, t)) : [],
       entries: [...S.D.entries.values()].map((e) => e.id).sort(),
       open: [...S.D.entries.values()].filter((e) => !S.D.applied.has(e.id)).map((e) => e.id).sort(),

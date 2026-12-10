@@ -164,7 +164,7 @@ describe('own-devices login: time and what is no run', () => {
     expect([steps[15], firstDifference(faulty, want)]).toEqual(['S.receive:T.a2', 16])
   }, 60_000)
 
-  test('what is seen of an attempt is that attempt\'s: a second attempt that opens the first one\'s link, shows the first one\'s request though it fetched its own, is served the first one\'s request, sends the first one\'s answer or gets the first one\'s code is seen at that step, with the phone gone right after', async () => {
+  test('what is seen of an attempt is that attempt\'s: a second attempt that opens the first one\'s link, shows the first one\'s request though it fetched its own, has its place swapped with the first one\'s, is served the first one\'s request, sends the first one\'s answer or gets the first one\'s code is seen at that step, with the phone gone right after', async () => {
     const two = ['S.start:T.a1', 'S.start:T.a2', 'T.open:a1', 'T.open:a2']
     for (const [name, steps, at, seenThere, tamper] of [
       ['link', [...two, 'T.gone'], 'T.open:a2', (s: any) => s.T.shown, (w: any) => {
@@ -175,6 +175,15 @@ describe('own-devices login: time and what is no run', () => {
       ['request', [...two, 'T.gone'], 'T.open:a2', (s: any) => s.T.shown, (w: any) => {
         const open = w.T.D.openLogin.bind(w.T.D)
         w.T.D.openLogin = async (link: string, as: string) => { const r = await open(link, as); if (as === 'a2') w.T.D.shown.set('a2', w.T.D.shown.get('a1')); return r }
+      }],
+      // both requests are fetched and kept, and their places are swapped: each button would confirm the other one's
+      ['places', [...two, 'T.gone'], 'T.open:a2', (s: any) => s.T.shown, (w: any) => {
+        const open = w.T.D.openLogin.bind(w.T.D)
+        w.T.D.openLogin = async (link: string, as: string) => {
+          const r = await open(link, as), one = w.T.D.shown.get('a1'), other = w.T.D.shown.get('a2')
+          if (as === 'a2') { w.T.D.shown.set('a1', other); w.T.D.shown.set('a2', one) }
+          return r
+        }
       }],
       // the service serves the first request under the second attempt's id (as the run asks it; the device is served rightly)
       ['served', ['S.start:T.a1', 'S.start:T.a2', 'T.gone'], 'S.start:T.a2', (s: any) => s.service.open, (w: any) => {
@@ -194,7 +203,7 @@ describe('own-devices login: time and what is no run', () => {
       same([...steps], await runAgainstLibrary([...steps]), want)
       const faulty = await runAgainstLibrary([...steps], { before: tamper })
       const full = name === 'answer' || name === 'served'
-      expect([name, firstDifference(faulty, want), seenThere(want[i].after), seenThere(faulty[i]!.after)]).toEqual([name, i + 1, full ? ['T.a1', 'T.a2'] : ['a1', 'a2'], name === 'link' ? ['?', 'a1'] : full ? ['T.a1', 'T.a1'] : ['a1', 'a1']])
+      expect([name, firstDifference(faulty, want), seenThere(want[i].after), seenThere(faulty[i]!.after)]).toEqual([name, i + 1, full ? ['T.a1', 'T.a2'] : ['a1', 'a2'], { link: ['a1', 'a2: ?'], request: ['a1', 'a2: a1'], places: ['a1: a2', 'a2: a1'] }[name as string] ?? (full ? ['T.a1', 'T.a1'] : ['a1', 'a1'])])
     }
   }, 60_000)
 

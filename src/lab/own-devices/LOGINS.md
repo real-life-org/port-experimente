@@ -335,10 +335,12 @@ too. A browser that is there can start another attempt.
   shows and the codes its browser holds, its entries and the open ones, its
   finding; the answers held by the transport. Each thing is named by what
   it is, not by the place it lies in: a request shown by the request the
-  holder handed out and the id the device fetched for it, a request served
+  holder handed out and the id the device fetched for it, said for each
+  place a confirmation would take it from, a request served
   by the attempt it names, an answer by the attempt it names, a code by
   the attempt the service made it for, an entry by its own id (a second
   attempt that opens the first one's link, keeps the first one's request,
+  has its place swapped with the first one's,
   is served it, sends its answer or gets its code is a test); the attempts whose request
   the service serves; for every attempt, the identifier the service
   accepted for it, read after every step from what the service wrote into
