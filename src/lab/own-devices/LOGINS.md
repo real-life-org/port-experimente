@@ -46,7 +46,7 @@ account a browser has a session.
 | `X.send` | X's answer is on its way |
 | `S.receive:X` | the service accepted the answer. No session yet |
 | `X.redeem` | the browser on X came back with the code: the application puts the identifier to an account and gives a session; with a code that ran out, nothing |
-| `code.expires` | more time passed than a code lives (60 s) |
+| `code.expires` | 61 seconds pass: more than a code lives |
 | `X.stop` | X's process ended after the decision, before the answer left |
 | `X.restart` | X runs again, with a new holder over its store and the device from what it keeps (its log, what it applied, the human's words), and writes a missing entry `login` from its state |
 | `learn:X>Y` | Y knows every entry X knows; nothing is applied |
@@ -54,6 +54,13 @@ account a browser has a session.
 | `T.gone` | the phone is gone |
 | `L.remove` | the human removes the phone on the laptop; the laptop names the phone's newest entry it holds, or says that it holds none |
 | `L.recover` | the human says on the laptop that there is no other device any more |
+
+Time is part of the rule. Every step takes two seconds, and the laptop's
+clock is 13 seconds ahead (in the run `same-second`: no step takes time,
+and the clocks agree). A code lives 60 seconds from the acceptance of its
+answer, an attempt is open at the service for 300 seconds, and a device
+acts on a request for 280. The library is run at the same times, and a run
+the rule does not take is not begun.
 
 `confirm`, `note`, `send` and `S.receive` are four steps, and `redeem` a
 fifth: between them lie the cases this bench is about. The identifier
@@ -81,7 +88,10 @@ reachable through the package. The bench stands in with a narrow adapter
    written: an entry cannot move a head, and cannot lock the device out of
    the service.
 3. **The identifier's log verifies**, by the rule a service reads it by
-   (`verify`, did:vh).
+   (`verify`, did:vh). An entry that is the device's own (4) and ahead of
+   the device's clock by more than a verifier takes, five minutes, waits:
+   the clock is behind, the entry is not wrong. Anyone else's entry from
+   the future is refused at once.
 4. **Its first entry is the one the device writes itself.** The device
    writes the entry again, as the holder does at a first login: with the
    keys it derives for the verified service from its seed, at the time the
@@ -97,7 +107,9 @@ reachable through the package. The bench stands in with a narrow adapter
 7. **One commit against the version that was read.** On a conflict the
    state is read again and everything is decided again.
 
-Nothing in an entry makes the adapter throw.
+Nothing in an entry makes the adapter throw. A key provider or a store
+that fails is no verdict on the entry: the failure is passed on, and the
+entry stays open.
 
 ## What holds
 
@@ -179,11 +191,12 @@ several it names is the first cut's.
   first cut: a process that ends between the two leaves a state the log
   does not describe. Here the state holds everything the entry needs, so a
   restart can write it; a device that is lost in between cannot.
-- **An entry that is early is not an entry that is wrong.** A laptop whose
-  clock is more than five minutes behind the second the identifier was
-  written in refuses the log as invalid, and the bench judges an entry
-  once. The library's entry point has to tell the two apart and let the
-  first one wait.
+- **An entry that is early is not an entry that is wrong**, and a key
+  provider that fails is neither. The bench lets both stay open: it
+  verifies the log at a clock that is not behind the log's own time and
+  asks "too early" apart, of an entry that is the device's own; a failure
+  of the provider is passed on. The library's entry point needs the same
+  three answers: taken, not taken, not now.
 
 ## How it was checked
 
@@ -205,17 +218,25 @@ several it names is the first cut's.
   verify; a log with a key change; a key counter above 0; an identifier
   held, the same and another; a conflict between reading and commit; a
   service out of reach, one that answers with another log, a deactivated
-  one; a false head; a clock behind; twenty inputs that are no hint). After
-  every take-over the laptop logs in at the service under the identifier.
-- Each of sixteen faults turns a test red: the first entry not compared;
+  one; a false head; a clock behind, with the device's own entry and with
+  another's; a key provider that fails; twenty inputs that are no hint).
+  After the take-over the laptop logs in at the service under the
+  identifier.
+- Time (`tests/own-devices-login.test.ts`): a code redeemed 58 seconds
+  after the acceptance and 60 seconds after it, an attempt nobody answers
+  until the service closes it, and eleven step lists that are no run.
+- Each of twenty-two faults turns a test red: the first entry not compared;
   the sister's head written; an identifier held replaced; a second commit
   for an identifier held already; no first-state check; a conflict taken
   for a write; a deactivated service taken; a service's invalid log judged
   instead of waited for; a log not verified; the entry written again at a
   restart; an entry that only names the identifier counted as the device's
   own; no word asked after a removal; the finding not kept; an entry that
-  waits counted as applied; a waiting entry holding up the next; in the
-  rule, a session for a code that ran out.
+  waits counted as applied; a waiting entry holding up the next; a failing
+  key provider taken for a verdict; an early entry taken; any early entry
+  left waiting; in the rule, a session for a code that ran out, an attempt
+  that stays open, a device that acts on a request at any time; a run that
+  begins what the rule refuses.
 
 ## What this does not show
 
@@ -223,8 +244,8 @@ several it names is the first cut's.
   service changing its key, loss at every place and the browser's states,
   is the next cut. The rule as it is cannot say: two attempts of one device
   at once; a phone removed while it still runs; a break between running
-  again and the missing entry; codes that run out one by one
-  (`login-rule.ts`, at its head).
+  again and the missing entry; the last 20 seconds of a request, where
+  the two clocks decide (`login-rule.ts`, at its head).
 - **A key change**, of the service or of the person's identifier. Only an
   identifier in its first state is taken over.
 - **Recovery from the words without a device.** The identifier's log is

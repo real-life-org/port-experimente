@@ -143,12 +143,44 @@ describe('own-devices login: the take-over', () => {
     expect(await versionOf(w.L)).toBe(before)
   })
 
-  test('a laptop whose clock is more than five minutes behind the second the identifier was written in refuses its log; five minutes are taken', async () => {
-    for (const [behind, kind] of [[-301_000, 'refused'], [-299_000, 'adopted']] as const) {
-      const w = await world(0x4a, behind)
-      const r = await adopt(ports(w, w.L), await phoneHint(w))
-      expect([behind, r.kind]).toEqual([behind, kind])
+  test('a laptop whose clock is more than five minutes behind the second the identifier was written in lets the entry wait, and takes it when its clock is there; five minutes are taken at once', async () => {
+    const w = await world(0x4a, -301_000)
+    const hint = await phoneHint(w)
+    const before = await versionOf(w.L)
+    expect(await adopt(ports(w, w.L), hint)).toEqual({ kind: 'waits', why: 'clock-behind' })
+    expect(await versionOf(w.L)).toBe(before)
+    w.pass(2000)
+    expect((await adopt(ports(w, w.L), hint)).kind).toBe('adopted')
+    const near = await world(0x4a, -299_000)
+    expect((await adopt(ports(near, near.L), await phoneHint(near))).kind).toBe('adopted')
+  })
+
+  test('only an entry of the device\'s own waits for the clock: another person\'s identifier from the future, and a log that does not verify, are refused at once', async () => {
+    const w = await world(0x4c, -301_000)
+    const foreign = await keysOf(w, 0x4d)
+    const far = await create({ profile: vh, updateKey: foreign.u0, next: [foreign.u1.publicKey], authKey: foreign.a0.publicKey, time: '2999-01-01T00:00:00Z' })
+    expect(await adopt(ports(w, w.L), hintOf(w, far))).toEqual({ kind: 'refused', why: 'not-own-keys' })
+    const bent = structuredClone((await phoneHint(w)).log) as any[]
+    bent[0].versionTime = '2999-01-01T00:00:00Z'
+    expect(await adopt(ports(w, w.L), hintOf(w, bent))).toEqual({ kind: 'refused', why: 'log-invalid' })
+  })
+
+  test('a key provider that fails is no verdict on the entry: the take-over throws, nothing is written, and the same hint is taken when the provider is back', async () => {
+    const w = await world(0x4e)
+    const hint = await phoneHint(w)
+    const p = ports(w, w.L), before = await versionOf(w.L)
+    for (const failing of ['the call', 'the signature']) {
+      const keys = {
+        loginLogKey: async (...a: any[]) => {
+          if (failing === 'the call') throw new Error('keystore locked')
+          const k = await p.keys.loginLogKey(...a)
+          return { publicKey: k.publicKey, sign: async () => { throw new Error('keystore locked') } }
+        },
+      }
+      await expect(adopt({ ...p, keys }, hint), failing).rejects.toThrow(/keystore locked|the signer failed/)
     }
+    expect(await versionOf(w.L)).toBe(before)
+    expect((await adopt(p, hint)).kind).toBe('adopted')
   })
 
   test('nothing a sister hands in throws: every input ends in a result, and nothing is written', async () => {

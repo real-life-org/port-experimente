@@ -21,7 +21,7 @@
 //   X.redeem     the browser on X came back with the code: the application
 //                puts the identifier to an account and gives a session, or,
 //                with a code that ran out, nothing
-//   code.expires more time passed than a code lives
+//   code.expires CODE + 1 seconds pass
 //   X.stop       X's process ended after the decision, before the answer left
 //   X.restart    X runs again and writes a missing entry `login` from its state
 //   learn:X>Y    Y knows every entry X knows; nothing is applied
@@ -32,29 +32,36 @@
 //                phone's newest entry it holds, or says that it holds none
 //   L.recover    the human says on the laptop that there is no other device any more
 //
-// An identifier follows from the seed, the service and the second it was
-// written in. `same` clocks: both devices stand in one second until a code
-// runs out. Otherwise every step is in a second of its own.
+// Time is part of the rule, in seconds. Every step takes STEP seconds, and
+// the laptop's clock is LATE seconds ahead of the phone's and the
+// service's; with `same` clocks no step takes time and the laptop is not
+// ahead, so both devices stand in one second until `code.expires`. An
+// identifier follows from the seed, the service and the second of the
+// device's clock it was written in. A code lives CODE seconds from the
+// acceptance of its answer, a request REQUEST seconds from its start; a
+// device acts on a request for REQUEST - MARGIN seconds (what happens in
+// the last MARGIN seconds depends on the two clocks, and the rule does not
+// say it).
 //
 // This file gives what is seen after each step of a given run. It does not
 // enumerate; that is the next cut. What it cannot say, and the enumeration
 // will need: a device has one attempt at a time; the human removes the phone
 // only once it is gone (a phone that still runs, or is only out of reach,
 // is not removed); `restart` is the process running again and the missing
-// entry in one step, with no break between the two; `code.expires` runs
-// every outstanding code out at once, where a service judges each by the
-// time it accepted the answer.
+// entry in one step, with no break between the two.
 
 export type Dev = 'T' | 'L'
+export const STEP = 2, LATE = 13, CODE = 60, REQUEST = 300, MARGIN = 20
 type Stage = 'started' | 'opened' | 'confirmed' | 'sent' | 'received' | 'stopped'
 type Entry = { writer: Dev, n: number, ident: string }
 type Device = {
-  holds: string | null, attempt: Stage | null, entries: Record<string, Entry>, applied: string[], other: string | null,
+  holds: string | null, attempt: Stage | null, since: number, entries: Record<string, Entry>, applied: string[], other: string | null,
   written: number, removed: boolean, recovered: boolean,
 }
 export type State = {
-  same: boolean, second: number, names: string[], T: Device, L: Device, gone: boolean,
-  open: number, wire: Dev[], accepted: string[], codes: Partial<Record<Dev, { ident: string, live: boolean }>>,
+  same: boolean, t: number, names: string[], T: Device, L: Device, gone: boolean,
+  /** when each attempt that is not answered began */
+  open: number[], wire: Dev[], accepted: string[], codes: Partial<Record<Dev, { ident: string, at: number }>>,
   accounts: string[], sessions: Partial<Record<Dev, string>>, hint: string | null,
 }
 
@@ -70,9 +77,9 @@ export type Seen = {
   hint: string | null,
 }
 
-const device = (): Device => ({ holds: null, attempt: null, entries: {}, applied: [], other: null, written: 0, removed: false, recovered: false })
+const device = (): Device => ({ holds: null, attempt: null, since: 0, entries: {}, applied: [], other: null, written: 0, removed: false, recovered: false })
 export const start = (same = false): State => ({
-  same, second: 0, names: [], T: device(), L: device(), gone: false, open: 0, wire: [], accepted: [], codes: {}, accounts: [], sessions: {}, hint: null,
+  same, t: 0, names: [], T: device(), L: device(), gone: false, open: [], wire: [], accepted: [], codes: {}, accounts: [], sessions: {}, hint: null,
 })
 
 const no = (step: string, why: string): never => { throw new Error(`${step}: ${why}`) }
@@ -88,12 +95,10 @@ function write (D: Device, x: Dev): void {
 
 export function apply (before: State, step: string): State {
   const s: State = structuredClone(before)
-  if (!s.same) s.second++
-  if (step === 'code.expires') {
-    s.second++
-    for (const c of Object.values(s.codes)) c.live = false
-    return s
-  }
+  if (!s.same) s.t += STEP
+  if (step === 'code.expires') { s.t += CODE + 1; return s }
+  /** a device acts on its request only while the request holds on either clock */
+  const inTime = (D: Device): void => { if (s.t - D.since >= REQUEST - MARGIN) no(step, 'the request ran out') }
   if (step === 'T.gone') { s.gone = true; return s }
   if (step.startsWith('learn:')) {
     const from = step[6] as Dev, to = step[8] as Dev
@@ -107,14 +112,15 @@ export function apply (before: State, step: string): State {
     if (act === 'start') {
       if (x === 'T' && s.gone) no(step, 'the phone is gone')
       if (D.attempt !== null) no(step, 'an attempt of this device is under way')
-      D.attempt = 'started'; s.open++
+      D.attempt = 'started'; D.since = s.t; s.open.push(s.t)
     } else if (act === 'receive') {
       // an answer on its way arrives also when the phone is gone meanwhile
       if (D.attempt !== 'sent') no(step, 'no answer is on its way')
-      D.attempt = 'received'; s.open--
+      inTime(D)
+      D.attempt = 'received'; s.open.splice(s.open.indexOf(D.since), 1)
       s.wire = s.wire.filter((w) => w !== x)
       if (!s.accepted.includes(D.holds!)) s.accepted.push(D.holds!)
-      s.codes[x] = { ident: D.holds!, live: true }
+      s.codes[x] = { ident: D.holds!, at: s.t }
     } else no(step, 'not a step')
     return s
   }
@@ -124,13 +130,15 @@ export function apply (before: State, step: string): State {
   if (x === 'T' && s.gone) no(step, 'the phone is gone')
   if (act === 'open') {
     if (D.attempt !== 'started') no(step, 'no link to open')
+    inTime(D)
     D.attempt = 'opened'
   } else if (act === 'confirm') {
     if (D.attempt !== 'opened') no(step, 'no request is open')
+    inTime(D)
     if (D.holds === null) {
       // after the phone was removed, a first login is a new identifier only where the human said so
       if (D.removed && !D.recovered) no(step, 'recover first')
-      D.holds = `second ${s.second}`
+      D.holds = `second ${s.t + (x === 'L' && !s.same ? LATE : 0)}`
       if (!s.names.includes(D.holds)) s.names.push(D.holds)
     }
     D.attempt = 'confirmed'
@@ -139,12 +147,13 @@ export function apply (before: State, step: string): State {
     write(D, x)
   } else if (act === 'send') {
     if (D.attempt !== 'confirmed') no(step, 'nothing to send')
+    inTime(D)
     D.attempt = 'sent'; s.wire.push(x)
   } else if (act === 'redeem') {
     if (D.attempt !== 'received') no(step, 'nothing to come back with')
     const code = s.codes[x]!
     delete s.codes[x]; D.attempt = null
-    if (code.live) {
+    if (s.t - code.at < CODE) {
       if (!s.accounts.includes(code.ident)) s.accounts.push(code.ident)
       s.sessions[x] = code.ident
     }
@@ -183,7 +192,7 @@ export function seen (s: State): Seen {
   for (const x of ['T', 'L'] as const) if (s.sessions[x] !== undefined) sessions[x] = k(s.sessions[x]!)
   return {
     T: dev(s.T), L: dev(s.L), wire: sorted(s.wire),
-    service: { open: s.open, accepted: sorted(s.accepted.map(k)) },
+    service: { open: s.open.filter((since) => s.t - since < REQUEST).length, accepted: sorted(s.accepted.map(k)) },
     app: { accounts: sorted(s.accounts.map(k)), sessions },
     hint: s.hint,
   }

@@ -5,6 +5,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vitest'
 import { build, type Trace } from '../src/lab/own-devices/login-traces'
+import { run, seen } from '../src/lab/own-devices/login-rule'
 import { logIn, runAgainstLibrary, world } from '../src/lab/own-devices/login-run'
 import { heldFor } from '../src/lab/own-devices/login-adopt'
 
@@ -29,7 +30,52 @@ describe('own-devices login: the traces', () => {
   }
 })
 
+describe('own-devices login: time and what is no run', () => {
+  const FIRST = ['S.start:T', 'T.open', 'T.confirm', 'T.note', 'T.send', 'S.receive:T']
+  const learns = (n: number): string[] => Array.from({ length: n }, () => 'learn:T>L')
+
+  test('a code runs out by the time that passed, whatever the steps were: after 29 further steps the browser gets a session, after 30 none; rule and library agree at every step', async () => {
+    for (const [n, accounts] of [[28, ['k1']], [29, []]] as const) {
+      const steps = [...FIRST, ...learns(n), 'T.redeem']
+      const want = run(steps).slice(1).map(seen)
+      expect([n, want[want.length - 1]!.app.accounts]).toEqual([n, accounts])
+      same(steps, await runAgainstLibrary(steps), want)
+    }
+  }, 60_000)
+
+  test('an attempt nobody answers is open at the service for 300 seconds, and the device does not act on a request that is about to run out', async () => {
+    const steps = ['S.start:T', ...learns(150)]
+    const want = run(steps).slice(1).map(seen)
+    expect([want[149]!.service.open, want[150]!.service.open]).toEqual([1, 0])
+    same(steps, await runAgainstLibrary(steps), want)
+    expect(() => run(['S.start:T', ...learns(138), 'T.open'])).not.toThrow()
+    expect(() => run(['S.start:T', ...learns(139), 'T.open'])).toThrow('the request ran out')
+  }, 60_000)
+
+  test('what the rule does not take, the run does not begin: steps of a phone that is gone, a removal before, an answer with no decision or sent twice; an answer on its way still arrives', async () => {
+    for (const steps of [['T.send'], ['T.gone', 'learn:T>L'], ['T.gone', 'learn:L>T'], ['T.gone', 'S.start:T'], ['L.remove'], ['L.recover'],
+      ['S.start:T', 'T.open', 'T.confirm', 'T.send', 'T.send'], ['S.start:T', 'T.open', 'T.confirm', 'T.gone', 'T.send'], ['S.start:T', 'S.start:T'], ['T.note'], ['nonsense']]) {
+      await expect(runAgainstLibrary(steps), steps.join(' ')).rejects.toThrow()
+    }
+    const lost = ['S.start:T', 'T.open', 'T.confirm', 'T.send', 'T.gone', 'S.receive:T']
+    expect((await runAgainstLibrary(lost)).at(-1)!.service.accepted).toEqual(['k1'])
+  }, 60_000)
+})
+
 describe('own-devices login: what the rule does not hold', () => {
+  test('a key provider that fails while an entry is applied leaves the entry open; when it is back, the same entry is taken', async () => {
+    const w = await world(0x5a)
+    expect((await logIn(w, 'T')).handed.kind).toBe('login')
+    await w.T.D.noteLogins(); w.L.D.learn(w.T.D)
+    const side = (w.L.D as any).logins, real = side.keys.loginLogKey.bind(side.keys)
+    side.keys = { loginLogKey: async () => { throw new Error('keystore locked') } }
+    await expect(w.L.D.step(w.now())).rejects.toThrow('keystore locked')
+    expect([w.L.D.open(), w.L.D.judged.size, heldFor((await w.L.inner.read()).state, w.did)]).toEqual([['T.login'], 0, null])
+    side.keys = { loginLogKey: real }
+    expect(await w.L.D.step(w.now())).toMatchObject({ entry: 'T.login' })
+    expect([w.L.D.open(), w.L.D.judged.get('T.login')?.kind]).toEqual([[], 'adopted'])
+  })
+
   test('after the phone was removed, a first login on the laptop waits for the human\'s word: nothing is written and nothing sent before it', async () => {
     const w = await world(0x51)
     w.L.D.removed = true

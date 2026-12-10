@@ -17,16 +17,14 @@ import { createLoginService, createVerifier, memoryLoginStock, type LoginService
 import { Device, type LoginSide } from './device'
 import { heldFor } from './login-adopt'
 import type { Person } from './fixture'
-import type { Dev, Seen, SeenDevice } from './login-rule'
+import { CODE, LATE as LATE_S, STEP as STEP_S, run, type Dev, type Seen, type SeenDevice } from './login-rule'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export const APP_LINK = 'https://wallet.example/login'
 export const HOST = 'service.example'
 const T0 = Date.parse('2026-12-10T09:00:00Z')
-/** apart: every step is two seconds after the one before, and the laptop's clock 13 seconds ahead, so no two
- *  steps of the two devices fall into one second */
-const STEP = 2_000, LATE = 13_000
-const CODE_LIFE = 61_000
+/** the rule's times, in milliseconds */
+const STEP = STEP_S * 1000, LATE = LATE_S * 1000, CODE_LIFE = (CODE + 1) * 1000
 
 /** A key of the service, from a number: the same number, the same key. */
 async function serviceKey (label: string): Promise<{ publicKey: Uint8Array, sign: (bytes: Uint8Array) => Promise<Uint8Array> }> {
@@ -141,8 +139,11 @@ export async function logIn (w: World, x: Dev): Promise<{ opened: any, decision:
   return { opened, decision, handed }
 }
 
-/** Runs the steps and returns what is seen after each. Throws where a step cannot be taken as the rule says. */
+/** Runs the steps and returns what is seen after each. A run the rule does not take (a step after the phone is
+ *  gone, a removal before, an answer sent with no decision) is refused here, before anything is done; the rule is
+ *  asked for nothing else. Throws also where the library cannot take a step the rule takes. */
 export async function runAgainstLibrary (steps: string[], o: { same?: boolean, fill?: number } = {}): Promise<Seen[]> {
+  run(steps, o.same === true)
   const w = await world(o.fill ?? 0x61, o.same ? 0 : LATE)
   const attempts: Array<{ attempt: string, requestId: string }> = []
   const cur: Partial<Record<Dev, { attempt: string, link: string }>> = {}

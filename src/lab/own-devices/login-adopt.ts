@@ -21,11 +21,14 @@
 //   - one entry of the state is written, the one of this service, and only
 //     where the device holds nothing for it. An identifier held is never
 //     replaced: the same one is `same`, another one is `other`, a finding;
+//   - an entry of the device's own that is early by the device's clock
+//     waits: a clock that is behind is no fault of the entry;
 //   - the write is one commit against the version that was read. On a
 //     conflict the state is read again and everything is decided again.
 //
 // Nothing a sister hands in makes this throw: every input ends in a result.
-// What the store or the key provider throw is theirs and is passed on.
+// What the store or the key provider throw is theirs and is passed on:
+// nothing was judged then, and the caller keeps the entry open.
 import { create, loginKeys, multikey, verify, vh } from 'rltp-own-devices/did-log'
 import { locate, serviceOf, verifyService, type Transport } from 'rltp-own-devices/login'
 import { decodeState, encodeState } from 'rltp-own-devices/internal'
@@ -41,7 +44,8 @@ export type Adopted =
   | { kind: 'adopted' | 'same', identifier: string, headHint: 'agrees' | 'differs' }
   /** the device holds another identifier for this service: nothing was written */
   | { kind: 'other', held: string, named: string }
-  /** the service could not be fetched or verified now: nothing was judged, the entry waits */
+  /** the service could not be fetched or verified now, or the device's clock is behind its own entry: nothing
+   *  was judged, the entry waits */
   | { kind: 'waits', why: string }
   /** valid, and more than this adapter takes over (a log with a key change, a key counter above 0) */
   | { kind: 'unsupported', why: string }
@@ -57,6 +61,8 @@ export interface AdoptPorts {
 }
 
 const METHOD = 'did:vh'
+/** how far ahead of the verifier's clock a log entry may be (`verify` of did-log, its default), in ms */
+const AHEAD_MS = 300_000
 const ROUNDS = 8
 const isObj = (x: unknown): x is Record<string, unknown> => x !== null && typeof x === 'object' && !Array.isArray(x)
 /** JSON with the members of every object in the order of their names: two values are the same exactly when their texts are. */
@@ -106,9 +112,12 @@ export async function adopt (ports: AdoptPorts, hint: unknown): Promise<Adopted>
   const service = checked.service, facts = serviceOf(service)
   if (facts.deactivated) return { kind: 'refused', why: 'service-deactivated' }
 
-  // the identifier's log, by the rule a service reads it by
+  // the identifier's log, by the rule a service reads it by; at a clock that is not behind the log's own
+  // times, so that "too early" is asked apart, below, and only of an entry that is the device's own
+  const times = h.log.map((e) => (isObj(e) && typeof e.versionTime === 'string' ? Date.parse(e.versionTime) : NaN))
+  const latest = times.every(Number.isFinite) && times.length > 0 ? Math.max(...times) : -Infinity
   let v: Awaited<ReturnType<typeof verify>>
-  try { v = await verify(h.log, { profile: vh, now: when }) } catch { return { kind: 'refused', why: 'log-invalid' } }
+  try { v = await verify(h.log, { profile: vh, now: new Date(Math.max(when.getTime(), latest)) }) } catch { return { kind: 'refused', why: 'log-invalid' } }
   if (!v.ok) return v.kind === 'unsupported' ? { kind: 'unsupported', why: v.reason } : { kind: 'refused', why: 'log-invalid' }
 
   // its first entry is the one this device writes itself, with its own keys, at that entry's time
@@ -116,9 +125,11 @@ export async function adopt (ports: AdoptPorts, hint: unknown): Promise<Adopted>
   if (typeof key !== 'function') throw new Error('adopt: the key provider has no loginLogKey')
   const [u0, u1, a0] = await Promise.all([key.call(ports.keys, service, METHOD, 'update', 0), key.call(ports.keys, service, METHOD, 'update', 1), key.call(ports.keys, service, METHOD, 'auth', 0)])
   const first = v.log[0] as { versionTime?: unknown }
-  let mine: unknown[]
-  try { mine = await create({ profile: vh, updateKey: u0!, next: [u1!.publicKey], authKey: a0!.publicKey, time: String(first.versionTime) }) } catch { return { kind: 'refused', why: 'not-own-keys' } }
+  // (the time is one `verify` took; what throws here is the key provider's failure, and is passed on)
+  const mine = await create({ profile: vh, updateKey: u0!, next: [u1!.publicKey], authKey: a0!.publicKey, time: String(first.versionTime) })
   if (canon(mine[0]) !== canon(first)) return { kind: 'refused', why: 'not-own-keys' }
+  // the device's own entry, and ahead of its clock by more than a verifier takes: the clock is behind, the entry waits
+  if (latest > when.getTime() + AHEAD_MS) return { kind: 'waits', why: 'clock-behind' }
   // said only now, where everything else holds: more than the first state is not taken over
   if (v.log.length !== 1 || h.index !== 0) return { kind: 'unsupported', why: 'only an identifier in its first state is taken over' }
   // what the holder asks of an identifier before it signs under it (login/holder `prepareAnswer`), asked here of
