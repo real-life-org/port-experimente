@@ -54,6 +54,8 @@ export class Device {
   /** the human removed a sister device here; the human said that there is no other device any more */
   removed = false
   recovered = false
+  /** what the device said when the human removed a sister: her newest entry it holds, or that it holds none */
+  hint: string | null = null
   private written = 0
 
   constructor (readonly name: string, readonly P: Person, private readonly logins?: LoginSide) {}
@@ -106,10 +108,36 @@ export class Device {
   /** The entries this device knows and has not applied. */
   open (): string[] { return [...this.entries.keys()].filter((id) => !this.applied.has(id)).sort() }
 
-  /** Applies one entry: of the open ones whose dependencies are applied, the first by name. */
+  /** The device as it is after its process ended and runs again, over the holder `P`: the log, what was applied
+   *  and judged, the finding, the human's words. What it showed (a request) is gone. */
+  again (P: Person): Device {
+    const D = new Device(this.name, P, this.logins)
+    for (const [id, e] of this.entries) D.entries.set(id, e)
+    for (const id of this.applied) D.applied.add(id)
+    for (const [id, r] of this.judged) D.judged.set(id, r)
+    Object.assign(D, { other: this.other, removed: this.removed, recovered: this.recovered, hint: this.hint, written: this.written })
+    return D
+  }
+
+  /** The human removes the sister device `writer` here: the device says what it holds of her. */
+  remove (writer: string): string {
+    this.removed = true
+    return (this.hint = this.newestOf(writer) ?? 'none')
+  }
+
+  /** Applies one entry: of the open ones whose dependencies are applied, the first by name. An entry `login`
+   *  that waits for its service does not hold up the entries after it. */
   async step (t: number): Promise<Applied> {
-    const id = this.open().find((o) => this.entries.get(o)!.deps.every((d) => this.applied.has(d)))
-    if (id === undefined) return { entry: null, outbound: [] }
+    let waiting: Applied | null = null
+    for (const id of this.open().filter((o) => this.entries.get(o)!.deps.every((d) => this.applied.has(d)))) {
+      const r = await this.stepOn(id, t)
+      if (r.waits === undefined || this.entries.get(id)!.body.kind !== 'login') return r
+      waiting ??= r
+    }
+    return waiting ?? { entry: null, outbound: [] }
+  }
+
+  private async stepOn (id: string, t: number): Promise<Applied> {
     const { body } = this.entries.get(id)!
     let outbound: any[] = []
     try {
@@ -139,11 +167,15 @@ export class Device {
     return { entry: id, outbound }
   }
 
-  /** Writes the entry `login`, done, for every identifier the state holds and no entry this device knows
-   *  carries. From the state alone: a device that runs again after a break writes what is missing, once. */
+  /** Writes the entry `login`, done, for every identifier the state holds and no entry carries that this device
+   *  wrote itself or took the identifier from (`adopted`, `same`). An entry that only names the identifier does
+   *  not count: it may not carry the log. From the state alone: a device that runs again after a break writes
+   *  what is missing, once. What is there is asked after the state was read, with nothing waiting before the write. */
   async noteLogins (): Promise<Entry[]> {
-    const known = new Set([...this.entries.values()].flatMap((e) => (e.body.kind === 'login' ? [identOf(e.body.hint)] : [])))
-    return heldLogins((await this.P.store.read()).state).filter((hint) => !known.has(identOf(hint))).map((hint) => this.write({ kind: 'login', hint }, true))
+    const held = heldLogins((await this.P.store.read()).state)
+    const carries = (e: Entry): boolean => e.writer === this.name || ['adopted', 'same'].includes(this.judged.get(e.id)?.kind ?? '')
+    const known = new Set([...this.entries.values()].flatMap((e) => (e.body.kind === 'login' && carries(e) ? [identOf(e.body.hint)] : [])))
+    return held.filter((hint) => !known.has(identOf(hint))).map((hint) => this.write({ kind: 'login', hint }, true))
   }
 
   /** The human opens a login link: the request is shown. */

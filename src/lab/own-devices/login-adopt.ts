@@ -11,11 +11,13 @@
 //     fetched at the service's own address (`verifyService`). What a sister
 //     says of the service's head is a hint: it is compared and reported, and
 //     never written;
-//   - the identifier's log verifies (`verify`, did:vh), and its three keys
-//     (login key, update key, the commitment to the next update key) are
-//     the ones this device derives for that verified service from its own
-//     seed. So a sister can hand over only what this device would have
-//     written itself, at another second;
+//   - the identifier's log verifies (`verify`, did:vh), and its first entry
+//     is, member for member, the one this device writes itself for that
+//     verified service at the entry's own time: the device writes it again
+//     with the keys it derives from its seed (`create`, as the holder does
+//     at a first login) and compares. So a sister can hand over only what
+//     this device would have written, in another second, and what the
+//     holder can sign under: one login key `<DID>#key-1`, not deactivated;
 //   - one entry of the state is written, the one of this service, and only
 //     where the device holds nothing for it. An identifier held is never
 //     replaced: the same one is `same`, another one is `other`, a finding;
@@ -24,7 +26,7 @@
 //
 // Nothing a sister hands in makes this throw: every input ends in a result.
 // What the store or the key provider throw is theirs and is passed on.
-import { keyHash, loginKeys, multikey, verify, vh } from 'rltp-own-devices/did-log'
+import { create, loginKeys, multikey, verify, vh } from 'rltp-own-devices/did-log'
 import { locate, serviceOf, verifyService, type Transport } from 'rltp-own-devices/login'
 import { decodeState, encodeState } from 'rltp-own-devices/internal'
 
@@ -49,7 +51,7 @@ export interface AdoptPorts {
   /** the device's store, the one its holder commits to */
   store: { read: () => Promise<{ state: unknown, version: string | null }>, commit: (version: string | null, next: any) => Promise<{ ok: true, version: string } | { ok: false, reason: 'conflict' }> }
   /** the device's key provider (`seedKeys` of its seed) */
-  keys: { loginLogKey?: (service: any, subjectMethod: string, role: 'update' | 'auth', index: number) => Promise<{ publicKey: Uint8Array }> }
+  keys: { loginLogKey?: (service: any, subjectMethod: string, role: 'update' | 'auth', index: number) => Promise<{ publicKey: Uint8Array, sign: (bytes: Uint8Array) => Promise<Uint8Array> }> }
   transport: Pick<Transport, 'get'>
   now: () => number
 }
@@ -57,14 +59,15 @@ export interface AdoptPorts {
 const METHOD = 'did:vh'
 const ROUNDS = 8
 const isObj = (x: unknown): x is Record<string, unknown> => x !== null && typeof x === 'object' && !Array.isArray(x)
-const same = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x, i) => x === b[i])
+/** JSON with the members of every object in the order of their names: two values are the same exactly when their texts are. */
+const canon = (x: unknown): string => JSON.stringify(x, (_k, v) => (isObj(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]])) : v))
 
 /** The hint as this module's own copy, or null where it is none. */
 function read (hint: unknown): LoginHint | null {
   try {
     const h = structuredClone(hint)
     if (!isObj(h) || typeof h.service !== 'string' || !isObj(h.head) || typeof h.head.versions !== 'number' || typeof h.head.versionId !== 'string' ||
-      !Array.isArray(h.log) || typeof h.index !== 'number') return null
+      !Array.isArray(h.log) || !Number.isSafeInteger(h.index) || (h.index as number) < 0) return null
     return h as unknown as LoginHint
   } catch { return null }
 }
@@ -107,18 +110,21 @@ export async function adopt (ports: AdoptPorts, hint: unknown): Promise<Adopted>
   let v: Awaited<ReturnType<typeof verify>>
   try { v = await verify(h.log, { profile: vh, now: when }) } catch { return { kind: 'refused', why: 'log-invalid' } }
   if (!v.ok) return v.kind === 'unsupported' ? { kind: 'unsupported', why: v.reason } : { kind: 'refused', why: 'log-invalid' }
-  // said only now, where everything else holds: more than the first state is not taken over
-  if (v.log.length !== 1 || h.index !== 0) return { kind: 'unsupported', why: 'only an identifier in its first state is taken over' }
 
-  // its keys are the ones this device derives for the verified service
+  // its first entry is the one this device writes itself, with its own keys, at that entry's time
   const key = ports.keys.loginLogKey
   if (typeof key !== 'function') throw new Error('adopt: the key provider has no loginLogKey')
   const [u0, u1, a0] = await Promise.all([key.call(ports.keys, service, METHOD, 'update', 0), key.call(ports.keys, service, METHOD, 'update', 1), key.call(ports.keys, service, METHOD, 'auth', 0)])
-  const login = loginKeys(v.head.doc)
-  const own = login.length === 1 && multikey(login[0]!.raw) === multikey(a0!.publicKey) &&
-    same(v.head.updateKeys, [multikey(u0!.publicKey)]) &&
-    same(v.head.nextKeyHashes, [await keyHash(multikey(u1!.publicKey))])
-  if (!own) return { kind: 'refused', why: 'not-own-keys' }
+  const first = v.log[0] as { versionTime?: unknown }
+  let mine: unknown[]
+  try { mine = await create({ profile: vh, updateKey: u0!, next: [u1!.publicKey], authKey: a0!.publicKey, time: String(first.versionTime) }) } catch { return { kind: 'refused', why: 'not-own-keys' } }
+  if (canon(mine[0]) !== canon(first)) return { kind: 'refused', why: 'not-own-keys' }
+  // said only now, where everything else holds: more than the first state is not taken over
+  if (v.log.length !== 1 || h.index !== 0) return { kind: 'unsupported', why: 'only an identifier in its first state is taken over' }
+  // what the holder asks of an identifier before it signs under it (login/holder `prepareAnswer`), asked here of
+  // what is about to be written: a result that fails it is a defect of this module, not an answer
+  const usable = loginKeys(v.head.doc)
+  if (v.head.deactivated || usable.length !== 1 || usable[0]!.id !== `${v.did}#key-1` || multikey(usable[0]!.raw) !== multikey(a0!.publicKey)) throw new Error('adopt: the identifier compared is not one the holder signs under')
 
   const headHint = h.head.versions === facts.versions && h.head.versionId === facts.head ? 'agrees' as const : 'differs' as const
   for (let round = 0; round < ROUNDS; round++) {

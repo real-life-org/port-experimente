@@ -14,7 +14,7 @@
 //   X.confirm    X's decision stands in its store: for a first login the
 //                identifier it wrote, else the one it holds; nothing is sent
 //   X.note       the entry `login` stands in X's log, for an identifier X holds
-//                and no entry X knows carries (`X.note*`: with a head of the
+//                and no entry carries that X wrote or applied (`X.note*`: with a head of the
 //                service that is not the service's)
 //   X.send       X's answer is on its way
 //   S.receive:X  the service accepted the answer; no session yet
@@ -28,7 +28,8 @@
 //   Y.apply:e    Y judged the entry e: it took the identifier over, held it
 //                already, or holds another one and keeps that as a finding
 //   T.gone       the phone is gone
-//   L.remove     the human removes the phone on the laptop; the laptop shows the hint
+//   L.remove     the human removes the phone on the laptop; the laptop names the
+//                phone's newest entry it holds, or says that it holds none
 //   L.recover    the human says on the laptop that there is no other device any more
 //
 // An identifier follows from the seed, the service and the second it was
@@ -36,7 +37,13 @@
 // runs out. Otherwise every step is in a second of its own.
 //
 // This file gives what is seen after each step of a given run. It does not
-// enumerate; that is the next cut.
+// enumerate; that is the next cut. What it cannot say, and the enumeration
+// will need: a device has one attempt at a time; the human removes the phone
+// only once it is gone (a phone that still runs, or is only out of reach,
+// is not removed); `restart` is the process running again and the missing
+// entry in one step, with no break between the two; `code.expires` runs
+// every outstanding code out at once, where a service judges each by the
+// time it accepted the answer.
 
 export type Dev = 'T' | 'L'
 type Stage = 'started' | 'opened' | 'confirmed' | 'sent' | 'received' | 'stopped'
@@ -71,8 +78,8 @@ export const start = (same = false): State => ({
 const no = (step: string, why: string): never => { throw new Error(`${step}: ${why}`) }
 const sorted = <T>(xs: T[]): T[] => [...xs].sort()
 
-/** A device notes an identifier it holds where no entry it knows carries it. */
-const unnoted = (D: Device): boolean => D.holds !== null && !Object.values(D.entries).some((e) => e.ident === D.holds)
+/** A device notes an identifier it holds where no entry carries it that the device wrote or applied. */
+const unnoted = (D: Device): boolean => D.holds !== null && !Object.entries(D.entries).some(([id, e]) => e.ident === D.holds && D.applied.includes(id))
 
 function write (D: Device, x: Dev): void {
   D.entries[`${x}.login`] = { writer: x, n: ++D.written, ident: D.holds! }
@@ -157,7 +164,7 @@ export function apply (before: State, step: string): State {
   } else if (step === 'L.remove') {
     if (!s.gone) no(step, 'the phone is there')
     const newest = Object.entries(D.entries).filter(([, e]) => e.writer === 'T').sort((a, b) => b[1].n - a[1].n)[0]
-    s.hint = newest ? newest[0] : 'never'; D.removed = true
+    s.hint = newest ? newest[0] : 'none'; D.removed = true
   } else if (step === 'L.recover') {
     if (!D.removed) no(step, 'no device was removed')
     D.recovered = true

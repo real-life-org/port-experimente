@@ -101,13 +101,14 @@ export async function world (fill: number, late = LATE): Promise<World> {
     }
     const provider = seedKeys(seed)
     const P = { store: inner, seed, fill, late: ahead, read: async () => ((await inner.read()) as any).state } as unknown as Person
+    const logins: LoginSide = { store: inner, keys: provider as any, transport, now: clock, appLink: APP_LINK }
+    // the process runs (again): a new holder over the store, and the device from what it keeps
     S.restart = async () => {
       S.store = new StandingStore(inner)
-      P.h = await createHolder({ store: S.store, keys: provider } as any, { modules: [], invariants: true, login: { transport, now: clock, appLink: APP_LINK } } as any)
+      const Q = { ...P, h: await createHolder({ store: S.store, keys: provider } as any, { modules: [], invariants: true, login: { transport, now: clock, appLink: APP_LINK } } as any) }
+      S.D = S.D === undefined ? new Device(name, Q, logins) : S.D.again(Q)
     }
     await S.restart()
-    const logins: LoginSide = { store: inner, keys: provider as any, transport, now: clock, appLink: APP_LINK }
-    S.D = new Device(name, P, logins)
     return S
   }
   const W = {
@@ -153,8 +154,8 @@ export async function runAgainstLibrary (steps: string[], o: { same?: boolean, f
     if (!names.includes(did)) names.push(did)
     return `k${names.indexOf(did) + 1}`
   }
-  let hint: string | null = null
   const out: Seen[] = []
+  let gone = false
 
   const seenDevice = async (S: Side): Promise<SeenDevice> => ({
     holds: k(heldFor((await S.inner.read()).state, w.did)),
@@ -167,7 +168,8 @@ export async function runAgainstLibrary (steps: string[], o: { same?: boolean, f
   for (const step of steps) {
     if (!o.same) w.pass(STEP)
     if (step === 'code.expires') w.pass(CODE_LIFE)
-    else if (step === 'T.gone') { /* the phone takes no step any more */ } else if (step.startsWith('learn:')) w[step[8] as Dev].D.learn(w[step[6] as Dev].D)
+    else if (step === 'T.gone') gone = true   // the phone takes no step any more, and the run asks it nothing
+    else if (step.startsWith('learn:')) w[step[8] as Dev].D.learn(w[step[6] as Dev].D)
     else if (step.startsWith('S.start:')) {
       const x = step[8] as Dev
       const st = await w.service.start('same-device', { binding: `browser of ${x}` })
@@ -181,9 +183,12 @@ export async function runAgainstLibrary (steps: string[], o: { same?: boolean, f
       const reply = await w.service.receiveForm(post.body)
       if (reply.status !== 200) throw new Error(`${step}: the service answers ${reply.status} ${reply.body}`)
       post.answer({ status: reply.status, type: 'application/json', text: reply.body })
-      const d = await pending[x]
-      back[x] = d?.sent?.reply?.returnTo ?? null
-      if (back[x] === null) throw new Error(`${step}: the device got no way back: ${JSON.stringify(d)}`)
+      // what the device makes of the reply is the device's: a phone that is gone is not asked
+      if (!(x === 'T' && gone)) {
+        const d = await pending[x]
+        back[x] = d?.sent?.reply?.returnTo ?? null
+        if (back[x] === null) throw new Error(`${step}: the device got no way back: ${JSON.stringify(d)}`)
+      }
     } else {
       const x = step[0] as Dev, S = w[x], D = S.D
       const [act, arg] = step.slice(2).split(':')
@@ -216,13 +221,13 @@ export async function runAgainstLibrary (steps: string[], o: { same?: boolean, f
         delete pending[x]; delete cur[x]
       } else if (act === 'restart') {
         await S.restart()
-        await D.noteLogins()
+        await S.D.noteLogins()
       } else if (act === 'apply') {
         const r = await D.step(w.now())
         if (r.entry !== arg) throw new Error(`${step}: the device applies ${r.entry}`)
         if (r.waits !== undefined) throw new Error(`${step}: waits (${r.waits})`)
       } else if (step === 'L.remove') {
-        hint = D.newestOf('T') ?? 'never'; D.removed = true
+        D.remove('T')
       } else if (step === 'L.recover') D.recovered = true
       else throw new Error(`${step}: not a step`)
     }
@@ -235,7 +240,7 @@ export async function runAgainstLibrary (steps: string[], o: { same?: boolean, f
       T, L, wire: (['L', 'T'] as const).filter((x) => w[x].post !== null),
       service: { open, accepted: (await w.accepted(names)).map((d) => k(d)!).sort() },
       app: { accounts: [...w.app.accounts].map((d) => k(d)!).sort(), sessions },
-      hint,
+      hint: w.L.D.hint,
     })
   }
   return out

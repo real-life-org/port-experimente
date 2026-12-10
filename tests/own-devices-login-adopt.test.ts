@@ -3,6 +3,7 @@
 import { describe, expect, test } from 'vitest'
 import { seedKeys } from 'rltp-own-devices'
 import { create, rotate, vh } from 'rltp-own-devices/did-log'
+import { decodeState, encodeState } from 'rltp-own-devices/internal'
 import { verifyService } from 'rltp-own-devices/login'
 import { adopt, heldFor, heldLogins, type LoginHint } from '../src/lab/own-devices/login-adopt'
 import { logIn, world, type Side, type World } from '../src/lab/own-devices/login-run'
@@ -37,7 +38,9 @@ describe('own-devices login: the take-over', () => {
     expect(heldFor((await w.L.inner.read()).state, w.did)).toBe(null)
     expect(await adopt(ports(w, w.L), hint)).toEqual({ kind: 'adopted', identifier, headHint: 'agrees' })
     expect((await w.L.D.P.h.logins()).map((v: any) => [v.service, v.identifier])).toEqual([[w.did, identifier]])
+    const taken = await versionOf(w.L)
     expect(await adopt(ports(w, w.L), hint)).toEqual({ kind: 'same', identifier, headHint: 'agrees' })
+    expect(await versionOf(w.L)).toBe(taken)
     w.pass(2000)
     expect((await logIn(w, 'L')).handed).toMatchObject({ kind: 'login', did: identifier })
     expect([w.app.accounts.size, w.app.sessions.get('T'), w.app.sessions.get('L')]).toEqual([1, identifier, identifier])
@@ -53,6 +56,17 @@ describe('own-devices login: the take-over', () => {
     expect((await logIn(w, 'L')).handed.kind).toBe('login')
   })
 
+  test('why it is never written: a laptop whose state holds a head the service does not have refuses the real service', async () => {
+    const w = await world(0x4b)
+    expect((await adopt(ports(w, w.L), await phoneHint(w))).kind).toBe('adopted')
+    const snap = await w.L.inner.read()
+    const state = decodeState(snap.state) as any
+    const scid = Object.keys(state.logins.services)[0]!
+    state.logins.services[scid] = { ...state.logins.services[scid], versions: 2, head: '2-QmWrongHeadWrongHeadWrongHeadWrongHeadWrongHead' }
+    expect((await w.L.inner.commit(snap.version, JSON.parse(encodeState(state)))).ok).toBe(true)
+    expect((await logIn(w, 'L')).opened).toEqual({ ok: false, reason: 'service-newer' })
+  })
+
   test('each key is held against the device\'s own: a log with one foreign key, at any of the three places, is refused and nothing is written', async () => {
     const w = await world(0x43)
     const own = await keysOf(w, 0x43), foreign = await keysOf(w, 0x44)
@@ -65,6 +79,8 @@ describe('own-devices login: the take-over', () => {
       ['next update key', await made(own.u0, foreign.u1, own.a0)],
       ['login key', await made(own.u0, own.u1, foreign.a0)],
       ['all three: another person\'s identifier', await made(foreign.u0, foreign.u1, foreign.a0)],
+      // own keys, and not the entry the device writes: a second update key beside the first
+      ['a further update key', await create({ profile: vh, updateKey: own.u0, moreUpdateKeys: [own.u2.publicKey], next: [own.u1.publicKey], authKey: own.a0.publicKey, time: time(w) })],
     ] as const) expect([name, await adopt(ports(w, w.L), hintOf(w, log))]).toEqual([name, { kind: 'refused', why: 'not-own-keys' }])
     expect(await versionOf(w.L)).toBe(before)
     expect((await adopt(ports(w, w.L), hintOf(w, good))).kind).toBe('adopted')
@@ -110,13 +126,18 @@ describe('own-devices login: the take-over', () => {
     expect([commits, heldFor((await w.L.inner.read()).state, w.did)]).toEqual([1, mine])
   })
 
-  test('a service out of reach, or deactivated: the first waits and judges nothing, the second is refused', async () => {
+  test('a service out of reach, one that answers with a log that is not its own, a deactivated one: the first two wait and judge nothing, the third is refused', async () => {
     const w = await world(0x48)
     const hint = await phoneHint(w)
     const before = await versionOf(w.L)
     w.down = true
     expect(await adopt(ports(w, w.L), hint)).toEqual({ kind: 'waits', why: 'service-unreachable' })
     w.down = false
+    const p = ports(w, w.L)
+    for (const text of ['no log', (hint.log as any[]).map((e) => JSON.stringify(e)).join('\n')]) {
+      expect(await adopt({ ...p, transport: { get: async () => ({ status: 200, type: 'text/jsonl', text }) } }, hint)).toEqual({ kind: 'waits', why: 'service-invalid' })
+    }
+    expect(await versionOf(w.L)).toBe(before)
     expect((await w.service.deactivate()).kind).toBe('published')
     expect(await adopt(ports(w, w.L), hint)).toEqual({ kind: 'refused', why: 'service-deactivated' })
     expect(await versionOf(w.L)).toBe(before)

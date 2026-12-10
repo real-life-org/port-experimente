@@ -57,7 +57,9 @@ describe('own-devices login: what the rule does not hold', () => {
   test('the entry is written once: a device that runs again twice, and notes again, holds one entry `login`', async () => {
     const w = await world(0x53)
     expect((await logIn(w, 'T')).handed.kind).toBe('login')
-    await w.T.restart(); expect((await w.T.D.noteLogins()).length).toBe(1)
+    await w.T.restart()
+    // two calls at once: one entry
+    expect((await Promise.all([w.T.D.noteLogins(), w.T.D.noteLogins()])).map((e) => e.length)).toEqual([1, 0])
     await w.T.restart(); expect((await w.T.D.noteLogins()).length).toBe(0)
     expect([...w.T.D.entries.keys()]).toEqual(['T.login'])
     // and a device that took the identifier over writes none of its own
@@ -83,5 +85,32 @@ describe('own-devices login: what the rule does not hold', () => {
     await other.T.D.noteLogins(); w.L.D.learn(other.T.D)
     await w.L.D.step(w.now())
     expect([w.L.D.judged.get('T.login'), w.L.D.open(), heldFor((await w.L.inner.read()).state, w.did)]).toEqual([{ kind: 'refused', why: 'not-own-keys' }, [], null])
+  })
+
+  test('an entry that only names an identifier does not stand for the device\'s own: the laptop writes its entry beside a learned one that carries no log of its own, judged or not', async () => {
+    for (const judge of [false, true]) {
+      const w = await world(0x57)
+      expect((await logIn(w, 'L')).handed.kind).toBe('login')
+      const mine = heldFor((await w.L.inner.read()).state, w.did)
+      // from a sister, or from anyone: the laptop's identifier as a name, and no log anyone can use
+      const forged = { id: 'T.login', writer: 'T', n: 1, deps: [], body: { kind: 'login', hint: { service: w.did, head: { versions: 1, versionId: '1-x' }, log: [{ state: { id: mine } }], index: 0 } } }
+      w.L.D.entries.set(forged.id, forged as any)
+      if (judge) await w.L.D.step(w.now())
+      expect([judge, (await w.L.D.noteLogins()).map((e) => e.id)]).toEqual([judge, ['L.login']])
+    }
+  })
+
+  test('an entry that waits for its service does not hold up the entry after it', async () => {
+    const w = await world(0x58), other = await world(0x59)
+    expect((await logIn(w, 'T')).handed.kind).toBe('login')
+    await w.T.D.noteLogins(); w.L.D.learn(w.T.D)
+    // a second entry, sorted after the first: for a service that cannot be reached from here
+    expect((await logIn(other, 'T')).handed.kind).toBe('login')
+    const [far] = await other.T.D.noteLogins()
+    const early = { ...far!, id: 'A.login', writer: 'A', body: { kind: 'login', hint: { ...(far!.body as any).hint, service: 'did:webvh:QmV6hw5kW56dyYSsa6yWZFtimmwodq1DYqbCYcsSMCvZDr:elsewhere.example' } } }
+    w.L.D.entries.set(early.id, early as any)
+    expect(await w.L.D.step(w.now())).toMatchObject({ entry: 'T.login' })
+    expect([w.L.D.open(), w.L.D.judged.get('T.login')?.kind]).toEqual([['A.login'], 'adopted'])
+    expect(await w.L.D.step(w.now())).toMatchObject({ entry: 'A.login', waits: 'service-unreachable' })
   })
 })

@@ -18,9 +18,9 @@ person opens the same service on the laptop and is in the same account.
 With the library as it is, that does not happen by itself. The keys of the
 person's identifier toward a service follow from the seed and the service.
 The identifier does not: its log's first entry carries the second it was
-written in. Two devices that each write one hold the same keys and two
-identifiers, and the service keeps two accounts
-(`../anmeldung-log/NOTES.md`). So the identifier has to travel from the
+written in. Two devices that each write one, in different seconds, hold the
+same keys and two identifiers; a service that keeps an account per
+identifier then keeps two (`../anmeldung-log/NOTES.md`). So the identifier has to travel from the
 device that wrote it to the other one. This page says what travels, what
 the receiving device checks, and what is left when it does not arrive in
 time.
@@ -42,17 +42,17 @@ account a browser has a session.
 | `S.start:X` | the service made an attempt for the browser on X: a link |
 | `X.open` | X read the link and checked the signed request and the service's log; X shows the request |
 | `X.confirm` | X's decision stands in its store: at a first login the identifier it wrote, else the one it holds. Nothing is sent |
-| `X.note` | the entry `login` stands in X's log, for an identifier X holds and no entry X knows carries |
+| `X.note` | the entry `login` stands in X's log, for an identifier X holds and no entry carries that X wrote or applied |
 | `X.send` | X's answer is on its way |
 | `S.receive:X` | the service accepted the answer. No session yet |
 | `X.redeem` | the browser on X came back with the code: the application puts the identifier to an account and gives a session; with a code that ran out, nothing |
 | `code.expires` | more time passed than a code lives (60 s) |
 | `X.stop` | X's process ended after the decision, before the answer left |
-| `X.restart` | X runs again and writes a missing entry `login` from its state |
+| `X.restart` | X runs again, with a new holder over its store and the device from what it keeps (its log, what it applied, the human's words), and writes a missing entry `login` from its state |
 | `learn:X>Y` | Y knows every entry X knows; nothing is applied |
 | `Y.apply:e` | Y judged the entry `e`: it took the identifier over, held it already, or holds another one and keeps that as a finding |
 | `T.gone` | the phone is gone |
-| `L.remove` | the human removes the phone on the laptop; the laptop shows the hint |
+| `L.remove` | the human removes the phone on the laptop; the laptop names the phone's newest entry it holds, or says that it holds none |
 | `L.recover` | the human says on the laptop that there is no other device any more |
 
 `confirm`, `note`, `send` and `S.receive` are four steps, and `redeem` a
@@ -73,19 +73,23 @@ reachable through the package. The bench stands in with a narrow adapter
 
 1. **The service is the one the device verified itself.** The device
    fetches the service's log at the service's own address and verifies it
-   (`verifyService`). Out of reach: the entry waits, and nothing is judged.
+   (`verifyService`). Out of reach, or answering with a log that is not
+   the service's: the entry waits, nothing is judged, and the entries after
+   it are applied all the same.
 2. **The service's head travels as a hint only.** The head written is the
    one the device verified. The sister's is compared and reported, never
    written: an entry cannot move a head, and cannot lock the device out of
    the service.
 3. **The identifier's log verifies**, by the rule a service reads it by
    (`verify`, did:vh).
-4. **Its three keys are the device's own**: the login key, the update key
-   and the commitment to the next update key are the ones the device
-   derives for the verified service from its seed. A sister can hand over
-   only what this device would have written itself, in another second.
+4. **Its first entry is the one the device writes itself.** The device
+   writes the entry again, as the holder does at a first login: with the
+   keys it derives for the verified service from its seed, at the time the
+   entry names. The two are compared member for member. So a sister can
+   hand over only what this device would have written in another second,
+   and what its holder can sign under.
 5. **Only the first state**: one log entry, key counter 0. Anything more is
-   `unsupported`, said only once the rest holds.
+   `unsupported`, said only once the first entry is the device's own.
 6. **An identifier held is never replaced.** Nothing held: the identifier
    is taken over. The same one: nothing is written. Another one: nothing is
    written, and the device keeps the finding.
@@ -130,15 +134,17 @@ both show it only where each learned from the other
 L-4. **A hint cannot move a head.** An entry with a head of the service
 that is not the service's changes nothing the laptop holds of the service,
 and the laptop logs in at the real service afterwards (`false-head-hint`).
-Written into the state instead, the same entry makes the laptop refuse the
-real service (`service-newer`); that is one of the faults below.
+A laptop whose state holds such a head refuses the real service
+(`service-newer`); the test "why it is never written" puts one there.
 
 L-5. **A break heals, once.** After `confirm` without `note` the device
 holds an identifier its log does not name. When it runs again it writes the
 entry from its state, which holds all of it; the person starts the login
 again, and the device answers under the identifier it kept
-(`break-and-restart`). A second restart writes nothing more, and a device
-that took an identifier over writes no entry of its own.
+(`break-and-restart`). A second restart writes nothing more, two calls at
+once write one entry, and a device that took an identifier over writes no
+entry of its own. An entry that only names the identifier, from whomever,
+does not stand for the device's own: it may not carry the log.
 
 L-6. **Loss.** If the phone is lost before the laptop learned its entry,
 the laptop holds nothing for the service. After the human removed the
@@ -149,11 +155,13 @@ of reach then: the only copy of its identifier's log went with the phone.
 If the laptop learned the entry before, it is in the phone's account, and
 no word is asked for (`lost-after-the-laptop-learned`). An answer on its
 way arrives also when the phone is gone: the service then holds an
-identifier no device holds (`lost-with-the-answer-on-its-way`).
+identifier that no device the person has left holds
+(`lost-with-the-answer-on-its-way`).
 
 L-7. **The hint.** When the human removes the phone, the laptop names the
-phone's newest entry it holds, a login among them, or says that it never
-synced.
+phone's newest entry it holds, or says that it holds none. With one entry
+of the phone, as in these runs, that is this entry or nothing; which of
+several it names is the first cut's.
 
 ## What the library needs
 
@@ -182,29 +190,39 @@ synced.
   (the identifier held), the request it shows, its entries and the open
   ones, its finding; the answers held by the transport; the service's open
   attempts (it serves their request) and the identifiers its verifier
-  holds; the application's accounts and sessions.
+  holds, asked for every identifier a device ever held (an identifier no
+  device held would not be seen); the application's accounts and sessions;
+  the hint as the device gave it.
 - The decision, the answer and the acceptance are three moments of one
   call of the library: the device's store lets the run stand right after
   the commit landed, and the transport holds the answer until the run
   delivers it.
 - The adapter, apart from the runs (`tests/own-devices-login-adopt.test.ts`):
-  for each check a hint that fails that check and nothing else (a foreign
-  key at each of the three places; a log that does not verify; a log with a
-  key change; a key counter above 0; an identifier held; a conflict between
-  reading and commit; a service out of reach; a deactivated service; a
-  false head; a clock behind; twenty inputs that are no hint).
-- Each of fourteen faults turns a test red: one for each of the three key
-  comparisons; the sister's head written; an identifier held replaced; no
-  first-state check; a conflict taken for a write; a deactivated service
-  taken; a log not verified; the entry written again at a restart; no word
-  asked after a removal; the finding not kept; an entry that waits counted
-  as applied; in the rule, a session for a code that ran out.
+  a hint that fails one check (a foreign key at each of the three places,
+  and a second update key beside the device's own; a log that does not
+  verify; a log with a key change; a key counter above 0; an identifier
+  held, the same and another; a conflict between reading and commit; a
+  service out of reach, one that answers with another log, a deactivated
+  one; a false head; a clock behind; twenty inputs that are no hint). After
+  every take-over the laptop logs in at the service under the identifier.
+- Each of sixteen faults turns a test red: the first entry not compared;
+  the sister's head written; an identifier held replaced; a second commit
+  for an identifier held already; no first-state check; a conflict taken
+  for a write; a deactivated service taken; a service's invalid log judged
+  instead of waited for; a log not verified; the entry written again at a
+  restart; an entry that only names the identifier counted as the device's
+  own; no word asked after a removal; the finding not kept; an entry that
+  waits counted as applied; a waiting entry holding up the next; in the
+  rule, a session for a code that ran out.
 
 ## What this does not show
 
 - **Every order.** The runs are written by hand. The enumeration, with the
   service changing its key, loss at every place and the browser's states,
-  is the next cut.
+  is the next cut. The rule as it is cannot say: two attempts of one device
+  at once; a phone removed while it still runs; a break between running
+  again and the missing entry; codes that run out one by one
+  (`login-rule.ts`, at its head).
 - **A key change**, of the service or of the person's identifier. Only an
   identifier in its first state is taken over.
 - **Recovery from the words without a device.** The identifier's log is
