@@ -6,6 +6,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
 import { describe, expect, test } from 'vitest'
 import { build, type Trace } from '../src/lab/own-devices/login-traces'
+import { CASES } from './own-devices-login-swaps'
 import { COARSE, edges, run, seen, start, type Bounds } from '../src/lab/own-devices/login-rule'
 import { headSeen, logIn, runAgainstLibrary, world } from '../src/lab/own-devices/login-run'
 import { heldFor, heldHeadFor } from '../src/lab/own-devices/login-adopt'
@@ -23,7 +24,7 @@ function firstDifference (got: unknown[], want: unknown[]): number {
   return got.findIndex((g, i) => !isDeepStrictEqual(g, want[i])) + 1
 }
 /** What the rule gives for the steps: for each, its outcome and what is seen after it. */
-const rule = (steps: string[], o: { same?: boolean, tick?: number } = {}): unknown[] => run(steps, o.same === true, o.tick).slice(1).map((r) => ({ outcome: r.outcome, after: seen(r.state) }))
+const rule = (steps: string[], o: { same?: boolean, tick?: number } = {}): unknown[] => run(steps, o.same === true, o.tick).slice(1).map((r) => ({ outcome: r.outcome, calls: r.calls, after: seen(r.state) }))
 
 describe('own-devices login: the traces', () => {
   test('the stored traces are the rule\'s', () => {
@@ -38,7 +39,7 @@ describe('own-devices login: the traces', () => {
   for (const t of stored) {
     test(`the library follows: ${t.name}`, async () => {
       const steps = t.steps.map((s) => s.step)
-      same(steps, await runAgainstLibrary(steps, { same: t.same === true }), t.steps.map((s) => ({ outcome: s.outcome, after: s.after })))
+      same(steps, await runAgainstLibrary(steps, { same: t.same === true }), t.steps.map((s) => ({ outcome: s.outcome, calls: s.calls, after: s.after })))
     }, 60_000)
   }
 })
@@ -164,73 +165,15 @@ describe('own-devices login: time and what is no run', () => {
     expect([steps[15], firstDifference(faulty, want)]).toEqual(['S.receive:T.a2', 16])
   }, 60_000)
 
-  test('what is seen of an attempt is that attempt\'s: a second attempt that opens the first one\'s link, shows the first one\'s request though it fetched its own, has its place swapped with the first one\'s; or two attempts whose requests, answers or codes the service and the transport give for each other: each is seen at the first step at which it can be, with the phone gone right after', async () => {
-    const two = ['S.start:T.a1', 'S.start:T.a2', 'T.open:a1', 'T.open:a2']
-    for (const [name, steps, at, seenThere, tamper] of [
-      ['link', [...two, 'T.gone'], 'T.open:a2', (s: any) => s.T.shown, (w: any) => {
-        const open = w.T.D.openLogin.bind(w.T.D); let first: string | undefined
-        w.T.D.openLogin = (link: string, as: string) => open(first ??= link, as)
-      }],
-      // the device fetches the right request and keeps the first one's under the second name
-      ['request', [...two, 'T.gone'], 'T.open:a2', (s: any) => s.T.shown, (w: any) => {
-        const open = w.T.D.openLogin.bind(w.T.D)
-        w.T.D.openLogin = async (link: string, as: string) => { const r = await open(link, as); if (as === 'a2') w.T.D.shown.set('a2', w.T.D.shown.get('a1')); return r }
-      }],
-      // both requests are fetched and kept, and their places are swapped: each button would confirm the other one's
-      ['places', [...two, 'T.gone'], 'T.open:a2', (s: any) => s.T.shown, (w: any) => {
-        const open = w.T.D.openLogin.bind(w.T.D)
-        w.T.D.openLogin = async (link: string, as: string) => {
-          const r = await open(link, as), one = w.T.D.shown.get('a1'), other = w.T.D.shown.get('a2')
-          if (as === 'a2') { w.T.D.shown.set('a1', other); w.T.D.shown.set('a2', one) }
-          return r
-        }
-      }],
-      // two requests from before a key change, both turned down: the holder is given each one's link for the other
-      ['refused link', ['S.start:T.a1', 'S.start:T.a2', 'S.rotate', 'T.open:a1', 'T.open:a2', 'T.gone'], 'T.open:a1', (_s: any, step: any) => step.outcome, (w: any) => {
-        const service = w.service, links: string[] = [], open = w.T.D.openLogin.bind(w.T.D)
-        w.service = { ...service, start: async (...args: any[]) => { const r = await service.start(...args); links.push(r.link); return r } }
-        w.T.D.openLogin = (link: string, as: string) => open(links[1 - links.indexOf(link)]!, as)
-      }],
-      // two requests shown from before a key change, both refused as older: the holder is given each one's request for the other
-      ['refused request', ['S.start:T.a1', 'T.open:a1', 'T.confirm:a1', 'T.send:a1', 'S.start:T.a2', 'T.open:a2', 'S.start:T.a3', 'T.open:a3', 'S.rotate', 'S.start:T.a4', 'T.open:a4', 'T.confirm:a4', 'T.send:a4', 'T.confirm:a2', 'T.confirm:a3', 'T.gone'], 'T.confirm:a2', (_s: any, step: any) => step.outcome, (w: any) => {
-        const confirm = w.T.D.confirmLogin.bind(w.T.D)
-        w.T.D.confirmLogin = (as: string) => confirm(as === 'a2' ? 'a3' : as === 'a3' ? 'a2' : as)
-      }],
-      // from here: two attempts side by side, and what belongs to one is given for the other, both ways.
-      // The service serves each one's request under the other one's id, to the run and to the device
-      ['served', ['S.start:T.a1', 'S.start:T.a2', 'T.gone'], 'S.start:T.a2', (s: any) => s.service.open, (w: any) => {
-        const service = w.service, ids: string[] = []
-        w.service = { ...service, requestObject: (id: string) => { if (!ids.includes(id)) ids.push(id); return service.requestObject(ids.length === 2 ? ids[1 - ids.indexOf(id)]! : id) } }
-      }],
-      // each attempt's place in the transport holds the other one's answer
-      ['answer', [...two, 'T.confirm:a1', 'T.send:a1', 'T.confirm:a2', 'T.send:a2', 'T.gone'], 'T.send:a2', (s: any) => s.wire, (w: any) => {
-        let kept: any = null, first: any
-        Object.defineProperty(w.T, 'post', { get: () => kept, set: (p: any) => { kept = p; if (p !== null && first !== undefined && first !== p) { const body = first.body; first.body = p.body; p.body = body } if (p !== null) first ??= p } })
-      }],
-      // each attempt is given the other one's reply, and with it the other one's code
-      ['code', [...two, 'T.confirm:a1', 'T.send:a1', 'S.receive:T.a1', 'T.confirm:a2', 'T.send:a2', 'S.receive:T.a2', 'T.back:a1', 'T.back:a2', 'T.gone'], 'T.back:a1', (s: any) => s.T.codes, (w: any) => {
-        const service = w.service; let first: any
-        w.service = { ...service, receiveForm: async (body: string) => {
-          const r = await service.receiveForm(body), mine = { status: r.status, body: r.body }
-          if (first === undefined) { first = mine; return mine }
-          const theirs = first.body; first.body = mine.body; mine.body = theirs
-          return mine
-        } }
-      }],
-    ] as const) {
-      const want = rule([...steps]) as any[], i = steps.indexOf(at as any)
-      same([...steps], await runAgainstLibrary([...steps]), want)
-      const faulty = await runAgainstLibrary([...steps], { before: tamper })
-      // the first step at which something wrong can be seen is the step at which the comparison differs
-      expect([name, firstDifference(faulty, want), seenThere(faulty[i]!.after, faulty[i])]).toEqual([name, i + 1, {
-        'refused link': 'request-invalid: the holder was given the link of a2: the service was asked for the request of a2: the service gave the request of a2',
-        'refused request': 'service-newer: the holder was given the request of a3',
-        link: ['a1', 'a2: ?'], request: ['a1', 'a2: a1'], places: ['a1: a2', 'a2: a1'],
-        // (the stand-in knows the second id only once it was asked for: from the next step on both are swapped)
-        served: ['T.a1', 'T.a2: T.a1'], answer: ['T.a1: T.a2', 'T.a2: T.a1'], code: ['a1: a2'],
-      }[name as string]])
+  test('what crosses a border is the attempt\'s that was addressed, once: a thing of another attempt, a call made twice and a call left out are each seen at the step that makes them, with the phone gone right after', async () => {
+    expect(CASES.length).toBe(20)
+    for (const c of CASES) {
+      const want = rule(c.steps)
+      same(c.steps, await runAgainstLibrary(c.steps), want)
+      const faulty = await runAgainstLibrary(c.steps, { before: c.tamper })
+      expect([c.name, c.steps[firstDifference(faulty, want) - 1]]).toEqual([c.name, c.at])
     }
-  }, 60_000)
+  }, 120_000)
 
   test('a browser that is gone is not a browser with a session: the application keeps the session, and what is seen differs before and after the phone went', async () => {
     const steps = [...FIRST, 'T.redeem:a1', 'T.gone']
@@ -329,6 +272,14 @@ describe('own-devices login: the key change of the service, asked of the holder 
     v.onGet = async (url) => { if (once && url.includes('/login/request/')) { once = false; await v.service.rotateKey(); await v.L.D.step(v.now()) } }
     const opened = await v.L.D.openLogin(b.link, 'b')
     expect([opened.ok, opened.reason, await head(v, 'L')]).toEqual([false, 'service-newer', 2])
+  })
+
+  test('the last seconds of a request, between two `time` of the rule: 290 seconds after its start the phone opens it, and the laptop, 13 seconds ahead, does not', async () => {
+    const w = await world(0x49)
+    const a = await start(w, 'phone'), b = await start(w, 'laptop')
+    w.pass(290_000)
+    const onPhone = await w.T.D.openLogin(a.link, 'a'), onLaptop = await w.L.D.openLogin(b.link, 'b')
+    expect([onPhone.ok, onLaptop.ok, onLaptop.reason]).toEqual([true, false, 'request-invalid'])
   })
 
   test('a head of the right height that is not the service\'s entry is seen as that', async () => {

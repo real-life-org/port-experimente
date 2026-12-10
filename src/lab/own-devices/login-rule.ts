@@ -49,7 +49,7 @@
 //   time           TICK seconds pass
 //   T.gone         the phone is gone, with its browser
 //   L.remove       the human removes the phone on the laptop; the laptop names the phone's newest
-//                  entry it holds, or says that it holds none. The phone may still run
+//                  entry it holds, or says that it holds none (its outcome). The phone may still run
 //   L.recover      the human says on the laptop that there is no other device any more
 //
 // Time passes in the step `time` and nowhere else: `tick` seconds, the
@@ -164,6 +164,7 @@ export type SeenDevice = {
   head: number | string | null
   /** the attempts whose request the wallet shows, and those whose code the browser holds */
   shown: string[], codes: string[]
+  /** the entries it knows, each with the identifier it carries (`T.login: k1`), and the names of those it has not judged */
   entries: string[], open: string[], other: string | null
 }
 export type Seen = {
@@ -276,7 +277,7 @@ function move (before: State, p: Read): { state: State, outcome: string } {
         if (t.stage === 'dead' && t.age >= s.closes) { t.stage = 'end'; t.age = 0 }
       }
       return done('')
-    case 'remove': s.removed = true; s.hint = s.L.known.includes('T.login') ? 'T.login' : 'none'; return done('')
+    case 'remove': s.removed = true; s.hint = s.L.known.includes('T.login') ? 'T.login' : 'none'; return done(s.hint)
     case 'recover': s.recovered = true; return done('')
     case 'learn': { const y = s[other(p.x)]; for (const id of D.known) y.known = add(y.known, id); return done('') }
     case 'rotate': s.head++; return done('')
@@ -385,7 +386,7 @@ export function seen (s: State): Seen {
     const D = s[x]
     return {
       holds: D.holds, head: D.head, shown: names(x, (a) => a.stage === 'shown'), codes: names(x, (a) => a.stage === 'code'),
-      entries: D.known, open: D.known.filter((id) => !D.applied.includes(id)), other: D.other,
+      entries: D.known.map((id) => `${id}: ${s.entries[id]}`), open: D.known.filter((id) => !D.applied.includes(id)), other: D.other,
     }
   }
   const all = (f: (a: Attempt) => boolean): string[] => DEVS.flatMap((x) => names(x, f).map((n) => `${x}.${n}`)).sort()
@@ -403,10 +404,34 @@ export function seen (s: State): Seen {
   }
 }
 
-/** The states of a run and what came of each step, the start first (with no outcome). */
-export function run (steps: string[], same = false, tick = TICK): Array<{ state: State, outcome: string }> {
-  const out = [{ state: start(same, tick), outcome: '' }]
-  for (const step of steps) out.push(take(out[out.length - 1]!.state, step))
+/** What crosses a border at a step, in its order: what the wallet's holder is given, what a device asks the
+ *  service for and is given, what the service is handed and hands back. Each names the attempt the thing
+ *  belongs to; a run against an implementation says the same of what it saw cross, read from the things. A call
+ *  made twice, a call left out and a thing of another attempt all differ from this. */
+export function crosses (step: string, outcome: string, after: State): string[] {
+  const p = read(step)!, x = p.x, a = `a${p.a + 1}`
+  switch (p.act) {
+    case 'start': return [`start ${x}.${a}`]
+    case 'rotate': return [`rotate: head ${after.head}`]
+    // the holder is given the link; it asks for the service's log and for the request, and is given it or none
+    case 'open': return [`${x} gets the log`, `${x} gets ${a}${outcome === 'request-unavailable' ? ': none' : ''}`, `${x} opens ${a}`]
+    // the human chooses the request; where a word is waited for, the holder is not asked
+    case 'confirm': return outcome === 'recover-first' ? [`${x} chooses ${a}`] : [`${x} chooses ${a}`, `${x} confirms ${a}`]
+    case 'send': return outcome === 'sent' ? [`${x} posts ${a}`] : []
+    case 'receive': return [`receive ${x}.${a}${outcome === 'accepted' ? `: code ${x}.${a}` : ''}`]
+    case 'back': return [`${x} takes the reply to ${a}${outcome === 'code' ? `: code ${a}` : ''}`]
+    // the service is handed the attempt, its code and its browser; where the code holds, it hands that attempt's login out
+    case 'redeem': return [`redeem ${x}.${a}, code ${x}.${a}, browser ${x}.${a}${outcome === 'session' ? `: handed out ${x}.${a}` : ''}`]
+    // the device verifies the service itself
+    case 'apply': return [`${x} gets the log`]
+    default: return []
+  }
+}
+
+/** The states of a run, what came of each step and what crossed a border at it, the start first (with neither). */
+export function run (steps: string[], same = false, tick = TICK): Array<{ state: State, outcome: string, calls: string[] }> {
+  const out = [{ state: start(same, tick), outcome: '', calls: [] as string[] }]
+  for (const step of steps) { const r = take(out[out.length - 1]!.state, step); out.push({ ...r, calls: crosses(step, r.outcome, r.state) }) }
   return out
 }
 

@@ -6,6 +6,9 @@
     {
       "step": "S.start:T.a1",
       "outcome": "started",
+      "calls": [
+        "start T.a1"
+      ],
       "after": {
         "T": {
           "holds": null,
@@ -50,6 +53,11 @@
     {
       "step": "T.open:a1",
       "outcome": "shown",
+      "calls": [
+        "T gets the log",
+        "T gets a1",
+        "T opens a1"
+      ],
       "after": {
         "T": {
           "holds": null,
@@ -96,6 +104,10 @@
     {
       "step": "T.confirm:a1",
       "outcome": "decided",
+      "calls": [
+        "T chooses a1",
+        "T confirms a1"
+      ],
       "after": {
         "T": {
           "holds": "k1",
@@ -140,6 +152,7 @@
     {
       "step": "T.stop",
       "outcome": "",
+      "calls": [],
       "after": {
         "T": {
           "holds": "k1",
@@ -184,6 +197,7 @@
     {
       "step": "T.restart",
       "outcome": "",
+      "calls": [],
       "after": {
         "T": {
           "holds": "k1",
@@ -228,6 +242,9 @@
     {
       "step": "S.start:L.a1",
       "outcome": "started",
+      "calls": [
+        "start L.a1"
+      ],
       "after": {
         "T": {
           "holds": "k1",
@@ -274,6 +291,11 @@
     {
       "step": "L.open:a1",
       "outcome": "shown",
+      "calls": [
+        "L gets the log",
+        "L gets a1",
+        "L opens a1"
+      ],
       "after": {
         "T": {
           "holds": "k1",
@@ -322,6 +344,10 @@
     {
       "step": "L.confirm:a1",
       "outcome": "decided",
+      "calls": [
+        "L chooses a1",
+        "L confirms a1"
+      ],
       "after": {
         "T": {
           "holds": "k1",
@@ -368,6 +394,7 @@
     {
       "step": "L.note",
       "outcome": "written",
+      "calls": [],
       "after": {
         "T": {
           "holds": "k1",
@@ -384,7 +411,7 @@
           "shown": [],
           "codes": [],
           "entries": [
-            "L.login"
+            "L.login: k1"
           ],
           "open": [],
           "other": null
@@ -416,6 +443,7 @@
     {
       "step": "learn:L>T",
       "outcome": "",
+      "calls": [],
       "after": {
         "T": {
           "holds": "k1",
@@ -423,7 +451,7 @@
           "shown": [],
           "codes": [],
           "entries": [
-            "L.login"
+            "L.login: k1"
           ],
           "open": [
             "L.login"
@@ -436,7 +464,7 @@
           "shown": [],
           "codes": [],
           "entries": [
-            "L.login"
+            "L.login: k1"
           ],
           "open": [],
           "other": null
@@ -468,6 +496,9 @@
     {
       "step": "T.apply:L.login",
       "outcome": "same",
+      "calls": [
+        "T gets the log"
+      ],
       "after": {
         "T": {
           "holds": "k1",
@@ -475,7 +506,7 @@
           "shown": [],
           "codes": [],
           "entries": [
-            "L.login"
+            "L.login: k1"
           ],
           "open": [],
           "other": null
@@ -486,7 +517,7 @@
           "shown": [],
           "codes": [],
           "entries": [
-            "L.login"
+            "L.login: k1"
           ],
           "open": [],
           "other": null
@@ -518,6 +549,9 @@
     {
       "step": "L.send:a1",
       "outcome": "sent",
+      "calls": [
+        "L posts a1"
+      ],
       "after": {
         "T": {
           "holds": "k1",
@@ -525,7 +559,7 @@
           "shown": [],
           "codes": [],
           "entries": [
-            "L.login"
+            "L.login: k1"
           ],
           "open": [],
           "other": null
@@ -536,7 +570,7 @@
           "shown": [],
           "codes": [],
           "entries": [
-            "L.login"
+            "L.login: k1"
           ],
           "open": [],
           "other": null

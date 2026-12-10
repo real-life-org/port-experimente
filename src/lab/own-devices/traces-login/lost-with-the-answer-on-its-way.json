@@ -5,6 +5,9 @@
     {
       "step": "S.start:T.a1",
       "outcome": "started",
+      "calls": [
+        "start T.a1"
+      ],
       "after": {
         "T": {
           "holds": null,
@@ -49,6 +52,11 @@
     {
       "step": "T.open:a1",
       "outcome": "shown",
+      "calls": [
+        "T gets the log",
+        "T gets a1",
+        "T opens a1"
+      ],
       "after": {
         "T": {
           "holds": null,
@@ -95,6 +103,10 @@
     {
       "step": "T.confirm:a1",
       "outcome": "decided",
+      "calls": [
+        "T chooses a1",
+        "T confirms a1"
+      ],
       "after": {
         "T": {
           "holds": "k1",
@@ -139,6 +151,9 @@
     {
       "step": "T.send:a1",
       "outcome": "sent",
+      "calls": [
+        "T posts a1"
+      ],
       "after": {
         "T": {
           "holds": "k1",
@@ -185,6 +200,7 @@
     {
       "step": "T.gone",
       "outcome": "",
+      "calls": [],
       "after": {
         "T": {
           "holds": "k1",
@@ -230,6 +246,9 @@
     {
       "step": "S.receive:T.a1",
       "outcome": "accepted",
+      "calls": [
+        "receive T.a1: code T.a1"
+      ],
       "after": {
         "T": {
           "holds": "k1",
@@ -270,7 +289,8 @@
     },
     {
       "step": "L.remove",
-      "outcome": "",
+      "outcome": "none",
+      "calls": [],
       "after": {
         "T": {
           "holds": "k1",

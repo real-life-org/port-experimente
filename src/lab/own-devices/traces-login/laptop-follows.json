@@ -5,6 +5,9 @@
     {
       "step": "S.start:T.a1",
       "outcome": "started",
+      "calls": [
+        "start T.a1"
+      ],
       "after": {
         "T": {
           "holds": null,
@@ -49,6 +52,11 @@
     {
       "step": "T.open:a1",
       "outcome": "shown",
+      "calls": [
+        "T gets the log",
+        "T gets a1",
+        "T opens a1"
+      ],
       "after": {
         "T": {
           "holds": null,
@@ -95,6 +103,10 @@
     {
       "step": "T.confirm:a1",
       "outcome": "decided",
+      "calls": [
+        "T chooses a1",
+        "T confirms a1"
+      ],
       "after": {
         "T": {
           "holds": "k1",
@@ -139,6 +151,7 @@
     {
       "step": "T.note",
       "outcome": "written",
+      "calls": [],
       "after": {
         "T": {
           "holds": "k1",
@@ -146,7 +159,7 @@
           "shown": [],
           "codes": [],
           "entries": [
-            "T.login"
+            "T.login: k1"
           ],
           "open": [],
           "other": null
@@ -185,6 +198,9 @@
     {
       "step": "T.send:a1",
       "outcome": "sent",
+      "calls": [
+        "T posts a1"
+      ],
       "after": {
         "T": {
           "holds": "k1",
@@ -192,7 +208,7 @@
           "shown": [],
           "codes": [],
           "entries": [
-            "T.login"
+            "T.login: k1"
           ],
           "open": [],
           "other": null
@@ -233,6 +249,9 @@
     {
       "step": "S.receive:T.a1",
       "outcome": "accepted",
+      "calls": [
+        "receive T.a1: code T.a1"
+      ],
       "after": {
         "T": {
           "holds": "k1",
@@ -240,7 +259,7 @@
           "shown": [],
           "codes": [],
           "entries": [
-            "T.login"
+            "T.login: k1"
           ],
           "open": [],
           "other": null
@@ -277,6 +296,9 @@
     {
       "step": "T.back:a1",
       "outcome": "code",
+      "calls": [
+        "T takes the reply to a1: code a1"
+      ],
       "after": {
         "T": {
           "holds": "k1",
@@ -286,7 +308,7 @@
             "a1"
           ],
           "entries": [
-            "T.login"
+            "T.login: k1"
           ],
           "open": [],
           "other": null
@@ -323,6 +345,9 @@
     {
       "step": "T.redeem:a1",
       "outcome": "session",
+      "calls": [
+        "redeem T.a1, code T.a1, browser T.a1: handed out T.a1"
+      ],
       "after": {
         "T": {
           "holds": "k1",
@@ -330,7 +355,7 @@
           "shown": [],
           "codes": [],
           "entries": [
-            "T.login"
+            "T.login: k1"
           ],
           "open": [],
           "other": null
@@ -371,6 +396,7 @@
     {
       "step": "learn:T>L",
       "outcome": "",
+      "calls": [],
       "after": {
         "T": {
           "holds": "k1",
@@ -378,7 +404,7 @@
           "shown": [],
           "codes": [],
           "entries": [
-            "T.login"
+            "T.login: k1"
           ],
           "open": [],
           "other": null
@@ -389,7 +415,7 @@
           "shown": [],
           "codes": [],
           "entries": [
-            "T.login"
+            "T.login: k1"
           ],
           "open": [
             "T.login"
@@ -423,6 +449,9 @@
     {
       "step": "L.apply:T.login",
       "outcome": "adopted",
+      "calls": [
+        "L gets the log"
+      ],
       "after": {
         "T": {
           "holds": "k1",
@@ -430,7 +459,7 @@
           "shown": [],
           "codes": [],
           "entries": [
-            "T.login"
+            "T.login: k1"
           ],
           "open": [],
           "other": null
@@ -441,7 +470,7 @@
           "shown": [],
           "codes": [],
           "entries": [
-            "T.login"
+            "T.login: k1"
           ],
           "open": [],
           "other": null
@@ -473,6 +502,9 @@
     {
       "step": "S.start:L.a1",
       "outcome": "started",
+      "calls": [
+        "start L.a1"
+      ],
       "after": {
         "T": {
           "holds": "k1",
@@ -480,7 +512,7 @@
           "shown": [],
           "codes": [],
           "entries": [
-            "T.login"
+            "T.login: k1"
           ],
           "open": [],
           "other": null
@@ -491,7 +523,7 @@
           "shown": [],
           "codes": [],
           "entries": [
-            "T.login"
+            "T.login: k1"
           ],
           "open": [],
           "other": null
@@ -527,6 +559,11 @@
     {
       "step": "L.open:a1",
       "outcome": "shown",
+      "calls": [
+        "L gets the log",
+        "L gets a1",
+        "L opens a1"
+      ],
       "after": {
         "T": {
           "holds": "k1",
@@ -534,7 +571,7 @@
           "shown": [],
           "codes": [],
           "entries": [
-            "T.login"
+            "T.login: k1"
           ],
           "open": [],
           "other": null
@@ -547,7 +584,7 @@
           ],
           "codes": [],
           "entries": [
-            "T.login"
+            "T.login: k1"
           ],
           "open": [],
           "other": null
@@ -583,6 +620,10 @@
     {
       "step": "L.confirm:a1",
       "outcome": "decided",
+      "calls": [
+        "L chooses a1",
+        "L confirms a1"
+      ],
       "after": {
         "T": {
           "holds": "k1",
@@ -590,7 +631,7 @@
           "shown": [],
           "codes": [],
           "entries": [
-            "T.login"
+            "T.login: k1"
           ],
           "open": [],
           "other": null
@@ -601,7 +642,7 @@
           "shown": [],
           "codes": [],
           "entries": [
-            "T.login"
+            "T.login: k1"
           ],
           "open": [],
           "other": null
@@ -637,6 +678,9 @@
     {
       "step": "L.send:a1",
       "outcome": "sent",
+      "calls": [
+        "L posts a1"
+      ],
       "after": {
         "T": {
           "holds": "k1",
@@ -644,7 +688,7 @@
           "shown": [],
           "codes": [],
           "entries": [
-            "T.login"
+            "T.login: k1"
           ],
           "open": [],
           "other": null
@@ -655,7 +699,7 @@
           "shown": [],
           "codes": [],
           "entries": [
-            "T.login"
+            "T.login: k1"
           ],
           "open": [],
           "other": null
@@ -693,6 +737,9 @@
     {
       "step": "S.receive:L.a1",
       "outcome": "accepted",
+      "calls": [
+        "receive L.a1: code L.a1"
+      ],
       "after": {
         "T": {
           "holds": "k1",
@@ -700,7 +747,7 @@
           "shown": [],
           "codes": [],
           "entries": [
-            "T.login"
+            "T.login: k1"
           ],
           "open": [],
           "other": null
@@ -711,7 +758,7 @@
           "shown": [],
           "codes": [],
           "entries": [
-            "T.login"
+            "T.login: k1"
           ],
           "open": [],
           "other": null
@@ -744,6 +791,9 @@
     {
       "step": "L.back:a1",
       "outcome": "code",
+      "calls": [
+        "L takes the reply to a1: code a1"
+      ],
       "after": {
         "T": {
           "holds": "k1",
@@ -751,7 +801,7 @@
           "shown": [],
           "codes": [],
           "entries": [
-            "T.login"
+            "T.login: k1"
           ],
           "open": [],
           "other": null
@@ -764,7 +814,7 @@
             "a1"
           ],
           "entries": [
-            "T.login"
+            "T.login: k1"
           ],
           "open": [],
           "other": null
@@ -797,6 +847,9 @@
     {
       "step": "L.redeem:a1",
       "outcome": "session",
+      "calls": [
+        "redeem L.a1, code L.a1, browser L.a1: handed out L.a1"
+      ],
       "after": {
         "T": {
           "holds": "k1",
@@ -804,7 +857,7 @@
           "shown": [],
           "codes": [],
           "entries": [
-            "T.login"
+            "T.login: k1"
           ],
           "open": [],
           "other": null
@@ -815,7 +868,7 @@
           "shown": [],
           "codes": [],
           "entries": [
-            "T.login"
+            "T.login: k1"
           ],
           "open": [],
           "other": null

@@ -259,16 +259,18 @@ the session after the process ended with the second decision unanswered
 its binding.
 
 L-10. **The key change of the service locks no device out.** Every request
-signed under the service's head of now, in its time, can be opened and is
-shown, and shown it can be confirmed and is decided, on a device that holds
-nothing, the earlier head or the later one (apart: the laptop that waits
-for the human's word, L-6). After the change a device with its own
+signed under the service's head of now, in its time, on a device that is
+there, whose wallet runs and is not between a decision and its answer, can
+be opened and is shown, and shown it can be confirmed and is decided,
+whether the device holds nothing, the earlier head or the later one (apart:
+the laptop that waits for the human's word, L-6). After the change a device with its own
 identifier and a device that took one over both come to a session by a
 request signed after it, in the same account (`key-change-then-login`,
 `key-change-then-laptop-follows`). This is said of steps that follow one
 another and of the times the rule keeps: a change that falls between the
-two fetches of one open, and the last seconds of a request on a clock that
-is ahead, are tests beside the rule, not states of it. A device holds
+two fetches of one open, and the last seconds of a request (290 seconds
+after its start the phone opens it, the laptop, 13 seconds ahead, answers
+`request-invalid`), are tests beside the rule, not states of it. A device holds
 a head exactly where it holds an identifier, never one past the service's,
 and no head it holds falls. A head is written by two steps only: a decision
 writes the head the request was checked under, a take-over the head the
@@ -380,18 +382,9 @@ too. A browser that is there can start another attempt.
   After every step the run says what came of it, as the library answered,
   and reads: each device's store (the identifier held), the requests it
   shows and the codes its browser holds, its entries and the open ones, its
-  finding; the answers held by the transport. For everything that is an
-  attempt's, the run keeps two things: the attempt that was addressed (the
-  name a request is shown under, the id the service was asked for, the
-  attempt an answer was sent or a reply taken for) and the attempt the
-  thing found there belongs to, read from the thing itself (the request
-  the holder handed out and what the device was given for the id it asked
-  for; the attempt a served request or an answer names; the attempt the
-  service made a code for). Where the two differ, what is seen says so
-  (`a2: a1`), and the comparison differs at the first step at which that
-  can be seen. Tests hold it for a link, a request kept, two places
-  swapped, and for requests served, answers and codes given for each
-  other between two attempts; the attempts whose request
+  finding; the answers held by the transport, each named by the attempt
+  the thing itself belongs to and the place it lies in (`a2: a1` where
+  they differ; an entry with the identifier its log carries); the attempts whose request
   the service serves; for every attempt, the identifier the service
   accepted for it, read after every step from what the service wrote into
   its own store for that attempt (not from the answer sent to it, and not
@@ -422,11 +415,25 @@ too. A browser that is there can start another attempt.
   device asked three times for an entry it does not owe; a service that
   keeps another identifier at the third of three attempts (the observation
   stands in for it); what is seen before and after the phone went.
-- At the holder's own entry the run keeps what the holder was given: the
-  link at an open, the request at a confirmation, also where the answer is
-  a refusal. Two requests from before a key change whose links, or whose
-  requests, are given for each other are refused alike and are seen at the
-  first such call.
+- **What crosses a border, at every step.** The rule says for each step
+  what crosses which border, in its order (`crosses`): the link the holder
+  is given and the request it is given to confirm; the request the human
+  chose, also where the device then waits for a word; what a device asks
+  the service for and is given; the answer it posts, and where to; what
+  the service is handed and hands back at a start, an answer, a code and a
+  key change, with the attempt it marked as handed out; the reply a device
+  takes. The run notes the same as it happens, at the holder's own entry,
+  in the transport and where it calls the service, and names every thing
+  by the attempt it belongs to, found from the thing. The two lists are
+  compared at every step of every run. So a thing of another attempt, a
+  call made twice and a call left out differ at the step that makes them,
+  whatever the outcome, also where both attempts are refused alike. Twenty
+  such faults are a test, each with the phone gone right after: at the
+  start, the open, the confirmation, the answer, the reply, the code, the
+  entries and the key change (`tests/own-devices-login-swaps.ts`). What
+  this does not reach: a call of the run's own with a constant written
+  wrongly (the device named at a removal), and what the library does
+  inside a call.
 - The key change, asked of the holder and the service without the rule
   (the random runs take only steps the rule allows, so a lock too wide in
   the rule would not show there): a request signed before the change, on

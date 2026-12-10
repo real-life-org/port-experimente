@@ -4,7 +4,8 @@
 // replays the steps and compares. A `time` is 61 seconds in all of them.
 import { run, seen, type Seen } from './login-rule'
 
-export type Trace = { name: string, shows: string, same?: true, steps: Array<{ step: string, outcome: string, after: Seen }> }
+/** `calls`: what crossed a border at the step (`crosses` of login-rule.ts) */
+export type Trace = { name: string, shows: string, same?: true, steps: Array<{ step: string, outcome: string, calls: string[], after: Seen }> }
 
 const decides = (x: string, a = 'a1'): string[] => [`S.start:${x}.${a}`, `${x}.open:${a}`, `${x}.confirm:${a}`]
 const arrives = (x: string, a = 'a1'): string[] => [`${x}.send:${a}`, `S.receive:${x}.${a}`, `${x}.back:${a}`]
@@ -16,7 +17,7 @@ const CLOSED = ['time', 'time', 'time', 'time', 'time']
 export function build (): Trace[] {
   const t = (name: string, shows: string, steps: string[], same = false): Trace => {
     const states = run(steps, same)
-    return { name, shows, ...(same ? { same: true as const } : {}), steps: steps.map((step, i) => ({ step, outcome: states[i + 1]!.outcome, after: seen(states[i + 1]!.state) })) }
+    return { name, shows, ...(same ? { same: true as const } : {}), steps: steps.map((step, i) => ({ step, outcome: states[i + 1]!.outcome, calls: states[i + 1]!.calls, after: seen(states[i + 1]!.state) })) }
   }
   return [
     t('laptop-follows', 'The person logs in on the phone. The laptop learns the phone\'s entry, takes the identifier over and logs in with it: the service accepted one identifier, the application keeps one account, both browsers are in it.',

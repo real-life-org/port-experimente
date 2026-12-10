@@ -49,6 +49,8 @@ export class Device {
   readonly judged = new Map<string, Adopted>()
   /** a second identifier for a service this device holds one for, named by a sister's entry: a finding, shown */
   other: string | null = null
+  /** every request the human said yes to, in their order: also where the device then waited for a word */
+  readonly chosen: unknown[] = []
   /** the requests the device shows, each under the name its caller gave it, and the service each is from */
   readonly shown = new Map<string, { request: unknown, service: string }>()
   /** the request shown under no name */
@@ -201,6 +203,7 @@ export class Device {
   async confirmLogin (name = ''): Promise<any> {
     const asked = this.shown.get(name)
     if (asked === undefined) throw new Error('no request is shown')
+    this.chosen.push(asked.request)
     if (this.removed && !this.recovered && heldFor((await this.P.store.read()).state, asked.service) === null) return { ok: false, code: 'recover-first' }
     this.shown.delete(name)
     return this.P.h.login.confirm(asked.request)
