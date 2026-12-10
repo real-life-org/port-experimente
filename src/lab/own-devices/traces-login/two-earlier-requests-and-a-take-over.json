@@ -1,0 +1,1230 @@
+{
+  "name": "two-earlier-requests-and-a-take-over",
+  "shows": "The laptop has two requests from before the service changed its key, one of them shown. It takes the phone's identifier over with the later head. The request shown is refused as older than what the laptop holds, the other does not open; a third attempt, from after the change, logs the laptop in under the phone's identifier.",
+  "steps": [
+    {
+      "step": "S.start:T.a1",
+      "outcome": "started",
+      "after": {
+        "T": {
+          "holds": null,
+          "head": null,
+          "shown": [],
+          "codes": [],
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": null,
+          "head": null,
+          "shown": [],
+          "codes": [],
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "head": 1,
+          "open": [
+            "T.a1"
+          ],
+          "signed": {
+            "T.a1": 1
+          },
+          "accepted": {}
+        },
+        "browsers": {
+          "T": null,
+          "L": null
+        },
+        "app": {
+          "accounts": [],
+          "sessions": {}
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "T.open:a1",
+      "outcome": "shown",
+      "after": {
+        "T": {
+          "holds": null,
+          "head": null,
+          "shown": [
+            "a1"
+          ],
+          "codes": [],
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": null,
+          "head": null,
+          "shown": [],
+          "codes": [],
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "head": 1,
+          "open": [
+            "T.a1"
+          ],
+          "signed": {
+            "T.a1": 1
+          },
+          "accepted": {}
+        },
+        "browsers": {
+          "T": null,
+          "L": null
+        },
+        "app": {
+          "accounts": [],
+          "sessions": {}
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "T.confirm:a1",
+      "outcome": "decided",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "head": 1,
+          "shown": [],
+          "codes": [],
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": null,
+          "head": null,
+          "shown": [],
+          "codes": [],
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "head": 1,
+          "open": [
+            "T.a1"
+          ],
+          "signed": {
+            "T.a1": 1
+          },
+          "accepted": {}
+        },
+        "browsers": {
+          "T": null,
+          "L": null
+        },
+        "app": {
+          "accounts": [],
+          "sessions": {}
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "T.note",
+      "outcome": "written",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "head": 1,
+          "shown": [],
+          "codes": [],
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": null,
+          "head": null,
+          "shown": [],
+          "codes": [],
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "head": 1,
+          "open": [
+            "T.a1"
+          ],
+          "signed": {
+            "T.a1": 1
+          },
+          "accepted": {}
+        },
+        "browsers": {
+          "T": null,
+          "L": null
+        },
+        "app": {
+          "accounts": [],
+          "sessions": {}
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "T.send:a1",
+      "outcome": "sent",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "head": 1,
+          "shown": [],
+          "codes": [],
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": null,
+          "head": null,
+          "shown": [],
+          "codes": [],
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "wire": [
+          "T.a1"
+        ],
+        "service": {
+          "head": 1,
+          "open": [
+            "T.a1"
+          ],
+          "signed": {
+            "T.a1": 1
+          },
+          "accepted": {}
+        },
+        "browsers": {
+          "T": null,
+          "L": null
+        },
+        "app": {
+          "accounts": [],
+          "sessions": {}
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "S.receive:T.a1",
+      "outcome": "accepted",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "head": 1,
+          "shown": [],
+          "codes": [],
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": null,
+          "head": null,
+          "shown": [],
+          "codes": [],
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "head": 1,
+          "open": [],
+          "signed": {},
+          "accepted": {
+            "T.a1": "k1"
+          }
+        },
+        "browsers": {
+          "T": null,
+          "L": null
+        },
+        "app": {
+          "accounts": [],
+          "sessions": {}
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "T.back:a1",
+      "outcome": "code",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "head": 1,
+          "shown": [],
+          "codes": [
+            "a1"
+          ],
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": null,
+          "head": null,
+          "shown": [],
+          "codes": [],
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "head": 1,
+          "open": [],
+          "signed": {},
+          "accepted": {
+            "T.a1": "k1"
+          }
+        },
+        "browsers": {
+          "T": null,
+          "L": null
+        },
+        "app": {
+          "accounts": [],
+          "sessions": {}
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "T.redeem:a1",
+      "outcome": "session",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "head": 1,
+          "shown": [],
+          "codes": [],
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": null,
+          "head": null,
+          "shown": [],
+          "codes": [],
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "head": 1,
+          "open": [],
+          "signed": {},
+          "accepted": {
+            "T.a1": "k1"
+          }
+        },
+        "browsers": {
+          "T": "k1",
+          "L": null
+        },
+        "app": {
+          "accounts": [
+            "k1"
+          ],
+          "sessions": {
+            "T": "k1"
+          }
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "S.start:L.a1",
+      "outcome": "started",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "head": 1,
+          "shown": [],
+          "codes": [],
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": null,
+          "head": null,
+          "shown": [],
+          "codes": [],
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "head": 1,
+          "open": [
+            "L.a1"
+          ],
+          "signed": {
+            "L.a1": 1
+          },
+          "accepted": {
+            "T.a1": "k1"
+          }
+        },
+        "browsers": {
+          "T": "k1",
+          "L": null
+        },
+        "app": {
+          "accounts": [
+            "k1"
+          ],
+          "sessions": {
+            "T": "k1"
+          }
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "L.open:a1",
+      "outcome": "shown",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "head": 1,
+          "shown": [],
+          "codes": [],
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": null,
+          "head": null,
+          "shown": [
+            "a1"
+          ],
+          "codes": [],
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "head": 1,
+          "open": [
+            "L.a1"
+          ],
+          "signed": {
+            "L.a1": 1
+          },
+          "accepted": {
+            "T.a1": "k1"
+          }
+        },
+        "browsers": {
+          "T": "k1",
+          "L": null
+        },
+        "app": {
+          "accounts": [
+            "k1"
+          ],
+          "sessions": {
+            "T": "k1"
+          }
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "S.start:L.a2",
+      "outcome": "started",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "head": 1,
+          "shown": [],
+          "codes": [],
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": null,
+          "head": null,
+          "shown": [
+            "a1"
+          ],
+          "codes": [],
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "head": 1,
+          "open": [
+            "L.a1",
+            "L.a2"
+          ],
+          "signed": {
+            "L.a1": 1,
+            "L.a2": 1
+          },
+          "accepted": {
+            "T.a1": "k1"
+          }
+        },
+        "browsers": {
+          "T": "k1",
+          "L": null
+        },
+        "app": {
+          "accounts": [
+            "k1"
+          ],
+          "sessions": {
+            "T": "k1"
+          }
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "S.rotate",
+      "outcome": "",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "head": 1,
+          "shown": [],
+          "codes": [],
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": null,
+          "head": null,
+          "shown": [
+            "a1"
+          ],
+          "codes": [],
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "head": 2,
+          "open": [
+            "L.a1",
+            "L.a2"
+          ],
+          "signed": {
+            "L.a1": 1,
+            "L.a2": 1
+          },
+          "accepted": {
+            "T.a1": "k1"
+          }
+        },
+        "browsers": {
+          "T": "k1",
+          "L": null
+        },
+        "app": {
+          "accounts": [
+            "k1"
+          ],
+          "sessions": {
+            "T": "k1"
+          }
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "learn:T>L",
+      "outcome": "",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "head": 1,
+          "shown": [],
+          "codes": [],
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": null,
+          "head": null,
+          "shown": [
+            "a1"
+          ],
+          "codes": [],
+          "entries": [
+            "T.login"
+          ],
+          "open": [
+            "T.login"
+          ],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "head": 2,
+          "open": [
+            "L.a1",
+            "L.a2"
+          ],
+          "signed": {
+            "L.a1": 1,
+            "L.a2": 1
+          },
+          "accepted": {
+            "T.a1": "k1"
+          }
+        },
+        "browsers": {
+          "T": "k1",
+          "L": null
+        },
+        "app": {
+          "accounts": [
+            "k1"
+          ],
+          "sessions": {
+            "T": "k1"
+          }
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "L.apply:T.login",
+      "outcome": "adopted",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "head": 1,
+          "shown": [],
+          "codes": [],
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": "k1",
+          "head": 2,
+          "shown": [
+            "a1"
+          ],
+          "codes": [],
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "head": 2,
+          "open": [
+            "L.a1",
+            "L.a2"
+          ],
+          "signed": {
+            "L.a1": 1,
+            "L.a2": 1
+          },
+          "accepted": {
+            "T.a1": "k1"
+          }
+        },
+        "browsers": {
+          "T": "k1",
+          "L": null
+        },
+        "app": {
+          "accounts": [
+            "k1"
+          ],
+          "sessions": {
+            "T": "k1"
+          }
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "L.confirm:a1",
+      "outcome": "service-newer",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "head": 1,
+          "shown": [],
+          "codes": [],
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": "k1",
+          "head": 2,
+          "shown": [],
+          "codes": [],
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "head": 2,
+          "open": [
+            "L.a1",
+            "L.a2"
+          ],
+          "signed": {
+            "L.a1": 1,
+            "L.a2": 1
+          },
+          "accepted": {
+            "T.a1": "k1"
+          }
+        },
+        "browsers": {
+          "T": "k1",
+          "L": null
+        },
+        "app": {
+          "accounts": [
+            "k1"
+          ],
+          "sessions": {
+            "T": "k1"
+          }
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "L.open:a2",
+      "outcome": "request-invalid",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "head": 1,
+          "shown": [],
+          "codes": [],
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": "k1",
+          "head": 2,
+          "shown": [],
+          "codes": [],
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "head": 2,
+          "open": [
+            "L.a1",
+            "L.a2"
+          ],
+          "signed": {
+            "L.a1": 1,
+            "L.a2": 1
+          },
+          "accepted": {
+            "T.a1": "k1"
+          }
+        },
+        "browsers": {
+          "T": "k1",
+          "L": null
+        },
+        "app": {
+          "accounts": [
+            "k1"
+          ],
+          "sessions": {
+            "T": "k1"
+          }
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "S.start:L.a3",
+      "outcome": "started",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "head": 1,
+          "shown": [],
+          "codes": [],
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": "k1",
+          "head": 2,
+          "shown": [],
+          "codes": [],
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "head": 2,
+          "open": [
+            "L.a1",
+            "L.a2",
+            "L.a3"
+          ],
+          "signed": {
+            "L.a1": 1,
+            "L.a2": 1,
+            "L.a3": 2
+          },
+          "accepted": {
+            "T.a1": "k1"
+          }
+        },
+        "browsers": {
+          "T": "k1",
+          "L": null
+        },
+        "app": {
+          "accounts": [
+            "k1"
+          ],
+          "sessions": {
+            "T": "k1"
+          }
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "L.open:a3",
+      "outcome": "shown",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "head": 1,
+          "shown": [],
+          "codes": [],
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": "k1",
+          "head": 2,
+          "shown": [
+            "a3"
+          ],
+          "codes": [],
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "head": 2,
+          "open": [
+            "L.a1",
+            "L.a2",
+            "L.a3"
+          ],
+          "signed": {
+            "L.a1": 1,
+            "L.a2": 1,
+            "L.a3": 2
+          },
+          "accepted": {
+            "T.a1": "k1"
+          }
+        },
+        "browsers": {
+          "T": "k1",
+          "L": null
+        },
+        "app": {
+          "accounts": [
+            "k1"
+          ],
+          "sessions": {
+            "T": "k1"
+          }
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "L.confirm:a3",
+      "outcome": "decided",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "head": 1,
+          "shown": [],
+          "codes": [],
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": "k1",
+          "head": 2,
+          "shown": [],
+          "codes": [],
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "head": 2,
+          "open": [
+            "L.a1",
+            "L.a2",
+            "L.a3"
+          ],
+          "signed": {
+            "L.a1": 1,
+            "L.a2": 1,
+            "L.a3": 2
+          },
+          "accepted": {
+            "T.a1": "k1"
+          }
+        },
+        "browsers": {
+          "T": "k1",
+          "L": null
+        },
+        "app": {
+          "accounts": [
+            "k1"
+          ],
+          "sessions": {
+            "T": "k1"
+          }
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "L.send:a3",
+      "outcome": "sent",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "head": 1,
+          "shown": [],
+          "codes": [],
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": "k1",
+          "head": 2,
+          "shown": [],
+          "codes": [],
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "wire": [
+          "L.a3"
+        ],
+        "service": {
+          "head": 2,
+          "open": [
+            "L.a1",
+            "L.a2",
+            "L.a3"
+          ],
+          "signed": {
+            "L.a1": 1,
+            "L.a2": 1,
+            "L.a3": 2
+          },
+          "accepted": {
+            "T.a1": "k1"
+          }
+        },
+        "browsers": {
+          "T": "k1",
+          "L": null
+        },
+        "app": {
+          "accounts": [
+            "k1"
+          ],
+          "sessions": {
+            "T": "k1"
+          }
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "S.receive:L.a3",
+      "outcome": "accepted",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "head": 1,
+          "shown": [],
+          "codes": [],
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": "k1",
+          "head": 2,
+          "shown": [],
+          "codes": [],
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "head": 2,
+          "open": [
+            "L.a1",
+            "L.a2"
+          ],
+          "signed": {
+            "L.a1": 1,
+            "L.a2": 1
+          },
+          "accepted": {
+            "T.a1": "k1",
+            "L.a3": "k1"
+          }
+        },
+        "browsers": {
+          "T": "k1",
+          "L": null
+        },
+        "app": {
+          "accounts": [
+            "k1"
+          ],
+          "sessions": {
+            "T": "k1"
+          }
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "L.back:a3",
+      "outcome": "code",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "head": 1,
+          "shown": [],
+          "codes": [],
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": "k1",
+          "head": 2,
+          "shown": [],
+          "codes": [
+            "a3"
+          ],
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "head": 2,
+          "open": [
+            "L.a1",
+            "L.a2"
+          ],
+          "signed": {
+            "L.a1": 1,
+            "L.a2": 1
+          },
+          "accepted": {
+            "T.a1": "k1",
+            "L.a3": "k1"
+          }
+        },
+        "browsers": {
+          "T": "k1",
+          "L": null
+        },
+        "app": {
+          "accounts": [
+            "k1"
+          ],
+          "sessions": {
+            "T": "k1"
+          }
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "L.redeem:a3",
+      "outcome": "session",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "head": 1,
+          "shown": [],
+          "codes": [],
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": "k1",
+          "head": 2,
+          "shown": [],
+          "codes": [],
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "head": 2,
+          "open": [
+            "L.a1",
+            "L.a2"
+          ],
+          "signed": {
+            "L.a1": 1,
+            "L.a2": 1
+          },
+          "accepted": {
+            "T.a1": "k1",
+            "L.a3": "k1"
+          }
+        },
+        "browsers": {
+          "T": "k1",
+          "L": "k1"
+        },
+        "app": {
+          "accounts": [
+            "k1"
+          ],
+          "sessions": {
+            "T": "k1",
+            "L": "k1"
+          }
+        },
+        "hint": null
+      }
+    }
+  ]
+}

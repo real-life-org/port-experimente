@@ -2,7 +2,7 @@
 
 Status: a test bench, not a specification. The rule is a small model
 (`login-rule.ts`): a state is plain data, and one function gives the effect
-of a step and what came of it. Twenty-eight runs are recorded as data
+of a step and what came of it. Twenty-nine runs are recorded as data
 (`traces-login/`). The rule is enumerated within bounds
 (`tests/own-devices-login-rule.test.ts`), and the published library
 (`@real-life/trust-protocol` 0.42.0: the real holder, its login service)
@@ -83,7 +83,9 @@ one after the other within the life of one attempt. Two passes run with 61.
 **The head of the service** is counted: 1 at first, 2 after a change of
 its key. A device holds a head together with its identifier. Three heads
 are observed apart: the service's (its log), each device's (its store), and
-for every request the service serves the key that signed it.
+for every request the service serves the key that signed it. A device's
+head is seen as its number only where the entry it holds at that height is
+the one the service's log has there.
 
 **Boundaries of the rule.** The service's start and the link in the browser
 are one step. The wallet's holder begins one act at a time: between a
@@ -256,12 +258,17 @@ the session after the process ended with the second decision unanswered
 (`stop-with-two-attempts`). A code gives a login once, to its attempt under
 its binding.
 
-L-10. **The key change of the service locks no device out.** A request
-signed under the service's head of now always opens and is never refused
-for its head, on a device that holds nothing, the earlier head or the later
-one. After the change a device with its own identifier and a device that
-took one over both come to a session, in the same account
-(`key-change-then-login`, `key-change-then-laptop-follows`). A device holds
+L-10. **The key change of the service locks no device out.** Every request
+signed under the service's head of now, in its time, can be opened and is
+shown, and shown it can be confirmed and is decided, on a device that holds
+nothing, the earlier head or the later one (apart: the laptop that waits
+for the human's word, L-6). After the change a device with its own
+identifier and a device that took one over both come to a session by a
+request signed after it, in the same account (`key-change-then-login`,
+`key-change-then-laptop-follows`). This is said of steps that follow one
+another and of the times the rule keeps: a change that falls between the
+two fetches of one open, and the last seconds of a request on a clock that
+is ahead, are tests beside the rule, not states of it. A device holds
 a head exactly where it holds an identifier, never one past the service's,
 and no head it holds falls. A head is written by two steps only: a decision
 writes the head the request was checked under, a take-over the head the
@@ -277,8 +284,10 @@ an answer that was on its way (`opened-before-confirmed-after`,
 meanwhile, by another login or by taking the phone's identifier over: then
 the request is refused as older than what the device holds, nothing is
 written, and the person starts again (`later-head-meanwhile`,
-`taken-over-while-a-request-is-shown`). The two refusals come of a request
-from before the change and of nothing else.
+`taken-over-while-a-request-is-shown`,
+`two-earlier-requests-and-a-take-over`). In the rule the two refusals come
+of a request from before the change and of nothing else. A code that came
+of a request from before the change still gives its session after it.
 
 ### Where a run rests
 
@@ -357,16 +366,17 @@ too. A browser that is there can start another attempt.
   | the phone alone: two attempts, its process ends twice | 2/0 | 2/0 | 26,859 | 534 |
   | the phone alone: three attempts, 61 seconds | 3/0 | 0/0 | 223,042 | 424 |
   | key change: one attempt each | 1/1 | 0/0 | 307,554 | 7,104 |
-  | key change: the phone alone, three attempts | 3/0 | 0/0 | 354,593 | 1,718 |
-  | key change: two attempts of the laptop, the phone stays | 1/2 | 0/0 | 1,154,177 | 932 |
+  | key change: the phone alone, three attempts | 3/0 | 0/0 | 382,643 | 1,718 |
+  | key change: two attempts of the laptop, the phone stays | 1/2 | 0/0 | 1,213,653 | 932 |
   | key change: one end of the process each, the phone stays | 1/1 | 1/1 | 449,038 | 1,136 |
 
-  7.0 million states. Every outcome of every step occurs. About three and a
+  7.1 million states. Every outcome of every step occurs. About three and a
   half minutes on an idle machine. In the last four the service changes its
-  key once; "the phone stays": it is neither lost nor removed (the two
-  devices then differ in their names only, so two attempts of the phone
-  would be the same pass).
-- **The library follows the recorded runs**, all twenty-one, step by step.
+  key once; "the phone stays": it is neither lost nor removed (in the rule
+  the two devices then differ in their names only, so two attempts of the
+  phone would be the same pass; in the library the laptop's clock is still
+  13 seconds ahead, which the rule's times keep clear of).
+- **The library follows the recorded runs**, all twenty-nine, step by step.
   After every step the run says what came of it, as the library answered,
   and reads: each device's store (the identifier held), the requests it
   shows and the codes its browser holds, its entries and the open ones, its
@@ -412,13 +422,21 @@ too. A browser that is there can start another attempt.
   device asked three times for an entry it does not owe; a service that
   keeps another identifier at the third of three attempts (the observation
   stands in for it); what is seen before and after the phone went.
+- At the holder's own entry the run keeps what the holder was given: the
+  link at an open, the request at a confirmation, also where the answer is
+  a refusal. Two requests from before a key change whose links, or whose
+  requests, are given for each other are refused alike and are seen at the
+  first such call.
 - The key change, asked of the holder and the service without the rule
   (the random runs take only steps the rule allows, so a lock too wide in
   the rule would not show there): a request signed before the change, on
   a device that holds nothing and on one that holds the earlier head; a
   request opened before and confirmed after; a device that came to the
   later head by a login and by a take-over; `same` and `other` after the
-  change.
+  change; a change between the two fetches of one open (the earlier
+  request opens; where the laptop took the later head over in between, the
+  open itself answers `service-newer`); a head of the right height that is
+  not the service's entry.
 - The adapter, apart from the runs (`tests/own-devices-login-adopt.test.ts`):
   a hint that fails one check (a foreign key at each of the three places,
   and a second update key beside the device's own; a log that does not

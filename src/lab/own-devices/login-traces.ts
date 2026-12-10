@@ -61,6 +61,8 @@ export function build (): Trace[] {
       [...logsIn('T'), 'S.start:T.a2', 'T.open:a2', 'S.start:T.a3', 'T.open:a3', 'S.rotate', ...logsIn('T', false, 'a4'), 'T.confirm:a2', ...CLOSED, 'T.confirm:a3']),
     t('taken-over-while-a-request-is-shown', 'The laptop shows a request it opened before the service changed its key, and holds nothing. It takes the phone\'s identifier over, with the later head. The request shown is refused then; a new attempt logs the laptop in under the phone\'s identifier.',
       [...logsIn('T'), 'S.start:L.a1', 'L.open:a1', 'S.rotate', ...FOLLOWS, 'L.confirm:a1', ...logsIn('L', false, 'a2')]),
+    t('two-earlier-requests-and-a-take-over', 'The laptop has two requests from before the service changed its key, one of them shown. It takes the phone\'s identifier over with the later head. The request shown is refused as older than what the laptop holds, the other does not open; a third attempt, from after the change, logs the laptop in under the phone\'s identifier.',
+      [...logsIn('T'), 'S.start:L.a1', 'L.open:a1', 'S.start:L.a2', 'S.rotate', ...FOLLOWS, 'L.confirm:a1', 'L.open:a2', ...logsIn('L', false, 'a3')]),
     t('opened-too-late', 'A link opened after the service closed the attempt shows no request. A request shown and confirmed after that time is not decided: nothing is written.',
       ['S.start:T.a1', ...CLOSED, 'T.open:a1', 'S.start:T.a2', 'T.open:a2', ...CLOSED, 'T.confirm:a2']),
     t('decided-not-sent', 'The decision stands in the store, and the answer does not leave before the request ran out: it is never sent. The phone holds an identifier the service has never seen.',

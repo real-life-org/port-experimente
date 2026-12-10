@@ -19,7 +19,7 @@ import { create, toJsonl, vh, webvh } from 'rltp-own-devices/did-log'
 import { REQUEST_MEDIA_TYPE, locate } from 'rltp-own-devices/login'
 import { createLoginService, memoryLoginStock, type LoginService } from 'rltp-own-devices/login-service'
 import { Device, type LoginSide } from './device'
-import { heldFor, heldHeadFor } from './login-adopt'
+import { heldFor, heldLogins } from './login-adopt'
 import type { Person } from './fixture'
 import { DEVS, LATE as LATE_S, run, type Dev, type Seen, type SeenDevice } from './login-rule'
 
@@ -64,6 +64,9 @@ export class StandingStore {
 export type Post = { body: string, answer: (reply: any) => void }
 export type Side = {
   D: Device, inner: InMemoryStore, store: StandingStore, post: Post | null, posted: () => void,
+  /** what the holder was asked, at its own entry: every link it was given to open, with the request it handed
+   *  out for it, and every request it was given to confirm */
+  asked: { opened: Array<{ link: string, request: unknown }>, confirmed: unknown[] },
   /** every request the device fetched from the service, in their order: the id it asked for, and the `state` of
    *  the request it was given (null where it was given none) */
   fetched: Array<{ asked: string, got: unknown }>,
@@ -76,6 +79,8 @@ export type World = {
   now: () => number, pass: (ms: number) => void, service: LoginService, did: string, T: Side, L: Side,
   /** a test sets it: the service cannot be reached */
   down: boolean,
+  /** a test sets it: called before a device fetches anything from the service */
+  onGet?: (url: string) => Promise<void>,
   /** the application: its accounts by identifier, the identifier it keeps a session of each browser for */
   app: { accounts: Set<string>, sessions: Map<Dev, string> },
   /** what the service wrote into its store when it accepted an answer, by the attempt's id: the identifier, and
@@ -121,10 +126,11 @@ export async function world (fill: number, late = LATE): Promise<World> {
   async function side (name: Dev, ahead: number): Promise<Side> {
     const inner = new InMemoryStore()
     const clock = (): number => now + ahead
-    const S = { inner, post: null, posted: () => {}, fetched: [] } as unknown as Side
+    const S = { inner, post: null, posted: () => {}, fetched: [], asked: { opened: [], confirmed: [] } } as unknown as Side
     const transport = {
       async get (url: string): Promise<any> {
         if (W.down) return { error: 'unreachable' }
+        await W.onGet?.(url)
         if (url === where.logUrl) return { status: 200, type: 'text/jsonl', text: await service.didLog() }
         const asked = url.startsWith(`${where.origin}/login/request/`) ? url.slice(url.lastIndexOf('/') + 1) : null
         // (through the world's service, as the run asks it: one way to the service for both)
@@ -141,7 +147,14 @@ export async function world (fill: number, late = LATE): Promise<World> {
     S.end = () => { S.D = S.D.again(S.D.P) }
     S.restart = async () => {
       S.store = new StandingStore(inner)
-      const Q = { ...P, h: await createHolder({ store: S.store, keys: provider } as any, { modules: [], invariants: true, login: { transport, now: clock, appLink: APP_LINK } } as any) }
+      const h = await createHolder({ store: S.store, keys: provider } as any, { modules: [], invariants: true, login: { transport, now: clock, appLink: APP_LINK } } as any) as any
+      // the holder's own entry for logins, watched: what it was given and what it handed out
+      const login = {
+        ...h.login,
+        open: async (link: string) => { const r = await h.login.open(link); S.asked.opened.push({ link, request: r.ok ? r.request : undefined }); return r },
+        confirm: (request: unknown, give?: unknown) => { S.asked.confirmed.push(request); return h.login.confirm(request, give) },
+      }
+      const Q = { ...P, h: Object.create(h, { login: { value: login } }) }
       S.D = S.D === undefined ? new Device(name, Q, logins) : S.D.again(Q)
     }
     await S.restart()
@@ -190,6 +203,18 @@ export async function logIn (w: World, x: Dev, o: { binding?: string, redeem?: b
 
 /** the `state` a signed request carries (its payload is read; its signature is the device's to check) */
 const stateOf = (jwt: string): unknown => { try { return JSON.parse(Buffer.from(jwt.split('.')[1]!, 'base64url').toString()).state } catch { return undefined } }
+
+/** The head of the service a device holds, as it is seen: the number of entries, where the entry the device
+ *  holds at that height is the one the service's log has there; else that number with what is wrong. A number
+ *  alone would let a head of the right height and another branch pass. */
+export function headSeen (raw: unknown, serviceDid: string, serviceLog: string | null): number | string | null {
+  const held = heldLogins(raw).find((h) => h.service === serviceDid)?.head
+  if (held === undefined) return null
+  const lines = (serviceLog ?? '').split('\n').filter((line) => line.trim() !== '')
+  let there: unknown
+  try { there = JSON.parse(lines[held.versions - 1] ?? 'null')?.versionId } catch { there = undefined }
+  return there === held.versionId ? held.versions : `${held.versions}: not the entry the service has there`
+}
 
 type Try = {
   x: Dev, a: string, id: string, link: string, requestId: string, state: string, binding: string,
@@ -243,7 +268,7 @@ export async function runAgainstLibrary (steps: string[], o: { same?: boolean, f
     const S = w[x], there = !(x === 'T' && gone)
     return {
       holds: k(heldFor((await S.inner.read()).state, w.did)),
-      head: heldHeadFor((await S.inner.read()).state, w.did),
+      head: headSeen((await S.inner.read()).state, w.did, await w.service.didLog()),
           shown: there ? [...S.D.shown].map(([place, v]) => at(place, whose.shown(x, v.request))).sort() : [],
       codes: there ? of(x, (t) => t.back !== null && !t.redeemed, (t) => at(t.a, whose.code(x, t.back!))) : [],
       entries: [...S.D.entries.values()].map((e) => e.id).sort(),
@@ -275,16 +300,27 @@ export async function runAgainstLibrary (steps: string[], o: { same?: boolean, f
       const [act, arg] = step.slice(2).split(':') as [string, string]
       const t = tries.get(`${x}.${arg}`)!
       if (act === 'open') {
-        const before = S.fetched.length
+        const before = S.fetched.length, calls = S.asked.opened.length
         const opened = await D.openLogin(t.link, arg)
         t.fetched = S.fetched.length === before + 1 ? S.fetched[before]! : null
         t.request = opened.ok ? opened.request : undefined
         outcome = opened.ok ? 'shown' : opened.reason
+        // whatever came of it: the holder was given this attempt's link, and the service was asked for this
+        // attempt's request and gave it
+        const link = S.asked.opened[calls]?.link
+        if (link !== t.link) outcome += `: the holder was given the link of ${find((u) => u.link === link)?.a ?? '?'}`
+        if (t.fetched !== null && t.fetched.asked !== t.requestId) outcome += `: the service was asked for the request of ${find((u) => u.requestId === t.fetched!.asked)?.a ?? '?'}`
+        if (t.fetched !== null && t.fetched.got !== null && t.fetched.got !== t.state) outcome += `: the service gave the request of ${find((u) => u.state === t.fetched!.got)?.a ?? '?'}`
       } else if (act === 'confirm') {
-        const landed = S.store.hold()
+        const landed = S.store.hold(), calls = S.asked.confirmed.length
         const p = D.confirmLogin(arg)
         const first = await Promise.race([landed.then(() => 'landed'), p])
         if (first === 'landed') { t.pending = p; outcome = 'decided' } else { S.store.unhold(); outcome = first?.ok === false ? first.code : `decided with no commit: ${JSON.stringify(first)}` }
+        // whatever came of it: where the holder was asked, it was given the request it handed out for this attempt's link
+        if (S.asked.confirmed.length > calls) {
+          const from = S.asked.opened.find((o) => o.request !== undefined && o.request === S.asked.confirmed[calls])?.link
+          if (from !== t.link) outcome += `: the holder was given the request of ${find((u) => u.link === from)?.a ?? '?'}`
+        }
       } else if (act === 'note' || act === 'note*') {
         const written = await D.noteLogins()
         outcome = written.length === 1 && written[0]!.id === `${x}.login` && written[0]!.writer === x ? 'written' : `written: ${written.map((e) => e.id).join(' ')}`
@@ -330,7 +366,8 @@ export async function runAgainstLibrary (steps: string[], o: { same?: boolean, f
       const jwt = await w.service.requestObject(t.requestId)
       if (jwt !== null) { open.push(at(name, whose.served(jwt))); signed[name] = await w.signedUnder(jwt) }
     }
-    const head = ((await w.service.didLog()) ?? '').trim().split('\n').length
+    // (a service with no log has no head: 0)
+    const head = ((await w.service.didLog()) ?? '').split('\n').filter((line) => line.trim() !== '').length
     const T = await seenDevice('T'), L = await seenDevice('L')
     const sessions: Partial<Record<Dev, string>> = {}, browsers: Partial<Record<Dev, string | null>> = {}
     for (const x of DEVS) {

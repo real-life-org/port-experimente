@@ -7,7 +7,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { describe, expect, test } from 'vitest'
 import { build, type Trace } from '../src/lab/own-devices/login-traces'
 import { COARSE, edges, run, seen, start, type Bounds } from '../src/lab/own-devices/login-rule'
-import { logIn, runAgainstLibrary, world } from '../src/lab/own-devices/login-run'
+import { headSeen, logIn, runAgainstLibrary, world } from '../src/lab/own-devices/login-run'
 import { heldFor, heldHeadFor } from '../src/lab/own-devices/login-adopt'
 
 const dir = new URL('../src/lab/own-devices/traces-login/', import.meta.url)
@@ -185,6 +185,17 @@ describe('own-devices login: time and what is no run', () => {
           return r
         }
       }],
+      // two requests from before a key change, both turned down: the holder is given each one's link for the other
+      ['refused link', ['S.start:T.a1', 'S.start:T.a2', 'S.rotate', 'T.open:a1', 'T.open:a2', 'T.gone'], 'T.open:a1', (_s: any, step: any) => step.outcome, (w: any) => {
+        const service = w.service, links: string[] = [], open = w.T.D.openLogin.bind(w.T.D)
+        w.service = { ...service, start: async (...args: any[]) => { const r = await service.start(...args); links.push(r.link); return r } }
+        w.T.D.openLogin = (link: string, as: string) => open(links[1 - links.indexOf(link)]!, as)
+      }],
+      // two requests shown from before a key change, both refused as older: the holder is given each one's request for the other
+      ['refused request', ['S.start:T.a1', 'T.open:a1', 'T.confirm:a1', 'T.send:a1', 'S.start:T.a2', 'T.open:a2', 'S.start:T.a3', 'T.open:a3', 'S.rotate', 'S.start:T.a4', 'T.open:a4', 'T.confirm:a4', 'T.send:a4', 'T.confirm:a2', 'T.confirm:a3', 'T.gone'], 'T.confirm:a2', (_s: any, step: any) => step.outcome, (w: any) => {
+        const confirm = w.T.D.confirmLogin.bind(w.T.D)
+        w.T.D.confirmLogin = (as: string) => confirm(as === 'a2' ? 'a3' : as === 'a3' ? 'a2' : as)
+      }],
       // from here: two attempts side by side, and what belongs to one is given for the other, both ways.
       // The service serves each one's request under the other one's id, to the run and to the device
       ['served', ['S.start:T.a1', 'S.start:T.a2', 'T.gone'], 'S.start:T.a2', (s: any) => s.service.open, (w: any) => {
@@ -211,7 +222,9 @@ describe('own-devices login: time and what is no run', () => {
       same([...steps], await runAgainstLibrary([...steps]), want)
       const faulty = await runAgainstLibrary([...steps], { before: tamper })
       // the first step at which something wrong can be seen is the step at which the comparison differs
-      expect([name, firstDifference(faulty, want), seenThere(faulty[i]!.after)]).toEqual([name, i + 1, {
+      expect([name, firstDifference(faulty, want), seenThere(faulty[i]!.after, faulty[i])]).toEqual([name, i + 1, {
+        'refused link': 'request-invalid: the holder was given the link of a2: the service was asked for the request of a2: the service gave the request of a2',
+        'refused request': 'service-newer: the holder was given the request of a3',
         link: ['a1', 'a2: ?'], request: ['a1', 'a2: a1'], places: ['a1: a2', 'a2: a1'],
         // (the stand-in knows the second id only once it was asked for: from the next step on both are swapped)
         served: ['T.a1', 'T.a2: T.a1'], answer: ['T.a1: T.a2', 'T.a2: T.a1'], code: ['a1: a2'],
@@ -299,6 +312,35 @@ describe('own-devices login: the key change of the service, asked of the holder 
     expect([await confirm(v, 'L', 'shown'), v.L.post]).toEqual([{ code: 'service-newer' }, null])
     // and a new attempt logs the laptop in, in the phone's account
     expect([(await logIn(v, 'L')).handed.kind, v.app.accounts.size]).toEqual(['login', 1])
+  })
+
+  test('the change falls between the two fetches of one open: the holder verified the earlier log and opens the earlier request; where the laptop took the later head over in between, the open itself answers `service-newer`', async () => {
+    const w = await world(0x46)
+    const a = await start(w, 'tab')
+    let once = true
+    w.onGet = async (url) => { if (once && url.includes('/login/request/')) { once = false; await w.service.rotateKey() } }
+    expect([(await w.T.D.openLogin(a.link, 'a')).ok, once]).toEqual([true, false])
+    expect([await confirm(w, 'T', 'a'), await head(w, 'T')]).toEqual([{ status: 200, back: true }, 1])
+    const v = await world(0x47)
+    expect((await logIn(v, 'T')).handed.kind).toBe('login')
+    await v.T.D.noteLogins(); v.L.D.learn(v.T.D)
+    const b = await start(v, 'laptop')
+    once = true
+    v.onGet = async (url) => { if (once && url.includes('/login/request/')) { once = false; await v.service.rotateKey(); await v.L.D.step(v.now()) } }
+    const opened = await v.L.D.openLogin(b.link, 'b')
+    expect([opened.ok, opened.reason, await head(v, 'L')]).toEqual([false, 'service-newer', 2])
+  })
+
+  test('a head of the right height that is not the service\'s entry is seen as that', async () => {
+    const w = await world(0x48)
+    expect((await logIn(w, 'T')).handed.kind).toBe('login')
+    await w.service.rotateKey()
+    expect((await logIn(w, 'T')).handed.kind).toBe('login')
+    const raw = (await w.T.inner.read()).state, log = await w.service.didLog()
+    const there = JSON.parse(log!.trim().split('\n')[1]!).versionId as string
+    const forged = JSON.parse(JSON.stringify(raw).split(there).join(there.slice(0, -4) + 'AAAA'))
+    expect(JSON.stringify(raw)).toContain(there)
+    expect([headSeen(raw, w.did, log), headSeen(forged, w.did, log), headSeen(raw, w.did, null), headSeen(null, w.did, log)]).toEqual([2, '2: not the entry the service has there', '2: not the entry the service has there', null])
   })
 
   test('an entry judged `same` or `other` after the change writes no head', async () => {

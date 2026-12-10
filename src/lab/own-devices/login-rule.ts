@@ -112,7 +112,7 @@ export type Stage = 'link' | 'shown' | 'decided' | 'wire' | 'unheard' | 'accepte
 /** `age`: the `time` since its start (up to `closes`), or since the acceptance (`accepted`, `code`: 0 or 1) */
 export type Attempt = {
   stage: Stage, age: number
-  /** the head of the service its request is signed under, while the service serves it or the wallet shows it (0 after that) */
+  /** the head of the service its request is signed under, until the attempt is over (0 after that) */
   signed: number
   /** the service accepted its answer */
   took: boolean
@@ -159,8 +159,9 @@ export type Bounds = { attempts: Record<Dev, number>, stops: Record<Dev, number>
 
 export type SeenDevice = {
   holds: string | null
-  /** the head of the service it holds */
-  head: number | null
+  /** the head of the service it holds: how many entries, where its entry of that height is the service's (the
+   *  run says so in words where it is not) */
+  head: number | string | null
   /** the attempts whose request the wallet shows, and those whose code the browser holds */
   shown: string[], codes: string[]
   entries: string[], open: string[], other: string | null
@@ -255,8 +256,9 @@ function move (before: State, p: Read): { state: State, outcome: string } {
   const D = s[p.x], a = D.attempts[p.a]!
   const done = (outcome: string, stage?: Stage): { state: State, outcome: string } => {
     if (stage !== undefined) { a.stage = stage; if (stage === 'end' || stage === 'refused') a.age = 0 }
-    // (a request that is shown is still confirmed against its head, also when the service serves it no more)
-    for (const x of DEVS) for (const t of s[x].attempts) if (!served(s, t) && t.stage !== 'shown') t.signed = 0
+    // (a request that is shown is still confirmed against its head, also when the service serves it no more;
+    // and an attempt keeps the head it came of until its code is redeemed)
+    for (const x of DEVS) for (const t of s[x].attempts) if (!served(s, t) && !['shown', 'accepted', 'code'].includes(t.stage)) t.signed = 0
     return { state: s, outcome }
   }
   switch (p.act) {
