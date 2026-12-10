@@ -16,6 +16,7 @@
           "inbox": 0,
           "lines": 0,
           "unread": 0,
+          "marked": false,
           "open": []
         },
         "L": {
@@ -24,6 +25,7 @@
           "inbox": 0,
           "lines": 0,
           "unread": 0,
+          "marked": false,
           "open": []
         },
         "hint": null
@@ -43,6 +45,7 @@
           "inbox": 0,
           "lines": 0,
           "unread": 0,
+          "marked": false,
           "open": []
         },
         "L": {
@@ -51,6 +54,7 @@
           "inbox": 0,
           "lines": 0,
           "unread": 0,
+          "marked": false,
           "open": []
         },
         "hint": null
@@ -70,6 +74,7 @@
           "inbox": 1,
           "lines": 0,
           "unread": 0,
+          "marked": false,
           "open": []
         },
         "L": {
@@ -78,6 +83,36 @@
           "inbox": 0,
           "lines": 0,
           "unread": 0,
+          "marked": false,
+          "open": []
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "T.ack",
+      "after": {
+        "carrier": true,
+        "B": {
+          "confirmed": [],
+          "replyTaken": false
+        },
+        "T": {
+          "library": true,
+          "log": true,
+          "inbox": 1,
+          "lines": 0,
+          "unread": 0,
+          "marked": false,
+          "open": []
+        },
+        "L": {
+          "library": false,
+          "log": false,
+          "inbox": 0,
+          "lines": 0,
+          "unread": 0,
+          "marked": false,
           "open": []
         },
         "hint": null
@@ -99,6 +134,7 @@
           "inbox": 1,
           "lines": 0,
           "unread": 0,
+          "marked": false,
           "open": []
         },
         "L": {
@@ -107,6 +143,7 @@
           "inbox": 0,
           "lines": 0,
           "unread": 0,
+          "marked": false,
           "open": []
         },
         "hint": null
@@ -128,6 +165,7 @@
           "inbox": 1,
           "lines": 0,
           "unread": 0,
+          "marked": false,
           "open": [
             "T.taken"
           ]
@@ -138,6 +176,7 @@
           "inbox": 0,
           "lines": 0,
           "unread": 0,
+          "marked": false,
           "open": []
         },
         "hint": null
@@ -159,6 +198,7 @@
           "inbox": 0,
           "lines": 1,
           "unread": 1,
+          "marked": false,
           "open": []
         },
         "L": {
@@ -167,6 +207,7 @@
           "inbox": 0,
           "lines": 0,
           "unread": 0,
+          "marked": false,
           "open": []
         },
         "hint": null
@@ -188,6 +229,7 @@
           "inbox": 0,
           "lines": 1,
           "unread": 1,
+          "marked": false,
           "open": [
             "T.read"
           ]
@@ -198,6 +240,7 @@
           "inbox": 0,
           "lines": 0,
           "unread": 0,
+          "marked": false,
           "open": []
         },
         "hint": null
@@ -219,6 +262,7 @@
           "inbox": 0,
           "lines": 1,
           "unread": 0,
+          "marked": true,
           "open": []
         },
         "L": {
@@ -227,6 +271,7 @@
           "inbox": 0,
           "lines": 0,
           "unread": 0,
+          "marked": false,
           "open": []
         },
         "hint": null
@@ -248,6 +293,7 @@
           "inbox": 0,
           "lines": 1,
           "unread": 0,
+          "marked": true,
           "open": []
         },
         "L": {
@@ -256,6 +302,7 @@
           "inbox": 0,
           "lines": 0,
           "unread": 0,
+          "marked": false,
           "open": [
             "T.read",
             "T.received",
@@ -281,6 +328,7 @@
           "inbox": 0,
           "lines": 1,
           "unread": 0,
+          "marked": true,
           "open": []
         },
         "L": {
@@ -289,6 +337,7 @@
           "inbox": 1,
           "lines": 0,
           "unread": 0,
+          "marked": false,
           "open": [
             "T.read",
             "T.taken"
@@ -313,6 +362,7 @@
           "inbox": 0,
           "lines": 1,
           "unread": 0,
+          "marked": true,
           "open": []
         },
         "L": {
@@ -321,6 +371,7 @@
           "inbox": 0,
           "lines": 1,
           "unread": 1,
+          "marked": false,
           "open": [
             "T.read"
           ]
@@ -344,6 +395,7 @@
           "inbox": 0,
           "lines": 1,
           "unread": 0,
+          "marked": true,
           "open": []
         },
         "L": {
@@ -352,6 +404,7 @@
           "inbox": 0,
           "lines": 1,
           "unread": 0,
+          "marked": true,
           "open": []
         },
         "hint": null

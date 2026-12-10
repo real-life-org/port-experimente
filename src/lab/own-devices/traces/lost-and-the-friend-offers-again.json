@@ -16,6 +16,7 @@
           "inbox": 0,
           "lines": 0,
           "unread": 0,
+          "marked": false,
           "open": []
         },
         "L": {
@@ -24,6 +25,7 @@
           "inbox": 0,
           "lines": 0,
           "unread": 0,
+          "marked": false,
           "open": []
         },
         "hint": null
@@ -43,6 +45,7 @@
           "inbox": 0,
           "lines": 0,
           "unread": 0,
+          "marked": false,
           "open": []
         },
         "L": {
@@ -51,6 +54,7 @@
           "inbox": 0,
           "lines": 0,
           "unread": 0,
+          "marked": false,
           "open": []
         },
         "hint": null
@@ -70,6 +74,7 @@
           "inbox": 1,
           "lines": 0,
           "unread": 0,
+          "marked": false,
           "open": []
         },
         "L": {
@@ -78,6 +83,7 @@
           "inbox": 0,
           "lines": 0,
           "unread": 0,
+          "marked": false,
           "open": []
         },
         "hint": null
@@ -97,6 +103,7 @@
           "inbox": 1,
           "lines": 0,
           "unread": 0,
+          "marked": false,
           "open": []
         },
         "L": {
@@ -105,6 +112,7 @@
           "inbox": 0,
           "lines": 0,
           "unread": 0,
+          "marked": false,
           "open": []
         },
         "hint": null
@@ -124,6 +132,7 @@
           "inbox": 1,
           "lines": 0,
           "unread": 0,
+          "marked": false,
           "open": []
         },
         "L": {
@@ -132,6 +141,7 @@
           "inbox": 0,
           "lines": 0,
           "unread": 0,
+          "marked": false,
           "open": []
         },
         "hint": null
@@ -151,6 +161,7 @@
           "inbox": 1,
           "lines": 0,
           "unread": 0,
+          "marked": false,
           "open": []
         },
         "L": {
@@ -159,6 +170,7 @@
           "inbox": 0,
           "lines": 0,
           "unread": 0,
+          "marked": false,
           "open": []
         },
         "hint": null
@@ -178,6 +190,7 @@
           "inbox": 1,
           "lines": 0,
           "unread": 0,
+          "marked": false,
           "open": []
         },
         "L": {
@@ -186,6 +199,7 @@
           "inbox": 0,
           "lines": 0,
           "unread": 0,
+          "marked": false,
           "open": []
         },
         "hint": null
@@ -205,6 +219,7 @@
           "inbox": 1,
           "lines": 0,
           "unread": 0,
+          "marked": false,
           "open": []
         },
         "L": {
@@ -213,6 +228,7 @@
           "inbox": 1,
           "lines": 0,
           "unread": 0,
+          "marked": false,
           "open": []
         },
         "hint": null
@@ -232,6 +248,7 @@
           "inbox": 1,
           "lines": 0,
           "unread": 0,
+          "marked": false,
           "open": []
         },
         "L": {
@@ -240,6 +257,7 @@
           "inbox": 1,
           "lines": 0,
           "unread": 0,
+          "marked": false,
           "open": []
         },
         "hint": null
@@ -261,6 +279,7 @@
           "inbox": 1,
           "lines": 0,
           "unread": 0,
+          "marked": false,
           "open": []
         },
         "L": {
@@ -269,6 +288,7 @@
           "inbox": 1,
           "lines": 0,
           "unread": 0,
+          "marked": false,
           "open": []
         },
         "hint": null
@@ -290,6 +310,7 @@
           "inbox": 1,
           "lines": 0,
           "unread": 0,
+          "marked": false,
           "open": []
         },
         "L": {
@@ -298,6 +319,7 @@
           "inbox": 1,
           "lines": 0,
           "unread": 0,
+          "marked": false,
           "open": [
             "L.taken"
           ]
@@ -321,6 +343,7 @@
           "inbox": 1,
           "lines": 0,
           "unread": 0,
+          "marked": false,
           "open": []
         },
         "L": {
@@ -329,6 +352,7 @@
           "inbox": 0,
           "lines": 1,
           "unread": 1,
+          "marked": false,
           "open": []
         },
         "hint": null
@@ -350,6 +374,7 @@
           "inbox": 1,
           "lines": 0,
           "unread": 0,
+          "marked": false,
           "open": []
         },
         "L": {
@@ -358,6 +383,7 @@
           "inbox": 0,
           "lines": 1,
           "unread": 1,
+          "marked": false,
           "open": []
         },
         "hint": "never"
@@ -379,6 +405,7 @@
           "inbox": 1,
           "lines": 0,
           "unread": 0,
+          "marked": false,
           "open": []
         },
         "L": {
@@ -387,6 +414,7 @@
           "inbox": 0,
           "lines": 1,
           "unread": 1,
+          "marked": false,
           "open": []
         },
         "hint": "never"
@@ -408,6 +436,7 @@
           "inbox": 1,
           "lines": 0,
           "unread": 0,
+          "marked": false,
           "open": []
         },
         "L": {
@@ -416,6 +445,7 @@
           "inbox": 0,
           "lines": 1,
           "unread": 1,
+          "marked": false,
           "open": []
         },
         "hint": "never"

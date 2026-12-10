@@ -17,8 +17,10 @@
 //                    (one step: the layer does both under one lock, and the library writes inbox and
 //                    acknowledgement in one commit; only break a comes between)
 //   X.accept!        the same, broken off before the entry (break a)
-//   X.release        the carrier deleted its copy (X acknowledged the pickup)
-//   X.confirm        B took X's delivery acknowledgement
+//   X.release        the carrier deleted the copy X took (X acknowledged the pickup)
+//   T.ack            the phone's delivery acknowledgement left the phone: it is on its way to B
+//   X.confirm        B took X's delivery acknowledgement (the phone's arrives also when the phone is gone
+//                    meanwhile; the laptop never goes, so its sending and B's taking are one step)
 //   X.take.note      the entry `taken` stands in X's log, open
 //   X.take:e         X applied the taken entry e: the line stands, the inbox is empty
 //   X.line!:e        the same, broken off after the line (break b)
@@ -31,7 +33,9 @@
 //   L.issue          the human answers B from the laptop
 //   B.accept         B took the answer
 //
-// At most one break per run. The human reads on the phone only, and removes
+// At most one break per run, and B offers the message a second time at most
+// once (the library offers an unacknowledged message again at every attempt
+// that falls due; one repetition is what this rule runs). The human reads on the phone only, and removes
 // the phone only when nothing else can happen any more: what the laptop
 // holds of the phone's log does not change after the phone is gone, so the
 // hint is the same at any later moment.
@@ -46,8 +50,10 @@ export type Device = {
   noEntry: boolean
   /** the message is in the library's inbox */
   inbox: boolean
-  /** a delivery acknowledgement for B waits in the outbox */
-  ack: boolean
+  /** which copy of the carrier this device last took (0: none) */
+  copy: number
+  /** its delivery acknowledgement for B: none, waiting in the outbox, or on its way */
+  ack: 'no' | 'out' | 'sent'
   /** the entries of the log this device knows, and those it applied (both sorted: the order of learning decides nothing) */
   known: string[]
   applied: string[]
@@ -60,7 +66,8 @@ export type Device = {
 }
 export type State = {
   b: { issued: boolean, offered: boolean, again: boolean, confirmed: Dev[], replyTaken: boolean }
-  carrier: { copy: boolean }
+  /** `n`: how many copies the carrier has taken from B */
+  carrier: { copy: boolean, n: number }
   T: Device
   L: Device
   /** every entry written, with what its writer knew then */
@@ -72,17 +79,26 @@ export type State = {
   phoneTookAfter: string | null
   gone: boolean
   /** at the moment the phone went: what could still bring the message to the laptop */
-  atLoss: { laptopHolds: boolean, copy: boolean, friendCanOffer: boolean } | null
+  atLoss: {
+    laptopHolds: boolean
+    copy: boolean
+    /** a copy waits at the friend for the carrier */
+    waitsAtFriend: boolean
+    /** the friend took no acknowledgement and has not offered a second time */
+    friendMayOffer: boolean
+    /** an acknowledgement of the phone is on its way to the friend: if it arrives first, the friend offers nothing more */
+    ackOnTheWay: boolean
+  } | null
   removed: boolean
   /** what the laptop names when the phone is removed: the phone's newest entry it holds, or 'never' */
   hint: string | null
   replied: boolean
 }
 
-const device = (): Device => ({ accepted: false, noEntry: false, inbox: false, ack: false, known: [], applied: [], lining: null, line: false, mark: false })
+const device = (): Device => ({ accepted: false, noEntry: false, inbox: false, copy: 0, ack: 'no', known: [], applied: [], lining: null, line: false, mark: false })
 export const start = (): State => ({
   b: { issued: false, offered: false, again: false, confirmed: [], replyTaken: false },
-  carrier: { copy: false },
+  carrier: { copy: false, n: 0 },
   T: device(), L: device(), deps: {}, phoneWrote: [], breaks: 0, phoneTookAfter: null, gone: false, atLoss: null, removed: false, hint: null, replied: false,
 })
 
@@ -96,8 +112,6 @@ export function nextOpen (s: State, x: Dev): string | null {
   const d = s[x]
   return d.known.find((e) => !d.applied.includes(e) && s.deps[e]!.every((p) => d.applied.includes(p))) ?? null
 }
-/** the friend can still bring the message: a copy waits to be stored, or it may offer once more */
-const friendCanOffer = (s: State): boolean => s.b.offered || (s.b.issued && !s.b.again && s.b.confirmed.length === 0)
 
 /** The steps that can follow. `both`: the phone also learns from the laptop. The full enumeration runs without
  *  it (the case is the laptop following the phone, and with it the states multiply past what one run holds);
@@ -110,13 +124,13 @@ export function enabled (s: State, both = false): string[] {
   for (const x of DEVS) {
     if (!alive(s, x)) continue
     const d = s[x]
-    // taking a copy that could change nothing is no step
-    if (s.carrier.copy && (!d.accepted || d.noEntry)) {
+    // taking the same copy a second time changes nothing, unless an accept broke off before its entry
+    if (s.carrier.copy && (!d.accepted || d.noEntry || d.copy !== s.carrier.n)) {
       out.push(`${x}.accept`)
       if (!d.accepted && s.breaks === 0) out.push(`${x}.accept!`)
     }
-    if (s.carrier.copy && d.accepted) out.push(`${x}.release`)
-    if (d.ack && !s.b.confirmed.includes(x)) out.push(`${x}.confirm`)
+    if (s.carrier.copy && d.copy === s.carrier.n) out.push(`${x}.release`)
+    if (d.ack === 'out') out.push(x === 'T' ? 'T.ack' : 'L.confirm')
     if (d.inbox && !d.known.includes(`${x}.taken`)) out.push(`${x}.take.note`)
     if (x === 'T' && d.line && !d.mark && !d.known.includes('T.read')) out.push('T.read.note')
     const e = nextOpen(s, x)
@@ -130,6 +144,8 @@ export function enabled (s: State, both = false): string[] {
     const y: Dev = x === 'T' ? 'L' : 'T'
     if ((both || y === 'L') && alive(s, y) && d.known.some((k) => !s[y].known.includes(k))) out.push(`learn:${x}>${y}`)
   }
+  // an acknowledgement on its way arrives whether or not its device is still there
+  if (s.T.ack === 'sent') out.push('T.confirm')
   if (!s.gone) out.push('T.gone')
   if (s.gone && !s.removed && out.length === 0) out.push('L.remove')
   if (s.removed && !s.replied) out.push('L.issue')
@@ -153,13 +169,15 @@ function move (state: State, step: string): State {
     if (done) done_(s[x], id)
     if (x === 'T') s.phoneWrote.push(id)
   }
+  /** the library hands out its acknowledgement with every envelope it takes or knows; one B took is not sent again */
+  const owes = (x: Dev): void => { if (s[x].ack === 'no' && !s.b.confirmed.includes(x)) s[x].ack = 'out' }
   /** the envelope goes into the log of the device that took it, unless its log holds it already (a sister's entry) */
   const note = (x: Dev): void => { if (!s[x].known.some((k) => kindOf(k) === 'received')) write(x, 'received', true) }
   /** the library takes the envelope for the first time on this device */
   const take = (x: Dev, brokeOff = false): void => {
     const d = s[x]
     d.accepted = true
-    if (!s.b.confirmed.includes(x)) d.ack = true
+    owes(x)
     // a message the person's devices took over before it arrived here goes straight into the conversation;
     // an accept that breaks off leaves it in the inbox, for the application's next take-over
     if (tookOver(d) && !brokeOff) d.line = true
@@ -167,12 +185,15 @@ function move (state: State, step: string): State {
     if (x === 'T' && s.phoneTookAfter === null) s.phoneTookAfter = s.phoneWrote[s.phoneWrote.length - 1] ?? ''
   }
   if (step === 'B.issue') { s.b.issued = true; s.b.offered = true; return s }
-  if (step === 'carrier.store') { s.b.offered = false; s.carrier = { copy: true }; return s }
+  if (step === 'carrier.store') { s.b.offered = false; s.carrier = { copy: true, n: s.carrier.n + 1 }; return s }
   if (step === 'B.reissue') { s.b.again = true; s.b.offered = true; return s }
   if (step === 'B.accept') { s.b.replyTaken = true; return s }
   if (step === 'T.gone') {
     s.gone = true
-    s.atLoss = { laptopHolds: holds(s.L), copy: s.carrier.copy, friendCanOffer: friendCanOffer(s) }
+    s.atLoss = {
+      laptopHolds: holds(s.L), copy: s.carrier.copy, waitsAtFriend: s.b.offered,
+      friendMayOffer: !s.b.again && s.b.confirmed.length === 0, ackOnTheWay: s.T.ack === 'sent',
+    }
     return s
   }
   if (step === 'L.remove') {
@@ -190,18 +211,20 @@ function move (state: State, step: string): State {
   const [act, e] = step.slice(2).split(':') as [string, string | undefined]
   switch (act) {
     case 'accept': case 'accept!': {
+      d.copy = s.carrier.n
       if (!d.accepted) {
         take(x, act === 'accept!')
         if (act === 'accept!') { d.noEntry = true; s.breaks++ } else note(x)
       } else {
-        if (!s.b.confirmed.includes(x)) d.ack = true
+        owes(x)
         // the library answers a repeated envelope as known; the entry a broken accept left out is written now
         if (d.noEntry) { d.noEntry = false; note(x) }
       }
       break
     }
     case 'release': s.carrier.copy = false; break
-    case 'confirm': s.b.confirmed = [...s.b.confirmed, x].sort() as Dev[]; d.ack = false; break
+    case 'ack': d.ack = 'sent'; break
+    case 'confirm': s.b.confirmed = [...s.b.confirmed, x].sort() as Dev[]; d.ack = 'no'; break
     case 'take.note': write(x, 'taken', false); break
     case 'read.note': write(x, 'read', false); break
     case 'take': d.line = true; d.inbox = false; done_(d, e!); break
@@ -209,7 +232,7 @@ function move (state: State, step: string): State {
     case 'clear': d.inbox = false; d.lining = null; done_(d, e!); break
     case 'apply': {
       const kind = kindOf(e!)
-      if (kind === 'received' && !d.accepted) take(x)
+      if (kind === 'received') { if (!d.accepted) take(x); else owes(x) }
       if (kind === 'read') d.mark = true
       done_(d, e!)
       break
@@ -227,10 +250,11 @@ export type Seen = {
   L: SeenDevice
   hint: string | null
 }
-/** `library`: its library took the envelope. `log`: its log holds the envelope (an entry `received`, its own or a sister's). */
-export type SeenDevice = { library: boolean, log: boolean, inbox: number, lines: number, unread: number, open: string[] }
+/** `library`: its library took the envelope. `log`: its log holds the envelope (an entry `received`, its own or a
+ *  sister's). `marked`: a read mark is set, whether or not a line stands. */
+export type SeenDevice = { library: boolean, log: boolean, inbox: number, lines: number, unread: number, marked: boolean, open: string[] }
 const seenDevice = (d: Device): SeenDevice => ({
-  library: d.accepted, log: d.known.some((e) => kindOf(e) === 'received'), inbox: d.inbox ? 1 : 0, lines: d.line ? 1 : 0, unread: d.line && !d.mark ? 1 : 0,
+  library: d.accepted, log: d.known.some((e) => kindOf(e) === 'received'), inbox: d.inbox ? 1 : 0, lines: d.line ? 1 : 0, unread: d.line && !d.mark ? 1 : 0, marked: d.mark,
   open: d.known.filter((e) => !d.applied.includes(e)).sort(),
 })
 export const seen = (s: State): Seen => ({

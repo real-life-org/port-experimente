@@ -18,14 +18,20 @@ const count = (what: string): void => { seen[what] = (seen[what] ?? 0) + 1 }
 let size = { states: 0, canEnd: 0 }
 
 beforeAll(() => {
-  size = explore((text) => createHash('sha1').update(text).digest('base64'), (s, next) => {
-    // 1, directed: the laptop learned all the phone knows and applied it, nothing waits in an inbox, and no accept is without its entry
-    if (!s.gone && s.T.known.length > 0 && s.T.known.every((e) => s.L.applied.includes(e)) && s.T.applied.length === s.T.known.length && !s.T.inbox && !s.L.inbox && !s.T.noEntry) {
+  // (14 characters of the digest tell two million states apart and keep the index small)
+  size = explore((text) => createHash('sha1').update(text).digest('base64').slice(0, 14), (s, next) => {
+    // 1, directed: the phone took the message over (its line stands, nothing of it is open, its log holds the envelope),
+    // and the laptop learned all the phone knows and applied it
+    if (!s.gone && s.T.line && !s.T.noEntry && s.T.applied.length === s.T.known.length && s.T.known.every((e) => s.L.applied.includes(e))) {
       count('1 followed')
       if (s.L.line !== s.T.line || s.L.mark !== s.T.mark) fail('1', s)
     }
     // 2
-    if (s.L.line && has(s.L.applied, 'taken') && !has(s.L.applied, 'read')) { count('2 taken only'); if (s.L.mark) fail('2', s) }
+    if (has(s.L.applied, 'taken') && !has(s.L.applied, 'read')) {
+      count('2 taken only')
+      if (s.L.mark) fail('2', s)
+      if (!s.L.line) count('2 taken applied, no line')   // the laptop does not hold the message (break a on the phone), or has it in the inbox
+    }
     // 3: no step brings a message taken over back into the inbox, lifts a mark or removes a line
     for (const { step, to } of next) for (const x of ['T', 'L'] as const) {
       // (an accept that breaks off before the device looked at its log leaves the message in the inbox: break a)
@@ -42,9 +48,13 @@ beforeAll(() => {
     // 5
     if (s.L.lining !== null || s.L.applied.length !== s.L.known.length || s.L.inbox) fail('5', s)
     // 6
-    const could = s.atLoss!.laptopHolds || s.atLoss!.copy || s.atLoss!.friendCanOffer
-    count(could ? '6 could' : '6 could not')
-    if (s.L.line !== could) fail('6', s)
+    const a = s.atLoss!
+    // sure: the laptop held it, the carrier held a copy, or one waited at the friend. Open: only a second offer of the
+    // friend could bring it, and an acknowledgement of the phone was on its way: whichever comes first decides.
+    const sure = a.laptopHolds || a.copy || a.waitsAtFriend || (a.friendMayOffer && !a.ackOnTheWay)
+    const open = !sure && a.friendMayOffer && a.ackOnTheWay
+    count(sure ? '6 sure' : open ? `6 open, ${s.L.line ? 'there' : 'missing'}` : '6 lost')
+    if (!open && s.L.line !== sure) fail('6', s)
     if (holds(s.L) && !s.L.line) fail('6 holds', s)
     if (!s.L.line && s.b.confirmed.length === 0 && s.b.again) count('6 offered twice, none acknowledged, lost')
     // 7
@@ -71,8 +81,9 @@ describe('one message, two devices: every reachable state', () => {
     expect(seen['1 followed']).toBeGreaterThan(0)
     expect(broken['1']).toBeUndefined()
   })
-  test('2 taken over is not read', () => {
+  test('2 taken over is not read: applying `taken` sets no mark; and a laptop that does not hold the message shows no line for it', () => {
     expect(seen['2 taken only']).toBeGreaterThan(0)
+    expect(seen['2 taken applied, no line']).toBeGreaterThan(0)
     expect(broken['2']).toBeUndefined()
   })
   test('3 read stays read, taken stays taken', () => {
@@ -83,9 +94,12 @@ describe('one message, two devices: every reachable state', () => {
     expect(seen['ends']).toBeGreaterThan(0)
     expect(broken['5']).toBeUndefined()
   })
-  test('6 after the phone is gone the message is on the laptop exactly when, at that moment, the laptop held it, the carrier held a copy, or the friend could offer it once more', () => {
-    expect(seen['6 could']).toBeGreaterThan(0)
-    expect(seen['6 could not']).toBeGreaterThan(0)
+  test('6 after the phone is gone: the message reaches the laptop when, at that moment, the laptop held it, the carrier held a copy, one waited at the friend, or the friend could offer again and no acknowledgement of the phone was on its way; with one on its way, the order decides; otherwise it is lost', () => {
+    expect(seen['6 sure']).toBeGreaterThan(0)
+    expect(seen['6 lost']).toBeGreaterThan(0)
+    // where only a second offer could bring it and an acknowledgement of the phone was on its way, both ends occur
+    expect(seen['6 open, there']).toBeGreaterThan(0)
+    expect(seen['6 open, missing']).toBeGreaterThan(0)
     expect([broken['6'], broken['6 holds']]).toEqual([undefined, undefined])
     // the run the first sketch judged wrongly: offered twice, the phone took both, went before any acknowledgement
     expect(seen['6 offered twice, none acknowledged, lost']).toBeGreaterThan(0)

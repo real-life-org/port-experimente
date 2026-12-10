@@ -61,6 +61,7 @@ describe('own-devices: what the rule does not hold', () => {
     w.L.learn(w.T)
     while ((await w.L.step(tick())).entry !== null) { /* one entry per step */ }
     expect([w.T.conversation.size, w.T.unread()]).toEqual([2, 1])
+    expect([...w.T.conversation.values()].filter((l) => l.at > w.T.mark).map((l) => l.text)).toEqual(['two'])
     expect([w.L.conversation.size, w.L.unread(), w.L.open()]).toEqual([2, 1, []])
     expect([...w.L.conversation.values()].filter((l) => l.at > w.L.mark).map((l) => l.text)).toEqual(['two'])
   }, 60_000)
@@ -88,6 +89,20 @@ describe('own-devices: what the rule does not hold', () => {
     expect([w.L.conversation.size, w.L.open()]).toEqual([0, []])
     await w.L.accept(m, tick())
     expect([(await w.L.P.h.inbox()).length, w.L.conversation.size, w.L.unread()]).toEqual([0, 1, 0])
+  }, 60_000)
+
+  test('no lock, also early: the laptop holds the phone\'s entries unapplied when the phone is removed; it names the phone\'s newest entry, answers at once, and applies the entries afterwards', async () => {
+    const w = await world(0x79)
+    const m = await written(w, 'hello')
+    await w.T.accept(m, tick()); await w.T.noteTaken(); await w.T.step(tick())
+    w.L.learn(w.T)
+    // the phone is gone; the laptop removes it with two entries open
+    expect([w.L.open(), w.L.newestOf('T')]).toEqual([['T.received', 'T.taken'], 'T.taken'])
+    const answer = ok(await w.L.P.h.sendMessage(w.contactOfB, 'answer', at(w.L.P))).outbound[0]
+    expect((await w.B.h.receive(answer.envelope, tick())).disposition).toBe('unique')
+    expect((await w.B.h.inbox()).map((x: any) => x.text)).toEqual(['answer'])
+    while ((await w.L.step(tick())).entry !== null) { /* */ }
+    expect([w.L.open(), w.L.conversation.size, w.L.unread()]).toEqual([[], 1, 1])
   }, 60_000)
 
   test('past the acceptance window: a laptop that catches up more than 180 days after the message was written holds the envelope, its library refuses it, the entry stays open', async () => {

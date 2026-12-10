@@ -24,6 +24,8 @@ export type Body =
 export type Entry = { id: string, writer: string, n: number, deps: string[], body: Body }
 export type Line = { text: string, at: number }
 export type Applied = { entry: string | null, outbound: any[], waits?: string, broke?: true }
+/** The break a test asks for. Nothing else that throws counts as a break. */
+class BrokeOff extends Error {}
 
 export class Device {
   readonly entries = new Map<string, Entry>()
@@ -56,15 +58,15 @@ export class Device {
   /** An envelope from the carrier. The library takes it; the entry `received` is written unless the log holds
    *  the envelope already. `breakBeforeEntry`: the call breaks off after the library's commit, before the entry.
    *  Returns what the library answers (its delivery acknowledgement), or why it refused. */
-  async accept (doc: { digest: string, envelope: any }, t: number, breakBeforeEntry = false): Promise<{ outbound: any[] } | { refused: string }> {
+  async accept (doc: { digest: string, envelope: any }, t: number, breakBeforeEntry = false): Promise<{ outbound: any[], disposition: 'unique' | 'duplicate-known' } | { refused: string }> {
     const got = await this.P.h.receive(doc.envelope, clk(this.P, t))
     if (got.disposition !== 'unique' && got.disposition !== 'duplicate-known') return { refused: got.reason ?? got.disposition }
     this.took.add(doc.digest)
-    if (breakBeforeEntry) return { outbound: got.outbound }
+    if (breakBeforeEntry) return { outbound: got.outbound, disposition: got.disposition }
     // also when the library says `duplicate-known`: an accept that broke off left the entry out
     if (!this.holdsEntryOf(doc.digest)) this.write({ kind: 'received', digest: doc.digest, envelope: doc.envelope }, true)
     await this.arrived(t)
-    return { outbound: got.outbound }
+    return { outbound: got.outbound, disposition: got.disposition }
   }
 
   /** The application takes over what is in the inbox: the entry, open. */
@@ -99,10 +101,12 @@ export class Device {
         const got = await this.P.h.receive(body.envelope, clk(this.P, t))
         if (got.disposition !== 'unique' && got.disposition !== 'duplicate-known') return { entry: id, outbound, waits: got.reason ?? got.disposition }
         this.took.add(body.digest)
-        if (got.disposition === 'unique') outbound = got.outbound
+        // the library hands out its acknowledgement also for an envelope it knows
+        outbound = got.outbound
       } else if (body.kind === 'taken') await this.take(body.ids, t)
       else this.mark = Math.max(this.mark, body.upTo)
-    } catch {
+    } catch (err) {
+      if (!(err instanceof BrokeOff)) throw err
       return { entry: id, outbound, broke: true }
     }
     this.applied.add(id)
@@ -121,7 +125,7 @@ export class Device {
     const due = (await this.P.h.inbox()).filter((m: any) => ids.includes(m.id))
     if (!due.length) return
     for (const m of due) this.conversation.set(m.id, { text: m.text, at: m.displayAt })
-    if (this.breakTake) { this.breakTake = false; throw new Error('broke off after the line') }
+    if (this.breakTake) { this.breakTake = false; throw new BrokeOff('after the line') }
     ok(await this.P.h.takeMessages(due.map((m: any) => m.id), { when: clk(this.P, t) }))
   }
 

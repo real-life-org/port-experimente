@@ -5,7 +5,8 @@
 //
 // A person's second device is a stand-in, because the library has no
 // enrolment and no exchange between a person's devices: a holder over the
-// same seed and a copy of the first device's store. Its clock runs late.
+// same seed and a copy of the first device's store. Its clock is 13 seconds
+// ahead of the first device's.
 import { seedKeys, createHolder } from 'rltp-own-devices'
 import { InMemoryStore } from 'rltp-own-devices/testing'
 

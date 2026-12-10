@@ -6,7 +6,7 @@
 //
 // The second device is a stand-in, because the library has no enrolment:
 // a holder over the same seed and a copy of the first device's store, its
-// clock 13 seconds late.
+// clock 13 seconds ahead.
 import { at, clk, copyOf, met, mk, ok, short, tick, type Person } from './fixture'
 import { Device } from './device'
 import type { Dev, Seen, SeenDevice } from './rule'
@@ -31,19 +31,32 @@ export async function runAgainstLibrary (steps: string[], fill = 0x61): Promise<
   let message: any = null         // the document B issued
   let offered: any = null         // waits at B for the carrier
   let copy: any = null            // the carrier's copy
-  const acks: Partial<Record<Dev, any>> = {}
+  const acks: Partial<Record<Dev, any>> = {}     // waits in the device's outbox
+  const sent: Partial<Record<Dev, any>> = {}     // on its way to B
+  /** the library's acknowledgement goes into the outbox unless one waits, travels or was taken already */
+  const owes = (x: Dev, outbound: any[]): void => {
+    const ack = outbound.find(isAck)
+    if (ack && !acks[x] && !sent[x] && !confirmed.includes(x)) acks[x] = ack
+  }
   const confirmed: Dev[] = []
   let hint: string | null = null
   let reply: any = null
   let replyTaken = false
   const out: Seen[] = []
 
-  const seenDevice = async (D: Device): Promise<SeenDevice> => ({
+  const seenDevice = async (D: Device): Promise<SeenDevice> => {
+    // the only line there can be is the message's, under its digest
+    for (const id of D.conversation.keys()) if (id !== message?.digest) throw new Error(`${D.name} shows a line that is not the message: ${id}`)
+    for (const m of await D.P.h.inbox()) if (m.id !== message?.digest) throw new Error(`${D.name} holds an inbox entry that is not the message: ${m.id}`)
+    return seenOf(D)
+  }
+  const seenOf = async (D: Device): Promise<SeenDevice> => ({
     library: message !== null && D.took.has(message.digest),
     log: [...D.entries.values()].some((e) => e.body.kind === 'received'),
     inbox: (await D.P.h.inbox()).length,
     lines: D.conversation.size,
     unread: D.unread(),
+    marked: D.mark > -Infinity,
     open: D.open(),
   })
 
@@ -62,6 +75,7 @@ export async function runAgainstLibrary (steps: string[], fill = 0x61): Promise<
     } else if (step === 'B.accept') {
       const got = await w.B.h.receive(reply.envelope, clk(w.B, t))
       if (got.disposition !== 'unique') throw new Error(`B.accept: ${got.reason ?? got.disposition}`)
+      if (!(await w.B.h.inbox()).some((m: any) => m.text === 'answer')) throw new Error('B.accept: the answer is not in B\'s inbox')
       replyTaken = true
     } else if (step === 'T.gone') {
       // nothing happens anywhere: the phone takes no step any more
@@ -75,14 +89,20 @@ export async function runAgainstLibrary (steps: string[], fill = 0x61): Promise<
       const x = step[0] as Dev, D = dev(x)
       const [act] = step.slice(2).split(':')
       if (act === 'accept' || act === 'accept!') {
+        // the first envelope is new to the library, every later one known
+        const expected = D.took.has(copy.digest) ? 'duplicate-known' : 'unique'
         const got = await D.accept(copy, t, act === 'accept!')
         if ('refused' in got) throw new Error(`${step}: ${got.refused}`)
-        const ack = got.outbound.find(isAck)
-        if (ack) acks[x] = ack
+        if (got.disposition !== expected) throw new Error(`${step}: the library answers ${got.disposition}, not ${expected}`)
+        owes(x, got.outbound)
       } else if (act === 'release') {
         copy = null
+      } else if (act === 'ack') {
+        sent[x] = acks[x]; delete acks[x]
       } else if (act === 'confirm') {
-        const got = await w.B.h.receive(acks[x].envelope, clk(w.B, t))
+        const ack = sent[x] ?? acks[x]
+        delete sent[x]; delete acks[x]
+        const got = await w.B.h.receive(ack.envelope, clk(w.B, t))
         if (got.disposition !== 'unique') throw new Error(`${step}: B answers ${got.reason ?? got.disposition}`)
         confirmed.push(x); confirmed.sort()
       } else if (act === 'take.note') {
@@ -97,13 +117,14 @@ export async function runAgainstLibrary (steps: string[], fill = 0x61): Promise<
         if (r.entry !== named) throw new Error(`${step}: the device applies ${r.entry}`)
         if ((act === 'line!') !== (r.broke === true)) throw new Error(`${step}: broke ${r.broke === true}`)
         if (r.waits !== undefined) throw new Error(`${step}: waits (${r.waits})`)
-        const ack = r.outbound.find(isAck)
-        if (ack) acks[x] = ack
+        owes(x, r.outbound)
       }
     }
     // what B shows for its message agrees with the acknowledgements it took
     if (message !== null) {
-      const status = (await w.B.h.deliveryStatus(message.digest)).items[0]?.status
+      const items = (await w.B.h.deliveryStatus(message.digest)).items
+      if (items.length !== 1) throw new Error(`${step}: B holds ${items.length} delivery records for one message`)
+      const status = items[0].status
       if ((status === 'delivered') !== (confirmed.length > 0)) throw new Error(`${step}: B shows ${status} with ${confirmed.length} acknowledgement(s) taken`)
     }
     out.push({ carrier: copy !== null, B: { confirmed: [...confirmed], replyTaken }, T: await seenDevice(w.T), L: await seenDevice(w.L), hint })
