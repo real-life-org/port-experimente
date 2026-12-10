@@ -1,0 +1,303 @@
+{
+  "name": "lost-after-two-offers",
+  "shows": "The friend offered twice, the phone released both copies and is lost before any acknowledgement reached the friend. Nothing can bring the message to the laptop, although the friend does not show it as delivered.",
+  "steps": [
+    {
+      "step": "B.issue",
+      "after": {
+        "carrier": false,
+        "B": {
+          "confirmed": [],
+          "replyTaken": false
+        },
+        "T": {
+          "library": false,
+          "log": false,
+          "inbox": 0,
+          "lines": 0,
+          "unread": 0,
+          "open": []
+        },
+        "L": {
+          "library": false,
+          "log": false,
+          "inbox": 0,
+          "lines": 0,
+          "unread": 0,
+          "open": []
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "carrier.store",
+      "after": {
+        "carrier": true,
+        "B": {
+          "confirmed": [],
+          "replyTaken": false
+        },
+        "T": {
+          "library": false,
+          "log": false,
+          "inbox": 0,
+          "lines": 0,
+          "unread": 0,
+          "open": []
+        },
+        "L": {
+          "library": false,
+          "log": false,
+          "inbox": 0,
+          "lines": 0,
+          "unread": 0,
+          "open": []
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "T.accept",
+      "after": {
+        "carrier": true,
+        "B": {
+          "confirmed": [],
+          "replyTaken": false
+        },
+        "T": {
+          "library": true,
+          "log": true,
+          "inbox": 1,
+          "lines": 0,
+          "unread": 0,
+          "open": []
+        },
+        "L": {
+          "library": false,
+          "log": false,
+          "inbox": 0,
+          "lines": 0,
+          "unread": 0,
+          "open": []
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "T.release",
+      "after": {
+        "carrier": false,
+        "B": {
+          "confirmed": [],
+          "replyTaken": false
+        },
+        "T": {
+          "library": true,
+          "log": true,
+          "inbox": 1,
+          "lines": 0,
+          "unread": 0,
+          "open": []
+        },
+        "L": {
+          "library": false,
+          "log": false,
+          "inbox": 0,
+          "lines": 0,
+          "unread": 0,
+          "open": []
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "B.reissue",
+      "after": {
+        "carrier": false,
+        "B": {
+          "confirmed": [],
+          "replyTaken": false
+        },
+        "T": {
+          "library": true,
+          "log": true,
+          "inbox": 1,
+          "lines": 0,
+          "unread": 0,
+          "open": []
+        },
+        "L": {
+          "library": false,
+          "log": false,
+          "inbox": 0,
+          "lines": 0,
+          "unread": 0,
+          "open": []
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "carrier.store",
+      "after": {
+        "carrier": true,
+        "B": {
+          "confirmed": [],
+          "replyTaken": false
+        },
+        "T": {
+          "library": true,
+          "log": true,
+          "inbox": 1,
+          "lines": 0,
+          "unread": 0,
+          "open": []
+        },
+        "L": {
+          "library": false,
+          "log": false,
+          "inbox": 0,
+          "lines": 0,
+          "unread": 0,
+          "open": []
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "T.release",
+      "after": {
+        "carrier": false,
+        "B": {
+          "confirmed": [],
+          "replyTaken": false
+        },
+        "T": {
+          "library": true,
+          "log": true,
+          "inbox": 1,
+          "lines": 0,
+          "unread": 0,
+          "open": []
+        },
+        "L": {
+          "library": false,
+          "log": false,
+          "inbox": 0,
+          "lines": 0,
+          "unread": 0,
+          "open": []
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "T.gone",
+      "after": {
+        "carrier": false,
+        "B": {
+          "confirmed": [],
+          "replyTaken": false
+        },
+        "T": {
+          "library": true,
+          "log": true,
+          "inbox": 1,
+          "lines": 0,
+          "unread": 0,
+          "open": []
+        },
+        "L": {
+          "library": false,
+          "log": false,
+          "inbox": 0,
+          "lines": 0,
+          "unread": 0,
+          "open": []
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "L.remove",
+      "after": {
+        "carrier": false,
+        "B": {
+          "confirmed": [],
+          "replyTaken": false
+        },
+        "T": {
+          "library": true,
+          "log": true,
+          "inbox": 1,
+          "lines": 0,
+          "unread": 0,
+          "open": []
+        },
+        "L": {
+          "library": false,
+          "log": false,
+          "inbox": 0,
+          "lines": 0,
+          "unread": 0,
+          "open": []
+        },
+        "hint": "never"
+      }
+    },
+    {
+      "step": "L.issue",
+      "after": {
+        "carrier": false,
+        "B": {
+          "confirmed": [],
+          "replyTaken": false
+        },
+        "T": {
+          "library": true,
+          "log": true,
+          "inbox": 1,
+          "lines": 0,
+          "unread": 0,
+          "open": []
+        },
+        "L": {
+          "library": false,
+          "log": false,
+          "inbox": 0,
+          "lines": 0,
+          "unread": 0,
+          "open": []
+        },
+        "hint": "never"
+      }
+    },
+    {
+      "step": "B.accept",
+      "after": {
+        "carrier": false,
+        "B": {
+          "confirmed": [],
+          "replyTaken": true
+        },
+        "T": {
+          "library": true,
+          "log": true,
+          "inbox": 1,
+          "lines": 0,
+          "unread": 0,
+          "open": []
+        },
+        "L": {
+          "library": false,
+          "log": false,
+          "inbox": 0,
+          "lines": 0,
+          "unread": 0,
+          "open": []
+        },
+        "hint": "never"
+      }
+    }
+  ]
+}

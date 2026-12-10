@@ -1,0 +1,528 @@
+{
+  "name": "both-directions",
+  "shows": "Both devices take the copy before either released it, each takes the message over, and each learns from the other: one line on both, nothing open.",
+  "both": true,
+  "steps": [
+    {
+      "step": "B.issue",
+      "after": {
+        "carrier": false,
+        "B": {
+          "confirmed": [],
+          "replyTaken": false
+        },
+        "T": {
+          "library": false,
+          "log": false,
+          "inbox": 0,
+          "lines": 0,
+          "unread": 0,
+          "open": []
+        },
+        "L": {
+          "library": false,
+          "log": false,
+          "inbox": 0,
+          "lines": 0,
+          "unread": 0,
+          "open": []
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "carrier.store",
+      "after": {
+        "carrier": true,
+        "B": {
+          "confirmed": [],
+          "replyTaken": false
+        },
+        "T": {
+          "library": false,
+          "log": false,
+          "inbox": 0,
+          "lines": 0,
+          "unread": 0,
+          "open": []
+        },
+        "L": {
+          "library": false,
+          "log": false,
+          "inbox": 0,
+          "lines": 0,
+          "unread": 0,
+          "open": []
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "T.accept",
+      "after": {
+        "carrier": true,
+        "B": {
+          "confirmed": [],
+          "replyTaken": false
+        },
+        "T": {
+          "library": true,
+          "log": true,
+          "inbox": 1,
+          "lines": 0,
+          "unread": 0,
+          "open": []
+        },
+        "L": {
+          "library": false,
+          "log": false,
+          "inbox": 0,
+          "lines": 0,
+          "unread": 0,
+          "open": []
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "L.accept",
+      "after": {
+        "carrier": true,
+        "B": {
+          "confirmed": [],
+          "replyTaken": false
+        },
+        "T": {
+          "library": true,
+          "log": true,
+          "inbox": 1,
+          "lines": 0,
+          "unread": 0,
+          "open": []
+        },
+        "L": {
+          "library": true,
+          "log": true,
+          "inbox": 1,
+          "lines": 0,
+          "unread": 0,
+          "open": []
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "T.release",
+      "after": {
+        "carrier": false,
+        "B": {
+          "confirmed": [],
+          "replyTaken": false
+        },
+        "T": {
+          "library": true,
+          "log": true,
+          "inbox": 1,
+          "lines": 0,
+          "unread": 0,
+          "open": []
+        },
+        "L": {
+          "library": true,
+          "log": true,
+          "inbox": 1,
+          "lines": 0,
+          "unread": 0,
+          "open": []
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "T.confirm",
+      "after": {
+        "carrier": false,
+        "B": {
+          "confirmed": [
+            "T"
+          ],
+          "replyTaken": false
+        },
+        "T": {
+          "library": true,
+          "log": true,
+          "inbox": 1,
+          "lines": 0,
+          "unread": 0,
+          "open": []
+        },
+        "L": {
+          "library": true,
+          "log": true,
+          "inbox": 1,
+          "lines": 0,
+          "unread": 0,
+          "open": []
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "L.confirm",
+      "after": {
+        "carrier": false,
+        "B": {
+          "confirmed": [
+            "L",
+            "T"
+          ],
+          "replyTaken": false
+        },
+        "T": {
+          "library": true,
+          "log": true,
+          "inbox": 1,
+          "lines": 0,
+          "unread": 0,
+          "open": []
+        },
+        "L": {
+          "library": true,
+          "log": true,
+          "inbox": 1,
+          "lines": 0,
+          "unread": 0,
+          "open": []
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "T.take.note",
+      "after": {
+        "carrier": false,
+        "B": {
+          "confirmed": [
+            "L",
+            "T"
+          ],
+          "replyTaken": false
+        },
+        "T": {
+          "library": true,
+          "log": true,
+          "inbox": 1,
+          "lines": 0,
+          "unread": 0,
+          "open": [
+            "T.taken"
+          ]
+        },
+        "L": {
+          "library": true,
+          "log": true,
+          "inbox": 1,
+          "lines": 0,
+          "unread": 0,
+          "open": []
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "L.take.note",
+      "after": {
+        "carrier": false,
+        "B": {
+          "confirmed": [
+            "L",
+            "T"
+          ],
+          "replyTaken": false
+        },
+        "T": {
+          "library": true,
+          "log": true,
+          "inbox": 1,
+          "lines": 0,
+          "unread": 0,
+          "open": [
+            "T.taken"
+          ]
+        },
+        "L": {
+          "library": true,
+          "log": true,
+          "inbox": 1,
+          "lines": 0,
+          "unread": 0,
+          "open": [
+            "L.taken"
+          ]
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "T.take:T.taken",
+      "after": {
+        "carrier": false,
+        "B": {
+          "confirmed": [
+            "L",
+            "T"
+          ],
+          "replyTaken": false
+        },
+        "T": {
+          "library": true,
+          "log": true,
+          "inbox": 0,
+          "lines": 1,
+          "unread": 1,
+          "open": []
+        },
+        "L": {
+          "library": true,
+          "log": true,
+          "inbox": 1,
+          "lines": 0,
+          "unread": 0,
+          "open": [
+            "L.taken"
+          ]
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "L.take:L.taken",
+      "after": {
+        "carrier": false,
+        "B": {
+          "confirmed": [
+            "L",
+            "T"
+          ],
+          "replyTaken": false
+        },
+        "T": {
+          "library": true,
+          "log": true,
+          "inbox": 0,
+          "lines": 1,
+          "unread": 1,
+          "open": []
+        },
+        "L": {
+          "library": true,
+          "log": true,
+          "inbox": 0,
+          "lines": 1,
+          "unread": 1,
+          "open": []
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "learn:T>L",
+      "after": {
+        "carrier": false,
+        "B": {
+          "confirmed": [
+            "L",
+            "T"
+          ],
+          "replyTaken": false
+        },
+        "T": {
+          "library": true,
+          "log": true,
+          "inbox": 0,
+          "lines": 1,
+          "unread": 1,
+          "open": []
+        },
+        "L": {
+          "library": true,
+          "log": true,
+          "inbox": 0,
+          "lines": 1,
+          "unread": 1,
+          "open": [
+            "T.received",
+            "T.taken"
+          ]
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "learn:L>T",
+      "after": {
+        "carrier": false,
+        "B": {
+          "confirmed": [
+            "L",
+            "T"
+          ],
+          "replyTaken": false
+        },
+        "T": {
+          "library": true,
+          "log": true,
+          "inbox": 0,
+          "lines": 1,
+          "unread": 1,
+          "open": [
+            "L.received",
+            "L.taken"
+          ]
+        },
+        "L": {
+          "library": true,
+          "log": true,
+          "inbox": 0,
+          "lines": 1,
+          "unread": 1,
+          "open": [
+            "T.received",
+            "T.taken"
+          ]
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "L.apply:T.received",
+      "after": {
+        "carrier": false,
+        "B": {
+          "confirmed": [
+            "L",
+            "T"
+          ],
+          "replyTaken": false
+        },
+        "T": {
+          "library": true,
+          "log": true,
+          "inbox": 0,
+          "lines": 1,
+          "unread": 1,
+          "open": [
+            "L.received",
+            "L.taken"
+          ]
+        },
+        "L": {
+          "library": true,
+          "log": true,
+          "inbox": 0,
+          "lines": 1,
+          "unread": 1,
+          "open": [
+            "T.taken"
+          ]
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "L.apply:T.taken",
+      "after": {
+        "carrier": false,
+        "B": {
+          "confirmed": [
+            "L",
+            "T"
+          ],
+          "replyTaken": false
+        },
+        "T": {
+          "library": true,
+          "log": true,
+          "inbox": 0,
+          "lines": 1,
+          "unread": 1,
+          "open": [
+            "L.received",
+            "L.taken"
+          ]
+        },
+        "L": {
+          "library": true,
+          "log": true,
+          "inbox": 0,
+          "lines": 1,
+          "unread": 1,
+          "open": []
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "T.apply:L.received",
+      "after": {
+        "carrier": false,
+        "B": {
+          "confirmed": [
+            "L",
+            "T"
+          ],
+          "replyTaken": false
+        },
+        "T": {
+          "library": true,
+          "log": true,
+          "inbox": 0,
+          "lines": 1,
+          "unread": 1,
+          "open": [
+            "L.taken"
+          ]
+        },
+        "L": {
+          "library": true,
+          "log": true,
+          "inbox": 0,
+          "lines": 1,
+          "unread": 1,
+          "open": []
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "T.apply:L.taken",
+      "after": {
+        "carrier": false,
+        "B": {
+          "confirmed": [
+            "L",
+            "T"
+          ],
+          "replyTaken": false
+        },
+        "T": {
+          "library": true,
+          "log": true,
+          "inbox": 0,
+          "lines": 1,
+          "unread": 1,
+          "open": []
+        },
+        "L": {
+          "library": true,
+          "log": true,
+          "inbox": 0,
+          "lines": 1,
+          "unread": 1,
+          "open": []
+        },
+        "hint": null
+      }
+    }
+  ]
+}
