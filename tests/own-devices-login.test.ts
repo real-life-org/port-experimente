@@ -3,6 +3,7 @@
 // take-over of own-devices/login-adopt.ts, shows the same after every step.
 // Then what the rule does not hold.
 import { readdirSync, readFileSync } from 'node:fs'
+import { isDeepStrictEqual } from 'node:util'
 import { describe, expect, test } from 'vitest'
 import { build, type Trace } from '../src/lab/own-devices/login-traces'
 import { COARSE, edges, run, seen, start, type Bounds } from '../src/lab/own-devices/login-rule'
@@ -17,7 +18,10 @@ function same (steps: string[], got: unknown[], want: unknown[]): void {
   for (let i = 0; i < steps.length; i++) expect({ step: `${i + 1} ${steps[i]}`, shows: got[i] }).toEqual({ step: `${i + 1} ${steps[i]}`, shows: want[i] })
 }
 /** The first step at which two runs differ (counted from 1), or 0. */
-const firstDifference = (got: unknown[], want: unknown[]): number => got.findIndex((g, i) => JSON.stringify(g) !== JSON.stringify(want[i])) + 1
+function firstDifference (got: unknown[], want: unknown[]): number {
+  expect(got.length).toBe(want.length)
+  return got.findIndex((g, i) => !isDeepStrictEqual(g, want[i])) + 1
+}
 /** What the rule gives for the steps: for each, its outcome and what is seen after it. */
 const rule = (steps: string[], o: { same?: boolean, tick?: number } = {}): unknown[] => run(steps, o.same === true, o.tick).slice(1).map((r) => ({ outcome: r.outcome, after: seen(r.state) }))
 
@@ -160,12 +164,22 @@ describe('own-devices login: time and what is no run', () => {
     expect([steps[15], firstDifference(faulty, want)]).toEqual(['S.receive:T.a2', 16])
   }, 60_000)
 
-  test('what is seen of an attempt is that attempt\'s: a second attempt that shows the first one\'s request, sends the first one\'s answer or gets the first one\'s code is seen at that step, with the phone gone right after', async () => {
+  test('what is seen of an attempt is that attempt\'s: a second attempt that opens the first one\'s link, shows the first one\'s request though it fetched its own, is served the first one\'s request, sends the first one\'s answer or gets the first one\'s code is seen at that step, with the phone gone right after', async () => {
     const two = ['S.start:T.a1', 'S.start:T.a2', 'T.open:a1', 'T.open:a2']
     for (const [name, steps, at, seenThere, tamper] of [
-      ['request', [...two, 'T.gone'], 'T.open:a2', (s: any) => s.T.shown, (w: any) => {
+      ['link', [...two, 'T.gone'], 'T.open:a2', (s: any) => s.T.shown, (w: any) => {
         const open = w.T.D.openLogin.bind(w.T.D); let first: string | undefined
         w.T.D.openLogin = (link: string, as: string) => open(first ??= link, as)
+      }],
+      // the device fetches the right request and keeps the first one's under the second name
+      ['request', [...two, 'T.gone'], 'T.open:a2', (s: any) => s.T.shown, (w: any) => {
+        const open = w.T.D.openLogin.bind(w.T.D)
+        w.T.D.openLogin = async (link: string, as: string) => { const r = await open(link, as); if (as === 'a2') w.T.D.shown.set('a2', w.T.D.shown.get('a1')); return r }
+      }],
+      // the service serves the first request under the second attempt's id (as the run asks it; the device is served rightly)
+      ['served', ['S.start:T.a1', 'S.start:T.a2', 'T.gone'], 'S.start:T.a2', (s: any) => s.service.open, (w: any) => {
+        const service = w.service; let first: string | undefined
+        w.service = { ...service, requestObject: async (id: string) => { const jwt = await service.requestObject(id); return jwt === null ? null : (first ??= jwt) } }
       }],
       ['answer', [...two, 'T.confirm:a1', 'T.send:a1', 'T.confirm:a2', 'T.send:a2', 'T.gone'], 'T.send:a2', (s: any) => s.wire, (w: any) => {
         let kept: any = null, first: any
@@ -179,7 +193,8 @@ describe('own-devices login: time and what is no run', () => {
       const want = rule([...steps]) as any[], i = steps.indexOf(at as any)
       same([...steps], await runAgainstLibrary([...steps]), want)
       const faulty = await runAgainstLibrary([...steps], { before: tamper })
-      expect([name, firstDifference(faulty, want), seenThere(want[i].after), seenThere(faulty[i]!.after)]).toEqual([name, i + 1, name === 'answer' ? ['T.a1', 'T.a2'] : ['a1', 'a2'], name === 'answer' ? ['T.a1', 'T.a1'] : ['a1', 'a1']])
+      const full = name === 'answer' || name === 'served'
+      expect([name, firstDifference(faulty, want), seenThere(want[i].after), seenThere(faulty[i]!.after)]).toEqual([name, i + 1, full ? ['T.a1', 'T.a2'] : ['a1', 'a2'], name === 'link' ? ['?', 'a1'] : full ? ['T.a1', 'T.a1'] : ['a1', 'a1']])
     }
   }, 60_000)
 

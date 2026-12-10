@@ -178,8 +178,9 @@ export async function logIn (w: World, x: Dev, o: { binding?: string, redeem?: b
 
 type Try = {
   x: Dev, a: string, id: string, link: string, requestId: string, state: string, binding: string,
-  /** the request the device fetched when it opened this attempt's link: its id */
-  showing: string | null,
+  /** what came of opening this attempt's link: the id of the request the device fetched, and the request the
+   *  holder handed out */
+  fetched: string | null, request: unknown,
   /** the device's confirmation, the answer the transport holds, the service's reply the run holds, the way back */
   pending: Promise<any> | null, post: Post | null, received: boolean, reply: { status: number, body: string } | null, back: string | null, redeemed: boolean,
 }
@@ -206,8 +207,13 @@ export async function runAgainstLibrary (steps: string[], o: { same?: boolean, f
   // What a thing belongs to is read from the thing, not from the place it lies in: a request by its id, an
   // answer by the attempt it names, a code by the attempt the service made it for. `?`: it is nobody's.
   const named = (x: Dev, f: (t: Try) => boolean): string => [...tries.values()].find((t) => t.x === x && f(t))?.a ?? '?'
+  /** the `state` a signed request carries (its payload is read, its signature is the device's to check) */
+  const stateOf = (jwt: string): unknown => { try { return JSON.parse(Buffer.from(jwt.split('.')[1]!, 'base64url').toString()).state } catch { return undefined } }
   const whose = {
-    request: (x: Dev, t: Try): string => named(x, (u) => u.requestId === t.showing),
+    /** a request the device shows: the attempt whose link gave the holder this very request, fetched under that attempt's id */
+    shown: (x: Dev, request: unknown): string => named(x, (u) => u.request === request && u.fetched === u.requestId),
+    /** a request the service serves under an attempt's id: the attempt it is for */
+    served: (jwt: string): string => { const u = [...tries.values()].find((v) => v.state === stateOf(jwt)); return u ? `${u.x}.${u.a}` : '?' },
     answer: (body: string): string => { const u = [...tries.values()].find((v) => v.state === new URLSearchParams(body).get('state')); return u ? `${u.x}.${u.a}` : '?' },
     code: (x: Dev, t: Try): string => { const code = new URL(t.back!).searchParams.get('response_code'); return named(x, (u) => code !== null && w.issued.get(u.id) === code) },
   }
@@ -218,10 +224,11 @@ export async function runAgainstLibrary (steps: string[], o: { same?: boolean, f
     const S = w[x], there = !(x === 'T' && gone)
     return {
       holds: k(heldFor((await S.inner.read()).state, w.did)),
-      shown: there ? of(x, (t) => S.D.shown.has(t.a), (t) => whose.request(x, t)) : [],
+      // every request the device shows, under whatever name: by the request, not by the name it lies under
+      shown: there ? [...S.D.shown.values()].map((v) => whose.shown(x, v.request)).sort() : [],
       codes: there ? of(x, (t) => t.back !== null && !t.redeemed, (t) => whose.code(x, t)) : [],
-      entries: [...S.D.entries.keys()].sort(),
-      open: S.D.open(),
+      entries: [...S.D.entries.values()].map((e) => e.id).sort(),
+      open: [...S.D.entries.values()].filter((e) => !S.D.applied.has(e.id)).map((e) => e.id).sort(),
       other: k(S.D.other),
     }
   }
@@ -235,7 +242,7 @@ export async function runAgainstLibrary (steps: string[], o: { same?: boolean, f
       const x = step[8] as Dev, a = step.slice(10), binding = `browser of ${x}, ${a}`
       const st = await w.service.start('same-device', { binding })
       outcome = st.kind
-      if (st.kind === 'started') tries.set(`${x}.${a}`, { x, a, id: st.attempt, link: st.link, requestId: st.requestUri.slice(st.requestUri.lastIndexOf('/') + 1), state: st.state, binding, showing: null, pending: null, post: null, received: false, reply: null, back: null, redeemed: false })
+      if (st.kind === 'started') tries.set(`${x}.${a}`, { x, a, id: st.attempt, link: st.link, requestId: st.requestUri.slice(st.requestUri.lastIndexOf('/') + 1), state: st.state, binding, fetched: null, request: undefined, pending: null, post: null, received: false, reply: null, back: null, redeemed: false })
     } else if (step.startsWith('S.receive:')) {
       const t = tries.get(step.slice(10))!
       const reply = await w.service.receiveForm(t.post!.body)
@@ -250,7 +257,8 @@ export async function runAgainstLibrary (steps: string[], o: { same?: boolean, f
       if (act === 'open') {
         const before = S.fetched.length
         const opened = await D.openLogin(t.link, arg)
-        t.showing = S.fetched.length === before + 1 ? S.fetched[before]! : null
+        t.fetched = S.fetched.length === before + 1 ? S.fetched[before]! : null
+        t.request = opened.ok ? opened.request : undefined
         outcome = opened.ok ? 'shown' : opened.reason
       } else if (act === 'confirm') {
         const landed = S.store.hold()
@@ -259,7 +267,7 @@ export async function runAgainstLibrary (steps: string[], o: { same?: boolean, f
         if (first === 'landed') { t.pending = p; outcome = 'decided' } else { S.store.unhold(); outcome = first?.ok === false ? first.code : `decided with no commit: ${JSON.stringify(first)}` }
       } else if (act === 'note' || act === 'note*') {
         const written = await D.noteLogins()
-        outcome = written.length === 1 ? 'written' : `${written.length} entries written`
+        outcome = written.length === 1 && written[0]!.id === `${x}.login` && written[0]!.writer === x ? 'written' : `written: ${written.map((e) => e.id).join(' ')}`
         // a head of the service that is not the service's: a formally plausible versionId, and one entry more
         if (act === 'note*') { const h = (written[0]!.body as any).hint.head; h.versions += 1; h.versionId = `${h.versions}-QmWrongHeadWrongHeadWrongHeadWrongHeadWrongHead` }
       } else if (act === 'send') {
@@ -296,7 +304,7 @@ export async function runAgainstLibrary (steps: string[], o: { same?: boolean, f
     // the phone is gone: nobody waits for a reply there
     if (gone) for (const u of tries.values()) if (u.x === 'T') { u.pending = null; u.reply = null }
     const open: string[] = []
-    for (const [name, t] of tries) if ((await w.service.requestObject(t.requestId)) !== null) open.push(name)
+    for (const t of tries.values()) { const jwt = await w.service.requestObject(t.requestId); if (jwt !== null) open.push(whose.served(jwt)) }
     const T = await seenDevice('T'), L = await seenDevice('L')
     const sessions: Partial<Record<Dev, string>> = {}, browsers: Partial<Record<Dev, string | null>> = {}
     for (const x of DEVS) {
