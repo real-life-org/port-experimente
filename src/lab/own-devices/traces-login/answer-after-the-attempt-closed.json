@@ -1,0 +1,440 @@
+{
+  "name": "answer-after-the-attempt-closed",
+  "shows": "The answer is on its way when the service closes the attempt: the service refuses it, and the browser gets no way back. The phone holds an identifier, the service accepted none.",
+  "steps": [
+    {
+      "step": "S.start:T.a1",
+      "outcome": "started",
+      "after": {
+        "T": {
+          "holds": null,
+          "shown": [],
+          "codes": [],
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": null,
+          "shown": [],
+          "codes": [],
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "open": [
+            "T.a1"
+          ],
+          "accepted": []
+        },
+        "app": {
+          "accounts": [],
+          "sessions": {}
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "T.open:a1",
+      "outcome": "shown",
+      "after": {
+        "T": {
+          "holds": null,
+          "shown": [
+            "a1"
+          ],
+          "codes": [],
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": null,
+          "shown": [],
+          "codes": [],
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "open": [
+            "T.a1"
+          ],
+          "accepted": []
+        },
+        "app": {
+          "accounts": [],
+          "sessions": {}
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "T.confirm:a1",
+      "outcome": "decided",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "shown": [],
+          "codes": [],
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": null,
+          "shown": [],
+          "codes": [],
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "open": [
+            "T.a1"
+          ],
+          "accepted": []
+        },
+        "app": {
+          "accounts": [],
+          "sessions": {}
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "T.note",
+      "outcome": "written",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "shown": [],
+          "codes": [],
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": null,
+          "shown": [],
+          "codes": [],
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "open": [
+            "T.a1"
+          ],
+          "accepted": []
+        },
+        "app": {
+          "accounts": [],
+          "sessions": {}
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "T.send:a1",
+      "outcome": "sent",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "shown": [],
+          "codes": [],
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": null,
+          "shown": [],
+          "codes": [],
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "wire": [
+          "T.a1"
+        ],
+        "service": {
+          "open": [
+            "T.a1"
+          ],
+          "accepted": []
+        },
+        "app": {
+          "accounts": [],
+          "sessions": {}
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "time",
+      "outcome": "",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "shown": [],
+          "codes": [],
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": null,
+          "shown": [],
+          "codes": [],
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "wire": [
+          "T.a1"
+        ],
+        "service": {
+          "open": [
+            "T.a1"
+          ],
+          "accepted": []
+        },
+        "app": {
+          "accounts": [],
+          "sessions": {}
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "time",
+      "outcome": "",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "shown": [],
+          "codes": [],
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": null,
+          "shown": [],
+          "codes": [],
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "wire": [
+          "T.a1"
+        ],
+        "service": {
+          "open": [
+            "T.a1"
+          ],
+          "accepted": []
+        },
+        "app": {
+          "accounts": [],
+          "sessions": {}
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "time",
+      "outcome": "",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "shown": [],
+          "codes": [],
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": null,
+          "shown": [],
+          "codes": [],
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "wire": [
+          "T.a1"
+        ],
+        "service": {
+          "open": [
+            "T.a1"
+          ],
+          "accepted": []
+        },
+        "app": {
+          "accounts": [],
+          "sessions": {}
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "time",
+      "outcome": "",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "shown": [],
+          "codes": [],
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": null,
+          "shown": [],
+          "codes": [],
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "wire": [
+          "T.a1"
+        ],
+        "service": {
+          "open": [
+            "T.a1"
+          ],
+          "accepted": []
+        },
+        "app": {
+          "accounts": [],
+          "sessions": {}
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "time",
+      "outcome": "",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "shown": [],
+          "codes": [],
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": null,
+          "shown": [],
+          "codes": [],
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "wire": [
+          "T.a1"
+        ],
+        "service": {
+          "open": [],
+          "accepted": []
+        },
+        "app": {
+          "accounts": [],
+          "sessions": {}
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "S.receive:T.a1",
+      "outcome": "refused",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "shown": [],
+          "codes": [],
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": null,
+          "shown": [],
+          "codes": [],
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "open": [],
+          "accepted": []
+        },
+        "app": {
+          "accounts": [],
+          "sessions": {}
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "T.back:a1",
+      "outcome": "nothing",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "shown": [],
+          "codes": [],
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": null,
+          "shown": [],
+          "codes": [],
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "open": [],
+          "accepted": []
+        },
+        "app": {
+          "accounts": [],
+          "sessions": {}
+        },
+        "hint": null
+      }
+    }
+  ]
+}

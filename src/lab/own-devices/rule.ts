@@ -40,6 +40,8 @@
 // holds of the phone's log does not change after the phone is gone, so the
 // hint is the same at any later moment.
 
+import { explore as exploreFrom } from './explore'
+
 export type Dev = 'T' | 'L'
 export const DEVS: Dev[] = ['T', 'L']
 
@@ -269,37 +271,7 @@ export function run (steps: string[], both = false): State[] {
 }
 
 /** Visits every state that can be reached, once, with the steps leading out of it and where they lead.
- *  Returns how many states there are and how many of them can reach an end (a state with no step left).
- *  Holds no state after its visit: there are several hundred thousand. */
+ *  Returns how many states there are and how many of them can reach an end (a state with no step left). */
 export function explore (digest: (text: string) => string, visit: (state: State, next: Array<{ step: string, to: State }>) => void): { states: number, canEnd: number } {
-  const index = new Map<string, number>()
-  const from: number[] = [], to: number[] = [], ends: number[] = []
-  const first = start()
-  index.set(digest(JSON.stringify(first)), 0)
-  const todo: Array<[number, State]> = [[0, first]]
-  while (todo.length) {
-    const [i, s] = todo.pop()!
-    const next = enabled(s).map((step) => ({ step, to: move(s, step) }))
-    if (!next.length) ends.push(i)
-    for (const n of next) {
-      const k = digest(JSON.stringify(n.to))
-      let j = index.get(k)
-      if (j === undefined) { j = index.size; index.set(k, j); todo.push([j, n.to]) }
-      from.push(i); to.push(j)
-    }
-    visit(s, next)
-  }
-  // backwards from the ends: which states can reach one
-  const n = index.size, count = new Int32Array(n + 1)
-  for (const j of to) count[j + 1]!++
-  for (let i = 0; i < n; i++) count[i + 1]! += count[i]!
-  const back = new Int32Array(to.length), fill = count.slice(0, n)
-  for (let e = 0; e < to.length; e++) back[fill[to[e]!]!++] = from[e]!
-  const can = new Uint8Array(n), stack = [...ends]
-  for (const e of ends) can[e] = 1
-  while (stack.length) {
-    const j = stack.pop()!
-    for (let e = count[j]!; e < count[j + 1]!; e++) { const i = back[e]!; if (!can[i]) { can[i] = 1; stack.push(i) } }
-  }
-  return { states: n, canEnd: can.reduce((a, b) => a + b, 0) }
+  return exploreFrom(start(), (s) => enabled(s).map((step) => ({ step, to: move(s, step) })), digest, visit)
 }
