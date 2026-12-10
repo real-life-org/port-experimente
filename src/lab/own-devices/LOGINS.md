@@ -77,7 +77,7 @@ laptop) and closed after five (305); a token lives 300 seconds from the
 decision and never ends before its attempt. The enumeration takes 150
 seconds: open after one `time` (150 and 163), closed after two (300). The
 events are the same; what 150 seconds do not reach is two codes running out
-one after the other within the life of one attempt. One pass runs with 61.
+one after the other within the life of one attempt. Two passes run with 61.
 
 **Boundaries of the rule.** The service's start and the link in the browser
 are one step. The wallet's holder begins one act at a time: between a
@@ -162,9 +162,11 @@ service accepted and the accounts of the application are counted apart. A
 session lies in the account of the identifier its device holds; an account
 is an identifier the service accepted; an accepted identifier is one a
 device holds. Each count grows by its own step only: accepted by an answer
-the service took, accounts and sessions by a code that held. The
-application keeps a session also of a browser that is gone with its phone:
-what it keeps and what a person can still use are two things.
+the service took, accounts and sessions by a code that held. What the
+service accepted is observed per attempt: the identifier it wrote for that
+attempt. The application keeps a session also of a browser that is gone
+with its phone: the sessions it keeps and the browsers that are there are
+observed apart.
 
 | Run | on the devices | accepted | accounts |
 |---|---|---|---|
@@ -212,8 +214,9 @@ device's own: it may not carry the log.
 
 L-6. **Loss and removal.** After the human removed the phone on the laptop,
 a first login there would write a new identifier and open a second account:
-the laptop does that only after the human said that there is no other
-device. Until then the confirmation changes nothing, and the request stays
+(a second one where the phone's identifier was redeemed before, and the
+laptop's is redeemed too): the laptop does that only after the human said
+that there is no other device. Until then the confirmation changes nothing, and the request stays
 shown (`lost-before-the-laptop-learned`). The word is asked for the
 laptop's own first identifier only: a laptop that holds the phone's
 identifier, or learns its entry after the removal, logs in under it and no
@@ -251,11 +254,11 @@ its binding.
 
 A run rests where nothing follows by itself: what is left is chosen (a new
 attempt, a process ending, the phone going, the human's words), or changes
-nothing. From every state a run can come to rest. At rest every process
-runs, every identifier is noted, every entry is judged, and every attempt
-is over, with one exception: a request on the laptop that waits for the
-human's word after the phone was removed stays shown. Three things are said
-apart for each of the 29,380 states at rest.
+nothing. From every state a run can come to rest. At rest, on every device
+that is there, the process runs, the identifier is noted and every entry is
+judged; and every attempt is over, with one exception: a request on the
+laptop that waits for the human's word after the phone was removed stays
+shown. Three things are said apart for each of the 36,092 states at rest.
 
 **Who can use the phone's identifier.** The laptop holds it, or holds
 another one (each device wrote its own), or holds none. It holds none only
@@ -266,12 +269,15 @@ the laptop always holds one.
 **Which accounts there are.** None, one or two; two only with two
 identifiers.
 
-**Which browser has a session.** The phone's browser is in the phone's
-account, or it is gone with the phone; the application may still keep its
-session then. A laptop that holds the phone's identifier is in the phone's
-account, or it has no session: it never tried, or its attempt ended without
-one (the request ran out, the answer did not leave or was refused, the
-process ended, the code ran out). Its browser can start another attempt.
+**Which browser has a session.** For each browser, one of four. It is gone
+with its phone; the application may still keep its session then, and
+nobody can use it. It is in the account of the identifier its device holds.
+Its device holds an identifier and it has no session: it never tried, or
+its attempts ended without one (the request ran out, the answer did not
+leave or was refused, the process ended, the code ran out). Its device
+holds nothing. The second and third hold for the phone as for the laptop: a
+phone that is there, holds its identifier and has no session is at rest
+too. A browser that is there can start another attempt.
 
 ## What the library needs
 
@@ -311,28 +317,30 @@ process ended, the code ran out). Its browser can start another attempt.
 
   | Pass | attempts T/L | process ends T/L | states | at rest |
   |---|---|---|---|---|
-  | one attempt and one end of the process each | 1/1 | 1/1 | 536,827 | 5,760 |
-  | the same, with clocks that agree | 1/1 | 1/1 | 806,764 | 7,360 |
-  | a time of 61 seconds | 1/1 | 0/0 | 153,408 | 1,440 |
-  | two attempts of the phone | 2/1 | 0/0 | 981,708 | 2,830 |
-  | two attempts of the laptop | 1/2 | 0/0 | 1,271,400 | 2,840 |
-  | the phone's process ends twice | 1/1 | 2/0 | 285,060 | 4,320 |
-  | the laptop's process ends twice | 1/1 | 0/2 | 335,550 | 4,320 |
-  | the phone alone: two attempts, its process ends twice | 2/0 | 2/0 | 25,963 | 342 |
-  | the phone alone: three attempts, 61 seconds | 3/0 | 0/0 | 212,962 | 168 |
+  | one attempt and one end of the process each | 1/1 | 1/1 | 537,947 | 6,016 |
+  | the same, with clocks that agree | 1/1 | 1/1 | 822,564 | 8,896 |
+  | a time of 61 seconds | 1/1 | 0/0 | 153,568 | 1,504 |
+  | two attempts of the phone | 2/1 | 0/0 | 1,025,890 | 4,854 |
+  | two attempts of the laptop | 1/2 | 0/0 | 1,319,940 | 4,840 |
+  | the phone's process ends twice | 1/1 | 2/0 | 285,700 | 4,512 |
+  | the laptop's process ends twice | 1/1 | 0/2 | 336,286 | 4,512 |
+  | the phone alone: two attempts, its process ends twice | 2/0 | 2/0 | 26,859 | 534 |
+  | the phone alone: three attempts, 61 seconds | 3/0 | 0/0 | 223,042 | 424 |
 
-  4.6 million states. Every outcome of every step occurs. About two minutes
+  4.7 million states. Every outcome of every step occurs. About two minutes
   on an idle machine.
 - **The library follows the recorded runs**, all twenty-one, step by step.
   After every step the run says what came of it, as the library answered,
   and reads: each device's store (the identifier held), the requests it
   shows and the codes its browser holds, its entries and the open ones, its
   finding; the answers held by the transport; the attempts whose request
-  the service serves; the identifiers it accepted, read from what the
-  service wrote into its own store for the attempt (not from the answer
-  sent to it, and not from what its verifier holds: that keeps a log also
-  where the token was refused); the application's accounts and sessions,
-  from what the service handed out; the hint. What the run keeps itself is
+  the service serves; for every attempt, the identifier the service
+  accepted for it, read after every step from what the service wrote into
+  its own store for that attempt (not from the answer sent to it, and not
+  from what its verifier holds: that keeps a log also where the token was
+  refused); the application's accounts and sessions, from what the service
+  handed out; for each browser that is there, the account it is in; the
+  hint. What the run keeps itself is
   the transport: an answer held, a reply held, a process or a phone that
   takes nothing any more. A process that ended is the bench's: the old
   holder is left standing and never used again.
@@ -353,7 +361,9 @@ process ended, the code ran out). Its browser can start another attempt.
   laptop's clock, and each of the four steps one `time` later; twenty-six
   step lists that are no run (the run refuses them before it begins); a
   code under another attempt, under another binding, and a second time; a
-  device asked three times for an entry it does not owe.
+  device asked three times for an entry it does not owe; a service that
+  keeps another identifier at the third of three attempts (the observation
+  stands in for it); what is seen before and after the phone went.
 - The adapter, apart from the runs (`tests/own-devices-login-adopt.test.ts`):
   a hint that fails one check (a foreign key at each of the three places,
   and a second update key beside the device's own; a log that does not
