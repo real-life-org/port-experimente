@@ -53,7 +53,7 @@
       "step": "T.open:a1",
       "outcome": "shown",
       "calls": [
-        "T gets the log",
+        "T gets the log, head 1",
         "T gets a1",
         "T opens a1"
       ],
@@ -452,7 +452,7 @@
       "step": "L.open:a1",
       "outcome": "shown",
       "calls": [
-        "L gets the log",
+        "L gets the log, head 1",
         "L gets a1",
         "L opens a1"
       ],
@@ -690,7 +690,8 @@
       "step": "L.apply:T.login",
       "outcome": "adopted",
       "calls": [
-        "L gets the log"
+        "L judges T.login",
+        "L gets the log, head 2"
       ],
       "after": {
         "T": {
@@ -811,7 +812,7 @@
       "step": "L.open:a2",
       "outcome": "request-invalid",
       "calls": [
-        "L gets the log",
+        "L gets the log, head 2",
         "L gets a2",
         "L opens a2"
       ],
@@ -933,7 +934,7 @@
       "step": "L.open:a3",
       "outcome": "shown",
       "calls": [
-        "L gets the log",
+        "L gets the log, head 2",
         "L gets a3",
         "L opens a3"
       ],

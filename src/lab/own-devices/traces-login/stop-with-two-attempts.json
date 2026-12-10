@@ -53,7 +53,7 @@
       "step": "T.open:a1",
       "outcome": "shown",
       "calls": [
-        "T gets the log",
+        "T gets the log, head 1",
         "T gets a1",
         "T opens a1"
       ],
@@ -399,7 +399,7 @@
       "step": "T.open:a2",
       "outcome": "shown",
       "calls": [
-        "T gets the log",
+        "T gets the log, head 1",
         "T gets a2",
         "T opens a2"
       ],

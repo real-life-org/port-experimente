@@ -418,22 +418,31 @@ too. A browser that is there can start another attempt.
 - **What crosses a border, at every step.** The rule says for each step
   what crosses which border, in its order (`crosses`): the link the holder
   is given and the request it is given to confirm; the request the human
-  chose, also where the device then waits for a word; what a device asks
-  the service for and is given; the answer it posts, and where to; what
-  the service is handed and hands back at a start, an answer, a code and a
-  key change, with the attempt it marked as handed out; the reply a device
-  takes. The run notes the same as it happens, at the holder's own entry,
-  in the transport and where it calls the service, and names every thing
-  by the attempt it belongs to, found from the thing. The two lists are
-  compared at every step of every run. So a thing of another attempt, a
-  call made twice and a call left out differ at the step that makes them,
-  whatever the outcome, also where both attempts are refused alike. Twenty
-  such faults are a test, each with the phone gone right after: at the
-  start, the open, the confirmation, the answer, the reply, the code, the
-  entries and the key change (`tests/own-devices-login-swaps.ts`). What
-  this does not reach: a call of the run's own with a constant written
-  wrongly (the device named at a removal), and what the library does
-  inside a call.
+  chose, also where the device then waits for a word; the entry a device
+  hands to the take-over, and the sister it is told to remove; what a
+  device asks the service for and is given (its log with its head, a
+  request); the answer it posts, and where to; what the service is handed
+  and hands back at a start, an answer, a code and a key change, with the
+  attempt it marked as handed out; the reply a device takes, and which
+  answer the service gave it to. The run notes the same where it happens:
+  at the holder's own entry, in the transport, at the service's entry (from
+  the arguments and the result of that very call, not from what the run
+  meant to hand over) and from the device's own lists. It names every
+  thing by the attempt it belongs to, found from the thing. The two lists
+  are compared at every step of every run. A thing of another attempt, a
+  call made twice and a call left out then differ at the step that makes
+  them, also where the outcome and everything seen afterwards are the
+  same. Twenty-nine such faults are one test, each with the phone gone
+  right after and each with the words the run says of it: a faulty
+  service, a faulty caller of the service, a faulty device and a faulty
+  transport, at the start, the open (also after a restart), the
+  confirmation, the answer, the reply, the code, the entries and the key
+  change (`tests/own-devices-login-swaps.ts`). What this does not reach: a
+  fault not in that table at a border the run does not watch (there is
+  none it knows of), and what the library does inside a call. The order
+  and number of the two fetches at an open, and the one at a take-over,
+  are the library's of 0.42.0: another implementation that asks otherwise
+  changes those lines of `crosses`, not the rule.
 - The key change, asked of the holder and the service without the rule
   (the random runs take only steps the rule allows, so a lock too wide in
   the rule would not show there): a request signed before the change, on

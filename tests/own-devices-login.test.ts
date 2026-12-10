@@ -166,12 +166,13 @@ describe('own-devices login: time and what is no run', () => {
   }, 60_000)
 
   test('what crosses a border is the attempt\'s that was addressed, once: a thing of another attempt, a call made twice and a call left out are each seen at the step that makes them, with the phone gone right after', async () => {
-    expect(CASES.length).toBe(20)
+    expect(CASES.length).toBe(29)
     for (const c of CASES) {
       const want = rule(c.steps)
       same(c.steps, await runAgainstLibrary(c.steps), want)
-      const faulty = await runAgainstLibrary(c.steps, { before: c.tamper })
-      expect([c.name, c.steps[firstDifference(faulty, want) - 1]]).toEqual([c.name, c.at])
+      const faulty = await runAgainstLibrary(c.steps, { before: c.tamper }), n = firstDifference(faulty, want)
+      // seen first at the step that makes it, and said there in the words meant; the rule says nothing of the kind
+      expect([c.name, c.steps[n - 1], JSON.stringify(faulty[n - 1]).includes(c.says), JSON.stringify(want[n - 1]).includes(c.says)]).toEqual([c.name, c.at, true, false])
     }
   }, 120_000)
 

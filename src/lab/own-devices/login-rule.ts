@@ -414,7 +414,8 @@ export function crosses (step: string, outcome: string, after: State): string[] 
     case 'start': return [`start ${x}.${a}`]
     case 'rotate': return [`rotate: head ${after.head}`]
     // the holder is given the link; it asks for the service's log and for the request, and is given it or none
-    case 'open': return [`${x} gets the log`, `${x} gets ${a}${outcome === 'request-unavailable' ? ': none' : ''}`, `${x} opens ${a}`]
+    // (the order of the two fetches is the library's of 0.42.0; another implementation may ask otherwise)
+    case 'open': return [`${x} gets the log, head ${after.head}`, `${x} gets ${a}${outcome === 'request-unavailable' ? ': none' : ''}`, `${x} opens ${a}`]
     // the human chooses the request; where a word is waited for, the holder is not asked
     case 'confirm': return outcome === 'recover-first' ? [`${x} chooses ${a}`] : [`${x} chooses ${a}`, `${x} confirms ${a}`]
     case 'send': return outcome === 'sent' ? [`${x} posts ${a}`] : []
@@ -423,7 +424,8 @@ export function crosses (step: string, outcome: string, after: State): string[] 
     // the service is handed the attempt, its code and its browser; where the code holds, it hands that attempt's login out
     case 'redeem': return [`redeem ${x}.${a}, code ${x}.${a}, browser ${x}.${a}${outcome === 'session' ? `: handed out ${x}.${a}` : ''}`]
     // the device verifies the service itself
-    case 'apply': return [`${x} gets the log`]
+    case 'apply': return [`${x} judges ${p.arg}`, `${x} gets the log, head ${after.head}`]
+    case 'remove': return ['L removes T']
     default: return []
   }
 }

@@ -53,7 +53,7 @@
       "step": "T.open:a1",
       "outcome": "shown",
       "calls": [
-        "T gets the log",
+        "T gets the log, head 1",
         "T gets a1",
         "T opens a1"
       ],
@@ -290,7 +290,9 @@
     {
       "step": "L.remove",
       "outcome": "none",
-      "calls": [],
+      "calls": [
+        "L removes T"
+      ],
       "after": {
         "T": {
           "holds": "k1",

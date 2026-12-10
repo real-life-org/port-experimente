@@ -53,7 +53,7 @@
       "step": "T.open:a1",
       "outcome": "shown",
       "calls": [
-        "T gets the log",
+        "T gets the log, head 1",
         "T gets a1",
         "T opens a1"
       ],
@@ -430,7 +430,8 @@
       "step": "L.apply:T.login",
       "outcome": "adopted",
       "calls": [
-        "L gets the log"
+        "L judges T.login",
+        "L gets the log, head 1"
       ],
       "after": {
         "T": {

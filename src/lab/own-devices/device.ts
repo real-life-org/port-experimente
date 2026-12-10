@@ -49,6 +49,9 @@ export class Device {
   readonly judged = new Map<string, Adopted>()
   /** a second identifier for a service this device holds one for, named by a sister's entry: a finding, shown */
   other: string | null = null
+  /** every hint this device handed to the take-over, and every sister it was told to remove, in their order */
+  readonly judging: unknown[] = []
+  readonly removals: string[] = []
   /** every request the human said yes to, in their order: also where the device then waited for a word */
   readonly chosen: unknown[] = []
   /** the requests the device shows, each under the name its caller gave it, and the service each is from */
@@ -132,6 +135,7 @@ export class Device {
   /** The human removes the sister device `writer` here: the device says what it holds of her. */
   remove (writer: string): string {
     this.removed = true
+    this.removals.push(writer)
     return (this.hint = this.newestOf(writer) ?? 'none')
   }
 
@@ -161,6 +165,7 @@ export class Device {
       else if (body.kind === 'read') this.mark = Math.max(this.mark, body.upTo)
       else {
         // judged once: taken over, held already, a finding, or not taken; only a service out of reach waits
+        this.judging.push(body.hint)
         const r = await adopt(this.logins!, body.hint)
         if (r.kind === 'waits') return { entry: id, outbound, waits: r.why }
         if (r.kind === 'other') this.other = r.named
