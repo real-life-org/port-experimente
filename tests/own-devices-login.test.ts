@@ -16,6 +16,8 @@ function same (steps: string[], got: unknown[], want: unknown[]): void {
   expect(got.length).toBe(want.length)
   for (let i = 0; i < steps.length; i++) expect({ step: `${i + 1} ${steps[i]}`, shows: got[i] }).toEqual({ step: `${i + 1} ${steps[i]}`, shows: want[i] })
 }
+/** The first step at which two runs differ (counted from 1), or 0. */
+const firstDifference = (got: unknown[], want: unknown[]): number => got.findIndex((g, i) => JSON.stringify(g) !== JSON.stringify(want[i])) + 1
 /** What the rule gives for the steps: for each, its outcome and what is seen after it. */
 const rule = (steps: string[], o: { same?: boolean, tick?: number } = {}): unknown[] => run(steps, o.same === true, o.tick).slice(1).map((r) => ({ outcome: r.outcome, after: seen(r.state) }))
 
@@ -155,7 +157,30 @@ describe('own-devices login: time and what is no run', () => {
       w.admitted.set = (id, did) => set(id, [...w.admitted.keys()].indexOf(id) === 2 || (!w.admitted.has(id) && w.admitted.size === 2) ? [...w.admitted.values()][1]! : did)
     } })
     expect(faulty[15]!.after.service.accepted).toEqual({ 'L.a1': 'k2', 'T.a1': 'k1', 'T.a2': 'k2' })
-    expect(() => same(steps, faulty, want)).toThrow()
+    expect([steps[15], firstDifference(faulty, want)]).toEqual(['S.receive:T.a2', 16])
+  }, 60_000)
+
+  test('what is seen of an attempt is that attempt\'s: a second attempt that shows the first one\'s request, sends the first one\'s answer or gets the first one\'s code is seen at that step, with the phone gone right after', async () => {
+    const two = ['S.start:T.a1', 'S.start:T.a2', 'T.open:a1', 'T.open:a2']
+    for (const [name, steps, at, seenThere, tamper] of [
+      ['request', [...two, 'T.gone'], 'T.open:a2', (s: any) => s.T.shown, (w: any) => {
+        const open = w.T.D.openLogin.bind(w.T.D); let first: string | undefined
+        w.T.D.openLogin = (link: string, as: string) => open(first ??= link, as)
+      }],
+      ['answer', [...two, 'T.confirm:a1', 'T.send:a1', 'T.confirm:a2', 'T.send:a2', 'T.gone'], 'T.send:a2', (s: any) => s.wire, (w: any) => {
+        let kept: any = null, first: any
+        Object.defineProperty(w.T, 'post', { get: () => kept, set: (p: any) => { kept = p === null ? null : { ...p, body: (first ??= p).body } } })
+      }],
+      ['code', [...two, 'T.confirm:a1', 'T.send:a1', 'S.receive:T.a1', 'T.back:a1', 'T.confirm:a2', 'T.send:a2', 'S.receive:T.a2', 'T.back:a2', 'T.gone'], 'T.back:a2', (s: any) => s.T.codes, (w: any) => {
+        const service = w.service; let first: any
+        w.service = { ...service, receiveForm: async (body: string) => { const r = await service.receiveForm(body); return (first ??= r) } }
+      }],
+    ] as const) {
+      const want = rule([...steps]) as any[], i = steps.indexOf(at as any)
+      same([...steps], await runAgainstLibrary([...steps]), want)
+      const faulty = await runAgainstLibrary([...steps], { before: tamper })
+      expect([name, firstDifference(faulty, want), seenThere(want[i].after), seenThere(faulty[i]!.after)]).toEqual([name, i + 1, name === 'answer' ? ['T.a1', 'T.a2'] : ['a1', 'a2'], name === 'answer' ? ['T.a1', 'T.a1'] : ['a1', 'a1']])
+    }
   }, 60_000)
 
   test('a browser that is gone is not a browser with a session: the application keeps the session, and what is seen differs before and after the phone went', async () => {

@@ -64,6 +64,8 @@ export class StandingStore {
 export type Post = { body: string, answer: (reply: any) => void }
 export type Side = {
   D: Device, inner: InMemoryStore, store: StandingStore, post: Post | null, posted: () => void,
+  /** the ids of the requests the device fetched from the service, in their order */
+  fetched: string[],
   /** the process ends: what the device showed is gone */
   end: () => void,
   /** the process runs (again): a new holder over the store, and the device from what it keeps */
@@ -75,8 +77,9 @@ export type World = {
   down: boolean,
   /** the application: its accounts by identifier, the identifier it keeps a session of each browser for */
   app: { accounts: Set<string>, sessions: Map<Dev, string> },
-  /** what the service wrote into its store when it accepted an answer: the identifier, by the attempt's id */
-  admitted: Map<string, string>,
+  /** what the service wrote into its store when it accepted an answer, by the attempt's id: the identifier, and
+   *  the code it made for the browser */
+  admitted: Map<string, string>, issued: Map<string, string>,
 }
 
 /** A with phone and laptop over one seed and two stores, and the service. `late`: how far the laptop's clock is ahead. */
@@ -88,12 +91,18 @@ export async function world (fill: number, late = LATE): Promise<World> {
   const stock = memoryLoginStock()
   // the service's store, watched: after each of its transactions the rows it named are read, and an attempt
   // that carries an accepted identifier is noted
-  const rows = stock.connect(), admitted = new Map<string, string>()
+  const rows = stock.connect(), admitted = new Map<string, string>(), issued = new Map<string, string>()
   const watched = {
     ...rows,
     async transact (keys: any, change: any): Promise<any> {
       const r = await rows.transact(keys, change)
-      for (const key of keys) { const row = (await rows.read(key)) as any; if (typeof row?.id === 'string' && typeof row.admitted?.did === 'string') admitted.set(row.id, row.admitted.did) }
+      for (const key of keys) {
+        const row = (await rows.read(key)) as any
+        if (typeof row?.id !== 'string' || typeof row.admitted?.did !== 'string') continue
+        admitted.set(row.id, row.admitted.did)
+        // (the row loses the code when it is handed out: the first one seen is kept)
+        if (typeof row.admitted.code === 'string' && !issued.has(row.id)) issued.set(row.id, row.admitted.code)
+      }
       return r
     },
   }
@@ -109,12 +118,14 @@ export async function world (fill: number, late = LATE): Promise<World> {
   async function side (name: Dev, ahead: number): Promise<Side> {
     const inner = new InMemoryStore()
     const clock = (): number => now + ahead
-    const S = { inner, post: null, posted: () => {} } as unknown as Side
+    const S = { inner, post: null, posted: () => {}, fetched: [] } as unknown as Side
     const transport = {
       async get (url: string): Promise<any> {
         if (W.down) return { error: 'unreachable' }
         if (url === where.logUrl) return { status: 200, type: 'text/jsonl', text: await service.didLog() }
-        const jwt = url.startsWith(`${where.origin}/login/request/`) ? await service.requestObject(url.slice(url.lastIndexOf('/') + 1)) : null
+        const asked = url.startsWith(`${where.origin}/login/request/`) ? url.slice(url.lastIndexOf('/') + 1) : null
+        if (asked !== null) S.fetched.push(asked)
+        const jwt = asked !== null ? await service.requestObject(asked) : null
         return jwt === null ? { status: 404, type: '', text: '' } : { status: 200, type: REQUEST_MEDIA_TYPE, text: jwt }
       },
       // the answer is held: the run delivers it to the service as a step of its own
@@ -134,7 +145,7 @@ export async function world (fill: number, late = LATE): Promise<World> {
   }
   const W = {
     now: () => now, pass: (ms: number) => { now += ms }, service, did, down: false,
-    app: { accounts: new Set(), sessions: new Map() }, admitted,
+    app: { accounts: new Set(), sessions: new Map() }, admitted, issued,
   } as unknown as World
   W.T = await side('T', 0); W.L = await side('L', late)
   return W
@@ -166,7 +177,9 @@ export async function logIn (w: World, x: Dev, o: { binding?: string, redeem?: b
 }
 
 type Try = {
-  x: Dev, a: string, id: string, link: string, requestId: string, binding: string,
+  x: Dev, a: string, id: string, link: string, requestId: string, state: string, binding: string,
+  /** the request the device fetched when it opened this attempt's link: its id */
+  showing: string | null,
   /** the device's confirmation, the answer the transport holds, the service's reply the run holds, the way back */
   pending: Promise<any> | null, post: Post | null, received: boolean, reply: { status: number, body: string } | null, back: string | null, redeemed: boolean,
 }
@@ -190,15 +203,23 @@ export async function runAgainstLibrary (steps: string[], o: { same?: boolean, f
   }
   const out: Step[] = []
   let gone = false
-  const of = (x: Dev, f: (t: Try) => boolean): string[] => [...tries.values()].filter((t) => t.x === x && f(t)).map((t) => t.a).sort()
+  // What a thing belongs to is read from the thing, not from the place it lies in: a request by its id, an
+  // answer by the attempt it names, a code by the attempt the service made it for. `?`: it is nobody's.
+  const named = (x: Dev, f: (t: Try) => boolean): string => [...tries.values()].find((t) => t.x === x && f(t))?.a ?? '?'
+  const whose = {
+    request: (x: Dev, t: Try): string => named(x, (u) => u.requestId === t.showing),
+    answer: (body: string): string => { const u = [...tries.values()].find((v) => v.state === new URLSearchParams(body).get('state')); return u ? `${u.x}.${u.a}` : '?' },
+    code: (x: Dev, t: Try): string => { const code = new URL(t.back!).searchParams.get('response_code'); return named(x, (u) => code !== null && w.issued.get(u.id) === code) },
+  }
+  const of = (x: Dev, f: (t: Try) => boolean, name: (t: Try) => string): string[] => [...tries.values()].filter((t) => t.x === x && f(t)).map(name).sort()
 
   // a phone that is gone shows nothing; what it held is still read from its store
   const seenDevice = async (x: Dev): Promise<SeenDevice> => {
     const S = w[x], there = !(x === 'T' && gone)
     return {
       holds: k(heldFor((await S.inner.read()).state, w.did)),
-      shown: there ? [...S.D.shown.keys()].sort() : [],
-      codes: there ? of(x, (t) => t.back !== null && !t.redeemed) : [],
+      shown: there ? of(x, (t) => S.D.shown.has(t.a), (t) => whose.request(x, t)) : [],
+      codes: there ? of(x, (t) => t.back !== null && !t.redeemed, (t) => whose.code(x, t)) : [],
       entries: [...S.D.entries.keys()].sort(),
       open: S.D.open(),
       other: k(S.D.other),
@@ -214,7 +235,7 @@ export async function runAgainstLibrary (steps: string[], o: { same?: boolean, f
       const x = step[8] as Dev, a = step.slice(10), binding = `browser of ${x}, ${a}`
       const st = await w.service.start('same-device', { binding })
       outcome = st.kind
-      if (st.kind === 'started') tries.set(`${x}.${a}`, { x, a, id: st.attempt, link: st.link, requestId: st.requestUri.slice(st.requestUri.lastIndexOf('/') + 1), binding, pending: null, post: null, received: false, reply: null, back: null, redeemed: false })
+      if (st.kind === 'started') tries.set(`${x}.${a}`, { x, a, id: st.attempt, link: st.link, requestId: st.requestUri.slice(st.requestUri.lastIndexOf('/') + 1), state: st.state, binding, showing: null, pending: null, post: null, received: false, reply: null, back: null, redeemed: false })
     } else if (step.startsWith('S.receive:')) {
       const t = tries.get(step.slice(10))!
       const reply = await w.service.receiveForm(t.post!.body)
@@ -227,7 +248,9 @@ export async function runAgainstLibrary (steps: string[], o: { same?: boolean, f
       const [act, arg] = step.slice(2).split(':') as [string, string]
       const t = tries.get(`${x}.${arg}`)!
       if (act === 'open') {
+        const before = S.fetched.length
         const opened = await D.openLogin(t.link, arg)
+        t.showing = S.fetched.length === before + 1 ? S.fetched[before]! : null
         outcome = opened.ok ? 'shown' : opened.reason
       } else if (act === 'confirm') {
         const landed = S.store.hold()
@@ -287,7 +310,7 @@ export async function runAgainstLibrary (steps: string[], o: { same?: boolean, f
     out.push({
       outcome,
       after: {
-        T, L, wire: [...tries].filter(([, t]) => t.post !== null && !t.received).map(([name]) => name).sort(),
+        T, L, wire: [...tries.values()].filter((t) => t.post !== null && !t.received).map((t) => whose.answer(t.post!.body)).sort(),
         service: { open: open.sort(), accepted }, browsers,
         app: { accounts: [...w.app.accounts].map((d) => k(d)!).sort(), sessions },
         hint: w.L.D.hint,

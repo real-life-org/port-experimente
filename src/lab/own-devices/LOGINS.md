@@ -333,7 +333,11 @@ too. A browser that is there can start another attempt.
   After every step the run says what came of it, as the library answered,
   and reads: each device's store (the identifier held), the requests it
   shows and the codes its browser holds, its entries and the open ones, its
-  finding; the answers held by the transport; the attempts whose request
+  finding; the answers held by the transport. Each of the three is named
+  by what it is, not by the place it lies in: a request shown by the
+  request the device fetched for it, an answer by the attempt it names, a
+  code by the attempt the service made it for (a second attempt that shows
+  the first one's request, sends its answer or gets its code is a test); the attempts whose request
   the service serves; for every attempt, the identifier the service
   accepted for it, read after every step from what the service wrote into
   its own store for that attempt (not from the answer sent to it, and not
