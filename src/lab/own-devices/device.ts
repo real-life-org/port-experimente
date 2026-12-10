@@ -49,8 +49,10 @@ export class Device {
   readonly judged = new Map<string, Adopted>()
   /** a second identifier for a service this device holds one for, named by a sister's entry: a finding, shown */
   other: string | null = null
-  /** the request the device shows, and the service it is from */
-  asked: { request: unknown, service: string } | null = null
+  /** the requests the device shows, each under the name its caller gave it, and the service each is from */
+  readonly shown = new Map<string, { request: unknown, service: string }>()
+  /** the request shown under no name */
+  get asked (): { request: unknown, service: string } | null { return this.shown.get('') ?? null }
   /** the human removed a sister device here; the human said that there is no other device any more */
   removed = false
   recovered = false
@@ -184,21 +186,23 @@ export class Device {
     return held.filter((hint) => !known.has(identOf(hint))).map((hint) => this.write({ kind: 'login', hint }, true))
   }
 
-  /** The human opens a login link: the request is shown. */
-  async openLogin (link: string): Promise<any> {
+  /** The human opens a login link: the request is shown, under `name` (a device may show several). */
+  async openLogin (link: string, name = ''): Promise<any> {
     const read = readLink(link, this.logins!.appLink)
     const opened = await this.P.h.login.open(link)
-    this.asked = opened.ok && read.ok ? { request: opened.request, service: read.did } : null
+    if (opened.ok && read.ok) this.shown.set(name, { request: opened.request, service: read.did })
+    else this.shown.delete(name)
     return opened
   }
 
-  /** The human says yes to the request shown. After a sister device was removed here, a first login at a
-   *  service would write a new identifier, and a second account: it waits for the human's word (`recovered`). */
-  async confirmLogin (): Promise<any> {
-    const asked = this.asked
-    if (asked === null) throw new Error('no request is shown')
+  /** The human says yes to the request shown under `name`. After a sister device was removed here, a first
+   *  login at a service would write a new identifier, and a second account: it waits for the human's word
+   *  (`recovered`), and the request stays shown. */
+  async confirmLogin (name = ''): Promise<any> {
+    const asked = this.shown.get(name)
+    if (asked === undefined) throw new Error('no request is shown')
     if (this.removed && !this.recovered && heldFor((await this.P.store.read()).state, asked.service) === null) return { ok: false, code: 'recover-first' }
-    this.asked = null
+    this.shown.delete(name)
     return this.P.h.login.confirm(asked.request)
   }
 
