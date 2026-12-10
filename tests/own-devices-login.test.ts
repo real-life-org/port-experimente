@@ -87,16 +87,16 @@ describe('own-devices login: what the rule does not hold', () => {
     expect([w.L.D.judged.get('T.login'), w.L.D.open(), heldFor((await w.L.inner.read()).state, w.did)]).toEqual([{ kind: 'refused', why: 'not-own-keys' }, [], null])
   })
 
-  test('an entry that only names an identifier does not stand for the device\'s own: the laptop writes its entry beside a learned one that carries no log of its own, judged or not', async () => {
-    for (const judge of [false, true]) {
+  test('an entry that only names an identifier does not stand for the device\'s own: the laptop writes its entry beside a learned one that carries no log of its own, judged or not, whoever it names as its writer', async () => {
+    for (const [judge, writer, written] of [[false, 'T', 'L.login'], [true, 'T', 'L.login'], [false, 'L', 'L.login#2'], [true, 'L', 'L.login#2']] as const) {
       const w = await world(0x57)
       expect((await logIn(w, 'L')).handed.kind).toBe('login')
       const mine = heldFor((await w.L.inner.read()).state, w.did)
       // from a sister, or from anyone: the laptop's identifier as a name, and no log anyone can use
-      const forged = { id: 'T.login', writer: 'T', n: 1, deps: [], body: { kind: 'login', hint: { service: w.did, head: { versions: 1, versionId: '1-x' }, log: [{ state: { id: mine } }], index: 0 } } }
-      w.L.D.entries.set(forged.id, forged as any)
+      const forged = { id: `${writer}.login`, writer, n: 1, deps: [], body: { kind: 'login', hint: { service: w.did, head: { versions: 1, versionId: '1-x' }, log: [{ state: { id: mine } }], index: 0 } } }
+      w.L.D.learn({ entries: new Map([[forged.id, forged]]) } as any)
       if (judge) await w.L.D.step(w.now())
-      expect([judge, (await w.L.D.noteLogins()).map((e) => e.id)]).toEqual([judge, ['L.login']])
+      expect([judge, writer, (await w.L.D.noteLogins()).map((e) => e.id)]).toEqual([judge, writer, [written]])
     }
   })
 

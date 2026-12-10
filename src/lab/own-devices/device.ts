@@ -56,6 +56,8 @@ export class Device {
   recovered = false
   /** what the device said when the human removed a sister: her newest entry it holds, or that it holds none */
   hint: string | null = null
+  /** the entries this device wrote itself: by what it did, not by the writer an entry names */
+  private readonly own = new Set<string>()
   private written = 0
 
   constructor (readonly name: string, readonly P: Person, private readonly logins?: LoginSide) {}
@@ -65,6 +67,7 @@ export class Device {
     const id = `${this.name}.${body.kind}${count ? '#' + (count + 1) : ''}`
     const e: Entry = { id, writer: this.name, n: ++this.written, deps: [...this.entries.keys()].sort(), body }
     this.entries.set(id, e)
+    this.own.add(id)
     if (done) this.applied.add(id)
     return e
   }
@@ -115,7 +118,10 @@ export class Device {
     for (const [id, e] of this.entries) D.entries.set(id, e)
     for (const id of this.applied) D.applied.add(id)
     for (const [id, r] of this.judged) D.judged.set(id, r)
-    Object.assign(D, { other: this.other, removed: this.removed, recovered: this.recovered, hint: this.hint, written: this.written })
+    for (const id of this.own) D.own.add(id)
+    for (const [id, l] of this.conversation) D.conversation.set(id, l)
+    for (const d of this.took) D.took.add(d)
+    Object.assign(D, { mark: this.mark, other: this.other, removed: this.removed, recovered: this.recovered, hint: this.hint, written: this.written })
     return D
   }
 
@@ -168,12 +174,12 @@ export class Device {
   }
 
   /** Writes the entry `login`, done, for every identifier the state holds and no entry carries that this device
-   *  wrote itself or took the identifier from (`adopted`, `same`). An entry that only names the identifier does
-   *  not count: it may not carry the log. From the state alone: a device that runs again after a break writes
+   *  wrote itself or took the identifier from (`adopted`, `same`). An entry that only names the identifier, or
+   *  this device as its writer, does not count: it may not carry the log. From the state alone: a device that runs again after a break writes
    *  what is missing, once. What is there is asked after the state was read, with nothing waiting before the write. */
   async noteLogins (): Promise<Entry[]> {
     const held = heldLogins((await this.P.store.read()).state)
-    const carries = (e: Entry): boolean => e.writer === this.name || ['adopted', 'same'].includes(this.judged.get(e.id)?.kind ?? '')
+    const carries = (e: Entry): boolean => this.own.has(e.id) || ['adopted', 'same'].includes(this.judged.get(e.id)?.kind ?? '')
     const known = new Set([...this.entries.values()].flatMap((e) => (e.body.kind === 'login' && carries(e) ? [identOf(e.body.hint)] : [])))
     return held.filter((hint) => !known.has(identOf(hint))).map((hint) => this.write({ kind: 'login', hint }, true))
   }

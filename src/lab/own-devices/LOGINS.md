@@ -85,7 +85,8 @@ reachable through the package. The bench stands in with a narrow adapter
 4. **Its first entry is the one the device writes itself.** The device
    writes the entry again, as the holder does at a first login: with the
    keys it derives for the verified service from its seed, at the time the
-   entry names. The two are compared member for member. So a sister can
+   entry names, in the writing the entry gives it (the holder writes `Z`;
+   `+00:00` is taken too). The two are compared member for member. So a sister can
    hand over only what this device would have written in another second,
    and what its holder can sign under.
 5. **Only the first state**: one log entry, key counter 0. Anything more is
@@ -143,8 +144,9 @@ entry from its state, which holds all of it; the person starts the login
 again, and the device answers under the identifier it kept
 (`break-and-restart`). A second restart writes nothing more, two calls at
 once write one entry, and a device that took an identifier over writes no
-entry of its own. An entry that only names the identifier, from whomever,
-does not stand for the device's own: it may not carry the log.
+entry of its own. A learned entry that only names the identifier, or the
+device itself as its writer, does not stand for the device's own: it may
+not carry the log.
 
 L-6. **Loss.** If the phone is lost before the laptop learned its entry,
 the laptop holds nothing for the service. After the human removed the
