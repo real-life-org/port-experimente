@@ -69,10 +69,14 @@
 // write one with no `time` between them write the same one; with the
 // laptop ahead, never.
 //
-// The wallet does one act at a time: between a decision in the store and
-// its answer leaving, only the end of the process comes between (`busy`).
-// The browser is not the wallet: it starts attempts and redeems codes also
-// while the wallet's process does not run.
+// The wallet's holder begins one act at a time: between a decision in the
+// store and its answer leaving it opens no link and decides nothing else
+// (`busy`; measured: the library does not return from such an act while
+// the commit stands). What does not begin there goes on: the reply of an
+// earlier answer comes back, an entry is judged (the take-over writes the
+// store itself), the entry `login` is written. The browser is not the
+// wallet: it starts attempts and redeems codes also while the wallet's
+// process does not run.
 import { explore as exploreFrom } from './explore'
 
 export type Dev = 'T' | 'L'
@@ -140,7 +144,8 @@ export type Seen = {
   wire: string[]
   /** the service: the attempts whose request it serves, the identifiers it accepted */
   service: { open: string[], accepted: string[] }
-  /** the application behind the service: its accounts, and the account each browser has a session in */
+  /** the application behind the service: its accounts, and the account it keeps a session of each browser in
+   *  (also of a browser that is gone with its phone) */
   app: { accounts: string[], sessions: Partial<Record<Dev, string>> }
   hint: string | null
 }
@@ -182,7 +187,7 @@ function read (step: string): Read | null {
 function why (s: State, p: Read): string | null {
   const D = s[p.x], at = D.attempts[p.a]?.stage
   const wallet = (): string | null => (!here(s, p.x) ? 'the phone is gone' : !D.runs ? 'the process does not run' : null)
-  /** an act of the wallet's holder */
+  /** an act the wallet's holder begins */
   const act = (): string | null => wallet() ?? (busy(D) ? 'the wallet is between a decision and its answer' : null)
   switch (p.act) {
     case 'time': return null
@@ -195,12 +200,12 @@ function why (s: State, p: Read): string | null {
     case 'open': return act() ?? (at === 'link' ? null : 'no link to open')
     case 'confirm': return act() ?? (at === 'shown' ? null : 'no request is shown')
     case 'send': return wallet() ?? (at === 'decided' ? null : 'nothing to send')
-    case 'back': return act() ?? (at === 'accepted' || at === 'refused' ? null : 'no reply is on its way')
+    case 'back': return wallet() ?? (at === 'accepted' || at === 'refused' ? null : 'no reply is on its way')
     case 'redeem': return !here(s, p.x) ? 'the phone is gone' : at === 'code' ? null : 'nothing to come back with'
     case 'note': case 'note*': return wallet() ?? (unnoted(s, D) ? null : 'nothing to note')
     case 'stop': return wallet()
     case 'restart': return !here(s, p.x) ? 'the phone is gone' : D.runs ? 'the process runs' : null
-    case 'apply': return act() ?? (D.known.includes(p.arg) && !D.applied.includes(p.arg) ? null : 'no such open entry')
+    case 'apply': return wallet() ?? (D.known.includes(p.arg) && !D.applied.includes(p.arg) ? null : 'no such open entry')
     default: return 'not a step'
   }
 }

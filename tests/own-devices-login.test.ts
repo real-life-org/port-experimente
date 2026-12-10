@@ -22,7 +22,12 @@ const rule = (steps: string[], o: { same?: boolean, tick?: number } = {}): unkno
 describe('own-devices login: the traces', () => {
   test('the stored traces are the rule\'s', () => {
     expect(stored.map((t) => t.name).sort()).toEqual(build().map((t) => t.name).sort())
-    for (const t of build()) expect(stored.find((s) => s.name === t.name)).toEqual(t)
+    // (step by step: a whole trace is too large a value to compare at once)
+    for (const t of build()) {
+      const kept = stored.find((s) => s.name === t.name)!
+      expect([t.name, kept.shows, kept.same]).toEqual([t.name, t.shows, t.same])
+      same(t.steps.map((s) => s.step), kept.steps, t.steps)
+    }
   })
   for (const t of stored) {
     test(`the library follows: ${t.name}`, async () => {
@@ -110,8 +115,8 @@ describe('own-devices login: time and what is no run', () => {
     for (const steps of [['T.send:a1'], ['T.open:a1'], ['S.start:T.a2'], ['S.start:T.a1', 'S.start:T.a1'], ['T.gone', 'learn:T>L'], ['T.gone', 'learn:L>T'], ['T.gone', 'S.start:T.a1'], ['T.gone', 'T.gone'],
       ['L.recover'], ['L.remove', 'L.remove'], ['T.note'], ['T.restart'], ['T.stop', 'T.stop'], ['T.stop', 'learn:T>L'], ['S.start:T.a1', 'T.stop', 'T.open:a1'], ['L.stop', 'L.remove'],
       [...DECIDED, 'T.send:a1', 'T.send:a1'], [...DECIDED, 'T.gone', 'T.send:a1'], [...DECIDED, 'T.back:a1'], [...DECIDED, 'T.send:a1', 'T.redeem:a1'],
-      // the wallet does one act at a time: nothing of its own between a decision and its answer
-      [...DECIDED, 'S.start:T.a2', 'T.open:a2'], ['S.start:L.a1', 'L.open:a1', 'L.confirm:a1', 'L.note', 'learn:L>T', ...DECIDED.slice(0, 2), 'T.confirm:a1', 'T.apply:L.login'],
+      // the wallet's holder begins one act at a time: no link opened, nothing else decided between a decision and its answer
+      [...DECIDED, 'S.start:T.a2', 'T.open:a2'], ['S.start:T.a1', 'S.start:T.a2', 'T.open:a1', 'T.open:a2', 'T.confirm:a1', 'T.confirm:a2'],
       ['nonsense'], ['T.open:a0'], ['learn:T>T'], ['X.note']]) {
       await expect(runAgainstLibrary(steps), steps.join(' ')).rejects.toThrow()
     }
@@ -126,6 +131,18 @@ describe('own-devices login: time and what is no run', () => {
       await expect(runAgainstLibrary([...steps, 'T.back:a1'])).rejects.toThrow()
     }
   }, 60_000)
+
+  test('no second entry where one that the device took carries its identifier: after a break, a phone that found its own identifier in the laptop\'s entry writes none, however often it is asked', async () => {
+    const t = stored.find((s) => s.name === 'same-second-after-a-break')!
+    let written = [-1, -1], entries: string[] = []
+    await runAgainstLibrary(t.steps.map((s) => s.step), { same: true, then: async (w) => {
+      written = [(await w.T.D.noteLogins()).length, (await w.T.D.noteLogins()).length]
+      await w.T.restart()
+      written.push((await w.T.D.noteLogins()).length)
+      entries = [...w.T.D.entries.keys()]
+    } })
+    expect([written, entries, t.steps.at(-1)!.after.T.holds, t.steps.at(-1)!.after.L.holds]).toEqual([[0, 0, 0], ['L.login'], 'k1', 'k1'])
+  })
 
   test('a code is its attempt\'s and its browser\'s, once: under another attempt or another binding it gives nothing and is not used up; then it gives the login, and a second time nothing', async () => {
     const w = await world(0x5b)

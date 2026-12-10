@@ -2,7 +2,7 @@
 
 Status: a test bench, not a specification. The rule is a small model
 (`login-rule.ts`): a state is plain data, and one function gives the effect
-of a step and what came of it. Seventeen runs are recorded as data
+of a step and what came of it. Twenty-one runs are recorded as data
 (`traces-login/`). The rule is enumerated within bounds
 (`tests/own-devices-login-rule.test.ts`), and the published library
 (`@real-life/trust-protocol` 0.42.0: the real holder, its login service)
@@ -80,12 +80,16 @@ events are the same; what 150 seconds do not reach is two codes running out
 one after the other within the life of one attempt. One pass runs with 61.
 
 **Boundaries of the rule.** The service's start and the link in the browser
-are one step. The wallet does one act at a time: between a decision in the
-store and its answer leaving, only the end of the process comes between;
-the entry `login` can still be written there, because the bench's log is
-not the holder's. The browser is not the wallet: it starts attempts and
-redeems codes also while the wallet's process does not run. A link is
-opened once, unless the process ended while its request was shown.
+are one step. The wallet's holder begins one act at a time: between a
+decision in the store and its answer leaving it opens no link and decides
+nothing else (the library does not return from such an act while the commit
+stands). What does not begin there goes on: the reply of an earlier answer
+comes back, an entry is judged, the entry `login` is written. The browser
+is not the wallet: it starts attempts and redeems codes also while the
+wallet's process does not run. A link is opened once, unless the process
+ended while its request was shown; a link opened again after its request
+was decided is answered `request-decided` by the library and is no step
+here. A code is redeemed once.
 
 `confirm`, `note`, `send`, `S.receive` and `back` are five steps, and
 `redeem` a sixth: between them lie the cases this bench is about. The
@@ -143,8 +147,9 @@ every step between two states (`tests/own-devices-login-rule.test.ts`), and
 names the recorded runs that show it. The enumeration has bounds; they are
 under "How it was checked".
 
-L-1. **One account.** A laptop that applied the phone's entry before it
-logs in answers under the phone's identifier: the service accepted one
+L-1. **One account.** A laptop that took the phone's identifier over from
+its entry before it logs in answers under that identifier, and where both
+browsers redeemed: the service accepted one
 identifier of A, the application keeps one account, and every browser that
 redeemed is in it (`laptop-follows`). That holds also when the service has
 never seen the phone: the laptop is the first to come with the identifier
@@ -157,7 +162,9 @@ service accepted and the accounts of the application are counted apart. A
 session lies in the account of the identifier its device holds; an account
 is an identifier the service accepted; an accepted identifier is one a
 device holds. Each count grows by its own step only: accepted by an answer
-the service took, accounts and sessions by a code that held.
+the service took, accounts and sessions by a code that held. The
+application keeps a session also of a browser that is gone with its phone:
+what it keeps and what a person can still use are two things.
 
 | Run | on the devices | accepted | accounts |
 |---|---|---|---|
@@ -178,10 +185,11 @@ one; where a run rests with the phone still there, both show it
 (`two-accounts-both-directions`). Nothing is chosen for the person.
 
 The enumeration names one way into this rest that no run by hand had: **a
-laptop that knows the phone's entry and has not judged it yet writes a
-second identifier when the human confirms a login.** Learning and applying
-are two steps, and the confirmation does not apply what is open. See "What
-the library needs".
+laptop that knows the phone's entry and has not judged it yet writes its
+own identifier when the human confirms a login**, a second one unless it
+writes in the phone's very second. Learning and applying are two steps, and
+the confirmation does not look at what is open
+(`judged-while-the-decision-stands`). See "What the library needs".
 
 L-4. **A hint cannot move a head.** An entry with a head of the service
 that is not the service's changes nothing the laptop holds of the service,
@@ -192,10 +200,13 @@ A laptop whose state holds such a head refuses the real service
 L-5. **A break heals, once.** After `confirm` without `note` the device
 holds an identifier its log does not name. When it runs again, the entry is
 written from its state, which holds all of it, also when the process ends a
-second time before that (`break-and-restart`, `break-twice`). One entry per
-device, written once, for the identifier it holds. A second restart writes
+second time before that (`break-and-restart`, `break-twice`). A device
+writes at most one entry, for the identifier it holds, and only where no
+entry it wrote or took carries that identifier. A second restart writes
 nothing more, two calls at once write one entry, and a device that took an
-identifier over writes no entry of its own. A learned entry that only names
+identifier over writes no entry of its own; nor does a device that found
+its own identifier in a sister's entry, written in the same second
+(`same-second-after-a-break`). A learned entry that only names
 the identifier, or the device itself as its writer, does not stand for the
 device's own: it may not carry the log.
 
@@ -219,7 +230,8 @@ entry of the phone, as here, that is this entry or nothing; which of
 several it names is the first cut's.
 
 L-8. **A step that fails gives nothing.** A link opened after the attempt
-closed, a confirmation outside the window or before the human's word, an
+closed, a confirmation outside the window (the request is gone then) or
+before the human's word (the request stays shown), an
 answer that did not leave, an answer the service refused, a reply with no
 way back, a code that ran out: none writes an identifier, none is accepted,
 none opens an account (`opened-too-late`, `decided-not-sent`,
@@ -228,16 +240,22 @@ none opens an account (`opened-too-late`, `decided-not-sent`,
 L-9. **An attempt is its own.** A second attempt of the same browser
 changes nothing about the first: the answer for the first arrives after the
 second began, its code gives the session, and that session stays when the
-second attempt's code runs out (`two-attempts-at-once`). A code gives a
-login once, to its attempt under its binding.
+second attempt's code runs out (`two-attempts-at-once`). The reply for the
+first comes back also while the decision of the second stands unsent
+(`first-code-while-the-second-decision-stands`), and its code still gives
+the session after the process ended with the second decision unanswered
+(`stop-with-two-attempts`). A code gives a login once, to its attempt under
+its binding.
 
 ### Where a run rests
 
 A run rests where nothing follows by itself: what is left is chosen (a new
 attempt, a process ending, the phone going, the human's words), or changes
-nothing. From every state a run can come to rest. At rest nothing is half
-done: every process runs, every identifier is noted, every entry judged.
-Three things are said apart for each of the 23,350 states at rest.
+nothing. From every state a run can come to rest. At rest every process
+runs, every identifier is noted, every entry is judged, and every attempt
+is over, with one exception: a request on the laptop that waits for the
+human's word after the phone was removed stays shown. Three things are said
+apart for each of the 29,380 states at rest.
 
 **Who can use the phone's identifier.** The laptop holds it, or holds
 another one (each device wrote its own), or holds none. It holds none only
@@ -248,11 +266,12 @@ the laptop always holds one.
 **Which accounts there are.** None, one or two; two only with two
 identifiers.
 
-**Which browser has a session.** A laptop that holds the phone's identifier
-is in the phone's account, or it has no session: it never tried, or its
-attempt ended without one (the request ran out, the answer did not leave or
-was refused, the process ended, the code ran out). Most of these lie at the
-bound on attempts: the browser could start another one.
+**Which browser has a session.** The phone's browser is in the phone's
+account, or it is gone with the phone; the application may still keep its
+session then. A laptop that holds the phone's identifier is in the phone's
+account, or it has no session: it never tried, or its attempt ended without
+one (the request ran out, the answer did not leave or was refused, the
+process ended, the code ran out). Its browser can start another attempt.
 
 ## What the library needs
 
@@ -264,12 +283,15 @@ bound on attempts: the browser could start another one.
   bench asks the state and then calls `confirm`: two steps. Whether a
   confirmation may write a new identifier belongs into the one step that
   writes it.
-- **A confirmation that judges what is open first.** In the bench, learning
-  an entry and applying it are two steps, and a confirmation between them
-  writes a second identifier beside the phone's entry (L-3). In the
-  library the take-over and the confirmation are acts of one engine: a
-  first login has to apply the open entries `login` for that service
-  before it writes an identifier, in the same step.
+- **A first identifier that does not pass over an entry the device knows.**
+  In the bench, learning an entry and applying it are two steps, and a
+  confirmation between them writes the laptop's own identifier beside the
+  phone's entry (L-3). In the library, the write of a first identifier has
+  to ask again, in that write, whether a usable entry `login` for this
+  service is known and not taken; fetching the service's log and checking
+  keys need not happen inside the commit. An entry that cannot be judged
+  yet (the service out of reach) needs an outcome of its own: neither
+  "write a new identifier" nor "refuse".
 - **The decision and its entry in one write.** As with a message in the
   first cut: a process that ends between the two leaves a state the log
   does not describe. Here the state holds everything the entry needs, so a
@@ -283,29 +305,37 @@ bound on attempts: the browser could start another one.
 
 ## How it was checked
 
-- **The enumeration.** Seven passes over the rule, each visiting every
+- **The enumeration.** Nine passes over the rule, each visiting every
   state within its bounds once; every pass learns in both directions. A
   `time` is 150 seconds unless said.
 
   | Pass | attempts T/L | process ends T/L | states | at rest |
   |---|---|---|---|---|
-  | one attempt and one end of the process each | 1/1 | 1/1 | 485,788 | 5,760 |
-  | clocks that agree | 1/1 | 0/0 | 87,217 | 1,840 |
-  | a time of 61 seconds | 1/1 | 0/0 | 128,577 | 1,440 |
-  | two attempts of the phone | 2/1 | 0/0 | 891,985 | 2,830 |
-  | two attempts of the laptop | 1/2 | 0/0 | 1,156,273 | 2,840 |
-  | the phone's process ends twice | 1/1 | 2/0 | 258,088 | 4,320 |
-  | the laptop's process ends twice | 1/1 | 0/2 | 302,382 | 4,320 |
+  | one attempt and one end of the process each | 1/1 | 1/1 | 536,827 | 5,760 |
+  | the same, with clocks that agree | 1/1 | 1/1 | 806,764 | 7,360 |
+  | a time of 61 seconds | 1/1 | 0/0 | 153,408 | 1,440 |
+  | two attempts of the phone | 2/1 | 0/0 | 981,708 | 2,830 |
+  | two attempts of the laptop | 1/2 | 0/0 | 1,271,400 | 2,840 |
+  | the phone's process ends twice | 1/1 | 2/0 | 285,060 | 4,320 |
+  | the laptop's process ends twice | 1/1 | 0/2 | 335,550 | 4,320 |
+  | the phone alone: two attempts, its process ends twice | 2/0 | 2/0 | 25,963 | 342 |
+  | the phone alone: three attempts, 61 seconds | 3/0 | 0/0 | 212,962 | 168 |
 
-  Every outcome of every step occurs. About 100 seconds on an idle machine.
-- **The library follows the recorded runs**, all seventeen, step by step.
+  4.6 million states. Every outcome of every step occurs. About two minutes
+  on an idle machine.
+- **The library follows the recorded runs**, all twenty-one, step by step.
   After every step the run says what came of it, as the library answered,
   and reads: each device's store (the identifier held), the requests it
   shows and the codes its browser holds, its entries and the open ones, its
   finding; the answers held by the transport; the attempts whose request
-  the service serves; the identifiers it accepted, read from the answers it
-  took (not from what its verifier holds: that keeps a log also where the
-  token was refused); the application's accounts and sessions; the hint.
+  the service serves; the identifiers it accepted, read from what the
+  service wrote into its own store for the attempt (not from the answer
+  sent to it, and not from what its verifier holds: that keeps a log also
+  where the token was refused); the application's accounts and sessions,
+  from what the service handed out; the hint. What the run keeps itself is
+  the transport: an answer held, a reply held, a process or a phone that
+  takes nothing any more. A process that ended is the bench's: the old
+  holder is left standing and never used again.
 - **The library follows 200 runs chosen at random** from the rule's steps
   (a fixed sequence; `OWN_DEVICES_RUNS` sets another number), with wider
   bounds than any pass: three attempts and two ends of the process per
@@ -321,8 +351,9 @@ bound on attempts: the browser could start another one.
   further steps and after one `time` more; an attempt nobody answers, with
   61 and with 150 seconds; the last `time` an attempt is open in, on the
   laptop's clock, and each of the four steps one `time` later; twenty-six
-  step lists that are no run; a code under another attempt, under another
-  binding, and a second time.
+  step lists that are no run (the run refuses them before it begins); a
+  code under another attempt, under another binding, and a second time; a
+  device asked three times for an entry it does not owe.
 - The adapter, apart from the runs (`tests/own-devices-login-adopt.test.ts`):
   a hint that fails one check (a foreign key at each of the three places,
   and a second update key beside the device's own; a log that does not
@@ -343,7 +374,9 @@ bound on attempts: the browser could start another one.
   acts after it is gone; an attempt open one `time` longer. In the run: the
   clock moving in every step; an outcome not read; the newest attempt
   redeemed with any code of its browser; what was shown surviving the end
-  of the process. In the device: the request gone after `recover-first`.
+  of the process; the service's store not watched. In the rule again: the
+  reply held back, or an entry not judged, while a decision stands; two
+  identifiers written in one second. In the device: the request gone after `recover-first`.
   And the rule letting the wallet act between a decision and its answer:
   the library does not return from that act while the commit stands, and
   the random runs do not end. The faults of the first writing of this page
@@ -352,17 +385,18 @@ bound on attempts: the browser could start another one.
 ## What this does not show
 
 - **Past the bounds.** Two attempts on both devices at once, a third
-  attempt, a process that ends twice with two attempts under way: the
-  random runs go there, the enumeration does not. With 150 seconds, two
-  codes running out one after the other within the life of one attempt.
-  The last seconds of a request between two `time`, where the two clocks
-  decide.
+  attempt beside a laptop that logs in, a process that ends twice on both
+  devices: the random runs go there, the enumeration does not. With 150
+  seconds, two codes running out one after the other within the life of
+  one attempt; the pass of the phone alone with 61 seconds has that, the
+  passes with two devices do not. The last seconds of a request between
+  two `time`, where the two clocks decide. A clock that runs backwards.
 - **A key change**, of the service or of the person's identifier. Only an
   identifier in its first state is taken over. The service changing its key
   is the next cut.
-- **What the wallet cannot do at once.** The rule lets the wallet's holder
-  do nothing of its own between a decision and its answer; the bench stands
-  there on purpose, the library passes through.
+- **What the holder cannot begin at once.** The rule lets the wallet's
+  holder open no link and decide nothing else between a decision and its
+  answer; the bench stands there on purpose, the library passes through.
 - **A cancellation**, a link opened twice, a code redeemed twice as steps
   of the rule (the last is a test beside it).
 - **Recovery from the words without a device.** The identifier's log is

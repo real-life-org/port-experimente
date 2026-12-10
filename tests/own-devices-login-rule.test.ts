@@ -9,15 +9,18 @@ import { beforeAll, describe, expect, test } from 'vitest'
 import { COARSE, DEVS, closesAfter, explore, unnoted, type Bounds, type Dev, type Edge, type State } from '../src/lab/own-devices/login-rule'
 
 /** The passes. A `time` is 150 seconds unless a pass says otherwise (login-rule.ts, at its head). Two attempts on
- *  both devices at once do not fit one run (several million states): each device has two in a pass of its own. */
+ *  both devices at once do not fit one run (several million states): each device has two in a pass of its own, and
+ *  the phone alone has what does not fit beside a laptop that logs in. */
 const PASSES: Array<{ name: string, same: boolean, tick?: number } & Bounds> = [
   { name: 'one attempt and one end of the process each', same: false, attempts: { T: 1, L: 1 }, stops: { T: 1, L: 1 }, both: true },
-  { name: 'clocks that agree', same: true, attempts: { T: 1, L: 1 }, stops: { T: 0, L: 0 }, both: true },
+  { name: 'the same, with clocks that agree', same: true, attempts: { T: 1, L: 1 }, stops: { T: 1, L: 1 }, both: true },
   { name: 'a time of 61 seconds', same: false, tick: 61, attempts: { T: 1, L: 1 }, stops: { T: 0, L: 0 }, both: true },
   { name: 'two attempts of the phone', same: false, attempts: { T: 2, L: 1 }, stops: { T: 0, L: 0 }, both: true },
   { name: 'two attempts of the laptop', same: false, attempts: { T: 1, L: 2 }, stops: { T: 0, L: 0 }, both: true },
   { name: 'the phone\'s process ends twice', same: false, attempts: { T: 1, L: 1 }, stops: { T: 2, L: 0 }, both: true },
   { name: 'the laptop\'s process ends twice', same: false, attempts: { T: 1, L: 1 }, stops: { T: 0, L: 2 }, both: true },
+  { name: 'the phone alone: two attempts, its process ends twice', same: false, attempts: { T: 2, L: 0 }, stops: { T: 2, L: 0 }, both: true },
+  { name: 'the phone alone: three attempts, a time of 61 seconds', same: false, tick: 61, attempts: { T: 3, L: 0 }, stops: { T: 0, L: 0 }, both: true },
 ]
 
 const brief = (s: State, e?: Edge): string => (e ? `${e.step} (${e.outcome}) from ` : '') + JSON.stringify(s).slice(0, 900)
@@ -38,7 +41,7 @@ function kindOf (step: string): string {
 /** outcomes of a step that did not do what it was for */
 const FAILED = ['request-unavailable', 'outside-window', 'recover-first', 'not-sent', 'refused', 'nothing']
 
-function visit (b: Bounds, s: State, next: Edge[], rests: boolean): void {
+function visit (s: State, next: Edge[], rests: boolean): void {
   const two = s.T.holds !== null && s.L.holds !== null && s.T.holds !== s.L.holds
   // ---- in every state
   for (const x of DEVS) {
@@ -78,8 +81,8 @@ function visit (b: Bounds, s: State, next: Edge[], rests: boolean): void {
     if (to.L.own && !s.L.own) {
       count(s.removed ? '6 written after the removal' : '6 written, nothing removed')
       if (s.removed && !s.recovered) fail('6', s, e)
-      // the phone's entry was there, open: the laptop wrote a second identifier beside it
-      if (s.L.known.includes('T.login')) count('3 the laptop wrote beside the phone\'s open entry')
+      // the phone's entry was there, open: the laptop wrote its own beside it. A second identifier, unless it wrote in the phone's second
+      if (s.L.known.includes('T.login')) count(to.L.holds !== to.T.holds ? '3 beside the phone\'s open entry: a second identifier' : '3 beside the phone\'s open entry: the same identifier, in the same second')
     }
     if (e.outcome === 'recover-first') { count('6 waits for the word'); if (!s.removed || s.recovered || s.L.holds !== null || JSON.stringify(to) !== JSON.stringify(s)) fail('6 waits', s, e) }
     // 7: the hint is the phone's newest entry the laptop holds at that moment
@@ -95,6 +98,14 @@ function visit (b: Bounds, s: State, next: Edge[], rests: boolean): void {
   count('rests')
   const T = s.T, L = s.L
   for (const x of DEVS) if (!(x === 'T' && s.gone) && (!s[x].runs || unnoted(s, s[x]) || s[x].known.length !== s[x].applied.length)) fail('rest: something is half done', s)
+  // every attempt is over, but for a request on the laptop that waits for the human's word
+  for (const x of DEVS) for (const a of s[x].attempts) {
+    if (a.stage === 'end') continue
+    count('rest: a request waits for the word')
+    if (a.stage !== 'shown' || x !== 'L' || !s.removed || s.recovered || L.holds !== null) fail('rest: an attempt is under way', s)
+  }
+  // the phone's browser: gone with the phone, also where the application still keeps its session
+  if (T.session !== null) count(s.gone ? 'sessions: the application keeps one of a browser that is gone' : 'sessions: the phone is in its account')
   // who can use the phone's identifier
   if (T.holds !== null) {
     const who = L.holds === T.holds ? 'the laptop holds the phone\'s identifier' : L.holds === null ? 'the laptop holds none' : 'the laptop holds another'
@@ -115,7 +126,6 @@ function visit (b: Bounds, s: State, next: Edge[], rests: boolean): void {
   if (L.holds !== null && L.holds === T.holds) {
     const tried = L.attempts.length > 0
     count(`sessions: the laptop holds the phone's identifier and ${L.session !== null ? 'is in its account' : tried ? 'has no session after an attempt' : 'never tried'}`)
-    if (L.session === null && L.attempts.length === b.attempts.L) count('sessions: none, and the bound on attempts is reached')
   }
 }
 
@@ -125,7 +135,7 @@ const only = process.env.OWN_DEVICES_PASSES?.split(',').map(Number)
 beforeAll(() => {
   for (const p of PASSES.filter((_p, i) => only === undefined || only.includes(i + 1))) {
     // (14 characters of the digest tell millions of states apart and keep the index small)
-    const size = explore({ ...p, tick: p.tick ?? COARSE }, (text) => createHash('sha1').update(text).digest('base64').slice(0, 14), (s, next, rests) => visit(p, s, next, rests))
+    const size = explore({ ...p, tick: p.tick ?? COARSE }, (text) => createHash('sha1').update(text).digest('base64').slice(0, 14), visit)
     sizes.push({ name: p.name, ...size })
   }
   // the counts and sizes the page names, on request
@@ -135,7 +145,7 @@ beforeAll(() => {
 describe('one login, two devices: every reachable state', () => {
   test('each pass is finite, and from every state a run can come to rest', () => {
     for (const s of sizes) {
-      expect([s.name, s.states > 10_000, s.ends > 0]).toEqual([s.name, true, true])
+      expect([s.name, s.states > 1000, s.ends > 0]).toEqual([s.name, true, true])
       expect([s.name, s.canEnd]).toEqual([s.name, s.states])
     }
     expect(broken['rest: something is half done']).toBeUndefined()
@@ -162,8 +172,9 @@ describe('one login, two devices: every reachable state', () => {
     expect(seen['3 the same second, one identifier']).toBeGreaterThan(0)
     expect(broken['3']).toBeUndefined()
   })
-  test('3 the open place: a laptop that knows the phone\'s entry and has not judged it writes a second identifier when it confirms', () => {
-    expect(seen['3 the laptop wrote beside the phone\'s open entry']).toBeGreaterThan(0)
+  test('3 the open place: a laptop that knows the phone\'s entry and has not judged it writes its own when it confirms: a second identifier, or with clocks that agree and no time between, the same', () => {
+    expect(seen['3 beside the phone\'s open entry: a second identifier']).toBeGreaterThan(0)
+    expect(seen['3 beside the phone\'s open entry: the same identifier, in the same second']).toBeGreaterThan(0)
   })
   test('4 a device that judged the sister\'s entry and holds another identifier shows that; at rest with the phone there, both show it', () => {
     expect(seen['4 judged another']).toBeGreaterThan(0)
@@ -186,8 +197,9 @@ describe('one login, two devices: every reachable state', () => {
     // the laptop holds nothing only where the phone went first, before its entry was written or before the laptop learned it
     for (const k of ['who: the laptop holds the phone\'s identifier', 'who: the laptop holds another', 'who: none, the phone went before its entry was written', 'who: none, the phone went before the laptop learned',
       'accounts: 0', 'accounts: 1', 'accounts: 2',
+      'rest: a request waits for the word', 'sessions: the application keeps one of a browser that is gone', 'sessions: the phone is in its account',
       'sessions: the laptop holds the phone\'s identifier and is in its account', 'sessions: the laptop holds the phone\'s identifier and has no session after an attempt', 'sessions: the laptop holds the phone\'s identifier and never tried']) expect([k, seen[k] ?? 0]).not.toEqual([k, 0])
-    expect([broken['rest: the laptop holds nothing'], broken['rest: the phone holds nothing'], broken['rest: two accounts, one identifier']]).toEqual([undefined, undefined, undefined])
+    expect([broken['rest: the laptop holds nothing'], broken['rest: the phone holds nothing'], broken['rest: two accounts, one identifier'], broken['rest: an attempt is under way']]).toEqual([undefined, undefined, undefined, undefined])
   })
   test('nothing else was found broken', () => {
     expect(broken).toEqual({})

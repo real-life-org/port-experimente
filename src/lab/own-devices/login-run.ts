@@ -73,8 +73,10 @@ export type World = {
   now: () => number, pass: (ms: number) => void, service: LoginService, did: string, T: Side, L: Side,
   /** a test sets it: the service cannot be reached */
   down: boolean,
-  /** the application: its accounts by identifier, the identifier each browser has a session for */
+  /** the application: its accounts by identifier, the identifier it keeps a session of each browser for */
   app: { accounts: Set<string>, sessions: Map<Dev, string> },
+  /** what the service wrote into its store when it accepted an answer: the identifier, by the attempt's id */
+  admitted: Map<string, string>,
 }
 
 /** A with phone and laptop over one seed and two stores, and the service. `late`: how far the laptop's clock is ahead. */
@@ -84,9 +86,20 @@ export async function world (fill: number, late = LATE): Promise<World> {
   const first = await create({ profile: webvh(HOST), updateKey: await keys.update(0), next: [(await keys.update(1)).publicKey], authKey: (await keys.auth(0)).publicKey, time: new Date(T0 - 3_600_000).toISOString().replace('.000Z', 'Z') })
   const did = (first[0] as any).state.id as string
   const stock = memoryLoginStock()
+  // the service's store, watched: after each of its transactions the rows it named are read, and an attempt
+  // that carries an accepted identifier is noted
+  const rows = stock.connect(), admitted = new Map<string, string>()
+  const watched = {
+    ...rows,
+    async transact (keys: any, change: any): Promise<any> {
+      const r = await rows.transact(keys, change)
+      for (const key of keys) { const row = (await rows.read(key)) as any; if (typeof row?.id === 'string' && typeof row.admitted?.did === 'string') admitted.set(row.id, row.admitted.did) }
+      return r
+    },
+  }
   let drawn = 0
   const service = createLoginService({
-    did, keys, now: () => now, store: stock.connect(), profile: vh, appLink: APP_LINK, name: 'Example service',
+    did, keys, now: () => now, store: watched as any, profile: vh, appLink: APP_LINK, name: 'Example service',
     random: (bytes) => new Uint8Array(bytes).fill(0).map((_, i) => (i === 0 ? ++drawn : 7)),
   })
   await service.open({ log: toJsonl(first) })
@@ -121,7 +134,7 @@ export async function world (fill: number, late = LATE): Promise<World> {
   }
   const W = {
     now: () => now, pass: (ms: number) => { now += ms }, service, did, down: false,
-    app: { accounts: new Set(), sessions: new Map() },
+    app: { accounts: new Set(), sessions: new Map() }, admitted,
   } as unknown as World
   W.T = await side('T', 0); W.L = await side('L', late)
   return W
@@ -159,13 +172,11 @@ type Try = {
 }
 export type Step = { outcome: string, after: Seen }
 
-/** The identifier an answer was signed under: the first entry of the log it carries. */
-const answeredAs = (body: string): string => JSON.parse(new URLSearchParams(body).get('did_log')!.split('\n')[0]!).state.id
-
 /** Runs the steps and returns, for each, what came of it and what is seen after it. A run the rule does not
  *  take (a step after the phone is gone, an answer sent with no decision) is refused here, before anything is
- *  done; the rule is asked for nothing else. `tick`: the seconds in a `time`. */
-export async function runAgainstLibrary (steps: string[], o: { same?: boolean, fill?: number, tick?: number } = {}): Promise<Step[]> {
+ *  done; the rule is asked for nothing else. `tick`: the seconds in a `time`. `then`: called with the world after
+ *  the last step. */
+export async function runAgainstLibrary (steps: string[], o: { same?: boolean, fill?: number, tick?: number, then?: (w: World) => Promise<void> } = {}): Promise<Step[]> {
   run(steps, o.same === true, o.tick)
   const w = await world(o.fill ?? 0x61, o.same ? 0 : LATE)
   const tick = (o.tick ?? 61) * 1000
@@ -208,8 +219,11 @@ export async function runAgainstLibrary (steps: string[], o: { same?: boolean, f
       const t = tries.get(step.slice(10))!
       const reply = await w.service.receiveForm(t.post!.body)
       t.received = true
-      outcome = reply.status === 200 ? 'accepted' : /not open/.test(reply.body) ? 'refused' : `refused: ${reply.body}`
-      if (reply.status === 200) accepted.add(answeredAs(t.post!.body))
+      // what the service accepted is read from what it wrote for this attempt, not from what was sent to it
+      const did = w.admitted.get(t.id)
+      outcome = reply.status === 200 ? (did === undefined ? 'accepted, and no identifier stands at the attempt' : 'accepted') : /not open/.test(reply.body) ? 'refused' : `refused: ${reply.body}`
+      if (reply.status !== 200 && did !== undefined) outcome = 'refused, and an identifier stands at the attempt'
+      if (did !== undefined) accepted.add(did)
       // the reply is on its way back; a device that does not wait for it any more never takes it
       if (t.pending !== null) t.reply = reply
     } else {
@@ -277,5 +291,6 @@ export async function runAgainstLibrary (steps: string[], o: { same?: boolean, f
       },
     })
   }
+  await o.then?.(w)
   return out
 }
