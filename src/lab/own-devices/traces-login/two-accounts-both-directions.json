@@ -1,0 +1,683 @@
+{
+  "name": "two-accounts-both-directions",
+  "shows": "The named rest. Both devices write an identifier and log in: two accounts, each device in its own. After each learned from the other, each keeps its identifier and shows that there is a second one.",
+  "steps": [
+    {
+      "step": "S.start:T",
+      "after": {
+        "T": {
+          "holds": null,
+          "asked": false,
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": null,
+          "asked": false,
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "open": 1,
+          "accepted": []
+        },
+        "app": {
+          "accounts": [],
+          "sessions": {}
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "T.open",
+      "after": {
+        "T": {
+          "holds": null,
+          "asked": true,
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": null,
+          "asked": false,
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "open": 1,
+          "accepted": []
+        },
+        "app": {
+          "accounts": [],
+          "sessions": {}
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "T.confirm",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "asked": false,
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": null,
+          "asked": false,
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "open": 1,
+          "accepted": []
+        },
+        "app": {
+          "accounts": [],
+          "sessions": {}
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "T.note",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "asked": false,
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": null,
+          "asked": false,
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "open": 1,
+          "accepted": []
+        },
+        "app": {
+          "accounts": [],
+          "sessions": {}
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "T.send",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "asked": false,
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": null,
+          "asked": false,
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "wire": [
+          "T"
+        ],
+        "service": {
+          "open": 1,
+          "accepted": []
+        },
+        "app": {
+          "accounts": [],
+          "sessions": {}
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "S.receive:T",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "asked": false,
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": null,
+          "asked": false,
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "open": 0,
+          "accepted": [
+            "k1"
+          ]
+        },
+        "app": {
+          "accounts": [],
+          "sessions": {}
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "T.redeem",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "asked": false,
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": null,
+          "asked": false,
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "open": 0,
+          "accepted": [
+            "k1"
+          ]
+        },
+        "app": {
+          "accounts": [
+            "k1"
+          ],
+          "sessions": {
+            "T": "k1"
+          }
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "S.start:L",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "asked": false,
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": null,
+          "asked": false,
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "open": 1,
+          "accepted": [
+            "k1"
+          ]
+        },
+        "app": {
+          "accounts": [
+            "k1"
+          ],
+          "sessions": {
+            "T": "k1"
+          }
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "L.open",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "asked": false,
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": null,
+          "asked": true,
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "open": 1,
+          "accepted": [
+            "k1"
+          ]
+        },
+        "app": {
+          "accounts": [
+            "k1"
+          ],
+          "sessions": {
+            "T": "k1"
+          }
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "L.confirm",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "asked": false,
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": "k2",
+          "asked": false,
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "open": 1,
+          "accepted": [
+            "k1"
+          ]
+        },
+        "app": {
+          "accounts": [
+            "k1"
+          ],
+          "sessions": {
+            "T": "k1"
+          }
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "L.note",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "asked": false,
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": "k2",
+          "asked": false,
+          "entries": [
+            "L.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "open": 1,
+          "accepted": [
+            "k1"
+          ]
+        },
+        "app": {
+          "accounts": [
+            "k1"
+          ],
+          "sessions": {
+            "T": "k1"
+          }
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "L.send",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "asked": false,
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": "k2",
+          "asked": false,
+          "entries": [
+            "L.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "wire": [
+          "L"
+        ],
+        "service": {
+          "open": 1,
+          "accepted": [
+            "k1"
+          ]
+        },
+        "app": {
+          "accounts": [
+            "k1"
+          ],
+          "sessions": {
+            "T": "k1"
+          }
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "S.receive:L",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "asked": false,
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": "k2",
+          "asked": false,
+          "entries": [
+            "L.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "open": 0,
+          "accepted": [
+            "k1",
+            "k2"
+          ]
+        },
+        "app": {
+          "accounts": [
+            "k1"
+          ],
+          "sessions": {
+            "T": "k1"
+          }
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "L.redeem",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "asked": false,
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": "k2",
+          "asked": false,
+          "entries": [
+            "L.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "open": 0,
+          "accepted": [
+            "k1",
+            "k2"
+          ]
+        },
+        "app": {
+          "accounts": [
+            "k1",
+            "k2"
+          ],
+          "sessions": {
+            "T": "k1",
+            "L": "k2"
+          }
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "learn:T>L",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "asked": false,
+          "entries": [
+            "T.login"
+          ],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": "k2",
+          "asked": false,
+          "entries": [
+            "L.login",
+            "T.login"
+          ],
+          "open": [
+            "T.login"
+          ],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "open": 0,
+          "accepted": [
+            "k1",
+            "k2"
+          ]
+        },
+        "app": {
+          "accounts": [
+            "k1",
+            "k2"
+          ],
+          "sessions": {
+            "T": "k1",
+            "L": "k2"
+          }
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "learn:L>T",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "asked": false,
+          "entries": [
+            "L.login",
+            "T.login"
+          ],
+          "open": [
+            "L.login"
+          ],
+          "other": null
+        },
+        "L": {
+          "holds": "k2",
+          "asked": false,
+          "entries": [
+            "L.login",
+            "T.login"
+          ],
+          "open": [
+            "T.login"
+          ],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "open": 0,
+          "accepted": [
+            "k1",
+            "k2"
+          ]
+        },
+        "app": {
+          "accounts": [
+            "k1",
+            "k2"
+          ],
+          "sessions": {
+            "T": "k1",
+            "L": "k2"
+          }
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "L.apply:T.login",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "asked": false,
+          "entries": [
+            "L.login",
+            "T.login"
+          ],
+          "open": [
+            "L.login"
+          ],
+          "other": null
+        },
+        "L": {
+          "holds": "k2",
+          "asked": false,
+          "entries": [
+            "L.login",
+            "T.login"
+          ],
+          "open": [],
+          "other": "k1"
+        },
+        "wire": [],
+        "service": {
+          "open": 0,
+          "accepted": [
+            "k1",
+            "k2"
+          ]
+        },
+        "app": {
+          "accounts": [
+            "k1",
+            "k2"
+          ],
+          "sessions": {
+            "T": "k1",
+            "L": "k2"
+          }
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "T.apply:L.login",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "asked": false,
+          "entries": [
+            "L.login",
+            "T.login"
+          ],
+          "open": [],
+          "other": "k2"
+        },
+        "L": {
+          "holds": "k2",
+          "asked": false,
+          "entries": [
+            "L.login",
+            "T.login"
+          ],
+          "open": [],
+          "other": "k1"
+        },
+        "wire": [],
+        "service": {
+          "open": 0,
+          "accepted": [
+            "k1",
+            "k2"
+          ]
+        },
+        "app": {
+          "accounts": [
+            "k1",
+            "k2"
+          ],
+          "sessions": {
+            "T": "k1",
+            "L": "k2"
+          }
+        },
+        "hint": null
+      }
+    }
+  ]
+}

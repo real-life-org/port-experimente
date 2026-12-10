@@ -1,0 +1,217 @@
+{
+  "name": "lost-with-the-answer-on-its-way",
+  "shows": "The phone's answer is on its way when the phone is lost, and no entry reached the laptop. The service accepts an identifier that no device left holds.",
+  "steps": [
+    {
+      "step": "S.start:T",
+      "after": {
+        "T": {
+          "holds": null,
+          "asked": false,
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": null,
+          "asked": false,
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "open": 1,
+          "accepted": []
+        },
+        "app": {
+          "accounts": [],
+          "sessions": {}
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "T.open",
+      "after": {
+        "T": {
+          "holds": null,
+          "asked": true,
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": null,
+          "asked": false,
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "open": 1,
+          "accepted": []
+        },
+        "app": {
+          "accounts": [],
+          "sessions": {}
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "T.confirm",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "asked": false,
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": null,
+          "asked": false,
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "open": 1,
+          "accepted": []
+        },
+        "app": {
+          "accounts": [],
+          "sessions": {}
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "T.send",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "asked": false,
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": null,
+          "asked": false,
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "wire": [
+          "T"
+        ],
+        "service": {
+          "open": 1,
+          "accepted": []
+        },
+        "app": {
+          "accounts": [],
+          "sessions": {}
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "T.gone",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "asked": false,
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": null,
+          "asked": false,
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "wire": [
+          "T"
+        ],
+        "service": {
+          "open": 1,
+          "accepted": []
+        },
+        "app": {
+          "accounts": [],
+          "sessions": {}
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "S.receive:T",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "asked": false,
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": null,
+          "asked": false,
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "open": 0,
+          "accepted": [
+            "k1"
+          ]
+        },
+        "app": {
+          "accounts": [],
+          "sessions": {}
+        },
+        "hint": null
+      }
+    },
+    {
+      "step": "L.remove",
+      "after": {
+        "T": {
+          "holds": "k1",
+          "asked": false,
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "L": {
+          "holds": null,
+          "asked": false,
+          "entries": [],
+          "open": [],
+          "other": null
+        },
+        "wire": [],
+        "service": {
+          "open": 0,
+          "accepted": [
+            "k1"
+          ]
+        },
+        "app": {
+          "accounts": [],
+          "sessions": {}
+        },
+        "hint": "never"
+      }
+    }
+  ]
+}
