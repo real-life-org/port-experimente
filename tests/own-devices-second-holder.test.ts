@@ -45,7 +45,7 @@ describe('a second holder over the same seed', () => {
     expect([Object.values(got).filter((m) => !m.open).length, Object.values(got).filter((m) => m.open).length]).toEqual([7, 8])
     expect(all((name, m) => MODES.filter((mode) => m.facts[mode].unsettled || m.facts[mode].lost.length > 0).map((mode) => `${name}: ${mode}`))).toEqual([])
   })
-  test('the laptop alone, the phone off, in these fifteen: no delivery is refused, and the friend shows and still holds what it does with one device', () => {
+  test('the laptop alone, the phone off, in these fifteen: no delivery is refused, and the friend shows what it does with one device and holds as many things to send', () => {
     expect(all((name, m) => (m.facts.alone.atFriend.some((x) => x.includes(': refused')) || m.facts.alone.refusedOfFriend.length > 0 || !m.friend.alone.shows || !m.friend.alone.owes ? [name] : []))).toEqual([])
   })
   test('in every run the friend shows what it shows with one device (contacts with verification, trust and name; groups with phase and the numbers of members and of pending; the number of relationships; the inbox; the kinds of open questions)', () => {
@@ -58,14 +58,26 @@ describe('a second holder over the same seed', () => {
     const m = got['an invitation issued and not yet given to the carrier; the friend accepts']!
     expect([m.rows.one['taken by the person\'s devices']!.includes('the friend holds 1 invitation(s)'), m.rows.both['taken by the person\'s devices']!.includes('the friend holds 2 invitation(s)')]).toEqual([true, true])
   })
-  test('an acknowledgement of either device is taken by the friend in every run, as new or as known; the only kind of which the laptop sends the phone\'s very envelope is an acknowledgement', () => {
+  test('to an acknowledgement of either device the friend answers new or known in every run, never a refusal; the only kind of which the laptop sends the phone\'s very envelope is an acknowledgement', () => {
     expect(all((_n, m) => MODES.flatMap((mode) => m.facts[mode].atFriend.filter((x) => x.includes(' delivery-ack/') && x.includes(': refused'))))).toEqual([])
     expect(all((_n, m) => MODES.flatMap((mode) => m.facts[mode].same))).toEqual(['delivery-ack/0.1'])
     // an acknowledgement of the laptop's own making occurs and is taken too
     expect(all((_n, m) => m.facts.both.atFriend.filter((x) => x.startsWith('laptop delivery-ack/0.1 (own)')))).toEqual(['laptop delivery-ack/0.1 (own): duplicate-known', 'laptop delivery-ack/0.1 (own): unique'])
   })
-  test('both get every envelope: of six kinds the friend takes the document of the device that comes first and refuses the other one\'s, whichever device that is', () => {
+  test('both get every envelope: where both devices produce one of six kinds for one cause, the friend takes the one of the device served first and refuses the other one\'s, whichever device that is', () => {
     expect([refusedAtFriend('both', 'laptop'), refusedAtFriend('both', 'phone'), refusedAtFriend('both-L', 'phone'), refusedAtFriend('both-L', 'laptop')]).toEqual([SIX, [], SIX, []])
+    // both verdicts, per kind and scenario: where the second device's is refused, the first device's was taken as new
+    for (const [mode, first, second] of [['both', 'phone', 'laptop'], ['both-L', 'laptop', 'phone']] as const) {
+      for (const [name, m] of Object.entries(got)) for (const kind of SIX) {
+        const of = (who: string): string[] => m.facts[mode].atFriend.filter((x) => x.startsWith(`${who} ${kind}`)).map((x) => x.slice(x.indexOf(': ') + 2))
+        if (!of(second).some((v) => v.startsWith('refused'))) continue
+        expect([name, mode, kind, of(first)]).toEqual([name, mode, kind, ['unique']])
+      }
+    }
+    // a profile, an invitation and a welcome are taken from both devices
+    for (const kind of ['profile/0.1', 'membership-invite/0.2', 'x-membership-welcome/0.1']) for (const mode of ['both', 'both-L'] as const) {
+      expect([kind, mode, all((_n, m) => m.facts[mode].atFriend.filter((x) => x.includes(` ${kind}`) && x.includes(': refused')))]).toEqual([kind, mode, []])
+    }
     const why = all((_n, m) => m.facts.both.atFriend.filter((x) => x.includes(': refused')).map((x) => x.replace(/^laptop (\S+) \(own\): refused: /, '$1: ')))
     expect(why).toEqual(['anchor-mapping/0.3: validation-failed RLTP-TRU-6270', 'continuity-probe/0.1: validation-failed RLTP-TRU-6700', 'group-star/0.1: validation-failed RLTP-TRU-5150',
       'membership-prelude-reply/0.1: validation-failed RLTP-MT-3965', 'star/0.2: validation-failed RLTP-TRU-5150', 'x-access-page/0.1: validation-failed'])

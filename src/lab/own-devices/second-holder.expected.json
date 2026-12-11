@@ -95,7 +95,7 @@
           "delivery-ack/0.1"
         ],
         "atFriend": [
-          "laptop delivery-ack/0.1 (own): duplicate-known"
+          "laptop delivery-ack/0.1: duplicate-known"
         ],
         "refusedOfFriend": [],
         "repeated": [],
@@ -284,8 +284,8 @@
           "delivery-ack/0.1"
         ],
         "atFriend": [
-          "laptop delivery-ack/0.1 (own): duplicate-known",
-          "laptop delivery-ack/0.1 (own): unique"
+          "laptop delivery-ack/0.1: duplicate-known",
+          "laptop delivery-ack/0.1: unique"
         ],
         "refusedOfFriend": [],
         "repeated": [],
@@ -494,9 +494,9 @@
           "star/0.2"
         ],
         "atFriend": [
-          "laptop delivery-ack/0.1 (own): duplicate-known",
-          "laptop delivery-ack/0.1 (own): unique",
-          "laptop star/0.2 (own): unique"
+          "laptop delivery-ack/0.1: duplicate-known",
+          "laptop delivery-ack/0.1: unique",
+          "laptop star/0.2: unique"
         ],
         "refusedOfFriend": [],
         "repeated": [],
@@ -728,8 +728,8 @@
           "delivery-ack/0.1"
         ],
         "atFriend": [
-          "laptop delivery-ack/0.1 (own): duplicate-known",
-          "laptop delivery-ack/0.1 (own): unique"
+          "laptop delivery-ack/0.1: duplicate-known",
+          "laptop delivery-ack/0.1: unique"
         ],
         "refusedOfFriend": [],
         "repeated": [],
@@ -944,12 +944,12 @@
           "x-access-sync/0.1"
         ],
         "atFriend": [
-          "laptop delivery-ack/0.1 (own): duplicate-known",
-          "laptop delivery-ack/0.1 (own): unique",
-          "laptop group-star/0.1 (own): unique",
-          "laptop membership-accept/0.2 (own): unique",
-          "laptop membership-prelude-reply/0.1 (own): unique",
-          "laptop x-access-sync/0.1 (own): unique"
+          "laptop delivery-ack/0.1: duplicate-known",
+          "laptop delivery-ack/0.1: unique",
+          "laptop group-star/0.1: unique",
+          "laptop membership-accept/0.2: unique",
+          "laptop membership-prelude-reply/0.1: unique",
+          "laptop x-access-sync/0.1: unique"
         ],
         "refusedOfFriend": [],
         "repeated": [],
@@ -1205,9 +1205,9 @@
           "x-access-page/0.1"
         ],
         "atFriend": [
-          "laptop delivery-ack/0.1 (own): duplicate-known",
-          "laptop delivery-ack/0.1 (own): unique",
-          "laptop x-access-page/0.1 (own): unique"
+          "laptop delivery-ack/0.1: duplicate-known",
+          "laptop delivery-ack/0.1: unique",
+          "laptop x-access-page/0.1: unique"
         ],
         "refusedOfFriend": [],
         "repeated": [],
@@ -1437,8 +1437,8 @@
           "message/0.1"
         ],
         "atFriend": [
-          "laptop delivery-ack/0.1 (own): duplicate-known",
-          "laptop message/0.1 (own): unique"
+          "laptop delivery-ack/0.1: duplicate-known",
+          "laptop message/0.1: unique"
         ],
         "refusedOfFriend": [],
         "repeated": [],
@@ -1638,8 +1638,8 @@
           "message/0.1"
         ],
         "atFriend": [
-          "laptop delivery-ack/0.1 (own): duplicate-known",
-          "laptop message/0.1 (own): unique"
+          "laptop delivery-ack/0.1: duplicate-known",
+          "laptop message/0.1: unique"
         ],
         "refusedOfFriend": [],
         "repeated": [],
@@ -1848,8 +1848,8 @@
           "delivery-ack/0.1"
         ],
         "atFriend": [
-          "laptop delivery-ack/0.1 (own): duplicate-known",
-          "laptop delivery-ack/0.1 (own): unique"
+          "laptop delivery-ack/0.1: duplicate-known",
+          "laptop delivery-ack/0.1: unique"
         ],
         "refusedOfFriend": [],
         "repeated": [],
@@ -2044,9 +2044,9 @@
           "delivery-ack/0.1"
         ],
         "atFriend": [
-          "laptop anchor-mapping/0.3 (own): unique",
-          "laptop delivery-ack/0.1 (own): duplicate-known",
-          "laptop delivery-ack/0.1 (own): unique"
+          "laptop anchor-mapping/0.3: unique",
+          "laptop delivery-ack/0.1: duplicate-known",
+          "laptop delivery-ack/0.1: unique"
         ],
         "refusedOfFriend": [],
         "repeated": [],
@@ -2293,9 +2293,9 @@
           "delivery-ack/0.1"
         ],
         "atFriend": [
-          "laptop anchor-mapping/0.3 (own): unique",
-          "laptop delivery-ack/0.1 (own): duplicate-known",
-          "laptop delivery-ack/0.1 (own): unique"
+          "laptop anchor-mapping/0.3: unique",
+          "laptop delivery-ack/0.1: duplicate-known",
+          "laptop delivery-ack/0.1: unique"
         ],
         "refusedOfFriend": [],
         "repeated": [],
@@ -2541,8 +2541,8 @@
           "profile/0.1"
         ],
         "atFriend": [
-          "laptop delivery-ack/0.1 (own): duplicate-known",
-          "laptop profile/0.1 (own): unique"
+          "laptop delivery-ack/0.1: duplicate-known",
+          "laptop profile/0.1: unique"
         ],
         "refusedOfFriend": [],
         "repeated": [],
@@ -2781,13 +2781,13 @@
           "x-membership-welcome/0.1"
         ],
         "atFriend": [
-          "laptop delivery-ack/0.1 (own): duplicate-known",
-          "laptop delivery-ack/0.1 (own): unique",
-          "laptop group-star/0.1 (own): unique",
-          "laptop membership-invite/0.2 (own): unique",
-          "laptop membership-prelude-request/0.1 (own): unique",
-          "laptop x-access-page/0.1 (own): unique",
-          "laptop x-membership-welcome/0.1 (own): unique"
+          "laptop delivery-ack/0.1: duplicate-known",
+          "laptop delivery-ack/0.1: unique",
+          "laptop group-star/0.1: unique",
+          "laptop membership-invite/0.2: unique",
+          "laptop membership-prelude-request/0.1: unique",
+          "laptop x-access-page/0.1: unique",
+          "laptop x-membership-welcome/0.1: unique"
         ],
         "refusedOfFriend": [],
         "repeated": [],
@@ -3089,11 +3089,11 @@
           "x-access-sync/0.1"
         ],
         "atFriend": [
-          "laptop delivery-ack/0.1 (own): duplicate-known",
-          "laptop delivery-ack/0.1 (own): unique",
-          "laptop group-star/0.1 (own): unique",
-          "laptop membership-accept/0.2 (own): unique",
-          "laptop x-access-sync/0.1 (own): unique"
+          "laptop delivery-ack/0.1: duplicate-known",
+          "laptop delivery-ack/0.1: unique",
+          "laptop group-star/0.1: unique",
+          "laptop membership-accept/0.2: unique",
+          "laptop x-access-sync/0.1: unique"
         ],
         "refusedOfFriend": [],
         "repeated": [],
@@ -3325,12 +3325,12 @@
           "star/0.2"
         ],
         "atFriend": [
-          "laptop continuity-probe/0.1 (own): unique",
-          "laptop delivery-ack/0.1 (own): duplicate-known",
-          "laptop delivery-ack/0.1 (own): unique",
-          "laptop encounter-credential-delivery/0.1 (own): unique",
-          "laptop group-star/0.1 (own): unique",
-          "laptop star/0.2 (own): unique"
+          "laptop continuity-probe/0.1: unique",
+          "laptop delivery-ack/0.1: duplicate-known",
+          "laptop delivery-ack/0.1: unique",
+          "laptop encounter-credential-delivery/0.1: unique",
+          "laptop group-star/0.1: unique",
+          "laptop star/0.2: unique"
         ],
         "refusedOfFriend": [],
         "repeated": [],
@@ -3445,12 +3445,12 @@
           "star/0.2"
         ],
         "atFriend": [
-          "laptop continuity-probe/0.1 (own): unique",
-          "laptop delivery-ack/0.1 (own): duplicate-known",
-          "laptop delivery-ack/0.1 (own): unique",
-          "laptop encounter-credential-delivery/0.1 (own): unique",
-          "laptop group-star/0.1 (own): unique",
-          "laptop star/0.2 (own): unique"
+          "laptop continuity-probe/0.1: unique",
+          "laptop delivery-ack/0.1: duplicate-known",
+          "laptop delivery-ack/0.1: unique",
+          "laptop encounter-credential-delivery/0.1: unique",
+          "laptop group-star/0.1: unique",
+          "laptop star/0.2: unique"
         ],
         "refusedOfFriend": [],
         "repeated": [],

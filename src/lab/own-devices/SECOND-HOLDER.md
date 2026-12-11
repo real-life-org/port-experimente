@@ -44,17 +44,20 @@ The carrier is a stand-in. What a real one does lies between these runs: it
 hands an envelope to whoever asks first, and to the other device too unless
 the first acknowledged it.
 
-Every delivery is kept by itself: who sent which document to whom, on which
-day, and what the receiver made of it (taken as new, taken as known,
-refused and why). Of every document of the laptop the run says whether its
-envelope is, byte for byte, one the phone sent. Two envelopes that differ
-can carry the same document; the receiver then says "known".
+During a run every delivery is kept by itself: who sent which document to
+whom, on which day, and what the receiver made of it (taken as new, taken
+as known, refused and why). The stored data is condensed: per sender and
+kind the verdicts that occurred, without their order; that a refused
+document answers the sister's is read from receiver and kind. Of a document
+of the laptop the run says whether its envelope is, byte for byte, one the
+phone sent in that run. Two envelopes that differ can carry the same
+document; the receiver then says "known".
 
 At the end, two things about the friend are compared with the run with one
 device: what it shows (contacts with verification, trust and name; groups
 with their phase and the numbers of members and of pending; the number of
-relationships; the inbox; the kinds of open questions) and how many things
-it still holds to send. Not compared: revisions, counters, who the members
+relationships; the inbox; the kinds of open questions) and the number of
+things it still holds to send (duties and outbox entries). Not compared: revisions, counters, who the members
 are, what it holds as evidence.
 
 ## What it shows
@@ -62,7 +65,7 @@ are, what it holds as evidence.
 Each statement is a test, and is said of these fifteen scenarios.
 
 **The laptop alone.** With the phone off, no delivery is refused, and the
-friend shows and holds what it does with one device: the laptop delivers
+friend shows what it does with one device and holds as many things to send: the laptop delivers
 what the phone had in its hand, answers, accepts and confirms.
 
 **What the friend shows is the same in every run.** What it holds is not:
@@ -70,16 +73,21 @@ where both devices issued an invitation and both get every envelope, the
 friend held two invitations, accepted twice, and is left with another
 number of things to send. It is one member of one group.
 
-**Acknowledgements.** An acknowledgement of either device is taken by the
-friend in every run, as new or as known. An acknowledgement the phone had
+**Acknowledgements.** To an acknowledgement of either device the friend
+answers "new" or "known" in every run, never a refusal. Which document an
+acknowledgement confirms, and what the friend then holds of that document,
+is not followed. An acknowledgement the phone had
 produced before the copy leaves the laptop as the phone's very envelope; for
 a document both devices took after the copy, the laptop produces one of its
 own. Nothing else of the laptop is ever the phone's very envelope.
 
-**Both get every envelope: the second one is refused, whichever device it
-is.** Of six kinds the friend takes the document of the device that comes
-first and refuses the other one's. With the phone first the laptop's are
-refused, with the laptop first the phone's.
+**Both get every envelope: where both devices produce one document each
+for one cause, of six kinds the friend takes the one of the device served
+first and refuses the other one's**, whichever device that is. With the
+phone first the laptop's are refused, with the laptop first the phone's.
+This is said of the conflicts seen in these scenarios, not as a rule per
+kind of document: after its refused continuity probe a device's next probe
+is taken.
 
 | Kind | The second device's document at the friend | In the five days after |
 |---|---|---|
@@ -90,7 +98,7 @@ refused, with the laptop first the phone's.
 | `x-access-page` (a page of a group's log) | refused | sent again every day |
 | `continuity-probe` | refused, RLTP-TRU-6700 | |
 
-A profile, an invitation and a welcome of the second device are taken.
+A profile, an invitation and a welcome are taken from both devices.
 
 **Both get every envelope: a device refuses the friend's answer to its
 sister's document**, in either order: the laptop an acknowledgement, a page
@@ -115,11 +123,11 @@ under "What this does not show" can add to it.
 
 Measured:
 
-- Its acknowledgement does no harm at the friend in any run.
-- Whatever else both devices produce for one cause, the friend takes one
-  and refuses the other, and the refused device repeats it daily. Which of
-  the two is refused is decided by the order of arrival, not by which
-  device is the phone.
+- To its acknowledgement the friend never answers with a refusal.
+- Where both devices produced one of the six kinds for one cause, the
+  friend took one and refused the other, and the refused device repeated
+  five of them daily. Which of the two was refused followed the order of
+  arrival, not which device is the phone.
 - What the carrier brings does not make the two devices agree: with every
   envelope to both, a device refuses the answers to its sister's documents;
   with one device picking up, the other hears nothing.

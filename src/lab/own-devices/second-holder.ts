@@ -7,7 +7,7 @@
 //
 // Every scenario brings the phone (T) to a state, quiet or with something
 // open, copies it to the laptop (L), lets something happen, and observes
-// for five days. It runs three times:
+// for five days. It runs six times:
 //
 //   one       no laptop: what one device does (the measure)
 //   alone     the laptop runs and the phone is off: the copy acts for the person
@@ -20,10 +20,13 @@
 // hands an envelope to whoever asks first, and to the other one too unless
 // the first acknowledged it.
 //
-// Every delivery is kept by itself: who sent which document to whom, on
-// which day, and what the receiver made of it (taken as new, taken as
-// known, refused and why). Of a document of the laptop the run says whether
-// its envelope is, byte for byte, one the phone sent. What the friend (B)
+// During a run every delivery is kept by itself: who sent which document to
+// whom, on which day, and what the receiver made of it (taken as new, taken
+// as known, refused and why). What is stored is condensed: per sender and
+// kind the verdicts that occurred, without their order. Of a document of
+// the laptop the run says whether its envelope is, byte for byte, one the
+// phone sent in that run (`own`: no such envelope of the phone was seen;
+// with the phone off there is none to compare with, and nothing is said). What the friend (B)
 // shows in the end and what the friend still holds to send are compared
 // with the run with one device.
 import { at, clk, copyOf, ev, met, mk, ok, short, tick, type Person } from './fixture'
@@ -210,8 +213,8 @@ const CARD = 'a card shown; a stranger scans it; the person confirms on one devi
 
 /** What a run says, read from its deliveries. `X Y` is a document of kind Y sent by X. */
 export type Facts = {
-  /** the kinds of which the laptop sent an envelope that is, byte for byte, one the phone sent; and those of which
-   *  it sent an envelope of its own */
+  /** the kinds of which the laptop sent an envelope that is, byte for byte, one the phone sent in this run; and
+   *  those of which it sent one that is none of the phone's in this run */
   same: string[], own: string[]
   /** what the friend made of every document of the person: `laptop star/0.2 (own): refused: … RLTP-TRU-5150` */
   atFriend: string[]
@@ -227,7 +230,8 @@ function facts (now: Log, days: Log[]): Facts {
   const logs = [now, ...days]
   const phone = new Set(logs.flatMap((l) => l.sent).filter((x) => x.who === 'phone').map((x) => x.bytes))
   const laptop = logs.flatMap((l) => l.sent).filter((x) => x.who === 'laptop')
-  const kind = (d: { from: string, bytes: string }): string => (d.from === 'laptop' ? (phone.has(d.bytes) ? ' (the phone\'s very envelope)' : ' (own)') : '')
+  // (said only where the phone sent something to compare with)
+  const kind = (d: { from: string, bytes: string }): string => (d.from === 'laptop' && phone.size > 0 ? (phone.has(d.bytes) ? ' (the phone\'s very envelope)' : ' (own)') : '')
   return {
     same: uniq(laptop.filter((x) => phone.has(x.bytes)).map((x) => x.type)),
     own: uniq(laptop.filter((x) => !phone.has(x.bytes)).map((x) => x.type)),
