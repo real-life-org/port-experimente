@@ -68,8 +68,7 @@ const RELAYS = [{ kind: 'tsp-mediator', address: 'did:web:mediator.example' }]
  *  says (R9: by their record anchors). The drawings are tried in a fixed order; the first that gives the rank is the run. */
 export async function runOnLibrary (t: Trace, ceremony: Ceremony = 'shared-connect', rounds = 12): Promise<LibRun> {
   // the rank of the tuples the trace opens on both sides: only those get anchors
-  const opens = (p: string): string[] => t.steps.flatMap((s) => ('open' in s && s.on[0] === p ? [s.open] : []))
-  const wanted = (t.setup.rank ?? t.setup.tuples).filter((x) => opens('a').includes(x) && opens('b').includes(x))
+  const wanted = ranked(t)
   // nothing is replayed where the run cannot take the trace
   if (unsupported(t) !== undefined) return (await runOnce(t, ceremony, 1, rounds)).run
   for (let draw = 1; draw <= 200; draw++) {
@@ -105,6 +104,13 @@ function actingOn (t: Trace): Record<Person, Device> {
   return { a: [...acting.a][0] ?? 'a1', b: [...acting.b][0] ?? 'b1' }
 }
 
+/** The tuples whose rank a drawing has to meet, in that rank: those the trace opens on both sides. Only they get anchors
+ *  in the library; a tuple the setup names and nobody opens, or one side opens alone, has no rank to meet. */
+function ranked (t: Trace): string[] {
+  const opens = (p: string): string[] => t.steps.flatMap((s) => ('open' in s && s.on[0] === p ? [s.open] : []))
+  return (t.setup.rank ?? t.setup.tuples).filter((x) => opens('a').includes(x) && opens('b').includes(x))
+}
+
 /** Why a trace cannot run against the library, or undefined. Decided before anything is replayed, from the setup and
  *  from every step the trace takes: the same setup allows schedules this run can take and schedules it cannot. */
 export function unsupported (t: Trace): string | undefined {
@@ -116,7 +122,8 @@ export function unsupported (t: Trace): string | undefined {
   for (const s of t.steps) if (!('sync' in s) && 'on' in s) devices[s.on[0] as Person].add(s.on)
   if (devices.a.size > 1 || devices.b.size > 1) return 'a person acts on two devices; the library has one device per holder'
   // measured once by hand (RECOGNITION.md), not pinned: it would take minutes of every test run
-  if (t.setup.tuples.length > 3) return 'four tuples: a drawing under which the tuples the library makes rank as the trace says comes up once in 24, and each try runs the whole trace'
+  // the cost is in the tuples that must come out in the trace's rank: those both people open, not those the setup names
+  if (ranked(t).length > 3) return 'four tuples: a drawing under which the tuples the library makes rank as the trace says comes up once in 24, and each try runs the whole trace'
   return undefined
 }
 
