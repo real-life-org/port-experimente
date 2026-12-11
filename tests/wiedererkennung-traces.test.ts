@@ -159,3 +159,54 @@ test('an event reports an effect exactly when it changes the state', () => {
     }
   }
 })
+
+// Without a sign of life the two people can rest with different heads; the first sending after one ends it.
+test('heads-apart-until-a-sign-of-life: different heads while both rest, the same from the step that verifies the woken mapping', () => {
+  const t = traces.find((x) => x.name === 'heads-apart-until-a-sign-of-life') as Trace, r = rule(t.setup)
+  const heads = (n: number): string[][] => { const s = replay(t.setup, t.steps.slice(0, n) as Event[]).state; return [r.heads(s.devices.a1, s.people.a.acknowledged), r.heads(s.devices.b1, s.people.b.acknowledged)] }
+  const wake = t.steps.findIndex((s) => 'wake' in s)
+  const rested = replay(t.setup, t.steps.slice(0, wake) as Event[]).state
+  expect([...r.events(rested, false)].filter((e) => r.apply(rested, e).effect)).toEqual([])   // at rest before the sign of life
+  expect(heads(wake)).toEqual([['x'], ['p']])
+  expect(t.steps[wake + 1]).toMatchObject({ fetchMapping: 'p+x', on: 'a1' })
+  expect(heads(wake + 2)).toEqual([['p'], ['p']])
+  expect(t.expect.heads).toEqual({ a: ['p'], b: ['p'] })
+})
+
+// A probe that has just arrived brings a lapsed pair back; the same probe kept and read again would not.
+test('lapsed-and-a-new-probe: the pair comes back at the step that fetches the new probe', () => {
+  const t = traces.find((x) => x.name === 'lapsed-and-a-new-probe') as Trace
+  const i = t.steps.findIndex((s) => 'fetchProbe' in s && s.on === 'a1')
+  expect((t.steps[i - 1] as Trace['steps'][number]).after.stillOwed.a).toEqual([])
+  expect((t.steps[i] as Trace['steps'][number]).after.stillOwed.a).toEqual(['p+x'])
+  expect(t.expect.relationships.a1).toEqual([['p', 'x']])
+  // read again, with no probe arriving: closed
+  const r = rule(t.setup), before = replay(t.setup, t.steps.slice(0, 3) as Event[]).state
+  expect(before.people.a.lapsed).toEqual(['p+x'])
+  expect(r.outstanding(before, 'a')).toEqual([])
+})
+
+// What a sign of life permits is one sending of a resting pair. When the pair comes back another way, that permission
+// is void: the next time the time passes, the pair rests and is not sent.
+test('a lapsed pair woken, then brought back by a new probe: after the time passes again it is not sent', () => {
+  const t = traces.find((x) => x.name === 'lapsed-and-a-new-probe') as Trace, r = rule(t.setup)
+  let s = start(t.setup)
+  for (const e of [{ upgrade: 'a' }, { fetchMapping: 'p+x', on: 'b1' }, { tick: 'a' }, { wake: 'p+x', of: 'a' }, { upgrade: 'b' }, { fetchProbe: 'x', on: 'a1' }] as Event[]) s = r.apply(s, e).state
+  expect([s.people.a.lapsed, s.people.a.awake, r.outstanding(s, 'a')]).toEqual([[], [], ['p+x']])
+  const later = r.apply(s, { tick: 'a' }).state
+  expect([later.people.a.lapsed, later.people.a.awake, r.outstanding(later, 'a')]).toEqual([['p+x'], [], []])
+  expect(r.possible(later, { tick: 'a' })).toBe(false)
+  // and a sign of life then gives one sending again
+  expect(r.outstanding(r.apply(later, { wake: 'p+x', of: 'a' }).state, 'a')).toEqual(['p+x'])
+})
+
+// A resting pair comes back when the counterpart's mapping over it is verified: the own mapping is owed from that
+// step, with no sign of life in between.
+test('heads-apart-until-a-sign-of-life: the person that verifies owes its own resting mapping from that step', () => {
+  const t = traces.find((x) => x.name === 'heads-apart-until-a-sign-of-life') as Trace
+  const i = t.steps.findIndex((s) => 'fetchMapping' in s && s.on === 'a1')
+  expect((t.steps[i - 1] as Trace['steps'][number]).after.stillOwed.a).toEqual([])
+  expect((t.steps[i] as Trace['steps'][number]).after.stillOwed.a).toEqual(['p+x'])
+  expect(t.steps.filter((s) => 'wake' in s).length).toBe(1)
+  expect(t.expect.closed).toEqual({ a: { dormant: [], lapsed: [] }, b: { dormant: [], lapsed: [] } })
+})
