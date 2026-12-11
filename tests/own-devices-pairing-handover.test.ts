@@ -4,7 +4,7 @@
 // what stands on each device after every step.
 import { createHash } from 'node:crypto'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { CODE_LIFE_MS, Giver, Taker, bundleProblem, comparison, giverDisk, readCodeText, takerDisk, type Bound, type Bundle, type Clock, type Sealed } from '../src/lab/own-devices/pairing'
+import { CODE_LIFE_MS, PACKAGE_MAX, Giver, Taker, bundleProblem, comparison, giverDisk, readCodeText, takerDisk, type Bound, type Bundle, type Clock, type Sealed } from '../src/lab/own-devices/pairing'
 
 const NOW = Date.parse('2026-12-11T10:00:00Z')
 const at = (t: number): Clock => () => t
@@ -84,15 +84,44 @@ describe('pairing, the hand-over: one attempt, one package', () => {
     await p.L.take(first.sealed, now)
     expect((await p.L.asks())!.as).toBe('Ada')
   })
-  test('two packings at once give one package: the second finds the first one\'s and leaves it', async () => {
-    const p = pair(), r = await released(p)
-    p.T.admit(r.id)
-    const [x, y] = await Promise.all([p.T.pack(r.id, async () => bundle('c2VlZC1B', 'one')), p.T.pack(r.id, async () => bundle('c2VlZC1B', 'two'))])
-    expect([x, y, p.tDisk.writes]).toEqual(['packed', 'packed', 5])
-    const sealed = (p.T.send(r.id, now) as { sealed: Sealed }).sealed
-    expect((p.T.send(r.id, now) as { sealed: Sealed }).sealed).toEqual(sealed)
-    await p.L.take(sealed, now)
-    expect((await p.L.asks())!.as).toBe('one')
+  test('two packings at once give one package, the one that stood first, whichever of the two that is: the other finds it and leaves it, and every later packing and sending gives it', async () => {
+    for (const firstDone of ['one', 'two'] as const) {
+      const p = pair(), r = await released(p)
+      p.T.admit(r.id)
+      // both are under way before either reading is given; the readings are given in the order under test
+      const give: Record<string, () => void> = {}
+      const reading = (as: string) => () => new Promise<Bundle>((ok) => { give[as] = () => ok(bundle('c2VlZC1B', as)) })
+      const packing = { one: p.T.pack(r.id, reading('one')), two: p.T.pack(r.id, reading('two')) }
+      const later = firstDone === 'one' ? 'two' : 'one'
+      give[firstDone]!()
+      expect([firstDone, await packing[firstDone], p.tDisk.writes]).toEqual([firstDone, 'packed', 5])
+      const sealed = (p.T.send(r.id, now) as { sealed: Sealed }).sealed
+      give[later]!()
+      expect([firstDone, await packing[later], await p.T.pack(r.id, async () => bundle('c2VlZC1B', 'three')), p.tDisk.writes]).toEqual([firstDone, 'packed', 'packed', 6])
+      expect((p.T.send(r.id, now) as { sealed: Sealed }).sealed).toEqual(sealed)
+      await p.L.take(sealed, now)
+      expect((await p.L.asks())!.as).toBe(firstDone)
+    }
+  })
+  test('two greetings at once bind the device once, to the one that stood first, whichever that is: both answers carry that key under the device\'s signature, and only that phone is bound', async () => {
+    for (const firstDone of ['a', 'b'] as const) {
+      const p = pair(), e = pair(), text = await shownBy(p.L)
+      const phones = { a: p.T, b: e.T }, ids = { a: (await p.T.scan(text, now, true)).id!, b: (await e.T.scan(text, now, true)).id! }
+      const later = firstDone === 'a' ? 'b' : 'a', laterKey = phones[later].greet(ids[later])!.key
+      // the signing for the later one's key waits until the first greeting stands
+      let open: () => void = () => {}
+      const gate = new Promise<void>((ok) => { open = ok })
+      const sign = globalThis.crypto.subtle.sign.bind(globalThis.crypto.subtle)
+      vi.spyOn(globalThis.crypto.subtle, 'sign').mockImplementation(async (...args: Parameters<typeof sign>) => { if (new TextDecoder().decode(args[2] as Uint8Array).endsWith(laterKey)) await gate; return sign(...args) })
+      const hearing = { a: p.L.hear(phones.a.greet(ids.a), now), b: p.L.hear(phones.b.greet(ids.b), now) }
+      const first = await hearing[firstDone] as { outcome: string, answer: Bound }
+      open()
+      const second = await hearing[later] as { outcome: string, answer: Bound }
+      vi.restoreAllMocks()
+      const firstKey = phones[firstDone].greet(ids[firstDone])!.key
+      expect([firstDone, first.outcome, first.answer.key, second.outcome, second.answer?.key, p.lDisk.writes]).toEqual([firstDone, 'heard', firstKey, 'another', firstKey, 2])
+      expect([(await phones[firstDone].bound(second.answer, now)).outcome, (await phones[later].bound(second.answer, now)).outcome, (await phones[later].bound(first.answer, now)).outcome]).toEqual(['bound', 'another-phone', 'another-phone'])
+    }
   })
   test('what is packed is the phone\'s own copy of one reading: changing what was read, while the packing waits, changes nothing', async () => {
     const p = pair(), r = await released(p), b = bundle()
@@ -143,11 +172,34 @@ describe('pairing, the hand-over: one attempt, one package', () => {
       await q.L.take((q.T.send(s.id, now) as { sealed: Sealed }).sealed, now); q.L.confirm()
       expect([what, q.L.bundle()]).toStrictEqual([what, { ...bundle(), app: copy }])
     }
+    // a gap and a name in one array, which count like an array without either: no bundle, and nothing of it handed over
+    const both: unknown[] & { extra?: number } = [1, 2, 3]; delete both[1]; both.extra = 1
+    for (const b of [{ ...bundle(), app: both }, { ...bundle(), state: { deep: [both] } }]) {
+      const q = pair(), s = await released(q)
+      q.T.admit(s.id)
+      expect([bundleProblem(b) !== null, await q.T.pack(s.id, async () => b), q.T.send(s.id, now).outcome, q.T.shows()[s.id]]).toEqual([true, 'not-a-bundle', 'not-packed', 'prepared'])
+      // the attempt is open for another packing
+      expect([await q.T.pack(s.id, async () => bundle()), q.T.send(s.id, now).outcome]).toEqual(['packed', 'sent'])
+    }
     let deep: unknown = 1
     for (let i = 0; i < 5000; i++) deep = [deep]
     expect(bundleProblem({ ...bundle(), app: deep })).not.toBe(null)
     expect(bundleProblem({ ...bundle(), get app (): unknown { throw new Error('getter') } })).not.toBe(null)
   })
+  test('a package the new device would not take for its size is not packed: the largest that fits is packed and taken as it was, one character more is too large and leaves the attempt to be packed again', async () => {
+    // sealed content of n bytes travels as ceil((n + 16) * 4 / 3) characters; the bundle's text without `app` is measured
+    const frame = JSON.stringify({ ...bundle(), app: '', id: 'x'.repeat(16) }).length
+    const fits = Math.floor(PACKAGE_MAX * 3 / 4) - 16 - frame
+    const p = pair(), r = await released(p)
+    expect(r.id.length).toBe(16)
+    p.T.admit(r.id)
+    expect([await p.T.pack(r.id, async () => ({ ...bundle(), app: 'x'.repeat(fits + 1) })), p.T.send(r.id, now).outcome, p.T.shows()[r.id]]).toEqual(['too-large', 'not-packed', 'prepared'])
+    expect(await p.T.pack(r.id, async () => ({ ...bundle(), app: 'x'.repeat(fits) }))).toBe('packed')
+    const sealed = (p.T.send(r.id, now) as { sealed: Sealed }).sealed
+    expect([sealed.ct.length, (await p.L.take(sealed, now)).outcome]).toEqual([PACKAGE_MAX, 'taken'])
+    p.L.confirm()
+    expect((p.L.bundle()!.app as string).length).toBe(fits)
+  }, 120_000)
   test('an attempt forgotten and its code scanned again is a new attempt: a step that waited through that writes nothing into it', async () => {
     const p = pair(), r = await released(p)
     p.T.admit(r.id)

@@ -117,12 +117,22 @@ opened is not taken.
 for it. That the package was opened and the human said yes follows from how
 an honest new device goes, not from the proof.
 
-**What is packed is what arrives.** A bundle is seven members holding
-nothing that JSON would change: no number that is not finite, no minus
-zero, no gap in an array, nothing that is not a plain object, an array, a
-string, a number, true, false or null. The same rule judges it on both
-devices. The phone judges its own copy of one reading, and that copy is
-what is sealed.
+**`packed` says that nothing is lost.** Once the phone's one package of an
+attempt stands, the new device takes it by the rules it takes any package
+by, and after the yes there it holds what the phone's copy of the reading
+was. So a bundle is seven members holding nothing that JSON would change:
+no number that is not finite, no minus zero, no gap and no named member in
+an array, nothing that is not a plain object, an array, a string, a number,
+true, false or null. One rule judges it on both devices, and one rule says
+how large a package may be. The phone also reads its own text back and
+compares it with its copy before the package stands. A reading that cannot
+be handed over so, or is too large, is not packed, and the attempt stays
+open for another packing.
+
+**Of calls at once, what stood first counts.** Of two packings the first to
+stand is the package, and every later packing and sending gives it. Of two
+greetings the first to stand binds the device, and both answers carry that
+key.
 
 **Nothing handed in makes it throw.** A code, a greeting, an answer, a
 package and a report that are none end in an outcome and write nothing; so
@@ -142,14 +152,16 @@ and a reading that fails.
 
 ## How it was checked
 
-`tests/own-devices-pairing-handover.test.ts`, twenty-seven tests:
+`tests/own-devices-pairing-handover.test.ts`, twenty-nine tests:
 
 - the whole way, with what each device shows and the one write of each
   step; two fixed values of the comparison;
 - one attempt and one package: a second scan, a second packing with other
-  content, two packings at once, what was read changed while the packing
+  content, two packings at once in either order of finishing, two
+  greetings at once in either order, what was read changed while the packing
   waits, a member that answers differently when read again, a bundle of
-  everything JSON keeps and bundles with each thing it does not, a
+  everything JSON keeps and bundles with each thing it does not, the
+  largest package that fits and one character more, a
   forgotten attempt, a second sending, a second taking; the
   phone's steps in another order; what is no bundle;
 - time: every step one millisecond before the end of the code and at its
@@ -167,13 +179,15 @@ and a reading that fails.
   another attempt, right and too early, twice;
 - twenty-five inputs that are nothing, at every entry.
 
-Twelve faults built in, one at a time, each turning a test red: an answer
+Sixteen faults built in, one at a time, each turning a test red: an answer
 for another key taken; the signature not checked; the clock not read where
 it is decided; a waiting step writing into a new attempt; a release before
 the device is bound; another seed taken; the device binding to every
 greeting; a report taken before the package left; the agreement of the
 keys not tried at the scan; not tried at the greeting; a bundle not held
-to what JSON keeps; what was read not copied.
+to what JSON keeps; what was read not copied; an array with a gap and a
+name let through; the size not asked before the package stands; a greeting
+that lost answered with no code; a later packing replacing the package.
 
 ## What this does not show
 

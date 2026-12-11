@@ -82,7 +82,7 @@ function jsonProblem (x: unknown, depth = 0): string | null {
   const names = Object.keys(x)
   if (Reflect.ownKeys(x).length !== names.length + (Array.isArray(x) ? 1 : 0)) return 'members JSON does not keep'
   if (Array.isArray(x)) {
-    if (names.length !== x.length) return 'an array with gaps or members'
+    if (names.length !== x.length || names.some((k, i) => k !== String(i))) return 'an array with gaps or members'
   } else {
     const proto = Object.getPrototypeOf(x)
     if (proto !== Object.prototype && proto !== null) return 'not a plain object'
@@ -90,6 +90,18 @@ function jsonProblem (x: unknown, depth = 0): string | null {
   for (const k of names) { const p = jsonProblem((x as Record<string, unknown>)[k], depth + 1); if (p !== null) return p }
   return null
 }
+
+/** Whether two values are the same, member for member. */
+function same (a: unknown, b: unknown): boolean {
+  if (typeof a !== 'object' || a === null || typeof b !== 'object' || b === null) return Object.is(a, b)
+  const ka = Reflect.ownKeys(a), kb = Reflect.ownKeys(b)
+  return Array.isArray(a) === Array.isArray(b) && ka.length === kb.length && ka.every((k) => Object.hasOwn(b, k) && same((a as any)[k], (b as any)[k]))
+}
+
+/** how long a package's sealed content may be, in characters as it travels */
+export const PACKAGE_MAX = 50_000_000
+/** The one rule for what a package is as it travels, for the device that seals it and the device that takes it. */
+const isSealed = (x: unknown): x is Sealed => isObj(x) && str(x.to) && str(x.iv) && str(x.ct, PACKAGE_MAX)
 
 /** The one rule for what a bundle is, for the device that packs it and the device that takes it: these seven
  *  members, and nothing in them that JSON would change, so that what is judged is what arrives. Null: it is one. */
@@ -242,8 +254,11 @@ export class Giver {
   }
 
   /** The one package of this attempt: what `read` gives at one reading, as this module's own copy, sealed to the
-   *  key in the code under this phone's key. Packing again gives the package that stands. */
-  async pack (id: string, read: () => Promise<unknown>): Promise<'packed' | 'not-admitted' | 'not-a-bundle' | 'failed' | 'unknown'> {
+   *  key in the code under this phone's key. `packed` says that the new device, taking it, holds what this copy
+   *  was: the phone reads its own text back and compares, and holds the package to the rule the new device takes
+   *  by, before it stands. What cannot be handed over so leaves the attempt admitted, to be packed again. Of
+   *  packings at once the first to stand is the package; packing again gives the package that stands. */
+  async pack (id: string, read: () => Promise<unknown>): Promise<'packed' | 'not-admitted' | 'not-a-bundle' | 'too-large' | 'failed' | 'unknown'> {
     const before = this.get(id).a
     if (before === undefined) return 'unknown'
     if (before.stage === 'read' || before.stage === 'bound' || before.stage === 'released') return 'not-admitted'
@@ -252,11 +267,15 @@ export class Giver {
     try {
       const bundle = own(await read())
       if (bundleProblem(bundle) !== null) return 'not-a-bundle'
-      const plain = utf8(JSON.stringify({ ...(bundle as Bundle), id }))
+      const text = JSON.stringify({ ...(bundle as Bundle), id })
+      const { id: _id, ...back } = JSON.parse(text)
+      if (!same(back, bundle)) return 'not-a-bundle'
+      const plain = utf8(text)
       const { seal } = await keysOf(await privateOf(before.secret, 'X25519'), before.code.box, id)
       const iv = globalThis.crypto.getRandomValues(new Uint8Array(12))
       sealed = { to: id, iv: b64(iv), ct: b64(await subtle.encrypt({ name: 'AES-GCM', iv, additionalData: utf8(`${id}\n${before.key}`) }, seal, plain)) }
     } catch { return 'failed' }
+    if (!isSealed(sealed)) return 'too-large'
     // everything waited for is done: the disk as it is now decides, and a package that stands meanwhile stays
     const { d, a } = this.get(id)
     if (a === undefined || a.gen !== before.gen) return 'unknown'
@@ -339,7 +358,8 @@ export class Taker {
   }
 
   /** The phone's first word. The device binds itself to the first key it hears for its code, and answers with
-   *  that key under its signature; asked again, it answers with the key it is bound to. */
+   *  that key under its signature; asked again, it answers with the key it is bound to. Of greetings at once the
+   *  first to stand binds, and every answer carries the key that stands. */
   async hear (handed: unknown, now: Clock): Promise<{ outcome: 'heard' | 'another', answer: Bound } | { outcome: 'no-code' | 'expired' | 'not-a-greeting' }> {
     const greeting = own(handed)
     if (!isObj(greeting) || !str(greeting.to) || !key32(greeting.key)) return { outcome: 'not-a-greeting' }
@@ -352,13 +372,19 @@ export class Taker {
     if (before === null || before.id !== greeting.to) return { outcome: 'no-code' }
     // signed for either key it may end up bound to, before the disk decides
     const sign = async (key: string): Promise<Bound> => ({ of: before.id, key, sig: b64(await subtle.sign({ name: 'Ed25519' }, await privateOf(before.device, 'Ed25519'), boundText(before.id, key))) })
-    const mine = await sign(greeting.key), kept = before.bound === null ? null : await sign(before.bound)
-    const d = this.disk.read()
-    if (d.code === null || d.code.id !== greeting.to || d.code.text !== before.text) return { outcome: 'no-code' }
-    if (now() >= d.code.expires) return { outcome: 'expired' }
-    if (d.code.bound === null) { d.code.bound = greeting.key; this.disk.write(d); return { outcome: 'heard', answer: mine } }
-    if (d.code.bound === greeting.key) return { outcome: 'heard', answer: mine }
-    return kept !== null && kept.key === d.code.bound ? { outcome: 'another', answer: kept } : { outcome: 'no-code' }
+    const mine = await sign(greeting.key)
+    let kept = before.bound === null ? null : await sign(before.bound)
+    for (;;) {
+      const d = this.disk.read()
+      if (d.code === null || d.code.id !== greeting.to || d.code.text !== before.text) return { outcome: 'no-code' }
+      if (now() >= d.code.expires) return { outcome: 'expired' }
+      if (d.code.bound === null) { d.code.bound = greeting.key; this.disk.write(d); return { outcome: 'heard', answer: mine } }
+      if (d.code.bound === greeting.key) return { outcome: 'heard', answer: mine }
+      if (kept !== null && kept.key === d.code.bound) return { outcome: 'another', answer: kept }
+      // another greeting was bound while this one waited: its key is signed, and the disk is asked again (a code
+      // is bound once, so this comes round at most once per code)
+      kept = await sign(d.code.bound)
+    }
   }
 
   /** The value it shows, once it is bound to a phone. */
@@ -373,7 +399,7 @@ export class Taker {
    *  whole package and the end of the code stand in one write. */
   async take (handed: unknown, now: Clock): Promise<{ outcome: 'taken' | 'already' | 'no-code' | 'expired' | 'not-for-this-code' | 'not-bound' | 'unreadable' | 'other-seed' | 'not-a-package' }> {
     const sealed = own(handed)
-    if (!isObj(sealed) || !str(sealed.to) || !str(sealed.iv) || !str(sealed.ct, 50_000_000)) return { outcome: 'not-a-package' }
+    if (!isSealed(sealed)) return { outcome: 'not-a-package' }
     const first = this.disk.read()
     if ((first.pending ?? first.active)?.id === sealed.to) return { outcome: 'already' }
     const before = first.code
