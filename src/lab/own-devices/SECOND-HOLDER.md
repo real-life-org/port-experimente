@@ -48,10 +48,16 @@ During a run every delivery is kept by itself: who sent which document to
 whom, on which day, and what the receiver made of it (taken as new, taken
 as known, refused and why). The stored data is condensed: per sender and
 kind the verdicts that occurred, without their order; that a refused
-document answers the sister's is read from receiver and kind. Of a document
-of the laptop the run says whether its envelope is, byte for byte, one the
-phone sent in that run. Two envelopes that differ can carry the same
-document; the receiver then says "known".
+document answers the sister's is read from receiver and kind.
+
+Where an envelope comes from is said only as far as it was seen. Of an
+envelope of the laptop the run says whether it is, field for field, one the
+phone sent in that run (the fields are compared by name: a copied store can
+hand them out in another order). Where none of the phone's matches, the run
+does not say whether the laptop copied it with the store or made it; with
+the phone off there is nothing to compare with, and nothing is said. Two
+envelopes that differ can carry the same document; the receiver then says
+"known".
 
 At the end, two things about the friend are compared with the run with one
 device: what it shows (contacts with verification, trust and name; groups
@@ -76,10 +82,14 @@ number of things to send. It is one member of one group.
 **Acknowledgements.** To an acknowledgement of either device the friend
 answers "new" or "known" in every run, never a refusal. Which document an
 acknowledgement confirms, and what the friend then holds of that document,
-is not followed. An acknowledgement the phone had
-produced before the copy leaves the laptop as the phone's very envelope; for
-a document both devices took after the copy, the laptop produces one of its
-own. Nothing else of the laptop is ever the phone's very envelope.
+is not followed.
+
+**Which envelopes of the laptop are the phone's very ones.** Where both get
+every envelope: of acknowledgements, some; of nothing else. Where the phone
+alone picks up: also the message and the prelude request the phone had
+produced and not handed over before the copy; the laptop sends them from
+the copied store, and the friend answers "known". For every other envelope
+of the laptop the origin is open.
 
 **Both get every envelope: where both devices produce one document each
 for one cause, of six kinds the friend takes the one of the device served

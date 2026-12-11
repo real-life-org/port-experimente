@@ -25,7 +25,7 @@
         "the laptop still owes": "0 duties, 4 in the outbox"
       },
       "both": {
-        "sent": "friend delivery-ack/0.1 ×3; laptop delivery-ack/0.1 (the phone's very document) ×4; phone delivery-ack/0.1 ×4",
+        "sent": "friend delivery-ack/0.1 ×3; laptop delivery-ack/0.1 (the phone's very envelope) ×4; phone delivery-ack/0.1 ×4",
         "refused": "nothing",
         "taken by the person's devices": "laptop takes delivery-ack/0.1 (duplicate-known) ×3; phone takes delivery-ack/0.1 (duplicate-known) ×3",
         "sent in the 5 days after": "nothing",
@@ -38,7 +38,7 @@
         "the laptop still owes": "0 duties, 4 in the outbox"
       },
       "both-L": {
-        "sent": "friend delivery-ack/0.1 ×3; laptop delivery-ack/0.1 (the phone's very document) ×4; phone delivery-ack/0.1 ×4",
+        "sent": "friend delivery-ack/0.1 ×3; laptop delivery-ack/0.1 (the phone's very envelope) ×4; phone delivery-ack/0.1 ×4",
         "refused": "nothing",
         "taken by the person's devices": "laptop takes delivery-ack/0.1 (duplicate-known) ×3; phone takes delivery-ack/0.1 (duplicate-known) ×3",
         "sent in the 5 days after": "nothing",
@@ -51,7 +51,7 @@
         "the phone still owes": "0 duties, 4 in the outbox"
       },
       "pick-T": {
-        "sent": "friend delivery-ack/0.1 ×3; laptop delivery-ack/0.1 (the phone's very document) ×4; phone delivery-ack/0.1 ×4",
+        "sent": "friend delivery-ack/0.1 ×3; laptop delivery-ack/0.1 (the phone's very envelope) ×4; phone delivery-ack/0.1 ×4",
         "refused": "nothing",
         "taken by the person's devices": "phone takes delivery-ack/0.1 (duplicate-known) ×3",
         "sent in the 5 days after": "nothing",
@@ -64,7 +64,7 @@
         "the laptop still owes": "0 duties, 4 in the outbox"
       },
       "pick-L": {
-        "sent": "friend delivery-ack/0.1 ×3; laptop delivery-ack/0.1 (the phone's very document) ×4; phone delivery-ack/0.1 ×4",
+        "sent": "friend delivery-ack/0.1 ×3; laptop delivery-ack/0.1 (the phone's very envelope) ×4; phone delivery-ack/0.1 ×4",
         "refused": "nothing",
         "taken by the person's devices": "laptop takes delivery-ack/0.1 (duplicate-known) ×3",
         "sent in the 5 days after": "nothing",
@@ -80,7 +80,7 @@
     "facts": {
       "one": {
         "same": [],
-        "own": [],
+        "unmatched": [],
         "atFriend": [
           "phone delivery-ack/0.1: duplicate-known"
         ],
@@ -91,7 +91,7 @@
       },
       "alone": {
         "same": [],
-        "own": [
+        "unmatched": [
           "delivery-ack/0.1"
         ],
         "atFriend": [
@@ -106,7 +106,7 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [],
+        "unmatched": [],
         "atFriend": [
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
           "phone delivery-ack/0.1: duplicate-known"
@@ -120,7 +120,7 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [],
+        "unmatched": [],
         "atFriend": [
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
           "phone delivery-ack/0.1: duplicate-known"
@@ -134,7 +134,7 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [],
+        "unmatched": [],
         "atFriend": [
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
           "phone delivery-ack/0.1: duplicate-known"
@@ -148,7 +148,7 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [],
+        "unmatched": [],
         "atFriend": [
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
           "phone delivery-ack/0.1: duplicate-known"
@@ -213,10 +213,10 @@
         "the laptop still owes": "0 duties, 4 in the outbox"
       },
       "both": {
-        "sent": "friend delivery-ack/0.1 ×4; friend message/0.1; laptop delivery-ack/0.1 (the phone's very document) ×4; laptop delivery-ack/0.1; phone delivery-ack/0.1 ×5",
+        "sent": "friend delivery-ack/0.1 ×4; friend message/0.1; laptop delivery-ack/0.1 (the phone's very envelope) ×4; laptop delivery-ack/0.1; phone delivery-ack/0.1 ×5",
         "refused": "nothing",
         "taken by the person's devices": "laptop takes delivery-ack/0.1 (duplicate-known) ×4; laptop takes message/0.1 (unique); phone takes delivery-ack/0.1 (duplicate-known) ×4; phone takes message/0.1 (unique)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×20; laptop delivery-ack/0.1 (the phone's very document) ×20; laptop delivery-ack/0.1 ×5; phone delivery-ack/0.1 ×25",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×20; laptop delivery-ack/0.1 (the phone's very envelope) ×20; laptop delivery-ack/0.1 ×5; phone delivery-ack/0.1 ×25",
         "refused in the 5 days after": "nothing",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":false,\"pending\":false,\"name\":\"Al\"}],\"groups\":[],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 5 in the outbox",
@@ -226,10 +226,10 @@
         "the laptop still owes": "0 duties, 4 in the outbox"
       },
       "both-L": {
-        "sent": "friend delivery-ack/0.1 ×4; friend message/0.1; laptop delivery-ack/0.1 (the phone's very document) ×4; laptop delivery-ack/0.1; phone delivery-ack/0.1 ×5",
+        "sent": "friend delivery-ack/0.1 ×4; friend message/0.1; laptop delivery-ack/0.1 (the phone's very envelope) ×4; laptop delivery-ack/0.1; phone delivery-ack/0.1 ×5",
         "refused": "nothing",
         "taken by the person's devices": "laptop takes delivery-ack/0.1 (duplicate-known) ×4; laptop takes message/0.1 (unique); phone takes delivery-ack/0.1 (duplicate-known) ×4; phone takes message/0.1 (unique)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×20; laptop delivery-ack/0.1 (the phone's very document) ×20; laptop delivery-ack/0.1 ×5; phone delivery-ack/0.1 ×25",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×20; laptop delivery-ack/0.1 (the phone's very envelope) ×20; laptop delivery-ack/0.1 ×5; phone delivery-ack/0.1 ×25",
         "refused in the 5 days after": "nothing",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":false,\"pending\":false,\"name\":\"Al\"}],\"groups\":[],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 5 in the outbox",
@@ -239,10 +239,10 @@
         "the phone still owes": "0 duties, 4 in the outbox"
       },
       "pick-T": {
-        "sent": "friend delivery-ack/0.1 ×4; friend message/0.1; laptop delivery-ack/0.1 (the phone's very document) ×4; phone delivery-ack/0.1 ×5",
+        "sent": "friend delivery-ack/0.1 ×4; friend message/0.1; laptop delivery-ack/0.1 (the phone's very envelope) ×4; phone delivery-ack/0.1 ×5",
         "refused": "nothing",
         "taken by the person's devices": "phone takes delivery-ack/0.1 (duplicate-known) ×4; phone takes message/0.1 (unique)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×20; laptop delivery-ack/0.1 (the phone's very document) ×20; phone delivery-ack/0.1 ×25",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×20; laptop delivery-ack/0.1 (the phone's very envelope) ×20; phone delivery-ack/0.1 ×25",
         "refused in the 5 days after": "nothing",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":false,\"pending\":false,\"name\":\"Al\"}],\"groups\":[],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 5 in the outbox",
@@ -252,10 +252,10 @@
         "the laptop still owes": "0 duties, 4 in the outbox"
       },
       "pick-L": {
-        "sent": "friend delivery-ack/0.1 ×4; friend message/0.1; laptop delivery-ack/0.1 (the phone's very document) ×4; laptop delivery-ack/0.1; phone delivery-ack/0.1 ×4",
+        "sent": "friend delivery-ack/0.1 ×4; friend message/0.1; laptop delivery-ack/0.1 (the phone's very envelope) ×4; laptop delivery-ack/0.1; phone delivery-ack/0.1 ×4",
         "refused": "nothing",
         "taken by the person's devices": "laptop takes delivery-ack/0.1 (duplicate-known) ×4; laptop takes message/0.1 (unique)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×20; laptop delivery-ack/0.1 (the phone's very document) ×20; laptop delivery-ack/0.1 ×5; phone delivery-ack/0.1 ×20",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×20; laptop delivery-ack/0.1 (the phone's very envelope) ×20; laptop delivery-ack/0.1 ×5; phone delivery-ack/0.1 ×20",
         "refused in the 5 days after": "nothing",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":false,\"pending\":false,\"name\":\"Al\"}],\"groups\":[],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 5 in the outbox",
@@ -268,7 +268,7 @@
     "facts": {
       "one": {
         "same": [],
-        "own": [],
+        "unmatched": [],
         "atFriend": [
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique"
@@ -280,7 +280,7 @@
       },
       "alone": {
         "same": [],
-        "own": [
+        "unmatched": [
           "delivery-ack/0.1"
         ],
         "atFriend": [
@@ -296,13 +296,13 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [
+        "unmatched": [
           "delivery-ack/0.1"
         ],
         "atFriend": [
-          "laptop delivery-ack/0.1 (own): duplicate-known",
-          "laptop delivery-ack/0.1 (own): unique",
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
+          "laptop delivery-ack/0.1: duplicate-known",
+          "laptop delivery-ack/0.1: unique",
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique"
         ],
@@ -315,13 +315,13 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [
+        "unmatched": [
           "delivery-ack/0.1"
         ],
         "atFriend": [
-          "laptop delivery-ack/0.1 (own): duplicate-known",
-          "laptop delivery-ack/0.1 (own): unique",
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
+          "laptop delivery-ack/0.1: duplicate-known",
+          "laptop delivery-ack/0.1: unique",
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique"
         ],
@@ -334,7 +334,7 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [],
+        "unmatched": [],
         "atFriend": [
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
           "phone delivery-ack/0.1: duplicate-known",
@@ -349,13 +349,13 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [
+        "unmatched": [
           "delivery-ack/0.1"
         ],
         "atFriend": [
-          "laptop delivery-ack/0.1 (own): duplicate-known",
-          "laptop delivery-ack/0.1 (own): unique",
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
+          "laptop delivery-ack/0.1: duplicate-known",
+          "laptop delivery-ack/0.1: unique",
           "phone delivery-ack/0.1: duplicate-known"
         ],
         "refusedOfFriend": [],
@@ -421,10 +421,10 @@
         "the laptop still owes": "0 duties, 5 in the outbox"
       },
       "both": {
-        "sent": "friend anchor-mapping/0.3; friend delivery-ack/0.1 ×5; laptop delivery-ack/0.1 (the phone's very document) ×4; laptop delivery-ack/0.1; laptop star/0.2; phone delivery-ack/0.1 ×5; phone star/0.2",
+        "sent": "friend anchor-mapping/0.3; friend delivery-ack/0.1 ×5; laptop delivery-ack/0.1 (the phone's very envelope) ×4; laptop delivery-ack/0.1; laptop star/0.2; phone delivery-ack/0.1 ×5; phone star/0.2",
         "refused": "friend refuses laptop's star/0.2 (validation-failed RLTP-TRU-5150); laptop refuses friend's delivery-ack/0.1 (validation-failed)",
         "taken by the person's devices": "laptop takes anchor-mapping/0.3 (unique); laptop takes delivery-ack/0.1 (duplicate-known) ×4; phone takes anchor-mapping/0.3 (unique); phone takes delivery-ack/0.1 (duplicate-known) ×4; phone takes delivery-ack/0.1 (unique)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×25; laptop delivery-ack/0.1 (the phone's very document) ×20; laptop delivery-ack/0.1 ×5; laptop star/0.2 ×5; phone delivery-ack/0.1 ×25",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×25; laptop delivery-ack/0.1 (the phone's very envelope) ×20; laptop delivery-ack/0.1 ×5; laptop star/0.2 ×5; phone delivery-ack/0.1 ×25",
         "refused in the 5 days after": "friend refuses laptop's star/0.2 (validation-failed RLTP-TRU-5150) ×5; laptop refuses friend's delivery-ack/0.1 (validation-failed) ×5",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":true,\"received\":false,\"pending\":false,\"name\":\"Al\"}],\"groups\":[],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 5 in the outbox",
@@ -434,10 +434,10 @@
         "the laptop still owes": "0 duties, 5 in the outbox"
       },
       "both-L": {
-        "sent": "friend anchor-mapping/0.3; friend delivery-ack/0.1 ×5; laptop delivery-ack/0.1 (the phone's very document) ×4; laptop delivery-ack/0.1; laptop star/0.2; phone delivery-ack/0.1 ×5; phone star/0.2",
+        "sent": "friend anchor-mapping/0.3; friend delivery-ack/0.1 ×5; laptop delivery-ack/0.1 (the phone's very envelope) ×4; laptop delivery-ack/0.1; laptop star/0.2; phone delivery-ack/0.1 ×5; phone star/0.2",
         "refused": "friend refuses phone's star/0.2 (validation-failed RLTP-TRU-5150); phone refuses friend's delivery-ack/0.1 (validation-failed)",
         "taken by the person's devices": "laptop takes anchor-mapping/0.3 (unique); laptop takes delivery-ack/0.1 (duplicate-known) ×4; laptop takes delivery-ack/0.1 (unique); phone takes anchor-mapping/0.3 (unique); phone takes delivery-ack/0.1 (duplicate-known) ×4",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×25; laptop delivery-ack/0.1 (the phone's very document) ×20; laptop delivery-ack/0.1 ×5; phone delivery-ack/0.1 ×25; phone star/0.2 ×5",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×25; laptop delivery-ack/0.1 (the phone's very envelope) ×20; laptop delivery-ack/0.1 ×5; phone delivery-ack/0.1 ×25; phone star/0.2 ×5",
         "refused in the 5 days after": "friend refuses phone's star/0.2 (validation-failed RLTP-TRU-5150) ×5; phone refuses friend's delivery-ack/0.1 (validation-failed) ×5",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":true,\"received\":false,\"pending\":false,\"name\":\"Al\"}],\"groups\":[],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 5 in the outbox",
@@ -447,10 +447,10 @@
         "the phone still owes": "0 duties, 5 in the outbox"
       },
       "pick-T": {
-        "sent": "friend anchor-mapping/0.3; friend delivery-ack/0.1 ×5; laptop delivery-ack/0.1 (the phone's very document) ×4; phone delivery-ack/0.1 ×5; phone star/0.2",
+        "sent": "friend anchor-mapping/0.3; friend delivery-ack/0.1 ×5; laptop delivery-ack/0.1 (the phone's very envelope) ×4; phone delivery-ack/0.1 ×5; phone star/0.2",
         "refused": "nothing",
         "taken by the person's devices": "phone takes anchor-mapping/0.3 (unique); phone takes delivery-ack/0.1 (duplicate-known) ×4; phone takes delivery-ack/0.1 (unique)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×25; laptop delivery-ack/0.1 (the phone's very document) ×20; phone delivery-ack/0.1 ×25",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×25; laptop delivery-ack/0.1 (the phone's very envelope) ×20; phone delivery-ack/0.1 ×25",
         "refused in the 5 days after": "nothing",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":true,\"received\":false,\"pending\":false,\"name\":\"Al\"}],\"groups\":[],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 5 in the outbox",
@@ -460,10 +460,10 @@
         "the laptop still owes": "0 duties, 4 in the outbox"
       },
       "pick-L": {
-        "sent": "friend anchor-mapping/0.3; friend delivery-ack/0.1 ×5; laptop delivery-ack/0.1 (the phone's very document) ×4; laptop delivery-ack/0.1; laptop star/0.2; phone delivery-ack/0.1 ×4",
+        "sent": "friend anchor-mapping/0.3; friend delivery-ack/0.1 ×5; laptop delivery-ack/0.1 (the phone's very envelope) ×4; laptop delivery-ack/0.1; laptop star/0.2; phone delivery-ack/0.1 ×4",
         "refused": "nothing",
         "taken by the person's devices": "laptop takes anchor-mapping/0.3 (unique); laptop takes delivery-ack/0.1 (duplicate-known) ×4; laptop takes delivery-ack/0.1 (unique)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×25; laptop delivery-ack/0.1 (the phone's very document) ×20; laptop delivery-ack/0.1 ×5; phone delivery-ack/0.1 ×20",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×25; laptop delivery-ack/0.1 (the phone's very envelope) ×20; laptop delivery-ack/0.1 ×5; phone delivery-ack/0.1 ×20",
         "refused in the 5 days after": "nothing",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":true,\"received\":false,\"pending\":false,\"name\":\"Al\"}],\"groups\":[],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 5 in the outbox",
@@ -476,7 +476,7 @@
     "facts": {
       "one": {
         "same": [],
-        "own": [],
+        "unmatched": [],
         "atFriend": [
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique",
@@ -489,7 +489,7 @@
       },
       "alone": {
         "same": [],
-        "own": [
+        "unmatched": [
           "delivery-ack/0.1",
           "star/0.2"
         ],
@@ -507,15 +507,15 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [
+        "unmatched": [
           "delivery-ack/0.1",
           "star/0.2"
         ],
         "atFriend": [
-          "laptop delivery-ack/0.1 (own): duplicate-known",
-          "laptop delivery-ack/0.1 (own): unique",
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
-          "laptop star/0.2 (own): refused: validation-failed RLTP-TRU-5150",
+          "laptop delivery-ack/0.1: duplicate-known",
+          "laptop delivery-ack/0.1: unique",
+          "laptop star/0.2: refused: validation-failed RLTP-TRU-5150",
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique",
           "phone star/0.2: unique"
@@ -537,15 +537,15 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [
+        "unmatched": [
           "delivery-ack/0.1",
           "star/0.2"
         ],
         "atFriend": [
-          "laptop delivery-ack/0.1 (own): duplicate-known",
-          "laptop delivery-ack/0.1 (own): unique",
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
-          "laptop star/0.2 (own): unique",
+          "laptop delivery-ack/0.1: duplicate-known",
+          "laptop delivery-ack/0.1: unique",
+          "laptop star/0.2: unique",
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique",
           "phone star/0.2: refused: validation-failed RLTP-TRU-5150"
@@ -567,7 +567,7 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [],
+        "unmatched": [],
         "atFriend": [
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
           "phone delivery-ack/0.1: duplicate-known",
@@ -583,15 +583,15 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [
+        "unmatched": [
           "delivery-ack/0.1",
           "star/0.2"
         ],
         "atFriend": [
-          "laptop delivery-ack/0.1 (own): duplicate-known",
-          "laptop delivery-ack/0.1 (own): unique",
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
-          "laptop star/0.2 (own): unique",
+          "laptop delivery-ack/0.1: duplicate-known",
+          "laptop delivery-ack/0.1: unique",
+          "laptop star/0.2: unique",
           "phone delivery-ack/0.1: duplicate-known"
         ],
         "refusedOfFriend": [],
@@ -657,10 +657,10 @@
         "the laptop still owes": "0 duties, 4 in the outbox"
       },
       "both": {
-        "sent": "friend delivery-ack/0.1 ×4; friend profile/0.1; laptop delivery-ack/0.1 (the phone's very document) ×4; laptop delivery-ack/0.1 ×2; phone delivery-ack/0.1 ×6",
+        "sent": "friend delivery-ack/0.1 ×4; friend profile/0.1; laptop delivery-ack/0.1 (the phone's very envelope) ×4; laptop delivery-ack/0.1 ×2; phone delivery-ack/0.1 ×6",
         "refused": "nothing",
         "taken by the person's devices": "laptop takes delivery-ack/0.1 (duplicate-known) ×4; laptop takes profile/0.1 (unique); phone takes delivery-ack/0.1 (duplicate-known) ×4; phone takes profile/0.1 (unique)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×20; laptop delivery-ack/0.1 (the phone's very document) ×20; laptop delivery-ack/0.1 ×5; phone delivery-ack/0.1 ×25",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×20; laptop delivery-ack/0.1 (the phone's very envelope) ×20; laptop delivery-ack/0.1 ×5; phone delivery-ack/0.1 ×25",
         "refused in the 5 days after": "nothing",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":false,\"pending\":false,\"name\":\"Al\"}],\"groups\":[],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 5 in the outbox",
@@ -670,10 +670,10 @@
         "the laptop still owes": "0 duties, 4 in the outbox"
       },
       "both-L": {
-        "sent": "friend delivery-ack/0.1 ×4; friend profile/0.1; laptop delivery-ack/0.1 (the phone's very document) ×4; laptop delivery-ack/0.1 ×2; phone delivery-ack/0.1 ×6",
+        "sent": "friend delivery-ack/0.1 ×4; friend profile/0.1; laptop delivery-ack/0.1 (the phone's very envelope) ×4; laptop delivery-ack/0.1 ×2; phone delivery-ack/0.1 ×6",
         "refused": "nothing",
         "taken by the person's devices": "laptop takes delivery-ack/0.1 (duplicate-known) ×4; laptop takes profile/0.1 (unique); phone takes delivery-ack/0.1 (duplicate-known) ×4; phone takes profile/0.1 (unique)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×20; laptop delivery-ack/0.1 (the phone's very document) ×20; laptop delivery-ack/0.1 ×5; phone delivery-ack/0.1 ×25",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×20; laptop delivery-ack/0.1 (the phone's very envelope) ×20; laptop delivery-ack/0.1 ×5; phone delivery-ack/0.1 ×25",
         "refused in the 5 days after": "nothing",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":false,\"pending\":false,\"name\":\"Al\"}],\"groups\":[],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 5 in the outbox",
@@ -683,10 +683,10 @@
         "the phone still owes": "0 duties, 4 in the outbox"
       },
       "pick-T": {
-        "sent": "friend delivery-ack/0.1 ×4; friend profile/0.1; laptop delivery-ack/0.1 (the phone's very document) ×4; phone delivery-ack/0.1 ×6",
+        "sent": "friend delivery-ack/0.1 ×4; friend profile/0.1; laptop delivery-ack/0.1 (the phone's very envelope) ×4; phone delivery-ack/0.1 ×6",
         "refused": "nothing",
         "taken by the person's devices": "phone takes delivery-ack/0.1 (duplicate-known) ×4; phone takes profile/0.1 (unique)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×20; laptop delivery-ack/0.1 (the phone's very document) ×20; phone delivery-ack/0.1 ×25",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×20; laptop delivery-ack/0.1 (the phone's very envelope) ×20; phone delivery-ack/0.1 ×25",
         "refused in the 5 days after": "nothing",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":false,\"pending\":false,\"name\":\"Al\"}],\"groups\":[],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 5 in the outbox",
@@ -696,10 +696,10 @@
         "the laptop still owes": "0 duties, 4 in the outbox"
       },
       "pick-L": {
-        "sent": "friend delivery-ack/0.1 ×4; friend profile/0.1; laptop delivery-ack/0.1 (the phone's very document) ×4; laptop delivery-ack/0.1 ×2; phone delivery-ack/0.1 ×4",
+        "sent": "friend delivery-ack/0.1 ×4; friend profile/0.1; laptop delivery-ack/0.1 (the phone's very envelope) ×4; laptop delivery-ack/0.1 ×2; phone delivery-ack/0.1 ×4",
         "refused": "nothing",
         "taken by the person's devices": "laptop takes delivery-ack/0.1 (duplicate-known) ×4; laptop takes profile/0.1 (unique)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×20; laptop delivery-ack/0.1 (the phone's very document) ×20; laptop delivery-ack/0.1 ×5; phone delivery-ack/0.1 ×20",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×20; laptop delivery-ack/0.1 (the phone's very envelope) ×20; laptop delivery-ack/0.1 ×5; phone delivery-ack/0.1 ×20",
         "refused in the 5 days after": "nothing",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":false,\"pending\":false,\"name\":\"Al\"}],\"groups\":[],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 5 in the outbox",
@@ -712,7 +712,7 @@
     "facts": {
       "one": {
         "same": [],
-        "own": [],
+        "unmatched": [],
         "atFriend": [
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique"
@@ -724,7 +724,7 @@
       },
       "alone": {
         "same": [],
-        "own": [
+        "unmatched": [
           "delivery-ack/0.1"
         ],
         "atFriend": [
@@ -740,13 +740,13 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [
+        "unmatched": [
           "delivery-ack/0.1"
         ],
         "atFriend": [
-          "laptop delivery-ack/0.1 (own): duplicate-known",
-          "laptop delivery-ack/0.1 (own): unique",
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
+          "laptop delivery-ack/0.1: duplicate-known",
+          "laptop delivery-ack/0.1: unique",
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique"
         ],
@@ -759,13 +759,13 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [
+        "unmatched": [
           "delivery-ack/0.1"
         ],
         "atFriend": [
-          "laptop delivery-ack/0.1 (own): duplicate-known",
-          "laptop delivery-ack/0.1 (own): unique",
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
+          "laptop delivery-ack/0.1: duplicate-known",
+          "laptop delivery-ack/0.1: unique",
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique"
         ],
@@ -778,7 +778,7 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [],
+        "unmatched": [],
         "atFriend": [
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
           "phone delivery-ack/0.1: duplicate-known",
@@ -793,13 +793,13 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [
+        "unmatched": [
           "delivery-ack/0.1"
         ],
         "atFriend": [
-          "laptop delivery-ack/0.1 (own): duplicate-known",
-          "laptop delivery-ack/0.1 (own): unique",
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
+          "laptop delivery-ack/0.1: duplicate-known",
+          "laptop delivery-ack/0.1: unique",
           "phone delivery-ack/0.1: duplicate-known"
         ],
         "refusedOfFriend": [],
@@ -865,10 +865,10 @@
         "the laptop still owes": "0 duties, 9 in the outbox"
       },
       "both": {
-        "sent": "friend delivery-ack/0.1 ×13; friend group-star/0.1; friend membership-invite/0.2; friend membership-prelude-request/0.1; friend x-access-page/0.1 ×2; friend x-membership-welcome/0.1; laptop delivery-ack/0.1 (the phone's very document) ×8; laptop delivery-ack/0.1 ×6; laptop membership-prelude-reply/0.1 ×2; phone delivery-ack/0.1 ×17; phone group-star/0.1; phone membership-accept/0.2; phone membership-prelude-reply/0.1; phone x-access-sync/0.1 ×2",
+        "sent": "friend delivery-ack/0.1 ×13; friend group-star/0.1; friend membership-invite/0.2; friend membership-prelude-request/0.1; friend x-access-page/0.1 ×2; friend x-membership-welcome/0.1; laptop delivery-ack/0.1 (the phone's very envelope) ×8; laptop delivery-ack/0.1 ×6; laptop membership-prelude-reply/0.1 ×2; phone delivery-ack/0.1 ×17; phone group-star/0.1; phone membership-accept/0.2; phone membership-prelude-reply/0.1; phone x-access-sync/0.1 ×2",
         "refused": "friend refuses laptop's membership-prelude-reply/0.1 (validation-failed RLTP-MT-3965) ×2; laptop refuses friend's delivery-ack/0.1 (validation-failed) ×6; laptop refuses friend's x-access-page/0.1 (validation-failed) ×2; laptop refuses friend's x-membership-welcome/0.1 (validation-failed)",
         "taken by the person's devices": "laptop takes delivery-ack/0.1 (duplicate-known) ×7; laptop takes group-star/0.1 (unique); laptop takes membership-invite/0.2 (unique); laptop takes membership-prelude-request/0.1 (unique); phone takes delivery-ack/0.1 (duplicate-known) ×8; phone takes delivery-ack/0.1 (unique) ×5; phone takes group-star/0.1 (unique); phone takes membership-invite/0.2 (unique); phone takes membership-prelude-request/0.1 (unique); phone takes x-access-page/0.1 (unique) ×2; phone takes x-membership-welcome/0.1 (unique)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×45; laptop delivery-ack/0.1 (the phone's very document) ×20; laptop delivery-ack/0.1 ×15; laptop membership-prelude-reply/0.1 ×5; phone delivery-ack/0.1 ×50",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×45; laptop delivery-ack/0.1 (the phone's very envelope) ×20; laptop delivery-ack/0.1 ×15; laptop membership-prelude-reply/0.1 ×5; phone delivery-ack/0.1 ×50",
         "refused in the 5 days after": "friend refuses laptop's membership-prelude-reply/0.1 (validation-failed RLTP-MT-3965) ×5; laptop refuses friend's delivery-ack/0.1 (validation-failed) ×25",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":false,\"pending\":false,\"name\":\"Al\"}],\"groups\":[\"member/2/0\"],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 10 in the outbox",
@@ -878,10 +878,10 @@
         "the laptop still owes": "0 duties, 5 in the outbox"
       },
       "both-L": {
-        "sent": "friend delivery-ack/0.1 ×13; friend group-star/0.1; friend membership-invite/0.2; friend membership-prelude-request/0.1; friend x-access-page/0.1 ×2; friend x-membership-welcome/0.1; laptop delivery-ack/0.1 (the phone's very document) ×8; laptop delivery-ack/0.1 ×6; laptop membership-prelude-reply/0.1; phone delivery-ack/0.1 ×17; phone group-star/0.1; phone membership-accept/0.2; phone membership-prelude-reply/0.1 ×2; phone x-access-sync/0.1 ×2",
+        "sent": "friend delivery-ack/0.1 ×13; friend group-star/0.1; friend membership-invite/0.2; friend membership-prelude-request/0.1; friend x-access-page/0.1 ×2; friend x-membership-welcome/0.1; laptop delivery-ack/0.1 (the phone's very envelope) ×8; laptop delivery-ack/0.1 ×6; laptop membership-prelude-reply/0.1; phone delivery-ack/0.1 ×17; phone group-star/0.1; phone membership-accept/0.2; phone membership-prelude-reply/0.1 ×2; phone x-access-sync/0.1 ×2",
         "refused": "friend refuses phone's membership-prelude-reply/0.1 (validation-failed RLTP-MT-3965) ×2; laptop refuses friend's delivery-ack/0.1 (validation-failed) ×4; laptop refuses friend's x-access-page/0.1 (validation-failed) ×2; laptop refuses friend's x-membership-welcome/0.1 (validation-failed); phone refuses friend's delivery-ack/0.1 (validation-failed) ×2",
         "taken by the person's devices": "laptop takes delivery-ack/0.1 (duplicate-known) ×8; laptop takes delivery-ack/0.1 (unique); laptop takes group-star/0.1 (unique); laptop takes membership-invite/0.2 (unique); laptop takes membership-prelude-request/0.1 (unique); phone takes delivery-ack/0.1 (duplicate-known) ×7; phone takes delivery-ack/0.1 (unique) ×4; phone takes group-star/0.1 (unique); phone takes membership-invite/0.2 (unique); phone takes membership-prelude-request/0.1 (unique); phone takes x-access-page/0.1 (unique) ×2; phone takes x-membership-welcome/0.1 (unique)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×45; laptop delivery-ack/0.1 (the phone's very document) ×20; laptop delivery-ack/0.1 ×15; phone delivery-ack/0.1 ×50; phone membership-prelude-reply/0.1 ×5",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×45; laptop delivery-ack/0.1 (the phone's very envelope) ×20; laptop delivery-ack/0.1 ×15; phone delivery-ack/0.1 ×50; phone membership-prelude-reply/0.1 ×5",
         "refused in the 5 days after": "friend refuses phone's membership-prelude-reply/0.1 (validation-failed RLTP-MT-3965) ×5; laptop refuses friend's delivery-ack/0.1 (validation-failed) ×20; phone refuses friend's delivery-ack/0.1 (validation-failed) ×5",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":false,\"pending\":false,\"name\":\"Al\"}],\"groups\":[\"member/2/0\"],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 10 in the outbox",
@@ -891,10 +891,10 @@
         "the phone still owes": "0 duties, 9 in the outbox"
       },
       "pick-T": {
-        "sent": "friend delivery-ack/0.1 ×13; friend group-star/0.1; friend membership-invite/0.2; friend membership-prelude-request/0.1; friend x-access-page/0.1 ×2; friend x-membership-welcome/0.1; laptop delivery-ack/0.1 (the phone's very document) ×8; phone delivery-ack/0.1 ×17; phone group-star/0.1; phone membership-accept/0.2; phone membership-prelude-reply/0.1; phone x-access-sync/0.1 ×2",
+        "sent": "friend delivery-ack/0.1 ×13; friend group-star/0.1; friend membership-invite/0.2; friend membership-prelude-request/0.1; friend x-access-page/0.1 ×2; friend x-membership-welcome/0.1; laptop delivery-ack/0.1 (the phone's very envelope) ×8; phone delivery-ack/0.1 ×17; phone group-star/0.1; phone membership-accept/0.2; phone membership-prelude-reply/0.1; phone x-access-sync/0.1 ×2",
         "refused": "nothing",
         "taken by the person's devices": "phone takes delivery-ack/0.1 (duplicate-known) ×8; phone takes delivery-ack/0.1 (unique) ×5; phone takes group-star/0.1 (unique); phone takes membership-invite/0.2 (unique); phone takes membership-prelude-request/0.1 (unique); phone takes x-access-page/0.1 (unique) ×2; phone takes x-membership-welcome/0.1 (unique)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×45; laptop delivery-ack/0.1 (the phone's very document) ×20; phone delivery-ack/0.1 ×50",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×45; laptop delivery-ack/0.1 (the phone's very envelope) ×20; phone delivery-ack/0.1 ×50",
         "refused in the 5 days after": "nothing",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":false,\"pending\":false,\"name\":\"Al\"}],\"groups\":[\"member/2/0\"],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 10 in the outbox",
@@ -904,10 +904,10 @@
         "the laptop still owes": "0 duties, 4 in the outbox"
       },
       "pick-L": {
-        "sent": "friend delivery-ack/0.1 ×13; friend group-star/0.1; friend membership-invite/0.2; friend membership-prelude-request/0.1; friend x-access-page/0.1 ×2; friend x-membership-welcome/0.1; laptop delivery-ack/0.1 (the phone's very document) ×8; laptop delivery-ack/0.1 ×9; laptop group-star/0.1; laptop membership-accept/0.2; laptop membership-prelude-reply/0.1; laptop x-access-sync/0.1 ×2; phone delivery-ack/0.1 ×8",
+        "sent": "friend delivery-ack/0.1 ×13; friend group-star/0.1; friend membership-invite/0.2; friend membership-prelude-request/0.1; friend x-access-page/0.1 ×2; friend x-membership-welcome/0.1; laptop delivery-ack/0.1 (the phone's very envelope) ×8; laptop delivery-ack/0.1 ×9; laptop group-star/0.1; laptop membership-accept/0.2; laptop membership-prelude-reply/0.1; laptop x-access-sync/0.1 ×2; phone delivery-ack/0.1 ×8",
         "refused": "nothing",
         "taken by the person's devices": "laptop takes delivery-ack/0.1 (duplicate-known) ×8; laptop takes delivery-ack/0.1 (unique) ×5; laptop takes group-star/0.1 (unique); laptop takes membership-invite/0.2 (unique); laptop takes membership-prelude-request/0.1 (unique); laptop takes x-access-page/0.1 (unique) ×2; laptop takes x-membership-welcome/0.1 (unique)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×45; laptop delivery-ack/0.1 (the phone's very document) ×20; laptop delivery-ack/0.1 ×30; phone delivery-ack/0.1 ×20",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×45; laptop delivery-ack/0.1 (the phone's very envelope) ×20; laptop delivery-ack/0.1 ×30; phone delivery-ack/0.1 ×20",
         "refused in the 5 days after": "nothing",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":false,\"pending\":false,\"name\":\"Al\"}],\"groups\":[\"member/2/0\"],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 10 in the outbox",
@@ -920,7 +920,7 @@
     "facts": {
       "one": {
         "same": [],
-        "own": [],
+        "unmatched": [],
         "atFriend": [
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique",
@@ -936,7 +936,7 @@
       },
       "alone": {
         "same": [],
-        "own": [
+        "unmatched": [
           "delivery-ack/0.1",
           "group-star/0.1",
           "membership-accept/0.2",
@@ -960,15 +960,15 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [
+        "unmatched": [
           "delivery-ack/0.1",
           "membership-prelude-reply/0.1"
         ],
         "atFriend": [
-          "laptop delivery-ack/0.1 (own): duplicate-known",
-          "laptop delivery-ack/0.1 (own): unique",
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
-          "laptop membership-prelude-reply/0.1 (own): refused: validation-failed RLTP-MT-3965",
+          "laptop delivery-ack/0.1: duplicate-known",
+          "laptop delivery-ack/0.1: unique",
+          "laptop membership-prelude-reply/0.1: refused: validation-failed RLTP-MT-3965",
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique",
           "phone group-star/0.1: unique",
@@ -995,15 +995,15 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [
+        "unmatched": [
           "delivery-ack/0.1",
           "membership-prelude-reply/0.1"
         ],
         "atFriend": [
-          "laptop delivery-ack/0.1 (own): duplicate-known",
-          "laptop delivery-ack/0.1 (own): unique",
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
-          "laptop membership-prelude-reply/0.1 (own): unique",
+          "laptop delivery-ack/0.1: duplicate-known",
+          "laptop delivery-ack/0.1: unique",
+          "laptop membership-prelude-reply/0.1: unique",
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique",
           "phone group-star/0.1: unique",
@@ -1031,7 +1031,7 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [],
+        "unmatched": [],
         "atFriend": [
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
           "phone delivery-ack/0.1: duplicate-known",
@@ -1050,7 +1050,7 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [
+        "unmatched": [
           "delivery-ack/0.1",
           "group-star/0.1",
           "membership-accept/0.2",
@@ -1058,13 +1058,13 @@
           "x-access-sync/0.1"
         ],
         "atFriend": [
-          "laptop delivery-ack/0.1 (own): duplicate-known",
-          "laptop delivery-ack/0.1 (own): unique",
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
-          "laptop group-star/0.1 (own): unique",
-          "laptop membership-accept/0.2 (own): unique",
-          "laptop membership-prelude-reply/0.1 (own): unique",
-          "laptop x-access-sync/0.1 (own): unique",
+          "laptop delivery-ack/0.1: duplicate-known",
+          "laptop delivery-ack/0.1: unique",
+          "laptop group-star/0.1: unique",
+          "laptop membership-accept/0.2: unique",
+          "laptop membership-prelude-reply/0.1: unique",
+          "laptop x-access-sync/0.1: unique",
           "phone delivery-ack/0.1: duplicate-known"
         ],
         "refusedOfFriend": [],
@@ -1132,10 +1132,10 @@
         "the laptop still owes": "0 duties, 11 in the outbox"
       },
       "both": {
-        "sent": "friend delivery-ack/0.1 ×13; friend x-access-sync/0.1; laptop delivery-ack/0.1 (the phone's very document) ×13; laptop delivery-ack/0.1; laptop x-access-page/0.1; phone delivery-ack/0.1 ×14; phone x-access-page/0.1",
+        "sent": "friend delivery-ack/0.1 ×13; friend x-access-sync/0.1; laptop delivery-ack/0.1 (the phone's very envelope) ×13; laptop delivery-ack/0.1; laptop x-access-page/0.1; phone delivery-ack/0.1 ×14; phone x-access-page/0.1",
         "refused": "friend refuses laptop's x-access-page/0.1 (validation-failed); laptop refuses friend's delivery-ack/0.1 (validation-failed)",
         "taken by the person's devices": "laptop takes delivery-ack/0.1 (duplicate-known) ×12; laptop takes x-access-sync/0.1 (unique); phone takes delivery-ack/0.1 (duplicate-known) ×12; phone takes delivery-ack/0.1 (unique); phone takes x-access-sync/0.1 (unique)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×55; laptop delivery-ack/0.1 (the phone's very document) ×45; laptop delivery-ack/0.1 ×5; laptop x-access-page/0.1 ×5; phone delivery-ack/0.1 ×50",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×55; laptop delivery-ack/0.1 (the phone's very envelope) ×45; laptop delivery-ack/0.1 ×5; laptop x-access-page/0.1 ×5; phone delivery-ack/0.1 ×50",
         "refused in the 5 days after": "friend refuses laptop's x-access-page/0.1 (validation-failed) ×5; laptop refuses friend's delivery-ack/0.1 (validation-failed) ×5",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":false,\"pending\":false,\"name\":\"Al\"}],\"groups\":[\"member/2/0\"],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 10 in the outbox",
@@ -1145,10 +1145,10 @@
         "the laptop still owes": "0 duties, 11 in the outbox"
       },
       "both-L": {
-        "sent": "friend delivery-ack/0.1 ×13; friend x-access-sync/0.1; laptop delivery-ack/0.1 (the phone's very document) ×13; laptop delivery-ack/0.1; laptop x-access-page/0.1; phone delivery-ack/0.1 ×14; phone x-access-page/0.1",
+        "sent": "friend delivery-ack/0.1 ×13; friend x-access-sync/0.1; laptop delivery-ack/0.1 (the phone's very envelope) ×13; laptop delivery-ack/0.1; laptop x-access-page/0.1; phone delivery-ack/0.1 ×14; phone x-access-page/0.1",
         "refused": "friend refuses phone's x-access-page/0.1 (validation-failed); phone refuses friend's delivery-ack/0.1 (validation-failed)",
         "taken by the person's devices": "laptop takes delivery-ack/0.1 (duplicate-known) ×12; laptop takes delivery-ack/0.1 (unique); laptop takes x-access-sync/0.1 (unique); phone takes delivery-ack/0.1 (duplicate-known) ×12; phone takes x-access-sync/0.1 (unique)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×55; laptop delivery-ack/0.1 (the phone's very document) ×45; laptop delivery-ack/0.1 ×5; phone delivery-ack/0.1 ×50; phone x-access-page/0.1 ×5",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×55; laptop delivery-ack/0.1 (the phone's very envelope) ×45; laptop delivery-ack/0.1 ×5; phone delivery-ack/0.1 ×50; phone x-access-page/0.1 ×5",
         "refused in the 5 days after": "friend refuses phone's x-access-page/0.1 (validation-failed) ×5; phone refuses friend's delivery-ack/0.1 (validation-failed) ×5",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":false,\"pending\":false,\"name\":\"Al\"}],\"groups\":[\"member/2/0\"],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 10 in the outbox",
@@ -1158,10 +1158,10 @@
         "the phone still owes": "0 duties, 11 in the outbox"
       },
       "pick-T": {
-        "sent": "friend delivery-ack/0.1 ×13; friend x-access-sync/0.1; laptop delivery-ack/0.1 (the phone's very document) ×13; phone delivery-ack/0.1 ×14; phone x-access-page/0.1",
+        "sent": "friend delivery-ack/0.1 ×13; friend x-access-sync/0.1; laptop delivery-ack/0.1 (the phone's very envelope) ×13; phone delivery-ack/0.1 ×14; phone x-access-page/0.1",
         "refused": "nothing",
         "taken by the person's devices": "phone takes delivery-ack/0.1 (duplicate-known) ×12; phone takes delivery-ack/0.1 (unique); phone takes x-access-sync/0.1 (unique)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×55; laptop delivery-ack/0.1 (the phone's very document) ×45; phone delivery-ack/0.1 ×50",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×55; laptop delivery-ack/0.1 (the phone's very envelope) ×45; phone delivery-ack/0.1 ×50",
         "refused in the 5 days after": "nothing",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":false,\"pending\":false,\"name\":\"Al\"}],\"groups\":[\"member/2/0\"],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 10 in the outbox",
@@ -1171,10 +1171,10 @@
         "the laptop still owes": "0 duties, 10 in the outbox"
       },
       "pick-L": {
-        "sent": "friend delivery-ack/0.1 ×13; friend x-access-sync/0.1; laptop delivery-ack/0.1 (the phone's very document) ×13; laptop delivery-ack/0.1; laptop x-access-page/0.1; phone delivery-ack/0.1 ×13",
+        "sent": "friend delivery-ack/0.1 ×13; friend x-access-sync/0.1; laptop delivery-ack/0.1 (the phone's very envelope) ×13; laptop delivery-ack/0.1; laptop x-access-page/0.1; phone delivery-ack/0.1 ×13",
         "refused": "nothing",
         "taken by the person's devices": "laptop takes delivery-ack/0.1 (duplicate-known) ×12; laptop takes delivery-ack/0.1 (unique); laptop takes x-access-sync/0.1 (unique)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×55; laptop delivery-ack/0.1 (the phone's very document) ×45; laptop delivery-ack/0.1 ×5; phone delivery-ack/0.1 ×45",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×55; laptop delivery-ack/0.1 (the phone's very envelope) ×45; laptop delivery-ack/0.1 ×5; phone delivery-ack/0.1 ×45",
         "refused in the 5 days after": "nothing",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":false,\"pending\":false,\"name\":\"Al\"}],\"groups\":[\"member/2/0\"],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 10 in the outbox",
@@ -1187,7 +1187,7 @@
     "facts": {
       "one": {
         "same": [],
-        "own": [],
+        "unmatched": [],
         "atFriend": [
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique",
@@ -1200,7 +1200,7 @@
       },
       "alone": {
         "same": [],
-        "own": [
+        "unmatched": [
           "delivery-ack/0.1",
           "x-access-page/0.1"
         ],
@@ -1218,15 +1218,15 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [
+        "unmatched": [
           "delivery-ack/0.1",
           "x-access-page/0.1"
         ],
         "atFriend": [
-          "laptop delivery-ack/0.1 (own): duplicate-known",
-          "laptop delivery-ack/0.1 (own): unique",
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
-          "laptop x-access-page/0.1 (own): refused: validation-failed",
+          "laptop delivery-ack/0.1: duplicate-known",
+          "laptop delivery-ack/0.1: unique",
+          "laptop x-access-page/0.1: refused: validation-failed",
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique",
           "phone x-access-page/0.1: unique"
@@ -1248,15 +1248,15 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [
+        "unmatched": [
           "delivery-ack/0.1",
           "x-access-page/0.1"
         ],
         "atFriend": [
-          "laptop delivery-ack/0.1 (own): duplicate-known",
-          "laptop delivery-ack/0.1 (own): unique",
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
-          "laptop x-access-page/0.1 (own): unique",
+          "laptop delivery-ack/0.1: duplicate-known",
+          "laptop delivery-ack/0.1: unique",
+          "laptop x-access-page/0.1: unique",
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique",
           "phone x-access-page/0.1: refused: validation-failed"
@@ -1278,7 +1278,7 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [],
+        "unmatched": [],
         "atFriend": [
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
           "phone delivery-ack/0.1: duplicate-known",
@@ -1294,15 +1294,15 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [
+        "unmatched": [
           "delivery-ack/0.1",
           "x-access-page/0.1"
         ],
         "atFriend": [
-          "laptop delivery-ack/0.1 (own): duplicate-known",
-          "laptop delivery-ack/0.1 (own): unique",
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
-          "laptop x-access-page/0.1 (own): unique",
+          "laptop delivery-ack/0.1: duplicate-known",
+          "laptop delivery-ack/0.1: unique",
+          "laptop x-access-page/0.1: unique",
           "phone delivery-ack/0.1: duplicate-known"
         ],
         "refusedOfFriend": [],
@@ -1365,10 +1365,10 @@
         "the laptop still owes": "0 duties, 5 in the outbox"
       },
       "both": {
-        "sent": "friend delivery-ack/0.1 ×5; laptop delivery-ack/0.1 (the phone's very document) ×4; phone delivery-ack/0.1 ×4; phone message/0.1",
+        "sent": "friend delivery-ack/0.1 ×5; laptop delivery-ack/0.1 (the phone's very envelope) ×4; phone delivery-ack/0.1 ×4; phone message/0.1",
         "refused": "laptop refuses friend's delivery-ack/0.1 (validation-failed)",
         "taken by the person's devices": "laptop takes delivery-ack/0.1 (duplicate-known) ×4; phone takes delivery-ack/0.1 (duplicate-known) ×4; phone takes delivery-ack/0.1 (unique)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×25; laptop delivery-ack/0.1 (the phone's very document) ×20; phone delivery-ack/0.1 ×20",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×25; laptop delivery-ack/0.1 (the phone's very envelope) ×20; phone delivery-ack/0.1 ×20",
         "refused in the 5 days after": "laptop refuses friend's delivery-ack/0.1 (validation-failed) ×5",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":false,\"pending\":false,\"name\":\"Al\"}],\"groups\":[],\"relationships\":1,\"inbox\":[\"hi\"],\"prompts\":[]}",
         "the friend still owes": "0 duties, 4 in the outbox",
@@ -1378,10 +1378,10 @@
         "the laptop still owes": "0 duties, 4 in the outbox"
       },
       "both-L": {
-        "sent": "friend delivery-ack/0.1 ×5; laptop delivery-ack/0.1 (the phone's very document) ×4; phone delivery-ack/0.1 ×4; phone message/0.1",
+        "sent": "friend delivery-ack/0.1 ×5; laptop delivery-ack/0.1 (the phone's very envelope) ×4; phone delivery-ack/0.1 ×4; phone message/0.1",
         "refused": "laptop refuses friend's delivery-ack/0.1 (validation-failed)",
         "taken by the person's devices": "laptop takes delivery-ack/0.1 (duplicate-known) ×4; phone takes delivery-ack/0.1 (duplicate-known) ×4; phone takes delivery-ack/0.1 (unique)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×25; laptop delivery-ack/0.1 (the phone's very document) ×20; phone delivery-ack/0.1 ×20",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×25; laptop delivery-ack/0.1 (the phone's very envelope) ×20; phone delivery-ack/0.1 ×20",
         "refused in the 5 days after": "laptop refuses friend's delivery-ack/0.1 (validation-failed) ×5",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":false,\"pending\":false,\"name\":\"Al\"}],\"groups\":[],\"relationships\":1,\"inbox\":[\"hi\"],\"prompts\":[]}",
         "the friend still owes": "0 duties, 4 in the outbox",
@@ -1391,10 +1391,10 @@
         "the phone still owes": "0 duties, 5 in the outbox"
       },
       "pick-T": {
-        "sent": "friend delivery-ack/0.1 ×5; laptop delivery-ack/0.1 (the phone's very document) ×4; phone delivery-ack/0.1 ×4; phone message/0.1",
+        "sent": "friend delivery-ack/0.1 ×5; laptop delivery-ack/0.1 (the phone's very envelope) ×4; phone delivery-ack/0.1 ×4; phone message/0.1",
         "refused": "nothing",
         "taken by the person's devices": "phone takes delivery-ack/0.1 (duplicate-known) ×4; phone takes delivery-ack/0.1 (unique)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×25; laptop delivery-ack/0.1 (the phone's very document) ×20; phone delivery-ack/0.1 ×20",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×25; laptop delivery-ack/0.1 (the phone's very envelope) ×20; phone delivery-ack/0.1 ×20",
         "refused in the 5 days after": "nothing",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":false,\"pending\":false,\"name\":\"Al\"}],\"groups\":[],\"relationships\":1,\"inbox\":[\"hi\"],\"prompts\":[]}",
         "the friend still owes": "0 duties, 4 in the outbox",
@@ -1404,10 +1404,10 @@
         "the laptop still owes": "0 duties, 4 in the outbox"
       },
       "pick-L": {
-        "sent": "friend delivery-ack/0.1 ×5; laptop delivery-ack/0.1 (the phone's very document) ×4; laptop message/0.1; phone delivery-ack/0.1 ×4",
+        "sent": "friend delivery-ack/0.1 ×5; laptop delivery-ack/0.1 (the phone's very envelope) ×4; laptop message/0.1; phone delivery-ack/0.1 ×4",
         "refused": "nothing",
         "taken by the person's devices": "laptop takes delivery-ack/0.1 (duplicate-known) ×4; laptop takes delivery-ack/0.1 (unique)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×25; laptop delivery-ack/0.1 (the phone's very document) ×20; phone delivery-ack/0.1 ×20",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×25; laptop delivery-ack/0.1 (the phone's very envelope) ×20; phone delivery-ack/0.1 ×20",
         "refused in the 5 days after": "nothing",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":false,\"pending\":false,\"name\":\"Al\"}],\"groups\":[],\"relationships\":1,\"inbox\":[\"hi\"],\"prompts\":[]}",
         "the friend still owes": "0 duties, 4 in the outbox",
@@ -1420,7 +1420,7 @@
     "facts": {
       "one": {
         "same": [],
-        "own": [],
+        "unmatched": [],
         "atFriend": [
           "phone delivery-ack/0.1: duplicate-known",
           "phone message/0.1: unique"
@@ -1432,7 +1432,7 @@
       },
       "alone": {
         "same": [],
-        "own": [
+        "unmatched": [
           "delivery-ack/0.1",
           "message/0.1"
         ],
@@ -1449,7 +1449,7 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [],
+        "unmatched": [],
         "atFriend": [
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
           "phone delivery-ack/0.1: duplicate-known",
@@ -1466,7 +1466,7 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [],
+        "unmatched": [],
         "atFriend": [
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
           "phone delivery-ack/0.1: duplicate-known",
@@ -1483,7 +1483,7 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [],
+        "unmatched": [],
         "atFriend": [
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
           "phone delivery-ack/0.1: duplicate-known",
@@ -1498,12 +1498,12 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [
+        "unmatched": [
           "message/0.1"
         ],
         "atFriend": [
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
-          "laptop message/0.1 (own): unique",
+          "laptop message/0.1: unique",
           "phone delivery-ack/0.1: duplicate-known"
         ],
         "refusedOfFriend": [],
@@ -1566,10 +1566,10 @@
         "the laptop still owes": "0 duties, 5 in the outbox"
       },
       "both": {
-        "sent": "friend delivery-ack/0.1 ×4; laptop delivery-ack/0.1 (the phone's very document) ×4; phone delivery-ack/0.1 ×4; phone message/0.1",
+        "sent": "friend delivery-ack/0.1 ×4; laptop delivery-ack/0.1 (the phone's very envelope) ×4; phone delivery-ack/0.1 ×4; phone message/0.1",
         "refused": "nothing",
         "taken by the person's devices": "laptop takes delivery-ack/0.1 (duplicate-known) ×3; laptop takes delivery-ack/0.1 (unique); phone takes delivery-ack/0.1 (duplicate-known) ×3; phone takes delivery-ack/0.1 (unique)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×25; laptop delivery-ack/0.1 (the phone's very document) ×20; phone delivery-ack/0.1 ×20",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×25; laptop delivery-ack/0.1 (the phone's very envelope) ×20; phone delivery-ack/0.1 ×20",
         "refused in the 5 days after": "nothing",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":false,\"pending\":false,\"name\":\"Al\"}],\"groups\":[],\"relationships\":1,\"inbox\":[\"hi\"],\"prompts\":[]}",
         "the friend still owes": "0 duties, 4 in the outbox",
@@ -1579,10 +1579,10 @@
         "the laptop still owes": "0 duties, 5 in the outbox"
       },
       "both-L": {
-        "sent": "friend delivery-ack/0.1 ×4; laptop delivery-ack/0.1 (the phone's very document) ×4; phone delivery-ack/0.1 ×4; phone message/0.1",
+        "sent": "friend delivery-ack/0.1 ×4; laptop delivery-ack/0.1 (the phone's very envelope) ×4; phone delivery-ack/0.1 ×4; phone message/0.1",
         "refused": "nothing",
         "taken by the person's devices": "laptop takes delivery-ack/0.1 (duplicate-known) ×3; laptop takes delivery-ack/0.1 (unique); phone takes delivery-ack/0.1 (duplicate-known) ×3; phone takes delivery-ack/0.1 (unique)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×25; laptop delivery-ack/0.1 (the phone's very document) ×20; phone delivery-ack/0.1 ×20",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×25; laptop delivery-ack/0.1 (the phone's very envelope) ×20; phone delivery-ack/0.1 ×20",
         "refused in the 5 days after": "nothing",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":false,\"pending\":false,\"name\":\"Al\"}],\"groups\":[],\"relationships\":1,\"inbox\":[\"hi\"],\"prompts\":[]}",
         "the friend still owes": "0 duties, 4 in the outbox",
@@ -1592,10 +1592,10 @@
         "the phone still owes": "0 duties, 5 in the outbox"
       },
       "pick-T": {
-        "sent": "friend delivery-ack/0.1 ×5; laptop delivery-ack/0.1 (the phone's very document) ×4; laptop message/0.1; phone delivery-ack/0.1 ×4; phone message/0.1",
+        "sent": "friend delivery-ack/0.1 ×5; laptop delivery-ack/0.1 (the phone's very envelope) ×4; laptop message/0.1 (the phone's very envelope); phone delivery-ack/0.1 ×4; phone message/0.1",
         "refused": "nothing",
         "taken by the person's devices": "phone takes delivery-ack/0.1 (duplicate-known) ×4; phone takes delivery-ack/0.1 (unique)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×30; laptop delivery-ack/0.1 (the phone's very document) ×20; laptop message/0.1 ×5; phone delivery-ack/0.1 ×20",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×30; laptop delivery-ack/0.1 (the phone's very envelope) ×20; laptop message/0.1 ×5; phone delivery-ack/0.1 ×20",
         "refused in the 5 days after": "nothing",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":false,\"pending\":false,\"name\":\"Al\"}],\"groups\":[],\"relationships\":1,\"inbox\":[\"hi\"],\"prompts\":[]}",
         "the friend still owes": "0 duties, 4 in the outbox",
@@ -1605,10 +1605,10 @@
         "the laptop still owes": "0 duties, 5 in the outbox"
       },
       "pick-L": {
-        "sent": "friend delivery-ack/0.1 ×4; laptop delivery-ack/0.1 (the phone's very document) ×4; phone delivery-ack/0.1 ×4; phone message/0.1",
+        "sent": "friend delivery-ack/0.1 ×4; laptop delivery-ack/0.1 (the phone's very envelope) ×4; phone delivery-ack/0.1 ×4; phone message/0.1",
         "refused": "nothing",
         "taken by the person's devices": "laptop takes delivery-ack/0.1 (duplicate-known) ×3; laptop takes delivery-ack/0.1 (unique)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×30; laptop delivery-ack/0.1 (the phone's very document) ×20; phone delivery-ack/0.1 ×20; phone message/0.1 ×5",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×30; laptop delivery-ack/0.1 (the phone's very envelope) ×20; phone delivery-ack/0.1 ×20; phone message/0.1 ×5",
         "refused in the 5 days after": "nothing",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":false,\"pending\":false,\"name\":\"Al\"}],\"groups\":[],\"relationships\":1,\"inbox\":[\"hi\"],\"prompts\":[]}",
         "the friend still owes": "0 duties, 4 in the outbox",
@@ -1621,7 +1621,7 @@
     "facts": {
       "one": {
         "same": [],
-        "own": [],
+        "unmatched": [],
         "atFriend": [
           "phone delivery-ack/0.1: duplicate-known",
           "phone message/0.1: unique"
@@ -1633,7 +1633,7 @@
       },
       "alone": {
         "same": [],
-        "own": [
+        "unmatched": [
           "delivery-ack/0.1",
           "message/0.1"
         ],
@@ -1650,7 +1650,7 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [],
+        "unmatched": [],
         "atFriend": [
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
           "phone delivery-ack/0.1: duplicate-known",
@@ -1665,7 +1665,7 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [],
+        "unmatched": [],
         "atFriend": [
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
           "phone delivery-ack/0.1: duplicate-known",
@@ -1678,14 +1678,13 @@
       },
       "pick-T": {
         "same": [
-          "delivery-ack/0.1"
-        ],
-        "own": [
+          "delivery-ack/0.1",
           "message/0.1"
         ],
+        "unmatched": [],
         "atFriend": [
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
-          "laptop message/0.1 (own): duplicate-known",
+          "laptop message/0.1 (the phone's very envelope): duplicate-known",
           "phone delivery-ack/0.1: duplicate-known",
           "phone message/0.1: unique"
         ],
@@ -1704,7 +1703,7 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [],
+        "unmatched": [],
         "atFriend": [
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
           "phone delivery-ack/0.1: duplicate-known",
@@ -1777,10 +1776,10 @@
         "the laptop still owes": "0 duties, 4 in the outbox"
       },
       "both": {
-        "sent": "friend delivery-ack/0.1 ×4; laptop delivery-ack/0.1 (the phone's very document) ×5; phone delivery-ack/0.1 ×6",
+        "sent": "friend delivery-ack/0.1 ×4; laptop delivery-ack/0.1 (the phone's very envelope) ×5; phone delivery-ack/0.1 ×6",
         "refused": "nothing",
         "taken by the person's devices": "laptop takes delivery-ack/0.1 (duplicate-known) ×4; phone takes delivery-ack/0.1 (duplicate-known) ×4",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×20; laptop delivery-ack/0.1 (the phone's very document) ×25; phone delivery-ack/0.1 ×25",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×20; laptop delivery-ack/0.1 (the phone's very envelope) ×25; phone delivery-ack/0.1 ×25",
         "refused in the 5 days after": "nothing",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":false,\"pending\":false,\"name\":\"Al\"}],\"groups\":[],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 5 in the outbox",
@@ -1790,10 +1789,10 @@
         "the laptop still owes": "0 duties, 4 in the outbox"
       },
       "both-L": {
-        "sent": "friend delivery-ack/0.1 ×4; laptop delivery-ack/0.1 (the phone's very document) ×5; phone delivery-ack/0.1 ×6",
+        "sent": "friend delivery-ack/0.1 ×4; laptop delivery-ack/0.1 (the phone's very envelope) ×5; phone delivery-ack/0.1 ×6",
         "refused": "nothing",
         "taken by the person's devices": "laptop takes delivery-ack/0.1 (duplicate-known) ×4; phone takes delivery-ack/0.1 (duplicate-known) ×4",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×20; laptop delivery-ack/0.1 (the phone's very document) ×25; phone delivery-ack/0.1 ×25",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×20; laptop delivery-ack/0.1 (the phone's very envelope) ×25; phone delivery-ack/0.1 ×25",
         "refused in the 5 days after": "nothing",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":false,\"pending\":false,\"name\":\"Al\"}],\"groups\":[],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 5 in the outbox",
@@ -1803,10 +1802,10 @@
         "the phone still owes": "0 duties, 4 in the outbox"
       },
       "pick-T": {
-        "sent": "friend delivery-ack/0.1 ×4; laptop delivery-ack/0.1 (the phone's very document) ×5; phone delivery-ack/0.1 ×6",
+        "sent": "friend delivery-ack/0.1 ×4; laptop delivery-ack/0.1 (the phone's very envelope) ×5; phone delivery-ack/0.1 ×6",
         "refused": "nothing",
         "taken by the person's devices": "phone takes delivery-ack/0.1 (duplicate-known) ×4",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×20; laptop delivery-ack/0.1 (the phone's very document) ×25; phone delivery-ack/0.1 ×25",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×20; laptop delivery-ack/0.1 (the phone's very envelope) ×25; phone delivery-ack/0.1 ×25",
         "refused in the 5 days after": "nothing",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":false,\"pending\":false,\"name\":\"Al\"}],\"groups\":[],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 5 in the outbox",
@@ -1816,10 +1815,10 @@
         "the laptop still owes": "0 duties, 4 in the outbox"
       },
       "pick-L": {
-        "sent": "friend delivery-ack/0.1 ×4; laptop delivery-ack/0.1 (the phone's very document) ×5; phone delivery-ack/0.1 ×6",
+        "sent": "friend delivery-ack/0.1 ×4; laptop delivery-ack/0.1 (the phone's very envelope) ×5; phone delivery-ack/0.1 ×6",
         "refused": "nothing",
         "taken by the person's devices": "laptop takes delivery-ack/0.1 (duplicate-known) ×4",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×20; laptop delivery-ack/0.1 (the phone's very document) ×25; phone delivery-ack/0.1 ×25",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×20; laptop delivery-ack/0.1 (the phone's very envelope) ×25; phone delivery-ack/0.1 ×25",
         "refused in the 5 days after": "nothing",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":false,\"pending\":false,\"name\":\"Al\"}],\"groups\":[],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 5 in the outbox",
@@ -1832,7 +1831,7 @@
     "facts": {
       "one": {
         "same": [],
-        "own": [],
+        "unmatched": [],
         "atFriend": [
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique"
@@ -1844,7 +1843,7 @@
       },
       "alone": {
         "same": [],
-        "own": [
+        "unmatched": [
           "delivery-ack/0.1"
         ],
         "atFriend": [
@@ -1860,7 +1859,7 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [],
+        "unmatched": [],
         "atFriend": [
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
           "phone delivery-ack/0.1: duplicate-known",
@@ -1875,7 +1874,7 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [],
+        "unmatched": [],
         "atFriend": [
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
           "phone delivery-ack/0.1: duplicate-known",
@@ -1890,7 +1889,7 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [],
+        "unmatched": [],
         "atFriend": [
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
           "phone delivery-ack/0.1: duplicate-known",
@@ -1905,7 +1904,7 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [],
+        "unmatched": [],
         "atFriend": [
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
           "phone delivery-ack/0.1: duplicate-known",
@@ -1971,10 +1970,10 @@
         "the laptop still owes": "0 duties, 5 in the outbox"
       },
       "both": {
-        "sent": "friend delivery-ack/0.1 ×4; friend star/0.2; laptop anchor-mapping/0.3; laptop delivery-ack/0.1 (the phone's very document) ×4; laptop delivery-ack/0.1; phone anchor-mapping/0.3; phone delivery-ack/0.1 ×5",
+        "sent": "friend delivery-ack/0.1 ×4; friend star/0.2; laptop anchor-mapping/0.3; laptop delivery-ack/0.1 (the phone's very envelope) ×4; laptop delivery-ack/0.1; phone anchor-mapping/0.3; phone delivery-ack/0.1 ×5",
         "refused": "friend refuses laptop's anchor-mapping/0.3 (validation-failed RLTP-TRU-6270); laptop refuses friend's delivery-ack/0.1 (validation-failed)",
         "taken by the person's devices": "laptop takes delivery-ack/0.1 (duplicate-known) ×3; laptop takes star/0.2 (unique); phone takes delivery-ack/0.1 (duplicate-known) ×3; phone takes delivery-ack/0.1 (unique); phone takes star/0.2 (unique)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×25; laptop anchor-mapping/0.3 ×5; laptop delivery-ack/0.1 (the phone's very document) ×20; laptop delivery-ack/0.1 ×5; phone delivery-ack/0.1 ×25",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×25; laptop anchor-mapping/0.3 ×5; laptop delivery-ack/0.1 (the phone's very envelope) ×20; laptop delivery-ack/0.1 ×5; phone delivery-ack/0.1 ×25",
         "refused in the 5 days after": "friend refuses laptop's anchor-mapping/0.3 (validation-failed RLTP-TRU-6270) ×5; laptop refuses friend's delivery-ack/0.1 (validation-failed) ×5",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":true,\"pending\":false,\"name\":\"Al\"}],\"groups\":[],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 5 in the outbox",
@@ -1984,10 +1983,10 @@
         "the laptop still owes": "0 duties, 5 in the outbox"
       },
       "both-L": {
-        "sent": "friend delivery-ack/0.1 ×4; friend star/0.2; laptop anchor-mapping/0.3; laptop delivery-ack/0.1 (the phone's very document) ×4; laptop delivery-ack/0.1; phone anchor-mapping/0.3; phone delivery-ack/0.1 ×5",
+        "sent": "friend delivery-ack/0.1 ×4; friend star/0.2; laptop anchor-mapping/0.3; laptop delivery-ack/0.1 (the phone's very envelope) ×4; laptop delivery-ack/0.1; phone anchor-mapping/0.3; phone delivery-ack/0.1 ×5",
         "refused": "friend refuses phone's anchor-mapping/0.3 (validation-failed RLTP-TRU-6270); phone refuses friend's delivery-ack/0.1 (validation-failed)",
         "taken by the person's devices": "laptop takes delivery-ack/0.1 (duplicate-known) ×3; laptop takes delivery-ack/0.1 (unique); laptop takes star/0.2 (unique); phone takes delivery-ack/0.1 (duplicate-known) ×3; phone takes star/0.2 (unique)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×25; laptop delivery-ack/0.1 (the phone's very document) ×20; laptop delivery-ack/0.1 ×5; phone anchor-mapping/0.3 ×5; phone delivery-ack/0.1 ×25",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×25; laptop delivery-ack/0.1 (the phone's very envelope) ×20; laptop delivery-ack/0.1 ×5; phone anchor-mapping/0.3 ×5; phone delivery-ack/0.1 ×25",
         "refused in the 5 days after": "friend refuses phone's anchor-mapping/0.3 (validation-failed RLTP-TRU-6270) ×5; phone refuses friend's delivery-ack/0.1 (validation-failed) ×5",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":true,\"pending\":false,\"name\":\"Al\"}],\"groups\":[],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 5 in the outbox",
@@ -1997,10 +1996,10 @@
         "the phone still owes": "0 duties, 5 in the outbox"
       },
       "pick-T": {
-        "sent": "friend delivery-ack/0.1 ×4; friend star/0.2; laptop anchor-mapping/0.3; laptop delivery-ack/0.1 (the phone's very document) ×4; phone anchor-mapping/0.3; phone delivery-ack/0.1 ×5",
+        "sent": "friend delivery-ack/0.1 ×4; friend star/0.2; laptop anchor-mapping/0.3; laptop delivery-ack/0.1 (the phone's very envelope) ×4; phone anchor-mapping/0.3; phone delivery-ack/0.1 ×5",
         "refused": "friend refuses laptop's anchor-mapping/0.3 (validation-failed RLTP-TRU-6270)",
         "taken by the person's devices": "phone takes delivery-ack/0.1 (duplicate-known) ×3; phone takes delivery-ack/0.1 (unique); phone takes star/0.2 (unique)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×25; laptop anchor-mapping/0.3 ×5; laptop delivery-ack/0.1 (the phone's very document) ×20; phone delivery-ack/0.1 ×25",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×25; laptop anchor-mapping/0.3 ×5; laptop delivery-ack/0.1 (the phone's very envelope) ×20; phone delivery-ack/0.1 ×25",
         "refused in the 5 days after": "friend refuses laptop's anchor-mapping/0.3 (validation-failed RLTP-TRU-6270) ×5",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":true,\"pending\":false,\"name\":\"Al\"}],\"groups\":[],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 5 in the outbox",
@@ -2010,10 +2009,10 @@
         "the laptop still owes": "0 duties, 5 in the outbox"
       },
       "pick-L": {
-        "sent": "friend delivery-ack/0.1 ×4; friend star/0.2; laptop anchor-mapping/0.3; laptop delivery-ack/0.1 (the phone's very document) ×4; laptop delivery-ack/0.1; phone anchor-mapping/0.3; phone delivery-ack/0.1 ×4",
+        "sent": "friend delivery-ack/0.1 ×4; friend star/0.2; laptop anchor-mapping/0.3; laptop delivery-ack/0.1 (the phone's very envelope) ×4; laptop delivery-ack/0.1; phone anchor-mapping/0.3; phone delivery-ack/0.1 ×4",
         "refused": "friend refuses phone's anchor-mapping/0.3 (validation-failed RLTP-TRU-6270)",
         "taken by the person's devices": "laptop takes delivery-ack/0.1 (duplicate-known) ×3; laptop takes delivery-ack/0.1 (unique); laptop takes star/0.2 (unique)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×25; laptop delivery-ack/0.1 (the phone's very document) ×20; laptop delivery-ack/0.1 ×5; phone anchor-mapping/0.3 ×5; phone delivery-ack/0.1 ×20",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×25; laptop delivery-ack/0.1 (the phone's very envelope) ×20; laptop delivery-ack/0.1 ×5; phone anchor-mapping/0.3 ×5; phone delivery-ack/0.1 ×20",
         "refused in the 5 days after": "friend refuses phone's anchor-mapping/0.3 (validation-failed RLTP-TRU-6270) ×5",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":true,\"pending\":false,\"name\":\"Al\"}],\"groups\":[],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 5 in the outbox",
@@ -2026,7 +2025,7 @@
     "facts": {
       "one": {
         "same": [],
-        "own": [],
+        "unmatched": [],
         "atFriend": [
           "phone anchor-mapping/0.3: unique",
           "phone delivery-ack/0.1: duplicate-known",
@@ -2039,7 +2038,7 @@
       },
       "alone": {
         "same": [],
-        "own": [
+        "unmatched": [
           "anchor-mapping/0.3",
           "delivery-ack/0.1"
         ],
@@ -2057,15 +2056,15 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [
+        "unmatched": [
           "anchor-mapping/0.3",
           "delivery-ack/0.1"
         ],
         "atFriend": [
-          "laptop anchor-mapping/0.3 (own): refused: validation-failed RLTP-TRU-6270",
-          "laptop delivery-ack/0.1 (own): duplicate-known",
-          "laptop delivery-ack/0.1 (own): unique",
+          "laptop anchor-mapping/0.3: refused: validation-failed RLTP-TRU-6270",
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
+          "laptop delivery-ack/0.1: duplicate-known",
+          "laptop delivery-ack/0.1: unique",
           "phone anchor-mapping/0.3: unique",
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique"
@@ -2087,15 +2086,15 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [
+        "unmatched": [
           "anchor-mapping/0.3",
           "delivery-ack/0.1"
         ],
         "atFriend": [
-          "laptop anchor-mapping/0.3 (own): unique",
-          "laptop delivery-ack/0.1 (own): duplicate-known",
-          "laptop delivery-ack/0.1 (own): unique",
+          "laptop anchor-mapping/0.3: unique",
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
+          "laptop delivery-ack/0.1: duplicate-known",
+          "laptop delivery-ack/0.1: unique",
           "phone anchor-mapping/0.3: refused: validation-failed RLTP-TRU-6270",
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique"
@@ -2117,11 +2116,11 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [
+        "unmatched": [
           "anchor-mapping/0.3"
         ],
         "atFriend": [
-          "laptop anchor-mapping/0.3 (own): refused: validation-failed RLTP-TRU-6270",
+          "laptop anchor-mapping/0.3: refused: validation-failed RLTP-TRU-6270",
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
           "phone anchor-mapping/0.3: unique",
           "phone delivery-ack/0.1: duplicate-known",
@@ -2142,15 +2141,15 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [
+        "unmatched": [
           "anchor-mapping/0.3",
           "delivery-ack/0.1"
         ],
         "atFriend": [
-          "laptop anchor-mapping/0.3 (own): unique",
-          "laptop delivery-ack/0.1 (own): duplicate-known",
-          "laptop delivery-ack/0.1 (own): unique",
+          "laptop anchor-mapping/0.3: unique",
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
+          "laptop delivery-ack/0.1: duplicate-known",
+          "laptop delivery-ack/0.1: unique",
           "phone anchor-mapping/0.3: refused: validation-failed RLTP-TRU-6270",
           "phone delivery-ack/0.1: duplicate-known"
         ],
@@ -2220,10 +2219,10 @@
         "the laptop still owes": "0 duties, 5 in the outbox"
       },
       "both": {
-        "sent": "friend delivery-ack/0.1 ×4; friend star/0.2; laptop anchor-mapping/0.3; laptop delivery-ack/0.1 (the phone's very document) ×4; laptop delivery-ack/0.1; phone anchor-mapping/0.3; phone delivery-ack/0.1 ×5",
+        "sent": "friend delivery-ack/0.1 ×4; friend star/0.2; laptop anchor-mapping/0.3; laptop delivery-ack/0.1 (the phone's very envelope) ×4; laptop delivery-ack/0.1; phone anchor-mapping/0.3; phone delivery-ack/0.1 ×5",
         "refused": "friend refuses laptop's anchor-mapping/0.3 (validation-failed RLTP-TRU-6270); laptop refuses friend's delivery-ack/0.1 (validation-failed)",
         "taken by the person's devices": "laptop takes delivery-ack/0.1 (duplicate-known) ×3; laptop takes star/0.2 (unique); phone takes delivery-ack/0.1 (duplicate-known) ×3; phone takes delivery-ack/0.1 (unique); phone takes star/0.2 (unique)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×25; laptop anchor-mapping/0.3 ×5; laptop delivery-ack/0.1 (the phone's very document) ×20; laptop delivery-ack/0.1 ×5; phone delivery-ack/0.1 ×25",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×25; laptop anchor-mapping/0.3 ×5; laptop delivery-ack/0.1 (the phone's very envelope) ×20; laptop delivery-ack/0.1 ×5; phone delivery-ack/0.1 ×25",
         "refused in the 5 days after": "friend refuses laptop's anchor-mapping/0.3 (validation-failed RLTP-TRU-6270) ×5; laptop refuses friend's delivery-ack/0.1 (validation-failed) ×5",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":true,\"pending\":false,\"name\":\"Al\"}],\"groups\":[],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 5 in the outbox",
@@ -2233,10 +2232,10 @@
         "the laptop still owes": "0 duties, 5 in the outbox"
       },
       "both-L": {
-        "sent": "friend delivery-ack/0.1 ×4; friend star/0.2; laptop anchor-mapping/0.3; laptop delivery-ack/0.1 (the phone's very document) ×4; laptop delivery-ack/0.1; phone anchor-mapping/0.3; phone delivery-ack/0.1 ×5",
+        "sent": "friend delivery-ack/0.1 ×4; friend star/0.2; laptop anchor-mapping/0.3; laptop delivery-ack/0.1 (the phone's very envelope) ×4; laptop delivery-ack/0.1; phone anchor-mapping/0.3; phone delivery-ack/0.1 ×5",
         "refused": "friend refuses phone's anchor-mapping/0.3 (validation-failed RLTP-TRU-6270); phone refuses friend's delivery-ack/0.1 (validation-failed)",
         "taken by the person's devices": "laptop takes delivery-ack/0.1 (duplicate-known) ×3; laptop takes delivery-ack/0.1 (unique); laptop takes star/0.2 (unique); phone takes delivery-ack/0.1 (duplicate-known) ×3; phone takes star/0.2 (unique)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×25; laptop delivery-ack/0.1 (the phone's very document) ×20; laptop delivery-ack/0.1 ×5; phone anchor-mapping/0.3 ×5; phone delivery-ack/0.1 ×25",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×25; laptop delivery-ack/0.1 (the phone's very envelope) ×20; laptop delivery-ack/0.1 ×5; phone anchor-mapping/0.3 ×5; phone delivery-ack/0.1 ×25",
         "refused in the 5 days after": "friend refuses phone's anchor-mapping/0.3 (validation-failed RLTP-TRU-6270) ×5; phone refuses friend's delivery-ack/0.1 (validation-failed) ×5",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":true,\"pending\":false,\"name\":\"Al\"}],\"groups\":[],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 5 in the outbox",
@@ -2246,10 +2245,10 @@
         "the phone still owes": "0 duties, 5 in the outbox"
       },
       "pick-T": {
-        "sent": "friend delivery-ack/0.1 ×4; friend star/0.2; laptop anchor-mapping/0.3; laptop delivery-ack/0.1 (the phone's very document) ×4; phone anchor-mapping/0.3; phone delivery-ack/0.1 ×5",
+        "sent": "friend delivery-ack/0.1 ×4; friend star/0.2; laptop anchor-mapping/0.3; laptop delivery-ack/0.1 (the phone's very envelope) ×4; phone anchor-mapping/0.3; phone delivery-ack/0.1 ×5",
         "refused": "friend refuses laptop's anchor-mapping/0.3 (validation-failed RLTP-TRU-6270)",
         "taken by the person's devices": "phone takes delivery-ack/0.1 (duplicate-known) ×3; phone takes delivery-ack/0.1 (unique); phone takes star/0.2 (unique)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×25; laptop anchor-mapping/0.3 ×5; laptop delivery-ack/0.1 (the phone's very document) ×20; phone delivery-ack/0.1 ×25",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×25; laptop anchor-mapping/0.3 ×5; laptop delivery-ack/0.1 (the phone's very envelope) ×20; phone delivery-ack/0.1 ×25",
         "refused in the 5 days after": "friend refuses laptop's anchor-mapping/0.3 (validation-failed RLTP-TRU-6270) ×5",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":true,\"pending\":false,\"name\":\"Al\"}],\"groups\":[],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 5 in the outbox",
@@ -2259,10 +2258,10 @@
         "the laptop still owes": "0 duties, 5 in the outbox"
       },
       "pick-L": {
-        "sent": "friend delivery-ack/0.1 ×4; friend star/0.2; laptop anchor-mapping/0.3; laptop delivery-ack/0.1 (the phone's very document) ×4; laptop delivery-ack/0.1; phone anchor-mapping/0.3; phone delivery-ack/0.1 ×4",
+        "sent": "friend delivery-ack/0.1 ×4; friend star/0.2; laptop anchor-mapping/0.3; laptop delivery-ack/0.1 (the phone's very envelope) ×4; laptop delivery-ack/0.1; phone anchor-mapping/0.3; phone delivery-ack/0.1 ×4",
         "refused": "friend refuses phone's anchor-mapping/0.3 (validation-failed RLTP-TRU-6270)",
         "taken by the person's devices": "laptop takes delivery-ack/0.1 (duplicate-known) ×3; laptop takes delivery-ack/0.1 (unique); laptop takes star/0.2 (unique)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×25; laptop delivery-ack/0.1 (the phone's very document) ×20; laptop delivery-ack/0.1 ×5; phone anchor-mapping/0.3 ×5; phone delivery-ack/0.1 ×20",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×25; laptop delivery-ack/0.1 (the phone's very envelope) ×20; laptop delivery-ack/0.1 ×5; phone anchor-mapping/0.3 ×5; phone delivery-ack/0.1 ×20",
         "refused in the 5 days after": "friend refuses phone's anchor-mapping/0.3 (validation-failed RLTP-TRU-6270) ×5",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":true,\"pending\":false,\"name\":\"Al\"}],\"groups\":[],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 5 in the outbox",
@@ -2275,7 +2274,7 @@
     "facts": {
       "one": {
         "same": [],
-        "own": [],
+        "unmatched": [],
         "atFriend": [
           "phone anchor-mapping/0.3: unique",
           "phone delivery-ack/0.1: duplicate-known",
@@ -2288,7 +2287,7 @@
       },
       "alone": {
         "same": [],
-        "own": [
+        "unmatched": [
           "anchor-mapping/0.3",
           "delivery-ack/0.1"
         ],
@@ -2306,15 +2305,15 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [
+        "unmatched": [
           "anchor-mapping/0.3",
           "delivery-ack/0.1"
         ],
         "atFriend": [
-          "laptop anchor-mapping/0.3 (own): refused: validation-failed RLTP-TRU-6270",
-          "laptop delivery-ack/0.1 (own): duplicate-known",
-          "laptop delivery-ack/0.1 (own): unique",
+          "laptop anchor-mapping/0.3: refused: validation-failed RLTP-TRU-6270",
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
+          "laptop delivery-ack/0.1: duplicate-known",
+          "laptop delivery-ack/0.1: unique",
           "phone anchor-mapping/0.3: unique",
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique"
@@ -2336,15 +2335,15 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [
+        "unmatched": [
           "anchor-mapping/0.3",
           "delivery-ack/0.1"
         ],
         "atFriend": [
-          "laptop anchor-mapping/0.3 (own): unique",
-          "laptop delivery-ack/0.1 (own): duplicate-known",
-          "laptop delivery-ack/0.1 (own): unique",
+          "laptop anchor-mapping/0.3: unique",
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
+          "laptop delivery-ack/0.1: duplicate-known",
+          "laptop delivery-ack/0.1: unique",
           "phone anchor-mapping/0.3: refused: validation-failed RLTP-TRU-6270",
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique"
@@ -2366,11 +2365,11 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [
+        "unmatched": [
           "anchor-mapping/0.3"
         ],
         "atFriend": [
-          "laptop anchor-mapping/0.3 (own): refused: validation-failed RLTP-TRU-6270",
+          "laptop anchor-mapping/0.3: refused: validation-failed RLTP-TRU-6270",
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
           "phone anchor-mapping/0.3: unique",
           "phone delivery-ack/0.1: duplicate-known",
@@ -2391,15 +2390,15 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [
+        "unmatched": [
           "anchor-mapping/0.3",
           "delivery-ack/0.1"
         ],
         "atFriend": [
-          "laptop anchor-mapping/0.3 (own): unique",
-          "laptop delivery-ack/0.1 (own): duplicate-known",
-          "laptop delivery-ack/0.1 (own): unique",
+          "laptop anchor-mapping/0.3: unique",
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
+          "laptop delivery-ack/0.1: duplicate-known",
+          "laptop delivery-ack/0.1: unique",
           "phone anchor-mapping/0.3: refused: validation-failed RLTP-TRU-6270",
           "phone delivery-ack/0.1: duplicate-known"
         ],
@@ -2472,7 +2471,7 @@
         "sent": "friend delivery-ack/0.1 ×3; laptop profile/0.1; phone profile/0.1",
         "refused": "laptop refuses friend's delivery-ack/0.1 (validation-failed); phone refuses friend's delivery-ack/0.1 (validation-failed)",
         "taken by the person's devices": "laptop takes delivery-ack/0.1 (duplicate-known); laptop takes delivery-ack/0.1 (unique); phone takes delivery-ack/0.1 (duplicate-known); phone takes delivery-ack/0.1 (unique)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×30; laptop delivery-ack/0.1 (the phone's very document) ×20; phone delivery-ack/0.1 ×20",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×30; laptop delivery-ack/0.1 (the phone's very envelope) ×20; phone delivery-ack/0.1 ×20",
         "refused in the 5 days after": "laptop refuses friend's delivery-ack/0.1 (validation-failed) ×5; phone refuses friend's delivery-ack/0.1 (validation-failed) ×5",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":false,\"pending\":false,\"name\":\"Ada\"}],\"groups\":[],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 4 in the outbox",
@@ -2485,7 +2484,7 @@
         "sent": "friend delivery-ack/0.1 ×3; laptop profile/0.1; phone profile/0.1",
         "refused": "laptop refuses friend's delivery-ack/0.1 (validation-failed); phone refuses friend's delivery-ack/0.1 (validation-failed)",
         "taken by the person's devices": "laptop takes delivery-ack/0.1 (duplicate-known); laptop takes delivery-ack/0.1 (unique); phone takes delivery-ack/0.1 (duplicate-known); phone takes delivery-ack/0.1 (unique)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×30; laptop delivery-ack/0.1 (the phone's very document) ×20; phone delivery-ack/0.1 ×20",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×30; laptop delivery-ack/0.1 (the phone's very envelope) ×20; phone delivery-ack/0.1 ×20",
         "refused in the 5 days after": "laptop refuses friend's delivery-ack/0.1 (validation-failed) ×5; phone refuses friend's delivery-ack/0.1 (validation-failed) ×5",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":false,\"pending\":false,\"name\":\"Ada\"}],\"groups\":[],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 4 in the outbox",
@@ -2498,7 +2497,7 @@
         "sent": "friend delivery-ack/0.1 ×3; laptop profile/0.1; phone profile/0.1",
         "refused": "phone refuses friend's delivery-ack/0.1 (validation-failed)",
         "taken by the person's devices": "phone takes delivery-ack/0.1 (duplicate-known); phone takes delivery-ack/0.1 (unique)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×35; laptop delivery-ack/0.1 (the phone's very document) ×20; laptop profile/0.1 ×5; phone delivery-ack/0.1 ×20",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×35; laptop delivery-ack/0.1 (the phone's very envelope) ×20; laptop profile/0.1 ×5; phone delivery-ack/0.1 ×20",
         "refused in the 5 days after": "phone refuses friend's delivery-ack/0.1 (validation-failed) ×10",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":false,\"pending\":false,\"name\":\"Ada\"}],\"groups\":[],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 4 in the outbox",
@@ -2511,7 +2510,7 @@
         "sent": "friend delivery-ack/0.1 ×3; laptop profile/0.1; phone profile/0.1",
         "refused": "laptop refuses friend's delivery-ack/0.1 (validation-failed)",
         "taken by the person's devices": "laptop takes delivery-ack/0.1 (duplicate-known); laptop takes delivery-ack/0.1 (unique)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×35; laptop delivery-ack/0.1 (the phone's very document) ×20; phone delivery-ack/0.1 ×20; phone profile/0.1 ×5",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×35; laptop delivery-ack/0.1 (the phone's very envelope) ×20; phone delivery-ack/0.1 ×20; phone profile/0.1 ×5",
         "refused in the 5 days after": "laptop refuses friend's delivery-ack/0.1 (validation-failed) ×10",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":false,\"pending\":false,\"name\":\"Ada\"}],\"groups\":[],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 4 in the outbox",
@@ -2524,7 +2523,7 @@
     "facts": {
       "one": {
         "same": [],
-        "own": [],
+        "unmatched": [],
         "atFriend": [
           "phone delivery-ack/0.1: duplicate-known",
           "phone profile/0.1: unique"
@@ -2536,7 +2535,7 @@
       },
       "alone": {
         "same": [],
-        "own": [
+        "unmatched": [
           "delivery-ack/0.1",
           "profile/0.1"
         ],
@@ -2553,12 +2552,12 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [
+        "unmatched": [
           "profile/0.1"
         ],
         "atFriend": [
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
-          "laptop profile/0.1 (own): unique",
+          "laptop profile/0.1: unique",
           "phone delivery-ack/0.1: duplicate-known",
           "phone profile/0.1: unique"
         ],
@@ -2574,12 +2573,12 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [
+        "unmatched": [
           "profile/0.1"
         ],
         "atFriend": [
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
-          "laptop profile/0.1 (own): unique",
+          "laptop profile/0.1: unique",
           "phone delivery-ack/0.1: duplicate-known",
           "phone profile/0.1: unique"
         ],
@@ -2595,13 +2594,13 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [
+        "unmatched": [
           "profile/0.1"
         ],
         "atFriend": [
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
-          "laptop profile/0.1 (own): duplicate-known",
-          "laptop profile/0.1 (own): unique",
+          "laptop profile/0.1: duplicate-known",
+          "laptop profile/0.1: unique",
           "phone delivery-ack/0.1: duplicate-known",
           "phone profile/0.1: unique"
         ],
@@ -2622,12 +2621,12 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [
+        "unmatched": [
           "profile/0.1"
         ],
         "atFriend": [
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
-          "laptop profile/0.1 (own): unique",
+          "laptop profile/0.1: unique",
           "phone delivery-ack/0.1: duplicate-known",
           "phone profile/0.1: duplicate-known",
           "phone profile/0.1: unique"
@@ -2700,10 +2699,10 @@
         "the laptop still owes": "0 duties, 10 in the outbox"
       },
       "both": {
-        "sent": "friend delivery-ack/0.1 ×22; friend group-star/0.1; friend membership-accept/0.2 ×2; friend membership-prelude-reply/0.1; friend x-access-sync/0.1 ×2; laptop delivery-ack/0.1 (the phone's very document) ×8; laptop delivery-ack/0.1 ×5; laptop group-star/0.1 ×2; laptop membership-invite/0.2; laptop x-membership-welcome/0.1; phone delivery-ack/0.1 ×18; phone group-star/0.1; phone membership-invite/0.2; phone membership-prelude-request/0.1; phone x-access-page/0.1 ×2; phone x-membership-welcome/0.1",
+        "sent": "friend delivery-ack/0.1 ×22; friend group-star/0.1; friend membership-accept/0.2 ×2; friend membership-prelude-reply/0.1; friend x-access-sync/0.1 ×2; laptop delivery-ack/0.1 (the phone's very envelope) ×8; laptop delivery-ack/0.1 ×5; laptop group-star/0.1 ×2; laptop membership-invite/0.2; laptop x-membership-welcome/0.1; phone delivery-ack/0.1 ×18; phone group-star/0.1; phone membership-invite/0.2; phone membership-prelude-request/0.1; phone x-access-page/0.1 ×2; phone x-membership-welcome/0.1",
         "refused": "friend refuses laptop's group-star/0.1 (validation-failed RLTP-TRU-5150) ×2; laptop refuses friend's delivery-ack/0.1 (validation-failed) ×10; laptop refuses friend's membership-accept/0.2 (validation-failed RLTP-MT-3270); laptop refuses friend's x-access-sync/0.1 (validation-failed) ×2; phone refuses friend's delivery-ack/0.1 (validation-failed) ×3; phone refuses friend's membership-accept/0.2 (validation-failed RLTP-MT-3270)",
         "taken by the person's devices": "laptop takes delivery-ack/0.1 (duplicate-known) ×9; laptop takes delivery-ack/0.1 (unique) ×3; laptop takes group-star/0.1 (unique); laptop takes membership-accept/0.2 (unique); laptop takes membership-prelude-reply/0.1 (unique); phone takes delivery-ack/0.1 (duplicate-known) ×13; phone takes delivery-ack/0.1 (unique) ×6; phone takes group-star/0.1 (unique); phone takes membership-accept/0.2 (unique); phone takes membership-prelude-reply/0.1 (unique); phone takes x-access-sync/0.1 (unique) ×2; the friend holds 2 invitation(s)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×60; laptop delivery-ack/0.1 (the phone's very document) ×20; laptop delivery-ack/0.1 ×15; laptop group-star/0.1 ×5; phone delivery-ack/0.1 ×45",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×60; laptop delivery-ack/0.1 (the phone's very envelope) ×20; laptop delivery-ack/0.1 ×15; laptop group-star/0.1 ×5; phone delivery-ack/0.1 ×45",
         "refused in the 5 days after": "friend refuses laptop's group-star/0.1 (validation-failed RLTP-TRU-5150) ×5; laptop refuses friend's delivery-ack/0.1 (validation-failed) ×25; phone refuses friend's delivery-ack/0.1 (validation-failed) ×10",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":false,\"pending\":false,\"name\":\"Al\"}],\"groups\":[\"member/2/0\"],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 10 in the outbox",
@@ -2713,10 +2712,10 @@
         "the laptop still owes": "0 duties, 8 in the outbox"
       },
       "both-L": {
-        "sent": "friend delivery-ack/0.1 ×22; friend group-star/0.1; friend membership-accept/0.2 ×2; friend membership-prelude-reply/0.1; friend x-access-sync/0.1 ×2; laptop delivery-ack/0.1 (the phone's very document) ×8; laptop delivery-ack/0.1 ×5; laptop group-star/0.1; laptop membership-invite/0.2; laptop x-membership-welcome/0.1; phone delivery-ack/0.1 ×18; phone group-star/0.1 ×2; phone membership-invite/0.2; phone membership-prelude-request/0.1; phone x-access-page/0.1 ×2; phone x-membership-welcome/0.1",
+        "sent": "friend delivery-ack/0.1 ×22; friend group-star/0.1; friend membership-accept/0.2 ×2; friend membership-prelude-reply/0.1; friend x-access-sync/0.1 ×2; laptop delivery-ack/0.1 (the phone's very envelope) ×8; laptop delivery-ack/0.1 ×5; laptop group-star/0.1; laptop membership-invite/0.2; laptop x-membership-welcome/0.1; phone delivery-ack/0.1 ×18; phone group-star/0.1 ×2; phone membership-invite/0.2; phone membership-prelude-request/0.1; phone x-access-page/0.1 ×2; phone x-membership-welcome/0.1",
         "refused": "friend refuses phone's group-star/0.1 (validation-failed RLTP-TRU-5150) ×2; laptop refuses friend's delivery-ack/0.1 (validation-failed) ×8; laptop refuses friend's membership-accept/0.2 (validation-failed RLTP-MT-3270); laptop refuses friend's x-access-sync/0.1 (validation-failed) ×2; phone refuses friend's delivery-ack/0.1 (validation-failed) ×5; phone refuses friend's membership-accept/0.2 (validation-failed RLTP-MT-3270)",
         "taken by the person's devices": "laptop takes delivery-ack/0.1 (duplicate-known) ×10; laptop takes delivery-ack/0.1 (unique) ×4; laptop takes group-star/0.1 (unique); laptop takes membership-accept/0.2 (unique); laptop takes membership-prelude-reply/0.1 (unique); phone takes delivery-ack/0.1 (duplicate-known) ×12; phone takes delivery-ack/0.1 (unique) ×5; phone takes group-star/0.1 (unique); phone takes membership-accept/0.2 (unique); phone takes membership-prelude-reply/0.1 (unique); phone takes x-access-sync/0.1 (unique) ×2; the friend holds 2 invitation(s)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×60; laptop delivery-ack/0.1 (the phone's very document) ×20; laptop delivery-ack/0.1 ×15; phone delivery-ack/0.1 ×45; phone group-star/0.1 ×5",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×60; laptop delivery-ack/0.1 (the phone's very envelope) ×20; laptop delivery-ack/0.1 ×15; phone delivery-ack/0.1 ×45; phone group-star/0.1 ×5",
         "refused in the 5 days after": "friend refuses phone's group-star/0.1 (validation-failed RLTP-TRU-5150) ×5; laptop refuses friend's delivery-ack/0.1 (validation-failed) ×20; phone refuses friend's delivery-ack/0.1 (validation-failed) ×15",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":false,\"pending\":false,\"name\":\"Al\"}],\"groups\":[\"member/2/0\"],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 10 in the outbox",
@@ -2726,10 +2725,10 @@
         "the phone still owes": "0 duties, 10 in the outbox"
       },
       "pick-T": {
-        "sent": "friend delivery-ack/0.1 ×18; friend group-star/0.1; friend membership-accept/0.2; friend membership-prelude-reply/0.1; friend x-access-sync/0.1 ×2; laptop delivery-ack/0.1 (the phone's very document) ×8; laptop group-star/0.1 ×2; laptop membership-prelude-request/0.1 ×2; phone delivery-ack/0.1 ×14; phone group-star/0.1; phone membership-invite/0.2; phone membership-prelude-request/0.1; phone x-access-page/0.1 ×2; phone x-membership-welcome/0.1",
+        "sent": "friend delivery-ack/0.1 ×18; friend group-star/0.1; friend membership-accept/0.2; friend membership-prelude-reply/0.1; friend x-access-sync/0.1 ×2; laptop delivery-ack/0.1 (the phone's very envelope) ×8; laptop group-star/0.1 ×2; laptop membership-prelude-request/0.1 (the phone's very envelope) ×2; phone delivery-ack/0.1 ×14; phone group-star/0.1; phone membership-invite/0.2; phone membership-prelude-request/0.1; phone x-access-page/0.1 ×2; phone x-membership-welcome/0.1",
         "refused": "friend refuses laptop's group-star/0.1 (validation-failed RLTP-TRU-5150) ×2",
         "taken by the person's devices": "phone takes delivery-ack/0.1 (duplicate-known) ×12; phone takes delivery-ack/0.1 (unique) ×6; phone takes group-star/0.1 (unique); phone takes membership-accept/0.2 (unique); phone takes membership-prelude-reply/0.1 (unique); phone takes x-access-sync/0.1 (unique) ×2; the friend holds 1 invitation(s)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×55; laptop delivery-ack/0.1 (the phone's very document) ×20; laptop group-star/0.1 ×5; laptop membership-prelude-request/0.1 ×5; phone delivery-ack/0.1 ×45",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×55; laptop delivery-ack/0.1 (the phone's very envelope) ×20; laptop group-star/0.1 ×5; laptop membership-prelude-request/0.1 ×5; phone delivery-ack/0.1 ×45",
         "refused in the 5 days after": "friend refuses laptop's group-star/0.1 (validation-failed RLTP-TRU-5150) ×5",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":false,\"pending\":false,\"name\":\"Al\"}],\"groups\":[\"member/2/0\"],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 9 in the outbox",
@@ -2739,10 +2738,10 @@
         "the laptop still owes": "0 duties, 6 in the outbox"
       },
       "pick-L": {
-        "sent": "friend delivery-ack/0.1 ×14; friend group-star/0.1; friend membership-accept/0.2; friend membership-prelude-reply/0.1; friend x-access-sync/0.1 ×2; laptop delivery-ack/0.1 (the phone's very document) ×4; laptop delivery-ack/0.1 ×6; laptop group-star/0.1; laptop membership-invite/0.2; laptop x-access-page/0.1 ×2; laptop x-membership-welcome/0.1; phone delivery-ack/0.1 ×4; phone group-star/0.1 ×2; phone membership-prelude-request/0.1 ×2",
+        "sent": "friend delivery-ack/0.1 ×14; friend group-star/0.1; friend membership-accept/0.2; friend membership-prelude-reply/0.1; friend x-access-sync/0.1 ×2; laptop delivery-ack/0.1 (the phone's very envelope) ×4; laptop delivery-ack/0.1 ×6; laptop group-star/0.1; laptop membership-invite/0.2; laptop x-access-page/0.1 ×2; laptop x-membership-welcome/0.1; phone delivery-ack/0.1 ×4; phone group-star/0.1 ×2; phone membership-prelude-request/0.1 ×2",
         "refused": "friend refuses phone's group-star/0.1 (validation-failed RLTP-TRU-5150) ×2",
         "taken by the person's devices": "laptop takes delivery-ack/0.1 (duplicate-known) ×8; laptop takes delivery-ack/0.1 (unique) ×6; laptop takes group-star/0.1 (unique); laptop takes membership-accept/0.2 (unique); laptop takes membership-prelude-reply/0.1 (unique); laptop takes x-access-sync/0.1 (unique) ×2; the friend holds 1 invitation(s)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×55; laptop delivery-ack/0.1 (the phone's very document) ×20; laptop delivery-ack/0.1 ×25; phone delivery-ack/0.1 ×20; phone group-star/0.1 ×5; phone membership-prelude-request/0.1 ×5",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×55; laptop delivery-ack/0.1 (the phone's very envelope) ×20; laptop delivery-ack/0.1 ×25; phone delivery-ack/0.1 ×20; phone group-star/0.1 ×5; phone membership-prelude-request/0.1 ×5",
         "refused in the 5 days after": "friend refuses phone's group-star/0.1 (validation-failed RLTP-TRU-5150) ×5",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":false,\"pending\":false,\"name\":\"Al\"}],\"groups\":[\"member/2/0\"],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 9 in the outbox",
@@ -2755,7 +2754,7 @@
     "facts": {
       "one": {
         "same": [],
-        "own": [],
+        "unmatched": [],
         "atFriend": [
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique",
@@ -2772,7 +2771,7 @@
       },
       "alone": {
         "same": [],
-        "own": [
+        "unmatched": [
           "delivery-ack/0.1",
           "group-star/0.1",
           "membership-invite/0.2",
@@ -2798,19 +2797,19 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [
+        "unmatched": [
           "delivery-ack/0.1",
           "group-star/0.1",
           "membership-invite/0.2",
           "x-membership-welcome/0.1"
         ],
         "atFriend": [
-          "laptop delivery-ack/0.1 (own): duplicate-known",
-          "laptop delivery-ack/0.1 (own): unique",
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
-          "laptop group-star/0.1 (own): refused: validation-failed RLTP-TRU-5150",
-          "laptop membership-invite/0.2 (own): unique",
-          "laptop x-membership-welcome/0.1 (own): unique",
+          "laptop delivery-ack/0.1: duplicate-known",
+          "laptop delivery-ack/0.1: unique",
+          "laptop group-star/0.1: refused: validation-failed RLTP-TRU-5150",
+          "laptop membership-invite/0.2: unique",
+          "laptop x-membership-welcome/0.1: unique",
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique",
           "phone group-star/0.1: unique",
@@ -2840,19 +2839,19 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [
+        "unmatched": [
           "delivery-ack/0.1",
           "group-star/0.1",
           "membership-invite/0.2",
           "x-membership-welcome/0.1"
         ],
         "atFriend": [
-          "laptop delivery-ack/0.1 (own): duplicate-known",
-          "laptop delivery-ack/0.1 (own): unique",
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
-          "laptop group-star/0.1 (own): unique",
-          "laptop membership-invite/0.2 (own): unique",
-          "laptop x-membership-welcome/0.1 (own): unique",
+          "laptop delivery-ack/0.1: duplicate-known",
+          "laptop delivery-ack/0.1: unique",
+          "laptop group-star/0.1: unique",
+          "laptop membership-invite/0.2: unique",
+          "laptop x-membership-welcome/0.1: unique",
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique",
           "phone group-star/0.1: refused: validation-failed RLTP-TRU-5150",
@@ -2880,16 +2879,16 @@
       },
       "pick-T": {
         "same": [
-          "delivery-ack/0.1"
-        ],
-        "own": [
-          "group-star/0.1",
+          "delivery-ack/0.1",
           "membership-prelude-request/0.1"
+        ],
+        "unmatched": [
+          "group-star/0.1"
         ],
         "atFriend": [
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
-          "laptop group-star/0.1 (own): refused: validation-failed RLTP-TRU-5150",
-          "laptop membership-prelude-request/0.1 (own): duplicate-known",
+          "laptop group-star/0.1: refused: validation-failed RLTP-TRU-5150",
+          "laptop membership-prelude-request/0.1 (the phone's very envelope): duplicate-known",
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique",
           "phone group-star/0.1: unique",
@@ -2918,7 +2917,7 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [
+        "unmatched": [
           "delivery-ack/0.1",
           "group-star/0.1",
           "membership-invite/0.2",
@@ -2926,13 +2925,13 @@
           "x-membership-welcome/0.1"
         ],
         "atFriend": [
-          "laptop delivery-ack/0.1 (own): duplicate-known",
-          "laptop delivery-ack/0.1 (own): unique",
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
-          "laptop group-star/0.1 (own): unique",
-          "laptop membership-invite/0.2 (own): unique",
-          "laptop x-access-page/0.1 (own): unique",
-          "laptop x-membership-welcome/0.1 (own): unique",
+          "laptop delivery-ack/0.1: duplicate-known",
+          "laptop delivery-ack/0.1: unique",
+          "laptop group-star/0.1: unique",
+          "laptop membership-invite/0.2: unique",
+          "laptop x-access-page/0.1: unique",
+          "laptop x-membership-welcome/0.1: unique",
           "phone delivery-ack/0.1: duplicate-known",
           "phone group-star/0.1: refused: validation-failed RLTP-TRU-5150",
           "phone membership-prelude-request/0.1: duplicate-known",
@@ -3012,10 +3011,10 @@
         "the laptop still owes": "0 duties, 9 in the outbox"
       },
       "both": {
-        "sent": "friend delivery-ack/0.1 ×14; friend x-access-page/0.1 ×2; friend x-membership-welcome/0.1; laptop delivery-ack/0.1 (the phone's very document) ×10; phone delivery-ack/0.1 ×16; phone group-star/0.1; phone membership-accept/0.2; phone x-access-sync/0.1 ×2",
+        "sent": "friend delivery-ack/0.1 ×14; friend x-access-page/0.1 ×2; friend x-membership-welcome/0.1; laptop delivery-ack/0.1 (the phone's very envelope) ×10; phone delivery-ack/0.1 ×16; phone group-star/0.1; phone membership-accept/0.2; phone x-access-sync/0.1 ×2",
         "refused": "laptop refuses friend's delivery-ack/0.1 (validation-failed) ×8; laptop refuses friend's x-access-page/0.1 (validation-failed) ×2; laptop refuses friend's x-membership-welcome/0.1 (validation-failed)",
         "taken by the person's devices": "laptop takes delivery-ack/0.1 (duplicate-known) ×6; phone takes delivery-ack/0.1 (duplicate-known) ×10; phone takes delivery-ack/0.1 (unique) ×4; phone takes x-access-page/0.1 (unique) ×2; phone takes x-membership-welcome/0.1 (unique)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×45; laptop delivery-ack/0.1 (the phone's very document) ×35; phone delivery-ack/0.1 ×50",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×45; laptop delivery-ack/0.1 (the phone's very envelope) ×35; phone delivery-ack/0.1 ×50",
         "refused in the 5 days after": "laptop refuses friend's delivery-ack/0.1 (validation-failed) ×20",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":false,\"pending\":false,\"name\":\"Al\"}],\"groups\":[\"member/2/0\"],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 10 in the outbox",
@@ -3025,10 +3024,10 @@
         "the laptop still owes": "0 duties, 5 in the outbox"
       },
       "both-L": {
-        "sent": "friend delivery-ack/0.1 ×14; friend x-access-page/0.1 ×2; friend x-membership-welcome/0.1; laptop delivery-ack/0.1 (the phone's very document) ×10; phone delivery-ack/0.1 ×16; phone group-star/0.1; phone membership-accept/0.2; phone x-access-sync/0.1 ×2",
+        "sent": "friend delivery-ack/0.1 ×14; friend x-access-page/0.1 ×2; friend x-membership-welcome/0.1; laptop delivery-ack/0.1 (the phone's very envelope) ×10; phone delivery-ack/0.1 ×16; phone group-star/0.1; phone membership-accept/0.2; phone x-access-sync/0.1 ×2",
         "refused": "laptop refuses friend's delivery-ack/0.1 (validation-failed) ×8; laptop refuses friend's x-access-page/0.1 (validation-failed) ×2; laptop refuses friend's x-membership-welcome/0.1 (validation-failed)",
         "taken by the person's devices": "laptop takes delivery-ack/0.1 (duplicate-known) ×6; phone takes delivery-ack/0.1 (duplicate-known) ×10; phone takes delivery-ack/0.1 (unique) ×4; phone takes x-access-page/0.1 (unique) ×2; phone takes x-membership-welcome/0.1 (unique)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×45; laptop delivery-ack/0.1 (the phone's very document) ×35; phone delivery-ack/0.1 ×50",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×45; laptop delivery-ack/0.1 (the phone's very envelope) ×35; phone delivery-ack/0.1 ×50",
         "refused in the 5 days after": "laptop refuses friend's delivery-ack/0.1 (validation-failed) ×20",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":false,\"pending\":false,\"name\":\"Al\"}],\"groups\":[\"member/2/0\"],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 10 in the outbox",
@@ -3038,10 +3037,10 @@
         "the phone still owes": "0 duties, 9 in the outbox"
       },
       "pick-T": {
-        "sent": "friend delivery-ack/0.1 ×14; friend x-access-page/0.1 ×2; friend x-membership-welcome/0.1; laptop delivery-ack/0.1 (the phone's very document) ×10; phone delivery-ack/0.1 ×16; phone group-star/0.1; phone membership-accept/0.2; phone x-access-sync/0.1 ×2",
+        "sent": "friend delivery-ack/0.1 ×14; friend x-access-page/0.1 ×2; friend x-membership-welcome/0.1; laptop delivery-ack/0.1 (the phone's very envelope) ×10; phone delivery-ack/0.1 ×16; phone group-star/0.1; phone membership-accept/0.2; phone x-access-sync/0.1 ×2",
         "refused": "nothing",
         "taken by the person's devices": "phone takes delivery-ack/0.1 (duplicate-known) ×10; phone takes delivery-ack/0.1 (unique) ×4; phone takes x-access-page/0.1 (unique) ×2; phone takes x-membership-welcome/0.1 (unique)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×45; laptop delivery-ack/0.1 (the phone's very document) ×35; phone delivery-ack/0.1 ×50",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×45; laptop delivery-ack/0.1 (the phone's very envelope) ×35; phone delivery-ack/0.1 ×50",
         "refused in the 5 days after": "nothing",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":false,\"pending\":false,\"name\":\"Al\"}],\"groups\":[\"member/2/0\"],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 10 in the outbox",
@@ -3051,10 +3050,10 @@
         "the laptop still owes": "0 duties, 5 in the outbox"
       },
       "pick-L": {
-        "sent": "friend delivery-ack/0.1 ×14; friend x-access-page/0.1 ×2; friend x-membership-welcome/0.1; laptop delivery-ack/0.1 (the phone's very document) ×10; laptop delivery-ack/0.1 ×6; laptop group-star/0.1; laptop membership-accept/0.2; laptop x-access-sync/0.1 ×2; phone delivery-ack/0.1 ×10",
+        "sent": "friend delivery-ack/0.1 ×14; friend x-access-page/0.1 ×2; friend x-membership-welcome/0.1; laptop delivery-ack/0.1 (the phone's very envelope) ×10; laptop delivery-ack/0.1 ×6; laptop group-star/0.1; laptop membership-accept/0.2; laptop x-access-sync/0.1 ×2; phone delivery-ack/0.1 ×10",
         "refused": "nothing",
         "taken by the person's devices": "laptop takes delivery-ack/0.1 (duplicate-known) ×10; laptop takes delivery-ack/0.1 (unique) ×4; laptop takes x-access-page/0.1 (unique) ×2; laptop takes x-membership-welcome/0.1 (unique)",
-        "sent in the 5 days after": "friend delivery-ack/0.1 ×45; laptop delivery-ack/0.1 (the phone's very document) ×35; laptop delivery-ack/0.1 ×15; phone delivery-ack/0.1 ×35",
+        "sent in the 5 days after": "friend delivery-ack/0.1 ×45; laptop delivery-ack/0.1 (the phone's very envelope) ×35; laptop delivery-ack/0.1 ×15; phone delivery-ack/0.1 ×35",
         "refused in the 5 days after": "nothing",
         "the friend shows": "{\"contacts\":[{\"v\":\"mutual\",\"given\":false,\"received\":false,\"pending\":false,\"name\":\"Al\"}],\"groups\":[\"member/2/0\"],\"relationships\":1,\"inbox\":[],\"prompts\":[]}",
         "the friend still owes": "0 duties, 10 in the outbox",
@@ -3067,7 +3066,7 @@
     "facts": {
       "one": {
         "same": [],
-        "own": [],
+        "unmatched": [],
         "atFriend": [
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique",
@@ -3082,7 +3081,7 @@
       },
       "alone": {
         "same": [],
-        "own": [
+        "unmatched": [
           "delivery-ack/0.1",
           "group-star/0.1",
           "membership-accept/0.2",
@@ -3104,7 +3103,7 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [],
+        "unmatched": [],
         "atFriend": [
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
           "phone delivery-ack/0.1: duplicate-known",
@@ -3126,7 +3125,7 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [],
+        "unmatched": [],
         "atFriend": [
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
           "phone delivery-ack/0.1: duplicate-known",
@@ -3148,7 +3147,7 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [],
+        "unmatched": [],
         "atFriend": [
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
           "phone delivery-ack/0.1: duplicate-known",
@@ -3166,19 +3165,19 @@
         "same": [
           "delivery-ack/0.1"
         ],
-        "own": [
+        "unmatched": [
           "delivery-ack/0.1",
           "group-star/0.1",
           "membership-accept/0.2",
           "x-access-sync/0.1"
         ],
         "atFriend": [
-          "laptop delivery-ack/0.1 (own): duplicate-known",
-          "laptop delivery-ack/0.1 (own): unique",
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
-          "laptop group-star/0.1 (own): unique",
-          "laptop membership-accept/0.2 (own): unique",
-          "laptop x-access-sync/0.1 (own): unique",
+          "laptop delivery-ack/0.1: duplicate-known",
+          "laptop delivery-ack/0.1: unique",
+          "laptop group-star/0.1: unique",
+          "laptop membership-accept/0.2: unique",
+          "laptop x-access-sync/0.1: unique",
           "phone delivery-ack/0.1: duplicate-known"
         ],
         "refusedOfFriend": [],
@@ -3301,7 +3300,7 @@
     "facts": {
       "one": {
         "same": [],
-        "own": [],
+        "unmatched": [],
         "atFriend": [
           "phone continuity-probe/0.1: unique",
           "phone delivery-ack/0.1: duplicate-known",
@@ -3317,7 +3316,7 @@
       },
       "alone": {
         "same": [],
-        "own": [
+        "unmatched": [
           "continuity-probe/0.1",
           "delivery-ack/0.1",
           "encounter-credential-delivery/0.1",
@@ -3339,19 +3338,19 @@
       },
       "both": {
         "same": [],
-        "own": [
+        "unmatched": [
           "continuity-probe/0.1",
           "delivery-ack/0.1",
           "group-star/0.1",
           "star/0.2"
         ],
         "atFriend": [
-          "laptop continuity-probe/0.1 (own): refused: validation-failed RLTP-TRU-6700",
-          "laptop continuity-probe/0.1 (own): unique",
-          "laptop delivery-ack/0.1 (own): duplicate-known",
-          "laptop delivery-ack/0.1 (own): unique",
-          "laptop group-star/0.1 (own): refused: validation-failed RLTP-TRU-5150",
-          "laptop star/0.2 (own): refused: validation-failed RLTP-TRU-5150",
+          "laptop continuity-probe/0.1: refused: validation-failed RLTP-TRU-6700",
+          "laptop continuity-probe/0.1: unique",
+          "laptop delivery-ack/0.1: duplicate-known",
+          "laptop delivery-ack/0.1: unique",
+          "laptop group-star/0.1: refused: validation-failed RLTP-TRU-5150",
+          "laptop star/0.2: refused: validation-failed RLTP-TRU-5150",
           "phone continuity-probe/0.1: unique",
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique",
@@ -3380,18 +3379,18 @@
       },
       "both-L": {
         "same": [],
-        "own": [
+        "unmatched": [
           "continuity-probe/0.1",
           "delivery-ack/0.1",
           "group-star/0.1",
           "star/0.2"
         ],
         "atFriend": [
-          "laptop continuity-probe/0.1 (own): unique",
-          "laptop delivery-ack/0.1 (own): duplicate-known",
-          "laptop delivery-ack/0.1 (own): unique",
-          "laptop group-star/0.1 (own): unique",
-          "laptop star/0.2 (own): unique",
+          "laptop continuity-probe/0.1: unique",
+          "laptop delivery-ack/0.1: duplicate-known",
+          "laptop delivery-ack/0.1: unique",
+          "laptop group-star/0.1: unique",
+          "laptop star/0.2: unique",
           "phone continuity-probe/0.1: refused: validation-failed RLTP-TRU-6700",
           "phone continuity-probe/0.1: unique",
           "phone delivery-ack/0.1: duplicate-known",
@@ -3421,7 +3420,7 @@
       },
       "pick-T": {
         "same": [],
-        "own": [],
+        "unmatched": [],
         "atFriend": [
           "phone continuity-probe/0.1: unique",
           "phone delivery-ack/0.1: duplicate-known",
@@ -3437,7 +3436,7 @@
       },
       "pick-L": {
         "same": [],
-        "own": [
+        "unmatched": [
           "continuity-probe/0.1",
           "delivery-ack/0.1",
           "encounter-credential-delivery/0.1",

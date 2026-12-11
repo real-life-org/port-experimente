@@ -24,9 +24,9 @@
 // whom, on which day, and what the receiver made of it (taken as new, taken
 // as known, refused and why). What is stored is condensed: per sender and
 // kind the verdicts that occurred, without their order. Of a document of
-// the laptop the run says whether its envelope is, byte for byte, one the
-// phone sent in that run (`own`: no such envelope of the phone was seen;
-// with the phone off there is none to compare with, and nothing is said). What the friend (B)
+// the laptop the run says whether its envelope is, field for field, one the
+// phone sent in that run. Where none of the phone's matches, the run does
+// not say where the laptop has it from: copied with the store, or made. What the friend (B)
 // shows in the end and what the friend still holds to send are compared
 // with the run with one device.
 import { at, clk, copyOf, ev, met, mk, ok, short, tick, type Person } from './fixture'
@@ -46,6 +46,9 @@ const log0 = (): Log => ({ sent: [], refused: [], taken: [], deliveries: [], los
 export type Row = Record<string, string>
 const DAY = 86_400_000, DAYS = 5
 
+/** An envelope as a text that is the same exactly when its fields are: the members of every object in the order of
+ *  their names. (A copied store can hand an envelope's fields out in another order.) */
+const same = (x: unknown): string => JSON.stringify(x, (_k, v) => (v !== null && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]])) : v))
 const who = (c: Cast, p: Person): string => (p === c.B ? 'friend' : p === c.T ? 'phone' : 'laptop')
 const bad = (got: any): boolean => got.disposition !== 'unique' && got.disposition !== 'duplicate-known'
 /** the devices of the person that run in this mode, in the order the carrier serves them */
@@ -64,7 +67,7 @@ async function settle (c: Cast, first: Sent[], log: Log, rounds = 14, step = 10_
     if (!out.length) return
     while (out.length) {
       const { o, from } = out.shift() as Sent
-      const bytes = JSON.stringify(o.envelope)
+      const bytes = same(o.envelope)
       log.sent.push({ who: who(c, from), type: short(o.type), bytes })
       let holders: Person[] = []
       for (const to of people) if (to !== from && Object.hasOwn((await to.read()).addresses.keys, o.envelope.rkid)) holders.push(to)
@@ -90,10 +93,10 @@ const count = (xs: string[]): string => {
   for (const x of xs) m.set(x, (m.get(x) ?? 0) + 1)
   return [...m].sort().map(([k, n]) => (n > 1 ? `${k} ×${n}` : k)).join('; ') || 'nothing'
 }
-/** What was sent, by sender and type; a laptop's document that is, byte for byte, one the phone sent is marked. */
+/** What was sent, by sender and type; a laptop's envelope that is, field for field, one the phone sent is marked. */
 function sentRow (log: Log): string {
   const phone = new Set(log.sent.filter((s) => s.who === 'phone').map((s) => s.bytes))
-  return count(log.sent.map((s) => `${s.who} ${s.type}${s.who === 'laptop' && phone.has(s.bytes) ? ' (the phone\'s very document)' : ''}`))
+  return count(log.sent.map((s) => `${s.who} ${s.type}${s.who === 'laptop' && phone.has(s.bytes) ? ' (the phone\'s very envelope)' : ''}`))
 }
 const from = (P: Person, r: any): Sent[] => r.outbound.map((o: any) => ({ o, from: P }))
 const founded = async (P: Person): Promise<string> => ev(ok(await P.h.foundGroup({ name: 'Garden' }, at(P))), 'group.founded')[0].groupId
@@ -213,9 +216,10 @@ const CARD = 'a card shown; a stranger scans it; the person confirms on one devi
 
 /** What a run says, read from its deliveries. `X Y` is a document of kind Y sent by X. */
 export type Facts = {
-  /** the kinds of which the laptop sent an envelope that is, byte for byte, one the phone sent in this run; and
-   *  those of which it sent one that is none of the phone's in this run */
-  same: string[], own: string[]
+  /** the kinds of which the laptop sent an envelope that is, field for field, one the phone sent in this run; and
+   *  those of which it sent one that matches none the phone sent in this run (copied with the store, or made: the
+   *  run cannot tell) */
+  same: string[], unmatched: string[]
   /** what the friend made of every document of the person: `laptop star/0.2 (own): refused: … RLTP-TRU-5150` */
   atFriend: string[]
   /** what a device of the person refused of the friend's: `laptop delivery-ack/0.1` */
@@ -230,11 +234,12 @@ function facts (now: Log, days: Log[]): Facts {
   const logs = [now, ...days]
   const phone = new Set(logs.flatMap((l) => l.sent).filter((x) => x.who === 'phone').map((x) => x.bytes))
   const laptop = logs.flatMap((l) => l.sent).filter((x) => x.who === 'laptop')
-  // (said only where the phone sent something to compare with)
-  const kind = (d: { from: string, bytes: string }): string => (d.from === 'laptop' && phone.size > 0 ? (phone.has(d.bytes) ? ' (the phone\'s very envelope)' : ' (own)') : '')
+  // (where the envelope is one the phone sent in this run, that is said; where none of the phone's matches, nothing
+  // is said about where the laptop has it from: copied with the store, or made)
+  const kind = (d: { from: string, bytes: string }): string => (d.from === 'laptop' && phone.has(d.bytes) ? ' (the phone\'s very envelope)' : '')
   return {
     same: uniq(laptop.filter((x) => phone.has(x.bytes)).map((x) => x.type)),
-    own: uniq(laptop.filter((x) => !phone.has(x.bytes)).map((x) => x.type)),
+    unmatched: uniq(laptop.filter((x) => !phone.has(x.bytes)).map((x) => x.type)),
     atFriend: uniq(logs.flatMap((l) => l.deliveries).filter((d) => d.to === 'friend').map((d) => `${d.from} ${d.type}${kind(d)}: ${d.verdict}`)),
     refusedOfFriend: uniq(logs.flatMap((l) => l.deliveries).filter((d) => d.from === 'friend' && d.verdict.startsWith('refused')).map((d) => `${d.to} ${d.type}`)),
     repeated: days.flatMap((l, i) => uniq(l.sent.filter((x) => x.who !== 'friend' && !x.type.startsWith('delivery-ack/')).map((x) => `day ${i + 1}: ${x.who} ${x.type}`))),

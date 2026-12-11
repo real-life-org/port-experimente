@@ -58,11 +58,19 @@ describe('a second holder over the same seed', () => {
     const m = got['an invitation issued and not yet given to the carrier; the friend accepts']!
     expect([m.rows.one['taken by the person\'s devices']!.includes('the friend holds 1 invitation(s)'), m.rows.both['taken by the person\'s devices']!.includes('the friend holds 2 invitation(s)')]).toEqual([true, true])
   })
-  test('to an acknowledgement of either device the friend answers new or known in every run, never a refusal; the only kind of which the laptop sends the phone\'s very envelope is an acknowledgement', () => {
+  test('to an acknowledgement of either device the friend answers new or known in every run, never a refusal', () => {
     expect(all((_n, m) => MODES.flatMap((mode) => m.facts[mode].atFriend.filter((x) => x.includes(' delivery-ack/') && x.includes(': refused'))))).toEqual([])
-    expect(all((_n, m) => MODES.flatMap((mode) => m.facts[mode].same))).toEqual(['delivery-ack/0.1'])
-    // an acknowledgement of the laptop's own making occurs and is taken too
-    expect(all((_n, m) => m.facts.both.atFriend.filter((x) => x.startsWith('laptop delivery-ack/0.1 (own)')))).toEqual(['laptop delivery-ack/0.1 (own): duplicate-known', 'laptop delivery-ack/0.1 (own): unique'])
+    // of the laptop's, one that is the phone's very envelope and one that matches none of the phone's both occur
+    expect(all((_n, m) => m.facts.both.atFriend.filter((x) => x.startsWith('laptop delivery-ack/0.1')))).toEqual(['laptop delivery-ack/0.1 (the phone\'s very envelope): duplicate-known', 'laptop delivery-ack/0.1: duplicate-known', 'laptop delivery-ack/0.1: unique'])
+  })
+  test('where an envelope comes from is said only as far as it was seen: the laptop sends the phone\'s very envelope of an acknowledgement, and where the phone alone picks up also of a message and a prelude request it had not handed over; with the phone off nothing is said', () => {
+    const very = (mode: Mode): string[] => all((_n, m) => m.facts[mode].same)
+    expect([very('alone'), very('both'), very('both-L'), very('pick-T'), very('pick-L')]).toEqual([[], ['delivery-ack/0.1'], ['delivery-ack/0.1'], ['delivery-ack/0.1', 'membership-prelude-request/0.1', 'message/0.1'], ['delivery-ack/0.1']])
+    // with the phone off the run names no origin at all
+    expect(all((_n, m) => m.facts.alone.atFriend.filter((x) => x.includes('very envelope')))).toEqual([])
+    // field for field: the same envelope with its fields in another order is the same envelope
+    const m = got['a message written and not yet given to the carrier']!
+    expect(m.facts['pick-T'].atFriend.filter((x) => x.startsWith('laptop message/'))).toEqual(['laptop message/0.1 (the phone\'s very envelope): duplicate-known'])
   })
   test('both get every envelope: where both devices produce one of six kinds for one cause, the friend takes the one of the device served first and refuses the other one\'s, whichever device that is', () => {
     expect([refusedAtFriend('both', 'laptop'), refusedAtFriend('both', 'phone'), refusedAtFriend('both-L', 'phone'), refusedAtFriend('both-L', 'laptop')]).toEqual([SIX, [], SIX, []])
@@ -78,7 +86,7 @@ describe('a second holder over the same seed', () => {
     for (const kind of ['profile/0.1', 'membership-invite/0.2', 'x-membership-welcome/0.1']) for (const mode of ['both', 'both-L'] as const) {
       expect([kind, mode, all((_n, m) => m.facts[mode].atFriend.filter((x) => x.includes(` ${kind}`) && x.includes(': refused')))]).toEqual([kind, mode, []])
     }
-    const why = all((_n, m) => m.facts.both.atFriend.filter((x) => x.includes(': refused')).map((x) => x.replace(/^laptop (\S+) \(own\): refused: /, '$1: ')))
+    const why = all((_n, m) => m.facts.both.atFriend.filter((x) => x.includes(': refused')).map((x) => x.replace(/^laptop (\S+): refused: /, '$1: ')))
     expect(why).toEqual(['anchor-mapping/0.3: validation-failed RLTP-TRU-6270', 'continuity-probe/0.1: validation-failed RLTP-TRU-6700', 'group-star/0.1: validation-failed RLTP-TRU-5150',
       'membership-prelude-reply/0.1: validation-failed RLTP-MT-3965', 'star/0.2: validation-failed RLTP-TRU-5150', 'x-access-page/0.1: validation-failed'])
   })
@@ -94,7 +102,7 @@ describe('a second holder over the same seed', () => {
     const open = { 'anchor-mapping/0.3': EVERY_DAY, 'group-star/0.1': EVERY_DAY, 'membership-prelude-request/0.1': EVERY_DAY, 'message/0.1': EVERY_DAY, 'profile/0.1': EVERY_DAY }
     expect([again('pick-T', 'laptop'), again('pick-T', 'phone'), again('pick-L', 'phone'), again('pick-L', 'laptop')]).toEqual([open, {}, open, {}])
     expect([refusedAtFriend('pick-T', 'laptop'), refusedAtFriend('pick-L', 'phone')]).toEqual([['anchor-mapping/0.3', 'group-star/0.1'], ['anchor-mapping/0.3', 'group-star/0.1']])
-    expect(all((_n, m) => m.facts['pick-T'].atFriend.filter((x) => /^laptop (message|membership-prelude-request)\//.test(x)))).toEqual(['laptop membership-prelude-request/0.1 (own): duplicate-known', 'laptop message/0.1 (own): duplicate-known'])
+    expect(all((_n, m) => m.facts['pick-T'].atFriend.filter((x) => /^laptop (message|membership-prelude-request)\//.test(x)))).toEqual(['laptop membership-prelude-request/0.1 (the phone\'s very envelope): duplicate-known', 'laptop message/0.1 (the phone\'s very envelope): duplicate-known'])
   })
   test('where the two devices end showing different things: after an acceptance or a confirmation on one device where both get every envelope; and in seven scenarios where one device picks up', () => {
     const three = ['a card shown; a stranger scans it; the person confirms on one device', 'an invitation of the friend waits for the person; the person accepts on one device', 'at rest; the friend invites into a group; the person accepts on one device']
