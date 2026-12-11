@@ -84,6 +84,7 @@
         "atFriend": [
           "phone delivery-ack/0.1: duplicate-known"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -97,6 +98,7 @@
         "atFriend": [
           "laptop delivery-ack/0.1: duplicate-known"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -111,6 +113,7 @@
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
           "phone delivery-ack/0.1: duplicate-known"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -125,6 +128,7 @@
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
           "phone delivery-ack/0.1: duplicate-known"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -139,6 +143,7 @@
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
           "phone delivery-ack/0.1: duplicate-known"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -153,6 +158,7 @@
           "laptop delivery-ack/0.1 (the phone's very envelope): duplicate-known",
           "phone delivery-ack/0.1: duplicate-known"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -273,6 +279,7 @@
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -287,6 +294,7 @@
           "laptop delivery-ack/0.1: duplicate-known",
           "laptop delivery-ack/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -306,6 +314,7 @@
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -325,6 +334,7 @@
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -340,6 +350,7 @@
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -358,6 +369,7 @@
           "laptop delivery-ack/0.1: unique",
           "phone delivery-ack/0.1: duplicate-known"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -482,6 +494,7 @@
           "phone delivery-ack/0.1: unique",
           "phone star/0.2: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -498,6 +511,7 @@
           "laptop delivery-ack/0.1: unique",
           "laptop star/0.2: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -519,6 +533,9 @@
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique",
           "phone star/0.2: unique"
+        ],
+        "conflicts": [
+          "star/0.2: phone unique, then laptop refused"
         ],
         "refusedOfFriend": [
           "laptop delivery-ack/0.1"
@@ -550,6 +567,9 @@
           "phone delivery-ack/0.1: unique",
           "phone star/0.2: refused: validation-failed RLTP-TRU-5150"
         ],
+        "conflicts": [
+          "star/0.2: laptop unique, then phone refused"
+        ],
         "refusedOfFriend": [
           "phone delivery-ack/0.1"
         ],
@@ -574,6 +594,7 @@
           "phone delivery-ack/0.1: unique",
           "phone star/0.2: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -594,6 +615,7 @@
           "laptop star/0.2: unique",
           "phone delivery-ack/0.1: duplicate-known"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -717,6 +739,7 @@
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -731,6 +754,7 @@
           "laptop delivery-ack/0.1: duplicate-known",
           "laptop delivery-ack/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -750,6 +774,7 @@
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -769,6 +794,7 @@
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -784,6 +810,7 @@
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -802,6 +829,7 @@
           "laptop delivery-ack/0.1: unique",
           "phone delivery-ack/0.1: duplicate-known"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -929,6 +957,7 @@
           "phone membership-prelude-reply/0.1: unique",
           "phone x-access-sync/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -951,6 +980,7 @@
           "laptop membership-prelude-reply/0.1: unique",
           "laptop x-access-sync/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -975,6 +1005,9 @@
           "phone membership-accept/0.2: unique",
           "phone membership-prelude-reply/0.1: unique",
           "phone x-access-sync/0.1: unique"
+        ],
+        "conflicts": [
+          "membership-prelude-reply/0.1: phone unique, then laptop refused"
         ],
         "refusedOfFriend": [
           "laptop delivery-ack/0.1",
@@ -1011,6 +1044,9 @@
           "phone membership-prelude-reply/0.1: refused: validation-failed RLTP-MT-3965",
           "phone x-access-sync/0.1: unique"
         ],
+        "conflicts": [
+          "membership-prelude-reply/0.1: laptop unique, then phone refused"
+        ],
         "refusedOfFriend": [
           "laptop delivery-ack/0.1",
           "laptop x-access-page/0.1",
@@ -1041,6 +1077,7 @@
           "phone membership-prelude-reply/0.1: unique",
           "phone x-access-sync/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -1067,6 +1104,7 @@
           "laptop x-access-sync/0.1: unique",
           "phone delivery-ack/0.1: duplicate-known"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -1193,6 +1231,7 @@
           "phone delivery-ack/0.1: unique",
           "phone x-access-page/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -1209,6 +1248,7 @@
           "laptop delivery-ack/0.1: unique",
           "laptop x-access-page/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -1230,6 +1270,9 @@
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique",
           "phone x-access-page/0.1: unique"
+        ],
+        "conflicts": [
+          "x-access-page/0.1: phone unique, then laptop refused"
         ],
         "refusedOfFriend": [
           "laptop delivery-ack/0.1"
@@ -1261,6 +1304,9 @@
           "phone delivery-ack/0.1: unique",
           "phone x-access-page/0.1: refused: validation-failed"
         ],
+        "conflicts": [
+          "x-access-page/0.1: laptop unique, then phone refused"
+        ],
         "refusedOfFriend": [
           "phone delivery-ack/0.1"
         ],
@@ -1285,6 +1331,7 @@
           "phone delivery-ack/0.1: unique",
           "phone x-access-page/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -1305,6 +1352,7 @@
           "laptop x-access-page/0.1: unique",
           "phone delivery-ack/0.1: duplicate-known"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -1425,6 +1473,7 @@
           "phone delivery-ack/0.1: duplicate-known",
           "phone message/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -1440,6 +1489,7 @@
           "laptop delivery-ack/0.1: duplicate-known",
           "laptop message/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -1455,6 +1505,7 @@
           "phone delivery-ack/0.1: duplicate-known",
           "phone message/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [
           "laptop delivery-ack/0.1"
         ],
@@ -1472,6 +1523,7 @@
           "phone delivery-ack/0.1: duplicate-known",
           "phone message/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [
           "laptop delivery-ack/0.1"
         ],
@@ -1489,6 +1541,7 @@
           "phone delivery-ack/0.1: duplicate-known",
           "phone message/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -1506,6 +1559,7 @@
           "laptop message/0.1: unique",
           "phone delivery-ack/0.1: duplicate-known"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -1626,6 +1680,7 @@
           "phone delivery-ack/0.1: duplicate-known",
           "phone message/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -1641,6 +1696,7 @@
           "laptop delivery-ack/0.1: duplicate-known",
           "laptop message/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -1656,6 +1712,7 @@
           "phone delivery-ack/0.1: duplicate-known",
           "phone message/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -1671,6 +1728,7 @@
           "phone delivery-ack/0.1: duplicate-known",
           "phone message/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -1688,6 +1746,7 @@
           "phone delivery-ack/0.1: duplicate-known",
           "phone message/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [
           "day 1: laptop message/0.1",
@@ -1710,6 +1769,7 @@
           "phone message/0.1: duplicate-known",
           "phone message/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [
           "day 1: phone message/0.1",
@@ -1836,6 +1896,7 @@
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -1850,6 +1911,7 @@
           "laptop delivery-ack/0.1: duplicate-known",
           "laptop delivery-ack/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -1865,6 +1927,7 @@
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -1880,6 +1943,7 @@
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -1895,6 +1959,7 @@
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -1910,6 +1975,7 @@
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -2031,6 +2097,7 @@
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -2047,6 +2114,7 @@
           "laptop delivery-ack/0.1: duplicate-known",
           "laptop delivery-ack/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -2068,6 +2136,9 @@
           "phone anchor-mapping/0.3: unique",
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique"
+        ],
+        "conflicts": [
+          "anchor-mapping/0.3: phone unique, then laptop refused"
         ],
         "refusedOfFriend": [
           "laptop delivery-ack/0.1"
@@ -2099,6 +2170,9 @@
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique"
         ],
+        "conflicts": [
+          "anchor-mapping/0.3: laptop unique, then phone refused"
+        ],
         "refusedOfFriend": [
           "phone delivery-ack/0.1"
         ],
@@ -2126,6 +2200,9 @@
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique"
         ],
+        "conflicts": [
+          "anchor-mapping/0.3: phone unique, then laptop refused"
+        ],
         "refusedOfFriend": [],
         "repeated": [
           "day 1: laptop anchor-mapping/0.3",
@@ -2152,6 +2229,9 @@
           "laptop delivery-ack/0.1: unique",
           "phone anchor-mapping/0.3: refused: validation-failed RLTP-TRU-6270",
           "phone delivery-ack/0.1: duplicate-known"
+        ],
+        "conflicts": [
+          "anchor-mapping/0.3: laptop unique, then phone refused"
         ],
         "refusedOfFriend": [],
         "repeated": [
@@ -2280,6 +2360,7 @@
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -2296,6 +2377,7 @@
           "laptop delivery-ack/0.1: duplicate-known",
           "laptop delivery-ack/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -2317,6 +2399,9 @@
           "phone anchor-mapping/0.3: unique",
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique"
+        ],
+        "conflicts": [
+          "anchor-mapping/0.3: phone unique, then laptop refused"
         ],
         "refusedOfFriend": [
           "laptop delivery-ack/0.1"
@@ -2348,6 +2433,9 @@
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique"
         ],
+        "conflicts": [
+          "anchor-mapping/0.3: laptop unique, then phone refused"
+        ],
         "refusedOfFriend": [
           "phone delivery-ack/0.1"
         ],
@@ -2375,6 +2463,9 @@
           "phone delivery-ack/0.1: duplicate-known",
           "phone delivery-ack/0.1: unique"
         ],
+        "conflicts": [
+          "anchor-mapping/0.3: phone unique, then laptop refused"
+        ],
         "refusedOfFriend": [],
         "repeated": [
           "day 1: laptop anchor-mapping/0.3",
@@ -2401,6 +2492,9 @@
           "laptop delivery-ack/0.1: unique",
           "phone anchor-mapping/0.3: refused: validation-failed RLTP-TRU-6270",
           "phone delivery-ack/0.1: duplicate-known"
+        ],
+        "conflicts": [
+          "anchor-mapping/0.3: laptop unique, then phone refused"
         ],
         "refusedOfFriend": [],
         "repeated": [
@@ -2528,6 +2622,7 @@
           "phone delivery-ack/0.1: duplicate-known",
           "phone profile/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -2543,6 +2638,7 @@
           "laptop delivery-ack/0.1: duplicate-known",
           "laptop profile/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -2561,6 +2657,7 @@
           "phone delivery-ack/0.1: duplicate-known",
           "phone profile/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [
           "laptop delivery-ack/0.1",
           "phone delivery-ack/0.1"
@@ -2582,6 +2679,7 @@
           "phone delivery-ack/0.1: duplicate-known",
           "phone profile/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [
           "laptop delivery-ack/0.1",
           "phone delivery-ack/0.1"
@@ -2604,6 +2702,7 @@
           "phone delivery-ack/0.1: duplicate-known",
           "phone profile/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [
           "phone delivery-ack/0.1"
         ],
@@ -2631,6 +2730,7 @@
           "phone profile/0.1: duplicate-known",
           "phone profile/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [
           "laptop delivery-ack/0.1"
         ],
@@ -2764,6 +2864,7 @@
           "phone x-access-page/0.1: unique",
           "phone x-membership-welcome/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -2788,6 +2889,7 @@
           "laptop x-access-page/0.1: unique",
           "laptop x-membership-welcome/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -2817,6 +2919,9 @@
           "phone membership-prelude-request/0.1: unique",
           "phone x-access-page/0.1: unique",
           "phone x-membership-welcome/0.1: unique"
+        ],
+        "conflicts": [
+          "group-star/0.1: phone unique, then laptop refused"
         ],
         "refusedOfFriend": [
           "laptop delivery-ack/0.1",
@@ -2860,6 +2965,9 @@
           "phone x-access-page/0.1: unique",
           "phone x-membership-welcome/0.1: unique"
         ],
+        "conflicts": [
+          "group-star/0.1: laptop unique, then phone refused"
+        ],
         "refusedOfFriend": [
           "laptop delivery-ack/0.1",
           "laptop membership-accept/0.2",
@@ -2896,6 +3004,9 @@
           "phone membership-prelude-request/0.1: unique",
           "phone x-access-page/0.1: unique",
           "phone x-membership-welcome/0.1: unique"
+        ],
+        "conflicts": [
+          "group-star/0.1: phone unique, then laptop refused"
         ],
         "refusedOfFriend": [],
         "repeated": [
@@ -2936,6 +3047,9 @@
           "phone group-star/0.1: refused: validation-failed RLTP-TRU-5150",
           "phone membership-prelude-request/0.1: duplicate-known",
           "phone membership-prelude-request/0.1: unique"
+        ],
+        "conflicts": [
+          "group-star/0.1: laptop unique, then phone refused"
         ],
         "refusedOfFriend": [],
         "repeated": [
@@ -3074,6 +3188,7 @@
           "phone membership-accept/0.2: unique",
           "phone x-access-sync/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -3094,6 +3209,7 @@
           "laptop membership-accept/0.2: unique",
           "laptop x-access-sync/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -3112,6 +3228,7 @@
           "phone membership-accept/0.2: unique",
           "phone x-access-sync/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [
           "laptop delivery-ack/0.1",
           "laptop x-access-page/0.1",
@@ -3134,6 +3251,7 @@
           "phone membership-accept/0.2: unique",
           "phone x-access-sync/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [
           "laptop delivery-ack/0.1",
           "laptop x-access-page/0.1",
@@ -3156,6 +3274,7 @@
           "phone membership-accept/0.2: unique",
           "phone x-access-sync/0.1: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -3180,6 +3299,7 @@
           "laptop x-access-sync/0.1: unique",
           "phone delivery-ack/0.1: duplicate-known"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -3309,6 +3429,7 @@
           "phone group-star/0.1: unique",
           "phone star/0.2: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -3331,6 +3452,7 @@
           "laptop group-star/0.1: unique",
           "laptop star/0.2: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -3357,6 +3479,11 @@
           "phone encounter-credential-delivery/0.1: unique",
           "phone group-star/0.1: unique",
           "phone star/0.2: unique"
+        ],
+        "conflicts": [
+          "continuity-probe/0.1: phone unique, then laptop refused",
+          "group-star/0.1: phone unique, then laptop refused",
+          "star/0.2: phone unique, then laptop refused"
         ],
         "refusedOfFriend": [
           "laptop delivery-ack/0.1",
@@ -3399,6 +3526,11 @@
           "phone group-star/0.1: refused: validation-failed RLTP-TRU-5150",
           "phone star/0.2: refused: validation-failed RLTP-TRU-5150"
         ],
+        "conflicts": [
+          "continuity-probe/0.1: laptop unique, then phone refused",
+          "group-star/0.1: laptop unique, then phone refused",
+          "star/0.2: laptop unique, then phone refused"
+        ],
         "refusedOfFriend": [
           "laptop delivery-ack/0.1",
           "phone delivery-ack/0.1"
@@ -3429,6 +3561,7 @@
           "phone group-star/0.1: unique",
           "phone star/0.2: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],
@@ -3451,6 +3584,7 @@
           "laptop group-star/0.1: unique",
           "laptop star/0.2: unique"
         ],
+        "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
         "lost": [],

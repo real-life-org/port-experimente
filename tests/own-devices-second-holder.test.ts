@@ -3,22 +3,22 @@
 // (own-devices/SECOND-HOLDER.md). The statements below are read from the
 // measurement, not from the stored file.
 import { readFileSync, writeFileSync } from 'node:fs'
-import { beforeAll, describe, expect, test } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest'
 import { MODES, measure, type Measured, type Mode } from '../src/lab/own-devices/second-holder'
 
 const FILE = new URL('../src/lab/own-devices/second-holder.expected.json', import.meta.url)
-/** `OWN_DEVICES_WRITE=1` writes the measurement to the stored file and compares nothing with the old one */
+/** `OWN_DEVICES_WRITE=1` writes the measurement to the stored file, once every statement below held of it; nothing
+ *  is compared with the old file then */
 const writing = process.env.OWN_DEVICES_WRITE === '1'
-let got: Measured = {}, stored: Measured = {}
-beforeAll(async () => {
-  got = await measure()
-  if (writing) writeFileSync(FILE, JSON.stringify(got, null, 2) + '\n')
-  stored = JSON.parse(readFileSync(FILE, 'utf8'))
-}, 600_000)
+let got: Measured = {}, failed = false
+const stored: Measured = writing ? {} : JSON.parse(readFileSync(FILE, 'utf8'))
+beforeAll(async () => { got = await measure() }, 600_000)
+afterEach((ctx) => { if (ctx.task.result?.state === 'fail') failed = true })
+afterAll(() => { if (writing && !failed) writeFileSync(FILE, JSON.stringify(got, null, 2) + '\n') })
 const all = <T>(f: (name: string, m: Measured[string]) => T[]): T[] => [...new Set(Object.entries(got).flatMap(([name, m]) => f(name, m)))].sort()
 
 describe('a second holder over the same seed', () => {
-  test('the measurement is the stored one, field by field', () => {
+  test.skipIf(writing)('the measurement is the stored one, field by field', () => {
     expect(Object.keys(got)).toEqual(Object.keys(stored))
     for (const [name, m] of Object.entries(got)) {
       const want = stored[name]!
@@ -58,8 +58,10 @@ describe('a second holder over the same seed', () => {
     const m = got['an invitation issued and not yet given to the carrier; the friend accepts']!
     expect([m.rows.one['taken by the person\'s devices']!.includes('the friend holds 1 invitation(s)'), m.rows.both['taken by the person\'s devices']!.includes('the friend holds 2 invitation(s)')]).toEqual([true, true])
   })
-  test('to an acknowledgement of either device the friend answers new or known in every run, never a refusal', () => {
+  test('every acknowledgement of a device of the person that reached the friend, the friend answered as new or as known, never with a refusal; acknowledgements reached it in every kind of run', () => {
     expect(all((_n, m) => MODES.flatMap((mode) => m.facts[mode].atFriend.filter((x) => x.includes(' delivery-ack/') && x.includes(': refused'))))).toEqual([])
+    // (said of those that were delivered: where one device picks up, the other one may have none to send)
+    for (const mode of MODES) expect([mode, all((_n, m) => m.facts[mode].atFriend.filter((x) => x.includes(' delivery-ack/'))).length > 0]).toEqual([mode, true])
     // of the laptop's, one that is the phone's very envelope and one that matches none of the phone's both occur
     expect(all((_n, m) => m.facts.both.atFriend.filter((x) => x.startsWith('laptop delivery-ack/0.1')))).toEqual(['laptop delivery-ack/0.1 (the phone\'s very envelope): duplicate-known', 'laptop delivery-ack/0.1: duplicate-known', 'laptop delivery-ack/0.1: unique'])
   })
@@ -74,14 +76,10 @@ describe('a second holder over the same seed', () => {
   })
   test('both get every envelope: where both devices produce one of six kinds for one cause, the friend takes the one of the device served first and refuses the other one\'s, whichever device that is', () => {
     expect([refusedAtFriend('both', 'laptop'), refusedAtFriend('both', 'phone'), refusedAtFriend('both-L', 'phone'), refusedAtFriend('both-L', 'laptop')]).toEqual([SIX, [], SIX, []])
-    // both verdicts, per kind and scenario: where the second device's is refused, the first device's was taken as new
-    for (const [mode, first, second] of [['both', 'phone', 'laptop'], ['both-L', 'laptop', 'phone']] as const) {
-      for (const [name, m] of Object.entries(got)) for (const kind of SIX) {
-        const of = (who: string): string[] => m.facts[mode].atFriend.filter((x) => x.startsWith(`${who} ${kind}`)).map((x) => x.slice(x.indexOf(': ') + 2))
-        if (!of(second).some((v) => v.startsWith('refused'))) continue
-        expect([name, mode, kind, of(first)]).toEqual([name, mode, kind, ['unique']])
-      }
-    }
+    // in the order the deliveries were made: every refusal follows a document of the same kind from the device
+    // served first, which the friend took as new
+    const seen = (mode: Mode): string[] => all((_n, m) => m.facts[mode].conflicts)
+    expect([seen('both'), seen('both-L')]).toEqual([SIX.map((k) => `${k}: phone unique, then laptop refused`), SIX.map((k) => `${k}: laptop unique, then phone refused`)])
     // a profile, an invitation and a welcome are taken from both devices
     for (const kind of ['profile/0.1', 'membership-invite/0.2', 'x-membership-welcome/0.1']) for (const mode of ['both', 'both-L'] as const) {
       expect([kind, mode, all((_n, m) => m.facts[mode].atFriend.filter((x) => x.includes(` ${kind}`) && x.includes(': refused')))]).toEqual([kind, mode, []])

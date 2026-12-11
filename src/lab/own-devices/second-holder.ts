@@ -99,6 +99,13 @@ function sentRow (log: Log): string {
   return count(log.sent.map((s) => `${s.who} ${s.type}${s.who === 'laptop' && phone.has(s.bytes) ? ' (the phone\'s very envelope)' : ''}`))
 }
 const from = (P: Person, r: any): Sent[] => r.outbound.map((o: any) => ({ o, from: P }))
+/** A delivery of the setup, by hand: what the receiver gives out stays in its hand. A refusal ends the scenario
+ *  before the phone is copied. */
+async function handed (to: Person, envelope: any): Promise<Sent[]> {
+  const got = await to.h.receive(envelope, clk(to, tick()))
+  if (bad(got)) throw new Error(`the setup's delivery is refused: ${got.reason ?? got.disposition}`)
+  return from(to, got)
+}
 const founded = async (P: Person): Promise<string> => ev(ok(await P.h.foundGroup({ name: 'Garden' }, at(P))), 'group.founded')[0].groupId
 const invitePrompt = async (P: Person, g: string): Promise<any> => (await P.h.prompts()).find((p: any) => p.kind === 'group-invite' && p.groupId === g)
 const owing = async (P: Person): Promise<string> => { const s = await P.read(); return `${Object.keys(s.duties ?? {}).length} duties, ${Object.keys(s.outbox ?? {}).length} in the outbox` }
@@ -159,7 +166,7 @@ export const SCENARIOS: Record<string, Scenario> = {
     before: async (T, B, _a, b) => {
       const sent = ok(await B.h.sendMessage(b.id, 'hello', at(B)))
       const out: Sent[] = []
-      for (const o of sent.outbound) out.push(...from(T, await T.h.receive(o.envelope, clk(T, tick()))))
+      for (const o of sent.outbound) out.push(...await handed(T, o.envelope))
       return out
     },
   },
@@ -170,7 +177,7 @@ export const SCENARIOS: Record<string, Scenario> = {
       const r = ok(await T.h.trust(a.id, at(T)))
       // the friend takes it; what the friend answers stays in the friend's hand
       const held: Sent[] = []
-      for (const o of r.outbound) held.push(...from(B, await B.h.receive(o.envelope, clk(B, tick()))))
+      for (const o of r.outbound) held.push(...await handed(B, o.envelope))
       return held
     },
   },
@@ -222,6 +229,9 @@ export type Facts = {
   same: string[], unmatched: string[]
   /** what the friend made of every document of the person: `laptop star/0.2 (own): refused: … RLTP-TRU-5150` */
   atFriend: string[]
+  /** every refusal at the friend of a document of one device, with the delivery of the same kind from the sister
+   *  device that came last before it, in the order they arrived: `star/0.2: phone unique, then laptop refused` */
+  conflicts: string[]
   /** what a device of the person refused of the friend's: `laptop delivery-ack/0.1` */
   refusedOfFriend: string[]
   /** per day after the scenario, what each device of the person sent, acknowledgements apart: `day 1: laptop star/0.2` */
@@ -230,6 +240,17 @@ export type Facts = {
   lost: string[], unsettled: boolean
 }
 const uniq = (xs: string[]): string[] => [...new Set(xs)].sort()
+/** Read from the deliveries in the order they were made, before anything is condensed. */
+function conflicts (deliveries: Log['deliveries']): string[] {
+  const out: string[] = []
+  deliveries.forEach((d, i) => {
+    if (d.to !== 'friend' || d.from === 'friend' || !d.verdict.startsWith('refused')) return
+    const sister = d.from === 'phone' ? 'laptop' : 'phone'
+    const before = deliveries.slice(0, i).reverse().find((e) => e.to === 'friend' && e.from === sister && e.type === d.type)
+    out.push(`${d.type}: ${before ? `${sister} ${before.verdict.startsWith('refused') ? 'refused' : before.verdict}` : `nothing of the ${sister}`}, then ${d.from} refused`)
+  })
+  return out
+}
 function facts (now: Log, days: Log[]): Facts {
   const logs = [now, ...days]
   const phone = new Set(logs.flatMap((l) => l.sent).filter((x) => x.who === 'phone').map((x) => x.bytes))
@@ -241,6 +262,7 @@ function facts (now: Log, days: Log[]): Facts {
     same: uniq(laptop.filter((x) => phone.has(x.bytes)).map((x) => x.type)),
     unmatched: uniq(laptop.filter((x) => !phone.has(x.bytes)).map((x) => x.type)),
     atFriend: uniq(logs.flatMap((l) => l.deliveries).filter((d) => d.to === 'friend').map((d) => `${d.from} ${d.type}${kind(d)}: ${d.verdict}`)),
+    conflicts: uniq(conflicts(logs.flatMap((l) => l.deliveries))),
     refusedOfFriend: uniq(logs.flatMap((l) => l.deliveries).filter((d) => d.from === 'friend' && d.verdict.startsWith('refused')).map((d) => `${d.to} ${d.type}`)),
     repeated: days.flatMap((l, i) => uniq(l.sent.filter((x) => x.who !== 'friend' && !x.type.startsWith('delivery-ack/')).map((x) => `day ${i + 1}: ${x.who} ${x.type}`))),
     lost: uniq(logs.flatMap((l) => l.lost)), unsettled: logs.some((l) => l.unsettled),

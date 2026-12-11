@@ -47,8 +47,10 @@ the first acknowledged it.
 During a run every delivery is kept by itself: who sent which document to
 whom, on which day, and what the receiver made of it (taken as new, taken
 as known, refused and why). The stored data is condensed: per sender and
-kind the verdicts that occurred, without their order; that a refused
-document answers the sister's is read from receiver and kind.
+kind the verdicts that occurred, without their order, and for every
+refusal at the friend the delivery of the same kind from the sister device
+that came last before it; that a refused document answers the sister's is
+read from receiver and kind.
 
 Where an envelope comes from is said only as far as it was seen. Of an
 envelope of the laptop the run says whether it is, field for field, one the
@@ -79,8 +81,9 @@ where both devices issued an invitation and both get every envelope, the
 friend held two invitations, accepted twice, and is left with another
 number of things to send. It is one member of one group.
 
-**Acknowledgements.** To an acknowledgement of either device the friend
-answers "new" or "known" in every run, never a refusal. Which document an
+**Acknowledgements.** Every acknowledgement of a device of the person that
+reached the friend, the friend answered as "new" or "known", never with a
+refusal. Which document an
 acknowledgement confirms, and what the friend then holds of that document,
 is not followed.
 
@@ -133,7 +136,8 @@ under "What this does not show" can add to it.
 
 Measured:
 
-- To its acknowledgement the friend never answers with a refusal.
+- To an acknowledgement of it that reached the friend, the friend never
+  answered with a refusal.
 - Where both devices produced one of the six kinds for one cause, the
   friend took one and refused the other, and the refused device repeated
   five of them daily. Which of the two was refused followed the order of
