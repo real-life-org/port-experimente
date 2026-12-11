@@ -4,7 +4,8 @@
 // replays the steps and compares. A `time` is 61 seconds in all of them.
 import { run, seen, type Seen } from './login-rule'
 
-export type Trace = { name: string, shows: string, same?: true, steps: Array<{ step: string, outcome: string, after: Seen }> }
+/** `calls`: what crossed a border at the step (`crosses` of login-rule.ts) */
+export type Trace = { name: string, shows: string, same?: true, steps: Array<{ step: string, outcome: string, calls: string[], after: Seen }> }
 
 const decides = (x: string, a = 'a1'): string[] => [`S.start:${x}.${a}`, `${x}.open:${a}`, `${x}.confirm:${a}`]
 const arrives = (x: string, a = 'a1'): string[] => [`${x}.send:${a}`, `S.receive:${x}.${a}`, `${x}.back:${a}`]
@@ -16,7 +17,7 @@ const CLOSED = ['time', 'time', 'time', 'time', 'time']
 export function build (): Trace[] {
   const t = (name: string, shows: string, steps: string[], same = false): Trace => {
     const states = run(steps, same)
-    return { name, shows, ...(same ? { same: true as const } : {}), steps: steps.map((step, i) => ({ step, outcome: states[i + 1]!.outcome, after: seen(states[i + 1]!.state) })) }
+    return { name, shows, ...(same ? { same: true as const } : {}), steps: steps.map((step, i) => ({ step, outcome: states[i + 1]!.outcome, calls: states[i + 1]!.calls, after: seen(states[i + 1]!.state) })) }
   }
   return [
     t('laptop-follows', 'The person logs in on the phone. The laptop learns the phone\'s entry, takes the identifier over and logs in with it: the service accepted one identifier, the application keeps one account, both browsers are in it.',
@@ -47,6 +48,22 @@ export function build (): Trace[] {
       [...logsIn('T'), 'learn:T>L', ...decides('L'), 'L.apply:T.login', 'L.note', ...arrives('L'), 'L.redeem:a1']),
     t('same-second-after-a-break', 'The phone decides and its process ends before the entry. The laptop writes the same identifier in the same second and notes it. The phone runs again, learns the laptop\'s entry and finds its own identifier in it: it writes no entry of its own.',
       [...decides('T'), 'T.stop', 'T.restart', ...decides('L'), 'L.note', 'learn:L>T', 'T.apply:L.login', 'L.send:a1'], true),
+    t('key-change-then-login', 'The service changes its key after the phone logged in. A new login of the phone holds: the phone holds the later head afterwards, the same identifier, the same account.',
+      [...logsIn('T'), 'S.rotate', ...logsIn('T', false, 'a2')]),
+    t('key-change-then-laptop-follows', 'The service changes its key after the phone logged in. The laptop takes the phone\'s identifier over with the head it verified itself, the later one, while the phone still holds the earlier one, and logs in: one account.',
+      [...logsIn('T'), 'S.rotate', ...FOLLOWS, ...logsIn('L', false)]),
+    t('signed-before-the-key-change', 'A request signed before the service changed its key is still served and does not open afterwards. A new attempt does, and gives the session.',
+      ['S.start:T.a1', 'S.rotate', 'T.open:a1', ...logsIn('T', true, 'a2')]),
+    t('opened-before-confirmed-after', 'A request opened before the service changed its key is confirmed after it, under the head it was checked under: the service accepts the answer and the browser gets its session. The next login moves the phone\'s head on.',
+      ['S.start:T.a1', 'T.open:a1', 'S.rotate', 'T.confirm:a1', 'T.note', ...arrives('T'), 'T.redeem:a1', ...logsIn('T', false, 'a2')]),
+    t('answer-across-the-key-change', 'The answer is on its way when the service changes its key: the service accepts it, and the code gives the session.',
+      [...decides('T'), 'T.note', 'T.send:a1', 'S.rotate', 'S.receive:T.a1', 'T.back:a1', 'T.redeem:a1']),
+    t('later-head-meanwhile', 'The phone shows two requests it opened before the service changed its key. It logs in with a third one after the change and holds the later head: each earlier request is refused as older than what the phone holds, the second also once its time is over. Nothing is written for them.',
+      [...logsIn('T'), 'S.start:T.a2', 'T.open:a2', 'S.start:T.a3', 'T.open:a3', 'S.rotate', ...logsIn('T', false, 'a4'), 'T.confirm:a2', ...CLOSED, 'T.confirm:a3']),
+    t('taken-over-while-a-request-is-shown', 'The laptop shows a request it opened before the service changed its key, and holds nothing. It takes the phone\'s identifier over, with the later head. The request shown is refused then; a new attempt logs the laptop in under the phone\'s identifier.',
+      [...logsIn('T'), 'S.start:L.a1', 'L.open:a1', 'S.rotate', ...FOLLOWS, 'L.confirm:a1', ...logsIn('L', false, 'a2')]),
+    t('two-earlier-requests-and-a-take-over', 'The laptop has two requests from before the service changed its key, one of them shown. It takes the phone\'s identifier over with the later head. The request shown is refused as older than what the laptop holds, the other does not open; a third attempt, from after the change, logs the laptop in under the phone\'s identifier.',
+      [...logsIn('T'), 'S.start:L.a1', 'L.open:a1', 'S.start:L.a2', 'S.rotate', ...FOLLOWS, 'L.confirm:a1', 'L.open:a2', ...logsIn('L', false, 'a3')]),
     t('opened-too-late', 'A link opened after the service closed the attempt shows no request. A request shown and confirmed after that time is not decided: nothing is written.',
       ['S.start:T.a1', ...CLOSED, 'T.open:a1', 'S.start:T.a2', 'T.open:a2', ...CLOSED, 'T.confirm:a2']),
     t('decided-not-sent', 'The decision stands in the store, and the answer does not leave before the request ran out: it is never sent. The phone holds an identifier the service has never seen.',

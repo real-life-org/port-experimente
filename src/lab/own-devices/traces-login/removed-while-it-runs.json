@@ -4,10 +4,14 @@
   "steps": [
     {
       "step": "L.remove",
-      "outcome": "",
+      "outcome": "none",
+      "calls": [
+        "L removes T"
+      ],
       "after": {
         "T": {
           "holds": null,
+          "head": null,
           "shown": [],
           "codes": [],
           "entries": [],
@@ -16,6 +20,7 @@
         },
         "L": {
           "holds": null,
+          "head": null,
           "shown": [],
           "codes": [],
           "entries": [],
@@ -24,7 +29,9 @@
         },
         "wire": [],
         "service": {
+          "head": 1,
           "open": [],
+          "signed": {},
           "accepted": {}
         },
         "browsers": {
@@ -41,9 +48,13 @@
     {
       "step": "S.start:L.a1",
       "outcome": "started",
+      "calls": [
+        "start L.a1"
+      ],
       "after": {
         "T": {
           "holds": null,
+          "head": null,
           "shown": [],
           "codes": [],
           "entries": [],
@@ -52,6 +63,7 @@
         },
         "L": {
           "holds": null,
+          "head": null,
           "shown": [],
           "codes": [],
           "entries": [],
@@ -60,9 +72,13 @@
         },
         "wire": [],
         "service": {
+          "head": 1,
           "open": [
             "L.a1"
           ],
+          "signed": {
+            "L.a1": 1
+          },
           "accepted": {}
         },
         "browsers": {
@@ -79,9 +95,15 @@
     {
       "step": "L.open:a1",
       "outcome": "shown",
+      "calls": [
+        "L gets the log, head 1",
+        "L gets a1",
+        "L opens a1"
+      ],
       "after": {
         "T": {
           "holds": null,
+          "head": null,
           "shown": [],
           "codes": [],
           "entries": [],
@@ -90,6 +112,7 @@
         },
         "L": {
           "holds": null,
+          "head": null,
           "shown": [
             "a1"
           ],
@@ -100,9 +123,13 @@
         },
         "wire": [],
         "service": {
+          "head": 1,
           "open": [
             "L.a1"
           ],
+          "signed": {
+            "L.a1": 1
+          },
           "accepted": {}
         },
         "browsers": {
@@ -119,9 +146,13 @@
     {
       "step": "L.confirm:a1",
       "outcome": "recover-first",
+      "calls": [
+        "L chooses a1"
+      ],
       "after": {
         "T": {
           "holds": null,
+          "head": null,
           "shown": [],
           "codes": [],
           "entries": [],
@@ -130,6 +161,7 @@
         },
         "L": {
           "holds": null,
+          "head": null,
           "shown": [
             "a1"
           ],
@@ -140,9 +172,13 @@
         },
         "wire": [],
         "service": {
+          "head": 1,
           "open": [
             "L.a1"
           ],
+          "signed": {
+            "L.a1": 1
+          },
           "accepted": {}
         },
         "browsers": {
@@ -159,9 +195,13 @@
     {
       "step": "S.start:T.a1",
       "outcome": "started",
+      "calls": [
+        "start T.a1"
+      ],
       "after": {
         "T": {
           "holds": null,
+          "head": null,
           "shown": [],
           "codes": [],
           "entries": [],
@@ -170,6 +210,7 @@
         },
         "L": {
           "holds": null,
+          "head": null,
           "shown": [
             "a1"
           ],
@@ -180,10 +221,15 @@
         },
         "wire": [],
         "service": {
+          "head": 1,
           "open": [
             "L.a1",
             "T.a1"
           ],
+          "signed": {
+            "T.a1": 1,
+            "L.a1": 1
+          },
           "accepted": {}
         },
         "browsers": {
@@ -200,9 +246,15 @@
     {
       "step": "T.open:a1",
       "outcome": "shown",
+      "calls": [
+        "T gets the log, head 1",
+        "T gets a1",
+        "T opens a1"
+      ],
       "after": {
         "T": {
           "holds": null,
+          "head": null,
           "shown": [
             "a1"
           ],
@@ -213,6 +265,7 @@
         },
         "L": {
           "holds": null,
+          "head": null,
           "shown": [
             "a1"
           ],
@@ -223,10 +276,15 @@
         },
         "wire": [],
         "service": {
+          "head": 1,
           "open": [
             "L.a1",
             "T.a1"
           ],
+          "signed": {
+            "T.a1": 1,
+            "L.a1": 1
+          },
           "accepted": {}
         },
         "browsers": {
@@ -243,9 +301,14 @@
     {
       "step": "T.confirm:a1",
       "outcome": "decided",
+      "calls": [
+        "T chooses a1",
+        "T confirms a1"
+      ],
       "after": {
         "T": {
           "holds": "k1",
+          "head": 1,
           "shown": [],
           "codes": [],
           "entries": [],
@@ -254,6 +317,7 @@
         },
         "L": {
           "holds": null,
+          "head": null,
           "shown": [
             "a1"
           ],
@@ -264,10 +328,15 @@
         },
         "wire": [],
         "service": {
+          "head": 1,
           "open": [
             "L.a1",
             "T.a1"
           ],
+          "signed": {
+            "T.a1": 1,
+            "L.a1": 1
+          },
           "accepted": {}
         },
         "browsers": {
@@ -284,19 +353,22 @@
     {
       "step": "T.note",
       "outcome": "written",
+      "calls": [],
       "after": {
         "T": {
           "holds": "k1",
+          "head": 1,
           "shown": [],
           "codes": [],
           "entries": [
-            "T.login"
+            "T.login: k1"
           ],
           "open": [],
           "other": null
         },
         "L": {
           "holds": null,
+          "head": null,
           "shown": [
             "a1"
           ],
@@ -307,10 +379,15 @@
         },
         "wire": [],
         "service": {
+          "head": 1,
           "open": [
             "L.a1",
             "T.a1"
           ],
+          "signed": {
+            "T.a1": 1,
+            "L.a1": 1
+          },
           "accepted": {}
         },
         "browsers": {
@@ -327,19 +404,24 @@
     {
       "step": "T.send:a1",
       "outcome": "sent",
+      "calls": [
+        "T posts a1"
+      ],
       "after": {
         "T": {
           "holds": "k1",
+          "head": 1,
           "shown": [],
           "codes": [],
           "entries": [
-            "T.login"
+            "T.login: k1"
           ],
           "open": [],
           "other": null
         },
         "L": {
           "holds": null,
+          "head": null,
           "shown": [
             "a1"
           ],
@@ -352,10 +434,15 @@
           "T.a1"
         ],
         "service": {
+          "head": 1,
           "open": [
             "L.a1",
             "T.a1"
           ],
+          "signed": {
+            "T.a1": 1,
+            "L.a1": 1
+          },
           "accepted": {}
         },
         "browsers": {
@@ -372,19 +459,24 @@
     {
       "step": "S.receive:T.a1",
       "outcome": "accepted",
+      "calls": [
+        "receive T.a1: code T.a1"
+      ],
       "after": {
         "T": {
           "holds": "k1",
+          "head": 1,
           "shown": [],
           "codes": [],
           "entries": [
-            "T.login"
+            "T.login: k1"
           ],
           "open": [],
           "other": null
         },
         "L": {
           "holds": null,
+          "head": null,
           "shown": [
             "a1"
           ],
@@ -395,9 +487,13 @@
         },
         "wire": [],
         "service": {
+          "head": 1,
           "open": [
             "L.a1"
           ],
+          "signed": {
+            "L.a1": 1
+          },
           "accepted": {
             "T.a1": "k1"
           }
@@ -416,21 +512,26 @@
     {
       "step": "T.back:a1",
       "outcome": "code",
+      "calls": [
+        "T takes the reply to a1: code a1"
+      ],
       "after": {
         "T": {
           "holds": "k1",
+          "head": 1,
           "shown": [],
           "codes": [
             "a1"
           ],
           "entries": [
-            "T.login"
+            "T.login: k1"
           ],
           "open": [],
           "other": null
         },
         "L": {
           "holds": null,
+          "head": null,
           "shown": [
             "a1"
           ],
@@ -441,9 +542,13 @@
         },
         "wire": [],
         "service": {
+          "head": 1,
           "open": [
             "L.a1"
           ],
+          "signed": {
+            "L.a1": 1
+          },
           "accepted": {
             "T.a1": "k1"
           }
@@ -462,19 +567,24 @@
     {
       "step": "T.redeem:a1",
       "outcome": "session",
+      "calls": [
+        "redeem T.a1, code T.a1, browser T.a1: handed out T.a1"
+      ],
       "after": {
         "T": {
           "holds": "k1",
+          "head": 1,
           "shown": [],
           "codes": [],
           "entries": [
-            "T.login"
+            "T.login: k1"
           ],
           "open": [],
           "other": null
         },
         "L": {
           "holds": null,
+          "head": null,
           "shown": [
             "a1"
           ],
@@ -485,9 +595,13 @@
         },
         "wire": [],
         "service": {
+          "head": 1,
           "open": [
             "L.a1"
           ],
+          "signed": {
+            "L.a1": 1
+          },
           "accepted": {
             "T.a1": "k1"
           }
@@ -510,25 +624,28 @@
     {
       "step": "learn:T>L",
       "outcome": "",
+      "calls": [],
       "after": {
         "T": {
           "holds": "k1",
+          "head": 1,
           "shown": [],
           "codes": [],
           "entries": [
-            "T.login"
+            "T.login: k1"
           ],
           "open": [],
           "other": null
         },
         "L": {
           "holds": null,
+          "head": null,
           "shown": [
             "a1"
           ],
           "codes": [],
           "entries": [
-            "T.login"
+            "T.login: k1"
           ],
           "open": [
             "T.login"
@@ -537,9 +654,13 @@
         },
         "wire": [],
         "service": {
+          "head": 1,
           "open": [
             "L.a1"
           ],
+          "signed": {
+            "L.a1": 1
+          },
           "accepted": {
             "T.a1": "k1"
           }
@@ -562,34 +683,44 @@
     {
       "step": "L.apply:T.login",
       "outcome": "adopted",
+      "calls": [
+        "L judges T.login",
+        "L gets the log, head 1"
+      ],
       "after": {
         "T": {
           "holds": "k1",
+          "head": 1,
           "shown": [],
           "codes": [],
           "entries": [
-            "T.login"
+            "T.login: k1"
           ],
           "open": [],
           "other": null
         },
         "L": {
           "holds": "k1",
+          "head": 1,
           "shown": [
             "a1"
           ],
           "codes": [],
           "entries": [
-            "T.login"
+            "T.login: k1"
           ],
           "open": [],
           "other": null
         },
         "wire": [],
         "service": {
+          "head": 1,
           "open": [
             "L.a1"
           ],
+          "signed": {
+            "L.a1": 1
+          },
           "accepted": {
             "T.a1": "k1"
           }
@@ -612,32 +743,42 @@
     {
       "step": "L.confirm:a1",
       "outcome": "decided",
+      "calls": [
+        "L chooses a1",
+        "L confirms a1"
+      ],
       "after": {
         "T": {
           "holds": "k1",
+          "head": 1,
           "shown": [],
           "codes": [],
           "entries": [
-            "T.login"
+            "T.login: k1"
           ],
           "open": [],
           "other": null
         },
         "L": {
           "holds": "k1",
+          "head": 1,
           "shown": [],
           "codes": [],
           "entries": [
-            "T.login"
+            "T.login: k1"
           ],
           "open": [],
           "other": null
         },
         "wire": [],
         "service": {
+          "head": 1,
           "open": [
             "L.a1"
           ],
+          "signed": {
+            "L.a1": 1
+          },
           "accepted": {
             "T.a1": "k1"
           }
@@ -660,23 +801,28 @@
     {
       "step": "L.send:a1",
       "outcome": "sent",
+      "calls": [
+        "L posts a1"
+      ],
       "after": {
         "T": {
           "holds": "k1",
+          "head": 1,
           "shown": [],
           "codes": [],
           "entries": [
-            "T.login"
+            "T.login: k1"
           ],
           "open": [],
           "other": null
         },
         "L": {
           "holds": "k1",
+          "head": 1,
           "shown": [],
           "codes": [],
           "entries": [
-            "T.login"
+            "T.login: k1"
           ],
           "open": [],
           "other": null
@@ -685,9 +831,13 @@
           "L.a1"
         ],
         "service": {
+          "head": 1,
           "open": [
             "L.a1"
           ],
+          "signed": {
+            "L.a1": 1
+          },
           "accepted": {
             "T.a1": "k1"
           }
@@ -710,30 +860,37 @@
     {
       "step": "S.receive:L.a1",
       "outcome": "accepted",
+      "calls": [
+        "receive L.a1: code L.a1"
+      ],
       "after": {
         "T": {
           "holds": "k1",
+          "head": 1,
           "shown": [],
           "codes": [],
           "entries": [
-            "T.login"
+            "T.login: k1"
           ],
           "open": [],
           "other": null
         },
         "L": {
           "holds": "k1",
+          "head": 1,
           "shown": [],
           "codes": [],
           "entries": [
-            "T.login"
+            "T.login: k1"
           ],
           "open": [],
           "other": null
         },
         "wire": [],
         "service": {
+          "head": 1,
           "open": [],
+          "signed": {},
           "accepted": {
             "T.a1": "k1",
             "L.a1": "k1"
@@ -757,32 +914,39 @@
     {
       "step": "L.back:a1",
       "outcome": "code",
+      "calls": [
+        "L takes the reply to a1: code a1"
+      ],
       "after": {
         "T": {
           "holds": "k1",
+          "head": 1,
           "shown": [],
           "codes": [],
           "entries": [
-            "T.login"
+            "T.login: k1"
           ],
           "open": [],
           "other": null
         },
         "L": {
           "holds": "k1",
+          "head": 1,
           "shown": [],
           "codes": [
             "a1"
           ],
           "entries": [
-            "T.login"
+            "T.login: k1"
           ],
           "open": [],
           "other": null
         },
         "wire": [],
         "service": {
+          "head": 1,
           "open": [],
+          "signed": {},
           "accepted": {
             "T.a1": "k1",
             "L.a1": "k1"
@@ -806,30 +970,37 @@
     {
       "step": "L.redeem:a1",
       "outcome": "session",
+      "calls": [
+        "redeem L.a1, code L.a1, browser L.a1: handed out L.a1"
+      ],
       "after": {
         "T": {
           "holds": "k1",
+          "head": 1,
           "shown": [],
           "codes": [],
           "entries": [
-            "T.login"
+            "T.login: k1"
           ],
           "open": [],
           "other": null
         },
         "L": {
           "holds": "k1",
+          "head": 1,
           "shown": [],
           "codes": [],
           "entries": [
-            "T.login"
+            "T.login: k1"
           ],
           "open": [],
           "other": null
         },
         "wire": [],
         "service": {
+          "head": 1,
           "open": [],
+          "signed": {},
           "accepted": {
             "T.a1": "k1",
             "L.a1": "k1"

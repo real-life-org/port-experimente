@@ -6,9 +6,10 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
 import { describe, expect, test } from 'vitest'
 import { build, type Trace } from '../src/lab/own-devices/login-traces'
+import { CASES } from './own-devices-login-swaps'
 import { COARSE, edges, run, seen, start, type Bounds } from '../src/lab/own-devices/login-rule'
-import { logIn, runAgainstLibrary, world } from '../src/lab/own-devices/login-run'
-import { heldFor } from '../src/lab/own-devices/login-adopt'
+import { headSeen, logIn, runAgainstLibrary, world } from '../src/lab/own-devices/login-run'
+import { heldFor, heldHeadFor } from '../src/lab/own-devices/login-adopt'
 
 const dir = new URL('../src/lab/own-devices/traces-login/', import.meta.url)
 const stored: Trace[] = readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(new URL(f, dir), 'utf8')))
@@ -23,7 +24,7 @@ function firstDifference (got: unknown[], want: unknown[]): number {
   return got.findIndex((g, i) => !isDeepStrictEqual(g, want[i])) + 1
 }
 /** What the rule gives for the steps: for each, its outcome and what is seen after it. */
-const rule = (steps: string[], o: { same?: boolean, tick?: number } = {}): unknown[] => run(steps, o.same === true, o.tick).slice(1).map((r) => ({ outcome: r.outcome, after: seen(r.state) }))
+const rule = (steps: string[], o: { same?: boolean, tick?: number } = {}): unknown[] => run(steps, o.same === true, o.tick).slice(1).map((r) => ({ outcome: r.outcome, calls: r.calls, after: seen(r.state) }))
 
 describe('own-devices login: the traces', () => {
   test('the stored traces are the rule\'s', () => {
@@ -38,7 +39,7 @@ describe('own-devices login: the traces', () => {
   for (const t of stored) {
     test(`the library follows: ${t.name}`, async () => {
       const steps = t.steps.map((s) => s.step)
-      same(steps, await runAgainstLibrary(steps, { same: t.same === true }), t.steps.map((s) => ({ outcome: s.outcome, after: s.after })))
+      same(steps, await runAgainstLibrary(steps, { same: t.same === true }), t.steps.map((s) => ({ outcome: s.outcome, calls: s.calls, after: s.after })))
     }, 60_000)
   }
 })
@@ -48,10 +49,10 @@ describe('own-devices login: runs chosen at random', () => {
   let x = 20261210
   const pick = (): number => { x = (x * 1103515245 + 12345) % 2147483648; return x / 2147483648 }
   const RUNS = Number(process.env.OWN_DEVICES_RUNS ?? 200)
-  /** wider than any pass of the enumeration: three attempts and two ends of the process per device */
-  const WIDE: Bounds = { attempts: { T: 3, L: 3 }, stops: { T: 2, L: 2 }, both: true }
+  /** wider than any pass of the enumeration: three attempts and two ends of the process per device, two key changes of the service */
+  const WIDE: Bounds = { attempts: { T: 3, L: 3 }, stops: { T: 2, L: 2 }, both: true, rotates: 2 }
   /** what is chosen from outside comes more seldom than what follows by itself, and time more seldom still */
-  const weight = (step: string): number => (step === 'time' ? 2 : /^(T\.gone|L\.remove|L\.recover|[TL]\.stop)/.test(step) ? 1 : step.startsWith('S.start') ? 4 : 12)
+  const weight = (step: string): number => (step === 'time' ? 2 : /^(T\.gone|L\.remove|L\.recover|[TL]\.stop|S\.rotate)/.test(step) ? 1 : step.startsWith('S.start') ? 4 : 12)
   function walk (same: boolean, tick: number): string[] {
     let s = start(same, tick)
     const steps: string[] = []
@@ -73,7 +74,7 @@ describe('own-devices login: runs chosen at random', () => {
       steps.forEach((step, n) => outcomes.add(`${step.replace(/^[TL]\./, 'X.').replace(/[TL]\.a\d|a\d|[TL]\.login|[TL]>[TL]/, '')}${want[n]!.outcome}`))
     }
     // the runs reach the outcomes that are not a success too
-    if (RUNS >= 200) for (const o of ['X.open:request-unavailable', 'X.confirm:outside-window', 'X.confirm:recover-first', 'X.send:not-sent', 'S.receive:refused', 'X.back:nothing', 'X.redeem:nothing', 'X.apply:other', 'X.apply:same']) expect([...outcomes]).toContain(o)
+    if (RUNS >= 200) for (const o of ['X.open:request-unavailable', 'X.open:request-invalid', 'X.confirm:service-newer', 'X.confirm:outside-window', 'X.confirm:recover-first', 'X.send:not-sent', 'S.receive:refused', 'X.back:nothing', 'X.redeem:nothing', 'X.apply:other', 'X.apply:same']) expect([...outcomes]).toContain(o)
   }, 600_000)
 })
 
@@ -164,60 +165,16 @@ describe('own-devices login: time and what is no run', () => {
     expect([steps[15], firstDifference(faulty, want)]).toEqual(['S.receive:T.a2', 16])
   }, 60_000)
 
-  test('what is seen of an attempt is that attempt\'s: a second attempt that opens the first one\'s link, shows the first one\'s request though it fetched its own, has its place swapped with the first one\'s; or two attempts whose requests, answers or codes the service and the transport give for each other: each is seen at the first step at which it can be, with the phone gone right after', async () => {
-    const two = ['S.start:T.a1', 'S.start:T.a2', 'T.open:a1', 'T.open:a2']
-    for (const [name, steps, at, seenThere, tamper] of [
-      ['link', [...two, 'T.gone'], 'T.open:a2', (s: any) => s.T.shown, (w: any) => {
-        const open = w.T.D.openLogin.bind(w.T.D); let first: string | undefined
-        w.T.D.openLogin = (link: string, as: string) => open(first ??= link, as)
-      }],
-      // the device fetches the right request and keeps the first one's under the second name
-      ['request', [...two, 'T.gone'], 'T.open:a2', (s: any) => s.T.shown, (w: any) => {
-        const open = w.T.D.openLogin.bind(w.T.D)
-        w.T.D.openLogin = async (link: string, as: string) => { const r = await open(link, as); if (as === 'a2') w.T.D.shown.set('a2', w.T.D.shown.get('a1')); return r }
-      }],
-      // both requests are fetched and kept, and their places are swapped: each button would confirm the other one's
-      ['places', [...two, 'T.gone'], 'T.open:a2', (s: any) => s.T.shown, (w: any) => {
-        const open = w.T.D.openLogin.bind(w.T.D)
-        w.T.D.openLogin = async (link: string, as: string) => {
-          const r = await open(link, as), one = w.T.D.shown.get('a1'), other = w.T.D.shown.get('a2')
-          if (as === 'a2') { w.T.D.shown.set('a1', other); w.T.D.shown.set('a2', one) }
-          return r
-        }
-      }],
-      // from here: two attempts side by side, and what belongs to one is given for the other, both ways.
-      // The service serves each one's request under the other one's id, to the run and to the device
-      ['served', ['S.start:T.a1', 'S.start:T.a2', 'T.gone'], 'S.start:T.a2', (s: any) => s.service.open, (w: any) => {
-        const service = w.service, ids: string[] = []
-        w.service = { ...service, requestObject: (id: string) => { if (!ids.includes(id)) ids.push(id); return service.requestObject(ids.length === 2 ? ids[1 - ids.indexOf(id)]! : id) } }
-      }],
-      // each attempt's place in the transport holds the other one's answer
-      ['answer', [...two, 'T.confirm:a1', 'T.send:a1', 'T.confirm:a2', 'T.send:a2', 'T.gone'], 'T.send:a2', (s: any) => s.wire, (w: any) => {
-        let kept: any = null, first: any
-        Object.defineProperty(w.T, 'post', { get: () => kept, set: (p: any) => { kept = p; if (p !== null && first !== undefined && first !== p) { const body = first.body; first.body = p.body; p.body = body } if (p !== null) first ??= p } })
-      }],
-      // each attempt is given the other one's reply, and with it the other one's code
-      ['code', [...two, 'T.confirm:a1', 'T.send:a1', 'S.receive:T.a1', 'T.confirm:a2', 'T.send:a2', 'S.receive:T.a2', 'T.back:a1', 'T.back:a2', 'T.gone'], 'T.back:a1', (s: any) => s.T.codes, (w: any) => {
-        const service = w.service; let first: any
-        w.service = { ...service, receiveForm: async (body: string) => {
-          const r = await service.receiveForm(body), mine = { status: r.status, body: r.body }
-          if (first === undefined) { first = mine; return mine }
-          const theirs = first.body; first.body = mine.body; mine.body = theirs
-          return mine
-        } }
-      }],
-    ] as const) {
-      const want = rule([...steps]) as any[], i = steps.indexOf(at as any)
-      same([...steps], await runAgainstLibrary([...steps]), want)
-      const faulty = await runAgainstLibrary([...steps], { before: tamper })
-      // the first step at which something wrong can be seen is the step at which the comparison differs
-      expect([name, firstDifference(faulty, want), seenThere(faulty[i]!.after)]).toEqual([name, i + 1, {
-        link: ['a1', 'a2: ?'], request: ['a1', 'a2: a1'], places: ['a1: a2', 'a2: a1'],
-        // (the stand-in knows the second id only once it was asked for: from the next step on both are swapped)
-        served: ['T.a1', 'T.a2: T.a1'], answer: ['T.a1: T.a2', 'T.a2: T.a1'], code: ['a1: a2'],
-      }[name as string]])
+  test('what crosses a border is the attempt\'s that was addressed, once: a thing of another attempt, a call made twice and a call left out are each seen first at the step that makes them, in the words the run says of them there', async () => {
+    expect(CASES.length).toBe(31)
+    for (const c of CASES) {
+      const want = rule(c.steps)
+      same(c.steps, await runAgainstLibrary(c.steps), want)
+      const faulty = await runAgainstLibrary(c.steps, { before: c.tamper }), n = firstDifference(faulty, want)
+      // seen first at the step that makes it, and said there in the words meant; the rule says nothing of the kind
+      expect([c.name, c.steps[n - 1], JSON.stringify(faulty[n - 1]).includes(c.says), JSON.stringify(want[n - 1]).includes(c.says)]).toEqual([c.name, c.at, true, false])
     }
-  }, 60_000)
+  }, 120_000)
 
   test('a browser that is gone is not a browser with a session: the application keeps the session, and what is seen differs before and after the phone went', async () => {
     const steps = [...FIRST, 'T.redeem:a1', 'T.gone']
@@ -235,6 +192,127 @@ describe('own-devices login: time and what is no run', () => {
     expect((await w.service.redeem(one.attempt, one.code, { binding: 'browser, second tab' })).kind).toBe('refused')
     expect((await w.service.redeem(one.attempt, one.code, { binding: 'browser, first tab' })).kind).toBe('login')
     expect((await w.service.redeem(one.attempt, one.code, { binding: 'browser, first tab' })).kind).toBe('unknown')
+  })
+})
+
+describe('own-devices login: the key change of the service, asked of the holder directly', () => {
+  // The random runs take only steps the rule allows: a lock too wide in the rule would not show there. These
+  // go to the holder and the service without the rule.
+  const head = async (w: any, x: 'T' | 'L'): Promise<number | null> => heldHeadFor((await w[x].inner.read()).state, w.did)
+  const start = async (w: any, binding: string): Promise<any> => w.service.start('same-device', { binding })
+  /** confirms the request shown under `name` and delivers the answer at once */
+  async function confirm (w: any, x: 'T' | 'L', name: string): Promise<{ code?: string, status?: number, back?: boolean }> {
+    const S = w[x], posted = new Promise<void>((ok) => { S.posted = ok }), p = S.D.confirmLogin(name)
+    if ((await Promise.race([posted.then(() => 'posted'), p])) !== 'posted') return { code: (await p).code }
+    const post = S.post; S.post = null
+    const reply = await w.service.receiveForm(post.body)
+    post.answer(reply)
+    return { status: reply.status, back: typeof (await p)?.sent?.reply?.returnTo === 'string' }
+  }
+
+  test('a request signed before the change does not open after it, on a device that holds nothing and on one that holds the earlier head; the service still serves it', async () => {
+    for (const logged of [false, true]) {
+      const w = await world(0x41)
+      if (logged) expect((await logIn(w, 'T')).handed.kind).toBe('login')
+      const a = await start(w, 'tab')
+      expect((await w.service.rotateKey()).kind).toBe('published')
+      const opened = await w.T.D.openLogin(a.link, 'a')
+      expect([logged, opened.ok, opened.reason, (await w.service.requestObject(a.requestUri.split('/').pop())) !== null, await head(w, 'T')]).toEqual([logged, false, 'request-invalid', true, logged ? 1 : null])
+    }
+  })
+
+  test('a request opened before the change is confirmed after it under the earlier head, and the service accepts; a request signed after the change opens on that device and moves its head on', async () => {
+    const w = await world(0x42)
+    const a = await start(w, 'tab 1')
+    expect((await w.T.D.openLogin(a.link, 'a')).ok).toBe(true)
+    await w.service.rotateKey()
+    expect([await confirm(w, 'T', 'a'), await head(w, 'T')]).toEqual([{ status: 200, back: true }, 1])
+    const b = await start(w, 'tab 2')
+    expect((await w.T.D.openLogin(b.link, 'b')).ok).toBe(true)
+    expect([await confirm(w, 'T', 'b'), await head(w, 'T')]).toEqual([{ status: 200, back: true }, 2])
+  })
+
+  test('a device that came to the later head meanwhile, by a login or by taking a sister\'s identifier over, refuses the request it opened before: `service-newer`, nothing written, nothing sent', async () => {
+    // by a login
+    const w = await world(0x43)
+    expect((await logIn(w, 'T')).handed.kind).toBe('login')
+    const old = await start(w, 'tab 1')
+    expect((await w.T.D.openLogin(old.link, 'old')).ok).toBe(true)
+    await w.service.rotateKey()
+    const fresh = await start(w, 'tab 2')
+    expect((await w.T.D.openLogin(fresh.link, 'fresh')).ok).toBe(true)
+    expect([await confirm(w, 'T', 'fresh'), await head(w, 'T')]).toEqual([{ status: 200, back: true }, 2])
+    const before = (await w.T.inner.read()).version
+    expect([await confirm(w, 'T', 'old'), (await w.T.inner.read()).version, w.T.post, await head(w, 'T')]).toEqual([{ code: 'service-newer' }, before, null, 2])
+    // by a take-over: the laptop holds nothing when it opens, and the phone's entry names the earlier head
+    const v = await world(0x44)
+    expect((await logIn(v, 'T')).handed.kind).toBe('login')
+    await v.T.D.noteLogins()
+    const shown = await start(v, 'laptop')
+    expect((await v.L.D.openLogin(shown.link, 'shown')).ok).toBe(true)
+    await v.service.rotateKey()
+    v.L.D.learn(v.T.D); await v.L.D.step(v.now())
+    expect([v.L.D.judged.get('T.login'), await head(v, 'L'), await head(v, 'T')]).toMatchObject([{ kind: 'adopted', headHint: 'differs' }, 2, 1])
+    expect([await confirm(v, 'L', 'shown'), v.L.post]).toEqual([{ code: 'service-newer' }, null])
+    // and a new attempt logs the laptop in, in the phone's account
+    expect([(await logIn(v, 'L')).handed.kind, v.app.accounts.size]).toEqual(['login', 1])
+  })
+
+  test('the change falls between the two fetches of one open: the holder verified the earlier log and opens the earlier request; where the laptop took the later head over in between, the open itself answers `service-newer`', async () => {
+    const w = await world(0x46)
+    const a = await start(w, 'tab')
+    let once = true
+    w.onGet = async (url) => { if (once && url.includes('/login/request/')) { once = false; await w.service.rotateKey() } }
+    expect([(await w.T.D.openLogin(a.link, 'a')).ok, once]).toEqual([true, false])
+    expect([await confirm(w, 'T', 'a'), await head(w, 'T')]).toEqual([{ status: 200, back: true }, 1])
+    const v = await world(0x47)
+    expect((await logIn(v, 'T')).handed.kind).toBe('login')
+    await v.T.D.noteLogins(); v.L.D.learn(v.T.D)
+    const b = await start(v, 'laptop')
+    once = true
+    v.onGet = async (url) => { if (once && url.includes('/login/request/')) { once = false; await v.service.rotateKey(); await v.L.D.step(v.now()) } }
+    const opened = await v.L.D.openLogin(b.link, 'b')
+    expect([opened.ok, opened.reason, await head(v, 'L')]).toEqual([false, 'service-newer', 2])
+  })
+
+  test('the last seconds of a request, between two `time` of the rule: 290 seconds after its start the phone opens it, and the laptop, 13 seconds ahead, does not', async () => {
+    const w = await world(0x49)
+    const a = await start(w, 'phone'), b = await start(w, 'laptop')
+    w.pass(290_000)
+    const onPhone = await w.T.D.openLogin(a.link, 'a'), onLaptop = await w.L.D.openLogin(b.link, 'b')
+    expect([onPhone.ok, onLaptop.ok, onLaptop.reason]).toEqual([true, false, 'request-invalid'])
+  })
+
+  test('after four key changes a request from before them and one from after are seen with the keys that signed them: the first and the fifth', async () => {
+    const steps = ['S.start:T.a1', 'S.rotate', 'S.rotate', 'S.rotate', 'S.rotate', 'S.start:T.a2', 'T.open:a1', ...['T.open:a2', 'T.confirm:a2', 'T.send:a2', 'S.receive:T.a2', 'T.back:a2', 'T.redeem:a2']]
+    const want = rule(steps) as any[], got = await runAgainstLibrary(steps)
+    expect([want[5].after.service.head, want[5].after.service.signed, want.at(-1).outcome, want.at(-1).after.T.head]).toEqual([5, { 'T.a1': 1, 'T.a2': 5 }, 'session', 5])
+    same(steps, got, want)
+  }, 60_000)
+
+  test('a head of the right height that is not the service\'s entry is seen as that', async () => {
+    const w = await world(0x48)
+    expect((await logIn(w, 'T')).handed.kind).toBe('login')
+    await w.service.rotateKey()
+    expect((await logIn(w, 'T')).handed.kind).toBe('login')
+    const raw = (await w.T.inner.read()).state, log = await w.service.didLog()
+    const there = JSON.parse(log!.trim().split('\n')[1]!).versionId as string
+    const forged = JSON.parse(JSON.stringify(raw).split(there).join(there.slice(0, -4) + 'AAAA'))
+    expect(JSON.stringify(raw)).toContain(there)
+    expect([headSeen(raw, w.did, log), headSeen(forged, w.did, log), headSeen(raw, w.did, null), headSeen(null, w.did, log)]).toEqual([2, '2: not the entry the service has there', '2: not the entry the service has there', null])
+  })
+
+  test('an entry judged `same` or `other` after the change writes no head', async () => {
+    const w = await world(0x45)
+    expect([(await logIn(w, 'T')).handed.kind, (await logIn(w, 'L')).handed.kind]).toEqual(['login', 'login'])
+    await w.T.D.noteLogins(); await w.L.D.noteLogins()
+    await w.service.rotateKey()
+    w.L.D.learn(w.T.D); await w.L.D.step(w.now())
+    expect([w.L.D.judged.get('T.login')?.kind, await head(w, 'L')]).toEqual(['other', 1])
+    // the phone's own identifier in an entry of its own making, handed back by the laptop
+    const mine = { ...w.T.D.entries.get('T.login')!, id: 'L.copy', writer: 'L' }
+    w.T.D.entries.set(mine.id, mine as any); await w.T.D.step(w.now())
+    expect([w.T.D.judged.get('L.copy')?.kind, await head(w, 'T')]).toEqual(['same', 1])
   })
 })
 

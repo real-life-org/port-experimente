@@ -95,6 +95,11 @@ export function heldFor (raw: unknown, serviceDid: string): string | null {
   return typeof id === 'string' ? id : null
 }
 
+/** The head of the service with this DID a state holds (how many entries of its log), or null. */
+export function heldHeadFor (raw: unknown, serviceDid: string): number | null {
+  return heldLogins(raw).find((h) => h.service === serviceDid)?.head.versions ?? null
+}
+
 export async function adopt (ports: AdoptPorts, hint: unknown): Promise<Adopted> {
   const h = read(hint)
   if (h === null) return { kind: 'refused', why: 'not-a-hint' }
