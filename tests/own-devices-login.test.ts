@@ -166,7 +166,7 @@ describe('own-devices login: time and what is no run', () => {
   }, 60_000)
 
   test('what crosses a border is the attempt\'s that was addressed, once: a thing of another attempt, a call made twice and a call left out are each seen at the step that makes them, with the phone gone right after', async () => {
-    expect(CASES.length).toBe(29)
+    expect(CASES.length).toBe(32)
     for (const c of CASES) {
       const want = rule(c.steps)
       same(c.steps, await runAgainstLibrary(c.steps), want)
@@ -206,7 +206,7 @@ describe('own-devices login: the key change of the service, asked of the holder 
     if ((await Promise.race([posted.then(() => 'posted'), p])) !== 'posted') return { code: (await p).code }
     const post = S.post; S.post = null
     const reply = await w.service.receiveForm(post.body)
-    post.answer({ status: reply.status, type: 'application/json', text: reply.body })
+    post.answer(reply)
     return { status: reply.status, back: typeof (await p)?.sent?.reply?.returnTo === 'string' }
   }
 

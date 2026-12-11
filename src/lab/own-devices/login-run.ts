@@ -62,10 +62,12 @@ export class StandingStore {
   unhold (): void { this.armed = null }
 }
 
-/** `answer`: hands the device the reply; `of` in it is the very reply the service gave, where the run has it */
+/** `answer`: hands the device a reply of the service, as the service gave it (its status and body) */
 export type Post = { body: string, answer: (reply: any) => void }
 export type Side = {
   D: Device, inner: InMemoryStore, store: StandingStore, post: Post | null, posted: () => void,
+  /** a test sets it: the transport asks another address than the one it was given */
+  reroute?: (url: string) => string,
   /** every link the holder was given to open, with the request it handed out for it */
   opened: Array<{ link: string, request: unknown }>,
   /** the process ends: what the device showed is gone */
@@ -139,12 +141,14 @@ export async function world (fill: number, late = LATE): Promise<World> {
     const clock = (): number => now + ahead
     const S = { inner, post: null, posted: () => {}, opened: [] } as unknown as Side
     const transport = {
-      async get (url: string): Promise<any> {
+      async get (given: string): Promise<any> {
+        const url = S.reroute?.(given) ?? given
         if (W.down) return { error: 'unreachable' }
         await W.onGet?.(url)
         // (through the world's service, as the run asks it: one way to the service for both)
         if (url === where.logUrl) { const text = await W.service.didLog(); W.crossed.push({ k: 'log', x: name, head: heads(text) }); return { status: 200, type: 'text/jsonl', text } }
-        const asked = url.startsWith(`${where.origin}/login/request/`) ? url.slice(url.lastIndexOf('/') + 1) : null
+        // (exactly a request's address: nothing between the path and the id)
+        const asked = url.startsWith(`${where.origin}/login/request/`) && !url.slice(`${where.origin}/login/request/`.length).includes('/') ? url.slice(url.lastIndexOf('/') + 1) : null
         const jwt = asked !== null ? await W.service.requestObject(asked) : null
         W.crossed.push({ k: 'get', x: name, url, asked, got: jwt === null ? null : stateOf(jwt) })
         return jwt === null ? { status: 404, type: '', text: '' } : { status: 200, type: REQUEST_MEDIA_TYPE, text: jwt }
@@ -154,7 +158,8 @@ export async function world (fill: number, late = LATE): Promise<World> {
         W.crossed.push({ k: 'post', x: name, to: url, state: new URLSearchParams(body).get('state') })
         // the reply is noted where the device takes it: for the answer that lies in this place then, and as the
         // reply the service gave to whichever answer
-        const post: Post = { body, answer: (reply: any) => { W.crossed.push({ k: 'reply', x: name, state: new URLSearchParams(post.body).get('state'), from: replies.get(reply?.of), code: reply?.status === 200 ? codeIn(String(reply.text)) : null }); answer(reply) } }
+        // (the device is handed the service's reply itself: whose it is, its status and its body are read from it here)
+        const post: Post = { body, answer: (reply: any) => { W.crossed.push({ k: 'reply', x: name, state: new URLSearchParams(post.body).get('state'), from: replies.get(reply), code: reply?.status === 200 ? codeIn(String(reply.body)) : null }); answer({ status: reply?.status, type: 'application/json', text: reply?.body }) } }
         S.post = post; S.posted()
       }),
     }
@@ -228,7 +233,7 @@ export async function logIn (w: World, x: Dev, o: { binding?: string, redeem?: b
   const post = S.post!
   S.post = null
   const reply = await w.service.receiveForm(post.body)
-  post.answer({ status: reply.status, type: 'application/json', text: reply.body })
+  post.answer(reply)
   const decision = await p
   const back = decision?.sent?.reply?.returnTo
   const code = typeof back === 'string' ? new URL(back).searchParams.get('response_code') : null
@@ -259,7 +264,7 @@ export function headSeen (raw: unknown, serviceDid: string, serviceLog: string |
 const service0 = (w: World): LoginService => w.service
 
 type Try = {
-  x: Dev, a: string, id: string, link: string, requestId: string, state: string, binding: string,
+  x: Dev, a: string, id: string, link: string, requestId: string, requestUri: string, state: string, binding: string,
   /** where the request tells the wallet to send its answer */
   redirect: unknown,
   /** the device's confirmation, the answer the transport holds, the service's reply the run holds, the way back */
@@ -310,7 +315,8 @@ export async function runAgainstLibrary (steps: string[], o: { same?: boolean, f
     switch (c.k) {
       case 'log': return `${c.x} gets the log, head ${c.head}`
       case 'get': {
-        const asked = find((u) => u.x === c.x && c.url.endsWith(`/login/request/${u.requestId}`)), got = find((u) => u.state === c.got)
+        // the very address the service gave for the attempt's request
+        const asked = find((u) => u.x === c.x && c.url === u.requestUri), got = find((u) => u.state === c.got)
         return `${c.x} gets ${asked?.a ?? '?'}${c.got === null ? ': none' : got === asked ? '' : `: given ${full(got)}`}`
       }
       case 'open': return `${c.x} opens ${find((u) => u.x === c.x && u.link === c.link)?.a ?? '?'}`
@@ -364,10 +370,10 @@ export async function runAgainstLibrary (steps: string[], o: { same?: boolean, f
       const x = step[8] as Dev, a = step.slice(10), binding = `browser of ${x}, ${a}`
       const st = await w.service.start('same-device', { binding }) as any
       outcome = st.kind
-      if (st.kind === 'started') tries.set(`${x}.${a}`, { x, a, id: st.attempt, link: st.link, requestId: st.requestUri.slice(st.requestUri.lastIndexOf('/') + 1), state: st.state, binding, redirect: undefined, pending: null, post: null, received: false, reply: null, back: null, redeemed: false })
+      if (st.kind === 'started') tries.set(`${x}.${a}`, { x, a, id: st.attempt, link: st.link, requestId: st.requestUri.slice(st.requestUri.lastIndexOf('/') + 1), requestUri: st.requestUri, state: st.state, binding, redirect: undefined, pending: null, post: null, received: false, reply: null, back: null, redeemed: false })
       // (asked of the service beside the run: where this request tells a wallet to send its answer)
       const made = tries.get(`${x}.${a}`), jwt = made ? await service0(w).requestObject(made.requestId) : null
-      if (made && jwt !== null) made.redirect = JSON.parse(Buffer.from(jwt.split('.')[1]!, 'base64url').toString()).redirect_uri
+      if (made && jwt !== null) { try { made.redirect = JSON.parse(Buffer.from(jwt.split('.')[1]!, 'base64url').toString()).redirect_uri } catch { /* no address: an answer posted anywhere is said */ } }
     } else if (step.startsWith('S.receive:')) {
       const t = tries.get(step.slice(10))!
       const reply = await w.service.receiveForm(t.post!.body)
@@ -407,7 +413,7 @@ export async function runAgainstLibrary (steps: string[], o: { same?: boolean, f
         const first = await Promise.race([posted.then(() => 'posted'), t.pending])
         if (first === 'posted') { t.post = S.post; S.post = null; outcome = 'sent' } else { t.pending = null; outcome = first?.ok === true ? first.sent.state : `not sent: ${JSON.stringify(first)}` }
       } else if (act === 'back') {
-        t.post!.answer({ status: t.reply!.status, type: 'application/json', text: t.reply!.body, of: t.reply })
+        t.post!.answer(t.reply)
         const d = await t.pending
         t.pending = null; t.reply = null
         const back = d?.sent?.reply?.returnTo
@@ -435,8 +441,9 @@ export async function runAgainstLibrary (steps: string[], o: { same?: boolean, f
         // the verdict is about the identifier this entry carries
         if (r.entry === arg && r.waits === undefined && (j.identifier ?? j.named) !== carried) outcome += `: judged ${k(j.identifier ?? j.named ?? null) ?? 'nothing'}, the entry carries ${k(carried as any) ?? '?'}`
       } else if (step === 'L.remove') {
+        const removed = D.removals.length
         outcome = D.remove('T')
-        w.crossed.push(...D.removals.slice(-1).map((writer) => ({ k: 'remove', x, writer })))
+        w.crossed.push(...D.removals.slice(removed).map((writer) => ({ k: 'remove', x, writer })))
       } else if (step === 'L.recover') D.recovered = true
       else throw new Error(`${step}: not a step`)
     }

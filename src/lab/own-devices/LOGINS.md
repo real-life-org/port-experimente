@@ -429,17 +429,23 @@ too. A browser that is there can start another attempt.
   the arguments and the result of that very call, not from what the run
   meant to hand over) and from the device's own lists. It names every
   thing by the attempt it belongs to, found from the thing. The two lists
-  are compared at every step of every run. A thing of another attempt, a
-  call made twice and a call left out then differ at the step that makes
-  them, also where the outcome and everything seen afterwards are the
-  same. Twenty-nine such faults are one test, each with the phone gone
-  right after and each with the words the run says of it: a faulty
+  are compared at every step of every run. Thirty-two faults of this kind
+  (a thing of another attempt, a call made twice, a call left out) are one
+  test: each differs first at the step that makes it, also where the
+  outcome and everything seen afterwards are the same, and each with the
+  words the run says of it there. They stand for a faulty
   service, a faulty caller of the service, a faulty device and a faulty
   transport, at the start, the open (also after a restart), the
   confirmation, the answer, the reply, the code, the entries and the key
-  change (`tests/own-devices-login-swaps.ts`). What this does not reach: a
-  fault not in that table at a border the run does not watch (there is
-  none it knows of), and what the library does inside a call. The order
+  change (`tests/own-devices-login-swaps.ts`). What is shown is those
+  thirty-two; for other faults of the kind the comparison is the same and
+  nothing more is claimed. What it does not reach: what the library does
+  inside a call; a hint changed while an entry is learned, where the
+  identifier stays the same (the entry is seen with its identifier, not
+  with its whole hint); the log a device is given is counted, its entries
+  are not compared (the head a device then holds is, see above); what the
+  human chose, what went to the take-over and who was removed are read
+  from lists the bench's own device keeps. The order
   and number of the two fetches at an open, and the one at a take-over,
   are the library's of 0.42.0: another implementation that asks otherwise
   changes those lines of `crosses`, not the rule.
