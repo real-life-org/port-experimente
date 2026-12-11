@@ -334,7 +334,7 @@ mappings still owed, differs between them (`lib-run.expected.json`):
 | `fresh-ones-first` (three tuples, one device each; `traces/fresh-ones-first.json`) | ends with two contacts on both sides, and the two sides hold **different** relationships: one has t1+t3 and t2, the other t1+t2 and t3. Each still owes mappings that nothing will answer. The rule gives one relationship of all three. A fresh tuple is appended onto one prior, and a tuple already appended is no prior for the other pair |
 | the eight traces with two devices of one person | not runnable |
 | `two-grown-relationships` (four tuples, one device each) | not in the pinned run: a drawing with the trace's rank comes up once in 24. Run once by hand on 11 December 2026 under both ceremonies: one contact and one relationship of all four on both sides, but its head is t3 where the rule gives t4, and six steps are not followed (the mappings that join the two relationships and two late probes are refused) |
-| the seven traces that start with what an earlier version left | not runnable: the run opens every tuple by a ceremony |
+| the traces that start with what an earlier version left (`begin` in their setup) | not runnable: the run opens every tuple by a ceremony |
 
 For `shared-connect`, each side opens its tuple when it has taken both the
 other side's issue and the other side's receipt of its own
