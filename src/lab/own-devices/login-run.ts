@@ -15,7 +15,7 @@
 // confirmation. The clock moves in the step `time` and nowhere else.
 import { createHolder, seedKeys } from 'rltp-own-devices'
 import { InMemoryStore } from 'rltp-own-devices/testing'
-import { create, toJsonl, vh, webvh } from 'rltp-own-devices/did-log'
+import { create, multikey, toJsonl, vh, webvh } from 'rltp-own-devices/did-log'
 import { REQUEST_MEDIA_TYPE, locate } from 'rltp-own-devices/login'
 import { createLoginService, memoryLoginStock, type LoginService } from 'rltp-own-devices/login-service'
 import { isDeepStrictEqual } from 'node:util'
@@ -96,7 +96,8 @@ export type World = {
   admitted: Map<string, string>, issued: Map<string, string>,
   /** the ids of the attempts whose login the service marked as handed out, in the order it did */
   handed: string[],
-  /** the head of the service a signed request verifies under: which of the service's keys signed it (null: none) */
+  /** the head of the service a signed request verifies under: which of the keys the service's log has published
+   *  signed it (null: none of them) */
   signedUnder: (jwt: string) => Promise<number | null>,
   /** the code a reply of the service carries for the browser, or null */
   codeIn: (body: string) => string | null,
@@ -206,8 +207,13 @@ export async function world (fill: number, late = LATE): Promise<World> {
     app: { accounts: new Set(), sessions: new Map() }, admitted, issued, handed,
     async signedUnder (jwt: string) {
       const [h, p, sig] = jwt.split('.')
-      for (let n = 0; n < 4; n++) {
-        const key = await globalThis.crypto.subtle.importKey('raw', (await keys.auth(n)).publicKey as BufferSource, { name: 'Ed25519' }, false, ['verify'])
+      // every generation the service's log has published, however many: the key the entry of that height names,
+      // also an earlier one, for a request that is still open
+      const entries = String((await service.didLog()) ?? '').split('\n').filter((l) => l.trim() !== '')
+      for (let n = 0; n < entries.length; n++) {
+        const auth = (await keys.auth(n)).publicKey
+        if (!entries[n]!.includes(multikey(auth))) continue
+        const key = await globalThis.crypto.subtle.importKey('raw', auth as BufferSource, { name: 'Ed25519' }, false, ['verify'])
         if (await globalThis.crypto.subtle.verify({ name: 'Ed25519' }, key, Buffer.from(sig ?? '', 'base64url'), new TextEncoder().encode(`${h}.${p}`))) return n + 1
       }
       return null

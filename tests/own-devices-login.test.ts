@@ -283,6 +283,13 @@ describe('own-devices login: the key change of the service, asked of the holder 
     expect([onPhone.ok, onLaptop.ok, onLaptop.reason]).toEqual([true, false, 'request-invalid'])
   })
 
+  test('after four key changes a request from before them and one from after are seen with the keys that signed them: the first and the fifth', async () => {
+    const steps = ['S.start:T.a1', 'S.rotate', 'S.rotate', 'S.rotate', 'S.rotate', 'S.start:T.a2', 'T.open:a1', ...['T.open:a2', 'T.confirm:a2', 'T.send:a2', 'S.receive:T.a2', 'T.back:a2', 'T.redeem:a2']]
+    const want = rule(steps) as any[], got = await runAgainstLibrary(steps)
+    expect([want[5].after.service.head, want[5].after.service.signed, want.at(-1).outcome, want.at(-1).after.T.head]).toEqual([5, { 'T.a1': 1, 'T.a2': 5 }, 'session', 5])
+    same(steps, got, want)
+  }, 60_000)
+
   test('a head of the right height that is not the service\'s entry is seen as that', async () => {
     const w = await world(0x48)
     expect((await logIn(w, 'T')).handed.kind).toBe('login')
