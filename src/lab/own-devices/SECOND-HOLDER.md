@@ -1,8 +1,8 @@
 # A second holder over the same seed
 
-Status: a measurement, not a specification. Fifteen scenarios run against
-the published library (`@real-life/trust-protocol` 0.42.0); the result is
-data (`second-holder.expected.json`), and the statements below are tests
+Status: a measurement, not a specification, and a part of what is to be
+measured. Fifteen scenarios run against the published library
+(`@real-life/trust-protocol` 0.42.0), each six times; the result is data (`second-holder.expected.json`), and the statements below are tests
 (`tests/own-devices-second-holder.test.ts`). Nothing here is in the library
 or in an application.
 
@@ -29,38 +29,59 @@ carrier; a document delivered and not yet acknowledged; a question that
 waits for the person). The store is copied to a laptop (L) whose clock is
 13 seconds ahead. Then something happens, everything is delivered until
 nothing moves, and five more days are observed, one step of the clock per
-day. Every scenario runs three times:
+day. Every scenario runs six times:
 
 | Run | |
 |---|---|
-| one | no laptop: the measure |
-| alone | the laptop runs and the phone is off |
-| both | both run; the carrier hands an envelope to every device that holds its address, the phone first |
+| `one` | no laptop: the measure |
+| `alone` | the laptop runs and the phone is off |
+| `both` | both run and both get every envelope for the person's address, the phone first |
+| `both-L` | the same, the laptop first |
+| `pick-T` | both run; an envelope for the person's address is picked up by one device only, the phone |
+| `pick-L` | the same, by the laptop |
 
-For every document the laptop sends, the run says whether it is, byte for
-byte, a document the phone sent, or a document of the laptop's own. What
-each side refuses is recorded with its reason. What the friend shows in the
-end (contacts with verification and trust, groups, inbox, open questions)
-is compared with the run with one device.
+The carrier is a stand-in. What a real one does lies between these runs: it
+hands an envelope to whoever asks first, and to the other device too unless
+the first acknowledged it.
+
+Every delivery is kept by itself: who sent which document to whom, on which
+day, and what the receiver made of it (taken as new, taken as known,
+refused and why). Of every document of the laptop the run says whether its
+envelope is, byte for byte, one the phone sent. Two envelopes that differ
+can carry the same document; the receiver then says "known".
+
+At the end, two things about the friend are compared with the run with one
+device: what it shows (contacts with verification, trust and name; groups
+with their phase and the numbers of members and of pending; the number of
+relationships; the inbox; the kinds of open questions) and how many things
+it still holds to send. Not compared: revisions, counters, who the members
+are, what it holds as evidence.
 
 ## What it shows
 
-**The copy alone is a whole device.** With the phone off, nothing is
-refused in any scenario, and the friend ends as with one device: the laptop
-delivers what the phone had in its hand, answers, accepts and confirms.
+Each statement is a test, and is said of these fifteen scenarios.
 
-**With both running the friend ends as with one device, in every
-scenario.** No second document had a second effect at the friend. Where
-both devices issued an invitation, the friend held two and accepted both,
-and is one member of one group.
+**The laptop alone.** With the phone off, no delivery is refused, and the
+friend shows and holds what it does with one device: the laptop delivers
+what the phone had in its hand, answers, accepts and confirms.
 
-**The only document of the phone the laptop sends again is an
-acknowledgement.** Everything else the laptop produces is a document of its
-own for the same cause.
+**What the friend shows is the same in every run.** What it holds is not:
+where both devices issued an invitation and both get every envelope, the
+friend held two invitations, accepted twice, and is left with another
+number of things to send. It is one member of one group.
 
-**Of those the friend refuses six kinds and takes four.**
+**Acknowledgements.** An acknowledgement of either device is taken by the
+friend in every run, as new or as known. An acknowledgement the phone had
+produced before the copy leaves the laptop as the phone's very envelope; for
+a document both devices took after the copy, the laptop produces one of its
+own. Nothing else of the laptop is ever the phone's very envelope.
 
-| The laptop's own document | At the friend | Afterwards |
+**Both get every envelope: the second one is refused, whichever device it
+is.** Of six kinds the friend takes the document of the device that comes
+first and refuses the other one's. With the phone first the laptop's are
+refused, with the laptop first the phone's.
+
+| Kind | The second device's document at the friend | In the five days after |
 |---|---|---|
 | `star` | refused, RLTP-TRU-5150 | sent again every day |
 | `group-star` | refused, RLTP-TRU-5150 | sent again every day |
@@ -68,50 +89,70 @@ own for the same cause.
 | `membership-prelude-reply` | refused, RLTP-MT-3965 | sent again every day |
 | `x-access-page` (a page of a group's log) | refused | sent again every day |
 | `continuity-probe` | refused, RLTP-TRU-6700 | |
-| `delivery-ack` | taken | |
-| `profile` | taken | |
-| `membership-invite` | taken: the friend holds two invitations | |
-| `x-membership-welcome` | taken | |
 
-**A device refuses the friend's answer to its sister's document.** The
-laptop refuses an acknowledgement, a page of the group's log, a request for
-the log, a welcome and an acceptance that answer what the phone sent; the phone refuses an
-acknowledgement and an acceptance that answer what the laptop sent. So
-after the person accepted an invitation, or confirmed an encounter, on the
-phone, the laptop does not show it: it still holds the question, is not a
-member, and holds the contact as not confirmed. Three scenarios end with
-the two devices showing different things.
+A profile, an invitation and a welcome of the second device are taken.
+
+**Both get every envelope: a device refuses the friend's answer to its
+sister's document**, in either order: the laptop an acknowledgement, a page
+of the group's log, a request for the log, a welcome and an acceptance; the
+phone an acknowledgement and an acceptance. After the person accepted an
+invitation, or confirmed an encounter, on one device, the other one still
+holds the question, is not a member, and holds the contact as not
+confirmed: three scenarios end with the two devices showing different
+things.
+
+**One device picks up: the other one never hears.** The device that does
+not pick up sends what it holds open again on each of the five days: a
+message, a profile and a prelude request, which the friend takes as known,
+and a trust document and a group star, which the friend refuses. Seven
+scenarios end with the two devices showing different things, among them the
+plain ones: the friend writes, trusts, sets a profile.
 
 ## What follows for a device that follows
 
-Measured, not yet a rule:
+This list is a part: it rests on the fifteen scenarios, and the ones named
+under "What this does not show" can add to it.
 
-- It may acknowledge. Its acknowledgement for a document both devices took
-  is the phone's very document.
-- It may write and take messages (the first cut).
-- Everything else it would produce by itself has to be held back: the star
-  and the group star, the trust document, the answer to a prelude, a page
-  of a group's log, the continuity probe; and the three the friend takes
-  (profile, invitation, welcome), because a second one is a second act of
-  the person. Held back, not dropped: where the phone is off for good, the
-  laptop is the one that has to send them (the run `alone`).
-- It does not learn from the carrier what the phone decided. A decision of
-  the phone reaches it only through the log of the person's own devices;
-  the friend's answers to the phone's documents are refused on the laptop.
-  That is the first cut's finding again, for every kind of document.
+Measured:
+
+- Its acknowledgement does no harm at the friend in any run.
+- Whatever else both devices produce for one cause, the friend takes one
+  and refuses the other, and the refused device repeats it daily. Which of
+  the two is refused is decided by the order of arrival, not by which
+  device is the phone.
+- What the carrier brings does not make the two devices agree: with every
+  envelope to both, a device refuses the answers to its sister's documents;
+  with one device picking up, the other hears nothing.
+
+Derived from that, as the design this bench goes on with (not measured
+here):
+
+- A device that follows holds back what it would produce by itself, apart
+  from acknowledgements, and messages as the first cut has them
+  ([one message, two devices](MESSAGES.md)).
+- Held back, not dropped: in the runs with the phone off the laptop is the
+  one that sends them. A laptop that takes over after both ran for a while
+  is not measured.
+- A decision made on the phone reaches the laptop through the log of the
+  person's own devices and by no other way.
 
 ## What this does not show
 
+- **Passes of the library that were not driven one by one:** which of
+  `class-on`, `reissue-mapping`, `profile`, `merge`, `rotation`,
+  `continuity`, `intro-ack`, the star and group-star reconciliation and
+  the expiry of encounter questions send something after a copy, or change
+  only local state. A second `encounter-credential-delivery` and what it
+  does to the relationship at the friend (the card scenario lets one
+  device confirm).
 - **The encounter the application uses** (shared-connect), the vouching and
-  the introduction, a change of an anchor, a merge of two contacts. The
-  scenarios are those of the earlier measurement against 0.19.0
-  (`../alltag/NOTES.md`), with the phone at rest and with something open.
+  the introduction, a change of an anchor, a merge of two contacts.
 - **Two acts of the person, one on each device.** Here the person acts on
-  one device at a time; the earlier measurement has the two-act cases.
-- **A real carrier.** The stand-in hands an envelope to every device that
-  holds its address; what the mediator does with two devices at one address
-  is measured in `trust-protocol#207`.
+  one device at a time; the earlier measurement against 0.19.0 has the
+  two-act cases (`../alltag/NOTES.md`).
+- **A real carrier.** What the mediator does with two devices at one
+  address is measured in `trust-protocol#207`.
 - **More than five days**, more than one friend, a group with a third
-  member.
+  member, a device that changes its role.
 - **Which field of the copied state causes which document.** The copy is
   the whole store. A rule per field is the next step, with the pairing.
