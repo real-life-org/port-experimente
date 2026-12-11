@@ -37,7 +37,7 @@ function judge (setup: Setup, r: ReturnType<typeof rule>, s: State, atRest: Reco
 
 /** Walk every reachable state. `found`, if given, is called with the schedule that first reached each state with all tuples open, and its label. */
 export function walk (setup: Setup, found?: (schedule: Event[], state: State, label: string) => void): Outcome {
-  const r = rule(setup), first = start()
+  const r = rule(setup), first = start(setup)
   const seen = new Map<string, { from: string | null, by: Event | null }>([[keyOf(first), { from: null, by: null }]])
   const todo: State[] = [first], atRest: Record<string, number> = {}, problems = new Set<string>()
   const scheduleOf = (k: string): Event[] => { const out: Event[] = []; for (let c = seen.get(k); c?.by; c = seen.get(c.from as string)) out.unshift(c.by); return out }
@@ -61,7 +61,7 @@ export function walk (setup: Setup, found?: (schedule: Event[], state: State, la
 export function draw (setup: Setup, n: number): Outcome {
   const r = rule(setup), atRest: Record<string, number> = {}, problems = new Set<string>()
   for (let i = 0; i < n; i++) {
-    let cur = start()
+    let cur = start(setup)
     for (let k = 0; k < 12 * setup.tuples.length || !r.allOpen(cur); k++) {
       const next = [...r.events(cur, true)].map((e) => r.apply(cur, e)).filter((x) => x.effect)
       if (!next.length) break

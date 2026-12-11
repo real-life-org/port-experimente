@@ -1,5 +1,105 @@
 {
   "shared-connect": {
+    "chain-acknowledged-before-the-answer": {
+      "runnable": false,
+      "why": "the trace starts with what an earlier version left or delivers acknowledgements apart; this run has no such step",
+      "notFollowed": [],
+      "afterStep": [],
+      "differsAt": [],
+      "holds": [],
+      "holdsDifferAt": [],
+      "atRest": null,
+      "sameAtRest": false,
+      "contacts": {
+        "a": 0,
+        "b": 0
+      },
+      "expected": {
+        "a": 1,
+        "b": 1
+      },
+      "asExpected": false
+    },
+    "chain-acknowledgement-late": {
+      "runnable": false,
+      "why": "the trace starts with what an earlier version left or delivers acknowledgements apart; this run has no such step",
+      "notFollowed": [],
+      "afterStep": [],
+      "differsAt": [],
+      "holds": [],
+      "holdsDifferAt": [],
+      "atRest": null,
+      "sameAtRest": false,
+      "contacts": {
+        "a": 0,
+        "b": 0
+      },
+      "expected": {
+        "a": 1,
+        "b": 1
+      },
+      "asExpected": false
+    },
+    "chain-acknowledgement-lost": {
+      "runnable": false,
+      "why": "the trace starts with what an earlier version left or delivers acknowledgements apart; this run has no such step",
+      "notFollowed": [],
+      "afterStep": [],
+      "differsAt": [],
+      "holds": [],
+      "holdsDifferAt": [],
+      "atRest": null,
+      "sameAtRest": false,
+      "contacts": {
+        "a": 0,
+        "b": 0
+      },
+      "expected": {
+        "a": 1,
+        "b": 1
+      },
+      "asExpected": false
+    },
+    "chain-keys-gone-on-one-side": {
+      "runnable": false,
+      "why": "the trace starts with what an earlier version left or delivers acknowledgements apart; this run has no such step",
+      "notFollowed": [],
+      "afterStep": [],
+      "differsAt": [],
+      "holds": [],
+      "holdsDifferAt": [],
+      "atRest": null,
+      "sameAtRest": false,
+      "contacts": {
+        "a": 0,
+        "b": 0
+      },
+      "expected": {
+        "a": 1,
+        "b": 1
+      },
+      "asExpected": false
+    },
+    "crossed-before-the-upgrade": {
+      "runnable": false,
+      "why": "the trace starts with what an earlier version left or delivers acknowledgements apart; this run has no such step",
+      "notFollowed": [],
+      "afterStep": [],
+      "differsAt": [],
+      "holds": [],
+      "holdsDifferAt": [],
+      "atRest": null,
+      "sameAtRest": false,
+      "contacts": {
+        "a": 0,
+        "b": 0
+      },
+      "expected": {
+        "a": 1,
+        "b": 1
+      },
+      "asExpected": false
+    },
     "crossed-opening": {
       "runnable": true,
       "notFollowed": [
@@ -4369,6 +4469,46 @@
       },
       "asExpected": false
     },
+    "proven-head-carried-over-other-rank": {
+      "runnable": false,
+      "why": "the trace starts with what an earlier version left or delivers acknowledgements apart; this run has no such step",
+      "notFollowed": [],
+      "afterStep": [],
+      "differsAt": [],
+      "holds": [],
+      "holdsDifferAt": [],
+      "atRest": null,
+      "sameAtRest": false,
+      "contacts": {
+        "a": 0,
+        "b": 0
+      },
+      "expected": {
+        "a": 1,
+        "b": 1
+      },
+      "asExpected": false
+    },
+    "proven-head-carried-over": {
+      "runnable": false,
+      "why": "the trace starts with what an earlier version left or delivers acknowledgements apart; this run has no such step",
+      "notFollowed": [],
+      "afterStep": [],
+      "differsAt": [],
+      "holds": [],
+      "holdsDifferAt": [],
+      "atRest": null,
+      "sameAtRest": false,
+      "contacts": {
+        "a": 0,
+        "b": 0
+      },
+      "expected": {
+        "a": 1,
+        "b": 1
+      },
+      "asExpected": false
+    },
     "settled-by-a-path": {
       "runnable": true,
       "notFollowed": [
@@ -5760,9 +5900,149 @@
         "b": 2
       },
       "asExpected": false
+    },
+    "two-grown-relationships": {
+      "runnable": false,
+      "why": "four tuples: a drawing under which the tuples the library makes rank as the trace says comes up once in 24, and each try runs the whole trace",
+      "notFollowed": [],
+      "afterStep": [],
+      "differsAt": [],
+      "holds": [],
+      "holdsDifferAt": [],
+      "atRest": null,
+      "sameAtRest": false,
+      "contacts": {
+        "a": 0,
+        "b": 0
+      },
+      "expected": {
+        "a": 1,
+        "b": 1
+      },
+      "asExpected": false
+    },
+    "upgraded-after-the-pause": {
+      "runnable": false,
+      "why": "the trace starts with what an earlier version left or delivers acknowledgements apart; this run has no such step",
+      "notFollowed": [],
+      "afterStep": [],
+      "differsAt": [],
+      "holds": [],
+      "holdsDifferAt": [],
+      "atRest": null,
+      "sameAtRest": false,
+      "contacts": {
+        "a": 0,
+        "b": 0
+      },
+      "expected": {
+        "a": 1,
+        "b": 1
+      },
+      "asExpected": false
     }
   },
   "encounter-scan": {
+    "chain-acknowledged-before-the-answer": {
+      "runnable": false,
+      "why": "the trace starts with what an earlier version left or delivers acknowledgements apart; this run has no such step",
+      "notFollowed": [],
+      "afterStep": [],
+      "differsAt": [],
+      "holds": [],
+      "holdsDifferAt": [],
+      "atRest": null,
+      "sameAtRest": false,
+      "contacts": {
+        "a": 0,
+        "b": 0
+      },
+      "expected": {
+        "a": 1,
+        "b": 1
+      },
+      "asExpected": false
+    },
+    "chain-acknowledgement-late": {
+      "runnable": false,
+      "why": "the trace starts with what an earlier version left or delivers acknowledgements apart; this run has no such step",
+      "notFollowed": [],
+      "afterStep": [],
+      "differsAt": [],
+      "holds": [],
+      "holdsDifferAt": [],
+      "atRest": null,
+      "sameAtRest": false,
+      "contacts": {
+        "a": 0,
+        "b": 0
+      },
+      "expected": {
+        "a": 1,
+        "b": 1
+      },
+      "asExpected": false
+    },
+    "chain-acknowledgement-lost": {
+      "runnable": false,
+      "why": "the trace starts with what an earlier version left or delivers acknowledgements apart; this run has no such step",
+      "notFollowed": [],
+      "afterStep": [],
+      "differsAt": [],
+      "holds": [],
+      "holdsDifferAt": [],
+      "atRest": null,
+      "sameAtRest": false,
+      "contacts": {
+        "a": 0,
+        "b": 0
+      },
+      "expected": {
+        "a": 1,
+        "b": 1
+      },
+      "asExpected": false
+    },
+    "chain-keys-gone-on-one-side": {
+      "runnable": false,
+      "why": "the trace starts with what an earlier version left or delivers acknowledgements apart; this run has no such step",
+      "notFollowed": [],
+      "afterStep": [],
+      "differsAt": [],
+      "holds": [],
+      "holdsDifferAt": [],
+      "atRest": null,
+      "sameAtRest": false,
+      "contacts": {
+        "a": 0,
+        "b": 0
+      },
+      "expected": {
+        "a": 1,
+        "b": 1
+      },
+      "asExpected": false
+    },
+    "crossed-before-the-upgrade": {
+      "runnable": false,
+      "why": "the trace starts with what an earlier version left or delivers acknowledgements apart; this run has no such step",
+      "notFollowed": [],
+      "afterStep": [],
+      "differsAt": [],
+      "holds": [],
+      "holdsDifferAt": [],
+      "atRest": null,
+      "sameAtRest": false,
+      "contacts": {
+        "a": 0,
+        "b": 0
+      },
+      "expected": {
+        "a": 1,
+        "b": 1
+      },
+      "asExpected": false
+    },
     "crossed-opening": {
       "runnable": true,
       "notFollowed": [
@@ -10137,6 +10417,46 @@
       },
       "asExpected": false
     },
+    "proven-head-carried-over-other-rank": {
+      "runnable": false,
+      "why": "the trace starts with what an earlier version left or delivers acknowledgements apart; this run has no such step",
+      "notFollowed": [],
+      "afterStep": [],
+      "differsAt": [],
+      "holds": [],
+      "holdsDifferAt": [],
+      "atRest": null,
+      "sameAtRest": false,
+      "contacts": {
+        "a": 0,
+        "b": 0
+      },
+      "expected": {
+        "a": 1,
+        "b": 1
+      },
+      "asExpected": false
+    },
+    "proven-head-carried-over": {
+      "runnable": false,
+      "why": "the trace starts with what an earlier version left or delivers acknowledgements apart; this run has no such step",
+      "notFollowed": [],
+      "afterStep": [],
+      "differsAt": [],
+      "holds": [],
+      "holdsDifferAt": [],
+      "atRest": null,
+      "sameAtRest": false,
+      "contacts": {
+        "a": 0,
+        "b": 0
+      },
+      "expected": {
+        "a": 1,
+        "b": 1
+      },
+      "asExpected": false
+    },
     "settled-by-a-path": {
       "runnable": true,
       "notFollowed": [
@@ -11509,6 +11829,46 @@
       "expected": {
         "a": 2,
         "b": 2
+      },
+      "asExpected": false
+    },
+    "two-grown-relationships": {
+      "runnable": false,
+      "why": "four tuples: a drawing under which the tuples the library makes rank as the trace says comes up once in 24, and each try runs the whole trace",
+      "notFollowed": [],
+      "afterStep": [],
+      "differsAt": [],
+      "holds": [],
+      "holdsDifferAt": [],
+      "atRest": null,
+      "sameAtRest": false,
+      "contacts": {
+        "a": 0,
+        "b": 0
+      },
+      "expected": {
+        "a": 1,
+        "b": 1
+      },
+      "asExpected": false
+    },
+    "upgraded-after-the-pause": {
+      "runnable": false,
+      "why": "the trace starts with what an earlier version left or delivers acknowledgements apart; this run has no such step",
+      "notFollowed": [],
+      "afterStep": [],
+      "differsAt": [],
+      "holds": [],
+      "holdsDifferAt": [],
+      "atRest": null,
+      "sameAtRest": false,
+      "contacts": {
+        "a": 0,
+        "b": 0
+      },
+      "expected": {
+        "a": 1,
+        "b": 1
       },
       "asExpected": false
     }

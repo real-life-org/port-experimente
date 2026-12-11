@@ -68,8 +68,9 @@ const RELAYS = [{ kind: 'tsp-mediator', address: 'did:web:mediator.example' }]
  *  says (R9: by their record anchors). The drawings are tried in a fixed order; the first that gives the rank is the run. */
 export async function runOnLibrary (t: Trace, ceremony: Ceremony = 'shared-connect', rounds = 12): Promise<LibRun> {
   // the rank of the tuples the trace opens on both sides: only those get anchors
-  const opens = (p: string): string[] => t.steps.flatMap((s) => ('open' in s && s.on[0] === p ? [s.open] : []))
-  const wanted = (t.setup.rank ?? t.setup.tuples).filter((x) => opens('a').includes(x) && opens('b').includes(x))
+  const wanted = ranked(t)
+  // nothing is replayed where the run cannot take the trace
+  if (unsupported(t) !== undefined) return (await runOnce(t, ceremony, 1, rounds)).run
   for (let draw = 1; draw <= 200; draw++) {
     const r = await runOnce(t, ceremony, draw, rounds)
     if (!r.run.runnable) return r.run
@@ -81,13 +82,55 @@ export async function runOnLibrary (t: Trace, ceremony: Ceremony = 'shared-conne
   throw new Error(`no drawing gave the rank ${JSON.stringify(wanted)} for ${t.name}`)
 }
 
+type Kind = Event extends infer E ? (E extends unknown ? Exclude<keyof E, 'on' | 'to' | 'of'> : never) : never
+/** How this run takes each kind of event the rule knows; `false`: it has no such step. A kind the rule gains must be
+ *  entered here before this file compiles. */
+const TAKES: Record<Kind, string | false> = {
+  open: 'the person runs its side of the ceremony',
+  fetchProbe: 'the probe waiting on the tuple is handed to the person',
+  fetchMapping: 'the mapping waiting on the tuple it travels on is handed to the person',
+  sync: 'nothing to hand over with one device per holder; what the library holds is compared',
+  fetchAck: false,   // an acknowledgement is not held back apart from its mapping here
+  dropAck: false,
+  upgrade: false,   // both holders run one version of the library
+  tick: false,   // no clock is moved
+  wake: false,
+}
+const kindOf = (e: Event): Kind => (Object.keys(TAKES) as Kind[]).find((k) => k in e) as Kind
+/** the device each person acts on (a sync is no act of the person); the first one where it acts on two */
+function actingOn (t: Trace): Record<Person, Device> {
+  const acting = { a: new Set<Device>(), b: new Set<Device>() }
+  for (const s of t.steps) if (!('sync' in s) && 'on' in s) acting[s.on[0] as Person].add(s.on)
+  return { a: [...acting.a][0] ?? 'a1', b: [...acting.b][0] ?? 'b1' }
+}
+
+/** The tuples whose rank a drawing has to meet, in that rank: those the trace opens on both sides. Only they get anchors
+ *  in the library; a tuple the setup names and nobody opens, or one side opens alone, has no rank to meet. */
+function ranked (t: Trace): string[] {
+  const opens = (p: string): string[] => t.steps.flatMap((s) => ('open' in s && s.on[0] === p ? [s.open] : []))
+  return (t.setup.rank ?? t.setup.tuples).filter((x) => opens('a').includes(x) && opens('b').includes(x))
+}
+
+/** Why a trace cannot run against the library, or undefined. Decided before anything is replayed, from the setup and
+ *  from every step the trace takes: the same setup allows schedules this run can take and schedules it cannot. */
+export function unsupported (t: Trace): string | undefined {
+  // this run opens every tuple by a ceremony and hands over whole deliveries
+  if (t.setup.begin || t.setup.ackApart) return 'the trace starts with what an earlier version left or delivers acknowledgements apart; this run has no such step'
+  const at = t.steps.findIndex((s) => TAKES[kindOf(s)] === false)
+  if (at >= 0) return `step ${at + 1} is a ${kindOf(t.steps[at] as Event)}; this run has no such step`
+  const devices = { a: new Set<string>(), b: new Set<string>() }
+  for (const s of t.steps) if (!('sync' in s) && 'on' in s) devices[s.on[0] as Person].add(s.on)
+  if (devices.a.size > 1 || devices.b.size > 1) return 'a person acts on two devices; the library has one device per holder'
+  // measured once by hand (RECOGNITION.md), not pinned: it would take minutes of every test run
+  // the cost is in the tuples that must come out in the trace's rank: those both people open, not those the setup names
+  if (ranked(t).length > 3) return 'four tuples: a drawing under which the tuples the library makes rank as the trace says comes up once in 24, and each try runs the whole trace'
+  return undefined
+}
+
 async function runOnce (t: Trace, ceremony: Ceremony, draw: number, rounds: number): Promise<{ run: LibRun, rank: string[] }> {
-  // the devices that act (a sync is no act of the person): a trace can run where each person acts on one, whatever its name
-  const acting = { a: new Set<string>(), b: new Set<string>() }
-  for (const s of t.steps) if (!('sync' in s)) acting[s.on[0]].add(s.on)
-  const device = { a: ([...acting.a][0] ?? 'a1') as Device, b: ([...acting.b][0] ?? 'b1') as Device }
-  const expected = { a: t.expect.relationships[device.a].length, b: t.expect.relationships[device.b].length }
-  if (acting.a.size > 1 || acting.b.size > 1) return { rank: [], run: { runnable: false, why: 'a person acts on two devices; the library has one device per holder', notFollowed: [], afterStep: [], differsAt: [], holds: [], holdsDifferAt: [], atRest: null, sameAtRest: false, contacts: { a: 0, b: 0 }, expected, asExpected: false } }
+  const device = actingOn(t), expected = { a: t.expect.relationships[device.a].length, b: t.expect.relationships[device.b].length }
+  const why = unsupported(t)
+  if (why !== undefined) return { rank: [], run: { runnable: false, why, notFollowed: [], afterStep: [], differsAt: [], holds: [], holdsDifferAt: [], atRest: null, sameAtRest: false, contacts: { a: 0, b: 0 }, expected, asExpected: false } }
   // the rule beside the library, step by step
   const model = rule(t.setup)
   let byRule = start()

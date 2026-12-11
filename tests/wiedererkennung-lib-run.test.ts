@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
-import { runOnLibrary, type Ceremony, type LibRun } from '../src/lab/wiedererkennung/lib-run'
+import { runOnLibrary, unsupported, type Ceremony, type LibRun } from '../src/lab/wiedererkennung/lib-run'
 import expected from '../src/lab/wiedererkennung/lib-run.expected.json'
 import type { Trace } from '../src/lab/wiedererkennung/traces'
 
@@ -69,3 +69,43 @@ test('fresh-ones-first: with too few rounds of delivery the run is not at rest a
   expect(full.atRest).not.toBeNull()
   expect(full.notFollowed.some((x) => x.startsWith('not at rest'))).toBe(false)
 }, 120_000)
+
+// Whether a trace can run is decided from the steps it takes, not from its setup alone: the setup of met-again also
+// allows a tick, which this run has no step for. It says so, with the step, and replays nothing.
+test('met-again with a tick after its sixth step is reported as not runnable, at step 7; met-again itself runs', async () => {
+  const t = read('met-again')
+  const ticked = { ...t, steps: [...t.steps.slice(0, 6), { tick: 'a', effect: true, after: t.steps[5]!.after }, ...t.steps.slice(6)] } as unknown as Trace
+  expect(unsupported(t)).toBeUndefined()
+  expect(unsupported(ticked)).toBe('step 7 is a tick; this run has no such step')
+  for (const ceremony of ['shared-connect', 'encounter-scan'] as Ceremony[]) {
+    const r = await runOnLibrary(ticked, ceremony)
+    expect([r.runnable, r.why, r.afterStep, r.notFollowed]).toEqual([false, 'step 7 is a tick; this run has no such step', [], []])
+  }
+  expect((await runOnLibrary(t)).runnable).toBe(true)
+}, 120_000)
+
+// Every kind of event the rule knows, in a trace of its own setup: the run takes it or says at which step it does not.
+test.each([['fetchAck', { fetchAck: 't1+t2', on: 'a1' }], ['dropAck', { dropAck: 't1+t2', on: 'a1' }], ['upgrade', { upgrade: 'a' }], ['tick', { tick: 'b' }], ['wake', { wake: 't1+t2', of: 'a' }]] as const)('a %s among the steps: not runnable, and no crash', async (kind, event) => {
+  const t = read('met-again')
+  const with_ = { ...t, steps: [{ ...event, effect: true, after: t.steps[0]!.after }, ...t.steps] } as unknown as Trace
+  expect((await runOnLibrary(with_)).why).toBe(`step 1 is a ${kind}; this run has no such step`)
+})
+
+// What a run costs is in the tuples whose rank a drawing must meet: those both people open. Tuples the setup names and
+// no step opens change nothing; the trace runs, and as met-again does.
+test('met-again with two more tuples named in its setup and never opened runs as met-again does', async () => {
+  const t = read('met-again')
+  const padded = { ...t, setup: { ...t.setup, tuples: [...t.setup.tuples, 't3', 't4'] } } as Trace
+  expect(unsupported(padded)).toBeUndefined()
+  const [plain, wide] = [await runOnLibrary(t), await runOnLibrary(padded)]
+  expect(wide.runnable).toBe(true)
+  expect(wide).toEqual(plain)
+}, 120_000)
+
+// The bound itself still holds where four tuples are opened on both sides, and counts what is opened: three of four opened is within it.
+test('the bound counts the tuples both people open', () => {
+  const four = read('two-grown-relationships')
+  expect(unsupported(four)).toMatch(/^four tuples/)
+  const three = { ...four, steps: four.steps.filter((s) => !('open' in s && s.open === 't4')) } as Trace
+  expect(unsupported(three)).toBeUndefined()
+})
