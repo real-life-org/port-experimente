@@ -6,8 +6,10 @@
 //
 // The code carries nothing secret: a key the new device drew for this one
 // hand-over, the device's key, and when it runs out. The phone reads it
-// with its camera, so the phone knows these keys are the device's in front
-// of it. What the phone hands over is sealed to the first of them.
+// with its camera, and what it hands over is sealed to the first of these
+// keys. That this key is the one of the device in front of the camera is
+// an assumption about what that device shows: who releases for a code that
+// is a stranger's, or was passed on, hands the seed to whoever holds its key.
 //
 // The other direction has no such channel: the new device cannot see the
 // phone. So three things bind the phone to the device before anything is
@@ -24,8 +26,10 @@
 //     the greeting does not.
 //
 // Both devices show one short value, from the code as shown and the
-// phone's key. The human releases on the phone when the device shows it,
-// and says yes on the device when the phone shows it. Where a stranger's
+// phone's key. It is for the human, to see that the two devices are in the
+// same attempt; the binding to the phone's key does not rest on it. The
+// human releases on the phone when the device shows it, and says yes on
+// the device when the phone shows it. Where a stranger's
 // greeting came first, the phone gets an answer for another key and shows
 // no value at all.
 //
@@ -62,13 +66,35 @@ export type Greeting = { to: string, key: string }
 export type Bound = { of: string, key: string, sig: string }
 /** What is handed over, sealed to the key in the code under the phone's key. */
 export type Sealed = { to: string, iv: string, ct: string }
-/** The new device's word that the human confirmed there; only who opened the package can make it. */
+/** The new device's word that the human confirmed there. It proves that its maker holds the key the two devices
+ *  share for the report; that the package was opened and the human said yes follows from how an honest device goes. */
 export type Report = { of: string, proof: string }
 /** What is handed over. `as`: the name the identity goes by, for the question on the new device. */
 export type Bundle = { seed: string, as: string, state: unknown, log: unknown[], applied: string[], app: unknown, head: string | null }
 
-/** The one rule for what a bundle is, for the device that packs it and the device that takes it. Null: it is one. */
+/** What JSON keeps as it is: null, true, false, a finite number that is not -0, a string, an array of such
+ *  without gaps, a plain object of such. The package and both disks are JSON. Null: it is such a value. */
+function jsonProblem (x: unknown, depth = 0): string | null {
+  if (x === null || typeof x === 'boolean' || typeof x === 'string') return null
+  if (typeof x === 'number') return Number.isFinite(x) && !Object.is(x, -0) ? null : 'a number JSON does not keep'
+  if (typeof x !== 'object') return `a ${typeof x}`
+  if (depth > 100) return 'too deep'
+  const names = Object.keys(x)
+  if (Reflect.ownKeys(x).length !== names.length + (Array.isArray(x) ? 1 : 0)) return 'members JSON does not keep'
+  if (Array.isArray(x)) {
+    if (names.length !== x.length) return 'an array with gaps or members'
+  } else {
+    const proto = Object.getPrototypeOf(x)
+    if (proto !== Object.prototype && proto !== null) return 'not a plain object'
+  }
+  for (const k of names) { const p = jsonProblem((x as Record<string, unknown>)[k], depth + 1); if (p !== null) return p }
+  return null
+}
+
+/** The one rule for what a bundle is, for the device that packs it and the device that takes it: these seven
+ *  members, and nothing in them that JSON would change, so that what is judged is what arrives. Null: it is one. */
 export function bundleProblem (x: unknown): string | null {
+  try { const p = jsonProblem(x); if (p !== null) return p } catch { return 'unreadable' }
   if (!isObj(x)) return 'not an object'
   if (!str(x.seed, 400)) return 'seed'
   if (typeof x.as !== 'string' || x.as.length === 0 || x.as.length > 200) return 'as'
@@ -142,12 +168,14 @@ export class Giver {
   async scan (text: unknown, now: Clock, unlocked: boolean): Promise<{ outcome: 'read' | 'not-a-code' | 'expired' | 'not-main' | 'locked', id?: string }> {
     const code = readCodeText(text)
     if (code === null) return { outcome: 'not-a-code' }
-    // its keys are keys, and the phone's own for this attempt is drawn, before anything is decided
+    // its keys are keys, the phone's own for this attempt is drawn, and the two agree on a secret (a key can be
+    // well written and agree with none), before anything is decided
     let pair: CryptoKeyPair, secret: string, key: string
     try {
-      await subtle.importKey('raw', raw(code.box), { name: 'X25519' }, false, [])
+      const box = await subtle.importKey('raw', raw(code.box), { name: 'X25519' }, false, [])
       await subtle.importKey('raw', raw(code.device), { name: 'Ed25519' }, false, ['verify'])
       pair = await subtle.generateKey({ name: 'X25519' }, true, ['deriveBits']) as CryptoKeyPair
+      await subtle.deriveBits({ name: 'X25519', public: box }, pair.privateKey, 256)
       secret = b64(await subtle.exportKey('pkcs8', pair.privateKey)); key = b64(await subtle.exportKey('raw', pair.publicKey))
     } catch { return { outcome: 'not-a-code' } }
     if (!this.o.main) return { outcome: 'not-main' }
@@ -275,7 +303,8 @@ export class Giver {
 export type TakerDisk = {
   /** the seed the human typed as words here, if any */
   seed: string | null
-  /** the code it shows: its text, the private halves of its two keys, and the phone's key it is bound to */
+  /** the code it shows: its text, the private halves of its two keys, and the phone's key it is bound to. The
+   *  private half of the device's key is here only: it ends with the code, when a package is taken or a new code shown */
   code: { text: string, id: string, box: string, device: string, expires: number, bound: string | null } | null
   /** a package taken and not yet confirmed: all of it, with the phone's key it came under */
   pending: Held | null
@@ -314,8 +343,12 @@ export class Taker {
   async hear (handed: unknown, now: Clock): Promise<{ outcome: 'heard' | 'another', answer: Bound } | { outcome: 'no-code' | 'expired' | 'not-a-greeting' }> {
     const greeting = own(handed)
     if (!isObj(greeting) || !str(greeting.to) || !key32(greeting.key)) return { outcome: 'not-a-greeting' }
-    try { await subtle.importKey('raw', raw(greeting.key), { name: 'X25519' }, false, []) } catch { return { outcome: 'not-a-greeting' } }
     const before = this.disk.read().code
+    // a key, and one this device's key agrees with on a secret
+    try {
+      const theirs = await subtle.importKey('raw', raw(greeting.key), { name: 'X25519' }, false, [])
+      if (before !== null) await subtle.deriveBits({ name: 'X25519', public: theirs }, await privateOf(before.box, 'X25519'), 256)
+    } catch { return { outcome: 'not-a-greeting' } }
     if (before === null || before.id !== greeting.to) return { outcome: 'no-code' }
     // signed for either key it may end up bound to, before the disk decides
     const sign = async (key: string): Promise<Bound> => ({ of: before.id, key, sig: b64(await subtle.sign({ name: 'Ed25519' }, await privateOf(before.device, 'Ed25519'), boundText(before.id, key))) })

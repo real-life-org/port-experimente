@@ -72,8 +72,9 @@ describe('pairing, the hand-over: the whole way', () => {
 describe('pairing, the hand-over: one attempt, one package', () => {
   test('a code scanned twice is one attempt with one key; packing twice gives the package that stands, also when what would be packed changed; sending again sends it again', async () => {
     const p = pair(), text = await shownBy(p.L)
-    const a = await p.T.scan(text, now, true), b = await p.T.scan(text, now, true)
-    expect([a.id, Object.keys(p.T.shows()).length, p.T.greet(a.id!)]).toEqual([b.id, 1, p.T.greet(b.id!)])
+    const a = await p.T.scan(text, now, true), firstGreeting = p.T.greet(a.id!)
+    const b = await p.T.scan(text, now, true)
+    expect([b.id, Object.keys(p.T.shows()).length, p.T.greet(b.id!), p.tDisk.writes]).toEqual([a.id, 1, firstGreeting, 1])
     const id = a.id!
     await p.T.bound((await p.L.hear(p.T.greet(id), now) as { answer: Bound }).answer, now); p.T.release(id, now); p.T.admit(id)
     await p.T.pack(id, async () => bundle('c2VlZC1B', 'Ada'))
@@ -103,6 +104,49 @@ describe('pairing, the hand-over: one attempt, one package', () => {
     await p.L.take((p.T.send(r.id, now) as { sealed: Sealed }).sealed, now)
     p.L.confirm()
     expect(p.L.bundle()).toEqual(bundle())
+  })
+  test('what was read is read once: a member that answers differently the second time is asked once, and the first answer is what arrives', async () => {
+    const p = pair(), r = await released(p)
+    p.T.admit(r.id)
+    let asked = 0
+    const b = Object.defineProperty({ ...bundle() }, 'as', { enumerable: true, get: () => ++asked === 1 ? 'Ada' : 'Eve' })
+    expect(await p.T.pack(r.id, async () => b)).toBe('packed')
+    await p.L.take((p.T.send(r.id, now) as { sealed: Sealed }).sealed, now)
+    expect([asked, (await p.L.asks())!.as]).toEqual([1, 'Ada'])
+  })
+  test('what is packed is what arrives: a bundle of everything JSON keeps arrives as it was, and one with anything JSON would change is no bundle', async () => {
+    const rich = { ...bundle(), state: { n: [0, -1.5, 1e21], t: [true, false, null], s: ['', 'ü\u0000\ud83d\ude00', '\ud800'], o: { '': {}, __proto__x: [], nested: [[{ a: [] }]] } }, log: [{ id: 'a', body: { k: null } }, 'x', 3], app: [] }
+    const p = pair(), r = await released(p)
+    p.T.admit(r.id)
+    expect([bundleProblem(rich), await p.T.pack(r.id, async () => rich)]).toEqual([null, 'packed'])
+    await p.L.take((p.T.send(r.id, now) as { sealed: Sealed }).sealed, now)
+    p.L.confirm()
+    expect(p.L.bundle()).toStrictEqual(rich)
+    const gap: unknown[] = [1, 2, 3]; delete gap[1]
+    const named: unknown[] & { extra?: number } = [1]; named.extra = 1
+    class Own { a = 1 }
+    const lossy: Array<[string, unknown]> = [['a Map', new Map([['a', 1]])], ['a Set', new Set([1])], ['a Date', new Date(NOW)], ['undefined', undefined], ['NaN', NaN], ['infinity', Infinity], ['minus zero', -0], ['a bigint', 1n],
+      ['a gap', gap], ['an array with a name', named], ['bytes', new Uint8Array(2)], ['a function', () => 1], ['a symbol', Symbol('s')]]
+    for (const [what, value] of lossy) {
+      for (const [where, b] of [['app', { ...bundle(), app: { deep: [value] } }], ['state', { ...bundle(), state: { deep: { value } } }], ['log', { ...bundle(), log: [{ value }] }]] as const) {
+        expect([what, where, bundleProblem(b) !== null]).toEqual([what, where, true])
+        const q = pair(), s = await released(q)
+        q.T.admit(s.id)
+        expect([what, where, await q.T.pack(s.id, async () => b), q.T.send(s.id, now).outcome, q.T.shows()[s.id]]).toEqual([what, where, 'not-a-bundle', 'not-packed', 'prepared'])
+      }
+    }
+    // what the phone's own copy already leaves out is no bundle as it is handed in; the copy is one, and it is the copy that arrives
+    for (const [what, value, copy] of [['an instance', new Own(), { a: 1 }], ['a member under a symbol', { a: 1, [Symbol('s')]: 1 }, { a: 1 }], ['a hidden member', Object.defineProperty({ a: 1 }, 'h', { value: 1 }), { a: 1 }]] as const) {
+      const q = pair(), s = await released(q)
+      q.T.admit(s.id)
+      expect([what, bundleProblem({ ...bundle(), app: value }) !== null, await q.T.pack(s.id, async () => ({ ...bundle(), app: value }))]).toEqual([what, true, 'packed'])
+      await q.L.take((q.T.send(s.id, now) as { sealed: Sealed }).sealed, now); q.L.confirm()
+      expect([what, q.L.bundle()]).toStrictEqual([what, { ...bundle(), app: copy }])
+    }
+    let deep: unknown = 1
+    for (let i = 0; i < 5000; i++) deep = [deep]
+    expect(bundleProblem({ ...bundle(), app: deep })).not.toBe(null)
+    expect(bundleProblem({ ...bundle(), get app (): unknown { throw new Error('getter') } })).not.toBe(null)
   })
   test('an attempt forgotten and its code scanned again is a new attempt: a step that waited through that writes nothing into it', async () => {
     const p = pair(), r = await released(p)
@@ -238,17 +282,22 @@ describe('pairing, the hand-over: who can do what with a code', () => {
     const mine = await p.L.hear(p.T.greet(id), now) as { answer: Bound }
     expect([(await p.T.bound(mine.answer, now)).outcome, (await p.T.bound(first.answer, now)).outcome, await p.T.value(id), p.T.release(id, now)]).toEqual(['another-phone', 'another-phone', null, 'not-bound'])
   }, 120_000)
-  test('the answer has to be the device\'s: one signed by another key, one for another attempt and one that was changed do not bind the phone', async () => {
+  test('the answer has to be the device\'s, for this attempt and this key: one signed by another device, one the device signed for another attempt, one whose key or signature was changed and one without a signature do not bind the phone', async () => {
     const p = pair(), other = pair(), text = await shownBy(p.L), id = (await p.T.scan(text, now, true)).id!
+    const mine = p.T.greet(id)!.key
     const real = (await p.L.hear(p.T.greet(id), now) as { answer: Bound }).answer
-    // another device signs the phone's key for its own code
+    // another device signs the phone's key for this attempt's id
     const otherText = await shownBy(other.L), oid = readCodeText(otherText)!.id
-    const foreign = (await other.L.hear({ to: oid, key: p.T.greet(id)!.key }, now) as { answer: Bound }).answer
-    for (const bad of [{ ...foreign, of: id }, { ...real, sig: real.sig.slice(0, -2) + (real.sig.endsWith('AA') ? 'BB' : 'AA') }, { ...real, key: other.T.greet('x')?.key ?? foreign.sig.slice(0, 43) }, { of: id, key: real.key }, null]) {
-      expect(['not-an-answer', 'another-phone']).toContain((await p.T.bound(bad, now)).outcome)
-      expect([await p.T.value(id), p.T.shows()[id]]).toEqual([null, 'scanned'])
-    }
-    expect((await p.T.bound(real, now)).outcome).toBe('bound')
+    const foreign = (await other.L.hear({ to: oid, key: mine }, now) as { answer: Bound }).answer
+    // this device's own key signs, for a given attempt id: only the id that is signed differs between the two
+    const device = await globalThis.crypto.subtle.importKey('pkcs8', Buffer.from(p.lDisk.read().code!.device, 'base64url'), { name: 'Ed25519' }, false, ['sign'])
+    const signedFor = async (of: string): Promise<string> => Buffer.from(await globalThis.crypto.subtle.sign({ name: 'Ed25519' }, device, new TextEncoder().encode(`rltp pairing bench, bound\n${of}\n${mine}`))).toString('base64url')
+    const anotherKey = other.T.greet((await other.T.scan(text, now, true)).id!)!.key
+    const bad: Array<[string, unknown]> = [['another device', { ...foreign, of: id }], ['another attempt', { of: id, key: mine, sig: await signedFor(oid) }], ['changed signature', { ...real, sig: real.sig.slice(0, -2) + (real.sig.endsWith('AA') ? 'BB' : 'AA') }],
+      ['changed key', { ...real, key: anotherKey }], ['no signature', { of: id, key: real.key }], ['nothing', null]]
+    for (const [what, answer] of bad) expect([what, (await p.T.bound(answer, now)).outcome, await p.T.value(id), p.T.shows()[id]]).toEqual([what, 'not-an-answer', null, 'scanned'])
+    // the same signing, for this attempt's id, binds: as the device's own answer does
+    expect([(await p.T.bound({ of: id, key: mine, sig: await signedFor(id) }, now)).outcome, (await p.T.bound(real, now)).outcome]).toEqual(['bound', 'bound'])
   })
   test('a package whose content was changed is unreadable, and one for another attempt is not for this code', async () => {
     for (const part of ['iv', 'ct'] as const) {
@@ -285,6 +334,14 @@ describe('pairing, the hand-over: who can do what with a code', () => {
     const c = readCodeText(text)!
     const short = 'rltp-pair:' + Buffer.from(JSON.stringify([c.id, 'AAAA', c.device, c.expires])).toString('base64url')
     expect([readCodeText(short), (await pair().T.scan(short, now, true)).outcome]).toEqual([null, 'not-a-code'])
+    // well written, of 32 bytes, and a key no key agrees with: no code at the scan, before anything is written; no greeting at the device
+    for (const low of [new Uint8Array(32), Uint8Array.from({ length: 32 }, (_, i) => i === 0 ? 1 : 0)]) {
+      const box = Buffer.from(low).toString('base64url')
+      const weak = 'rltp-pair:' + Buffer.from(JSON.stringify([c.id, box, c.device, c.expires])).toString('base64url')
+      const w = pair(), d = pair(), dText = await shownBy(d.L)
+      expect([readCodeText(weak) !== null, (await w.T.scan(weak, now, true)).outcome, w.tDisk.writes, w.T.shows()]).toEqual([true, 'not-a-code', 0, {}])
+      expect([(await d.L.hear({ to: readCodeText(dText)!.id, key: box }, now)).outcome, d.L.stands().bound, d.lDisk.writes]).toEqual(['not-a-greeting', false, 1])
+    }
     const s = pair(), r = await upTo(s)
     await s.L.take(r.sealed, now)
     expect((await s.L.show(now)).outcome).toBe('waits-for-the-human')

@@ -60,9 +60,12 @@ know whether the human said yes on the other device.
 handed over: the package is sealed to a key whose private half never left
 the new device.
 
-**The phone knows the device; the device has to be bound to the phone.**
-The phone reads the code with its camera, so the keys in it are the
-device's in front of it. The device cannot see the phone. So the phone's
+**The phone seals to the key in the code it scanned; the device has to be
+bound to the phone.** That the key in the code is the one of the device in
+front of the camera is an assumption about what that device shows, and
+nothing here checks it. Who releases for a code that is a stranger's, or
+one that was passed on, hands the seed to whoever holds that code's key,
+whatever the two displays show. The device cannot see the phone. So the phone's
 first word names the key it will seal with; the device binds itself to the
 first such key it hears and signs it with its key from the code; and the
 phone goes on only when its own key comes back under that signature. From
@@ -76,7 +79,10 @@ greeting, and seals what they like to the key in the code, does not: their
 package is unreadable.
 
 **One value on both devices.** It follows from the code as it was shown and
-the phone's key. The human releases on the phone when the device shows it,
+the phone's key. It lets the human see that their two devices are in the
+same attempt. The binding to the phone's key does not rest on it: that is
+the signed answer and the key the package opens under. The human releases
+on the phone when the device shows it,
 before anything leaves the phone: a confirmation on the new device would
 come too late for a stranger's code. A person who releases for a device
 that is not theirs is not protected by this.
@@ -107,10 +113,22 @@ opened is not taken.
 
 **A seed typed on the new device is not mixed with another.**
 
+**The report** proves that its maker holds the key the two devices share
+for it. That the package was opened and the human said yes follows from how
+an honest new device goes, not from the proof.
+
+**What is packed is what arrives.** A bundle is seven members holding
+nothing that JSON would change: no number that is not finite, no minus
+zero, no gap in an array, nothing that is not a plain object, an array, a
+string, a number, true, false or null. The same rule judges it on both
+devices. The phone judges its own copy of one reading, and that copy is
+what is sealed.
+
 **Nothing handed in makes it throw.** A code, a greeting, an answer, a
 package and a report that are none end in an outcome and write nothing; so
-does a code whose keys are no keys, a bundle that is none, and a reading
-that fails.
+does a code whose keys are no keys or agree with no key on a secret (that
+is found at the scan, before anything is written), a bundle that is none,
+and a reading that fails.
 
 ## What the library needs
 
@@ -124,13 +142,15 @@ that fails.
 
 ## How it was checked
 
-`tests/own-devices-pairing-handover.test.ts`, twenty-five tests:
+`tests/own-devices-pairing-handover.test.ts`, twenty-seven tests:
 
 - the whole way, with what each device shows and the one write of each
   step; two fixed values of the comparison;
 - one attempt and one package: a second scan, a second packing with other
   content, two packings at once, what was read changed while the packing
-  waits, a forgotten attempt, a second sending, a second taking; the
+  waits, a member that answers differently when read again, a bundle of
+  everything JSON keeps and bundles with each thing it does not, a
+  forgotten attempt, a second sending, a second taking; the
   phone's steps in another order; what is no bundle;
 - time: every step one millisecond before the end of the code and at its
   end; a code that runs out while the package is opened; a new code; a code
@@ -138,18 +158,22 @@ that fails.
 - who can do what: a package on another device; a package sealed by someone
   who saw code and greeting; a stranger's greeting first; a stranger's key
   searched for until the device shows the phone's six digits; an answer
-  signed by another device, for another attempt, changed; a package with
+  signed by another device, signed by this device for another attempt,
+  changed; a package with
   changed content, for another attempt, before any greeting; words typed
   with the same and with another seed; a phone that is not the main device
-  or not unlocked; a code whose keys are no keys; the report, changed, for
+  or not unlocked; a code whose keys are no keys, and one whose key is
+  well written and agrees with none; the report, changed, for
   another attempt, right and too early, twice;
 - twenty-five inputs that are nothing, at every entry.
 
-Eight faults built in, one at a time, each turning a test red: an answer
+Twelve faults built in, one at a time, each turning a test red: an answer
 for another key taken; the signature not checked; the clock not read where
 it is decided; a waiting step writing into a new attempt; a release before
 the device is bound; another seed taken; the device binding to every
-greeting; a report taken before the package left.
+greeting; a report taken before the package left; the agreement of the
+keys not tried at the scan; not tried at the greeting; a bundle not held
+to what JSON keeps; what was read not copied.
 
 ## What this does not show
 
@@ -167,7 +191,9 @@ greeting; a report taken before the package left.
   the cases named; it is not an analysed protocol. The library's entry
   should take an established one.
 - **The device's key as a writer** of the log of the person's devices. The
-  new device draws it, keeps it and signs its answer with it; the phone
-  knows it. Nothing in the log is signed with it yet.
+  new device draws it with the code and signs its answer with it; the
+  phone knows its public half. Its private half ends with the code, when a
+  package is taken or a new code is shown. A device that is to sign with
+  it later has to keep it through the taking; that is the library's entry.
 - **A third device**, a connected device that pairs, handing the main role
   on, removing a device.
