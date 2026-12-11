@@ -37,60 +37,80 @@ Anton, 11 December 2026:
 
 | Step | Who | What stands afterwards |
 |---|---|---|
-| show | new device | a code: the id of the attempt, a key drawn for this hand-over, a key for the device, the end of its time (two minutes). Nothing secret |
-| scan | phone | the attempt as read, with a number the phone drew |
-| greet, hear | phone, new device | the new device shows the value for that number; the phone shows the same |
+| show | new device | a code: the id of the attempt, a key drawn for this hand-over, the device's key, the end of its time (two minutes). Nothing secret |
+| scan | phone | the attempt as read, with a key the phone drew for it |
+| greet, hear | phone, new device | the device is bound to the first phone key it hears for its code, and answers with that key under its signature |
+| bound | phone | the answer carries this phone's key under the device's signature: the phone shows the value to compare; the device shows the same |
 | release | phone | the human compared the two values: released |
 | admit | phone | the device stands as admitted (the entry in the log of the person's devices comes before) |
-| pack | phone | the one package of the attempt: everything, read once, sealed to the key in the code |
+| pack | phone | the one package of the attempt: everything, read once, sealed to the key in the code under the phone's key |
 | send | phone | on its way; again as often as asked |
-| take | new device | the whole package and the end of the code, in one write. The device asks as whom |
+| take | new device | the whole package and the end of the code, in one write. The device asks as whom, with the value |
 | confirm or decline | new device | the identity's device; or nothing of the package |
 | report, learn | new device, phone | the phone shows: confirmed on the new device |
 
-What the phone shows of an attempt: scanned, released, prepared, handed
-over with the outcome unknown, confirmed on the new device. "Handed over"
-and "confirmed" are two things: without the report the phone does not know
-whether the human said yes on the other device.
+What the phone shows of an attempt: scanned, compare, released, prepared,
+handed over with the outcome unknown, confirmed on the new device. "Handed
+over" and "confirmed" are two things: without the report the phone does not
+know whether the human said yes on the other device.
 
 ## What holds, and why it is built this way
 
 **The code is not a secret.** Whoever photographs it cannot read what is
 handed over: the package is sealed to a key whose private half never left
-the new device. A package that was changed in any part is not opened.
+the new device.
 
-**The release is on the phone, before the hand-over.** A confirmation on
-the new device comes too late for a stranger's code: once the phone sealed
-its seed to that code, the stranger can read it. So the phone shows a value
-that follows from the code it scanned and a number it drew, the device
-whose code it is shows the same value, and the human releases on the phone
-only if the device in front of them shows it. A person who releases for a
-device that is not theirs is not protected by this.
+**The phone knows the device; the device has to be bound to the phone.**
+The phone reads the code with its camera, so the keys in it are the
+device's in front of it. The device cannot see the phone. So the phone's
+first word names the key it will seal with; the device binds itself to the
+first such key it hears and signs it with its key from the code; and the
+phone goes on only when its own key comes back under that signature. From
+then on the phone knows the device will open nothing but this phone's
+package.
 
-**The new device takes only the package of the phone whose value it
-shows.** The package carries the phone's number. Where two phones scanned
-one code, the device shows the value of the one it heard first and takes
-only that one's package.
+**The device opens only the package of the phone it is bound to.** A
+package opens under the phone's key and the device's: who sealed it holds
+the private half of the phone's key. Someone who saw the code and the
+greeting, and seals what they like to the key in the code, does not: their
+package is unreadable.
 
-**The new device does nothing before the human said yes there.** A package
-taken is asked about ("as …?"). Declined, nothing of it stays, and a new
-code can be shown. This is what stands against a stranger's phone handing
-its own identity to a person's laptop.
+**One value on both devices.** It follows from the code as it was shown and
+the phone's key. The human releases on the phone when the device shows it,
+before anything leaves the phone: a confirmation on the new device would
+come too late for a stranger's code. A person who releases for a device
+that is not theirs is not protected by this.
 
-**One attempt, one package.** A code scanned twice is one attempt. Packing
-twice gives the package that stands, also when what would be packed has
-changed meanwhile; sending again sends that package. The new device takes
-it once.
+**A stranger's phone that is heard first** binds the device to the
+stranger. The person's phone then gets an answer for another key, shows no
+value, and releases and packs nothing. That holds also where the stranger
+chose a key that makes the device show the very six digits the phone would
+have shown: six digits can be searched for, a signature over the phone's
+own key cannot. The stranger's own package is taken by the device, which
+asks as whom, with a value no phone of the person shows; declined, nothing
+of it stays, and a new code can be shown. A stranger can make an attempt
+fail this way; they cannot read it or take it over.
 
-**Every step writes once.** On the phone: read, released, admitted, packed,
-sent, confirmed. On the new device: shown, heard, taken, confirmed. A
-process that ends between two steps finds what stood.
+**The new device does nothing before the human said yes there.**
 
-**A seed typed on the new device is not mixed with another.** A package
-with the same seed is taken; one with another seed is not.
+**One attempt, one package.** A code scanned twice is one attempt with one
+key. Packing twice, or twice at once, gives one package, also when what
+would be packed has changed meanwhile; what is packed is one reading.
+Sending again sends that package. The new device takes it once. An attempt
+that was forgotten and whose code is scanned again is a new attempt: a
+step that waited through that writes nothing into it.
 
-**Nothing handed in makes it throw.** A code, a greeting, a package and a
-report that are none end in an outcome and write nothing.
+**Every step writes once, and decides on what is there at that moment.** A
+step first finishes what it has to wait for, then reads the clock and the
+disk, decides and writes. A code that runs out while a package is being
+opened is not taken.
+
+**A seed typed on the new device is not mixed with another.**
+
+**Nothing handed in makes it throw.** A code, a greeting, an answer, a
+package and a report that are none end in an outcome and write nothing; so
+does a code whose keys are no keys, a bundle that is none, and a reading
+that fails.
 
 ## What the library needs
 
@@ -104,16 +124,32 @@ report that are none end in an outcome and write nothing.
 
 ## How it was checked
 
-`tests/own-devices-pairing-handover.test.ts`, sixteen tests: the whole way
-with what each device shows at each stage and the number of writes; one
-attempt and one package (a second scan, a second packing with other
-content, a second sending, a second taking); every step one millisecond
-before the end of the code and at its end; a package opened with another
-device's key, changed in each part, addressed to another attempt; two
-phones at one code; a package without a greeting; words typed with the same
-and with another seed; a phone that is not the main device or not unlocked;
-the report, forged, for another attempt, too early, and twice; twenty-five
-inputs that are nothing.
+`tests/own-devices-pairing-handover.test.ts`, twenty-five tests:
+
+- the whole way, with what each device shows and the one write of each
+  step; two fixed values of the comparison;
+- one attempt and one package: a second scan, a second packing with other
+  content, two packings at once, what was read changed while the packing
+  waits, a forgotten attempt, a second sending, a second taking; the
+  phone's steps in another order; what is no bundle;
+- time: every step one millisecond before the end of the code and at its
+  end; a code that runs out while the package is opened; a new code; a code
+  shown while a package is taken;
+- who can do what: a package on another device; a package sealed by someone
+  who saw code and greeting; a stranger's greeting first; a stranger's key
+  searched for until the device shows the phone's six digits; an answer
+  signed by another device, for another attempt, changed; a package with
+  changed content, for another attempt, before any greeting; words typed
+  with the same and with another seed; a phone that is not the main device
+  or not unlocked; a code whose keys are no keys; the report, changed, for
+  another attempt, right and too early, twice;
+- twenty-five inputs that are nothing, at every entry.
+
+Eight faults built in, one at a time, each turning a test red: an answer
+for another key taken; the signature not checked; the clock not read where
+it is decided; a waiting step writing into a new attempt; a release before
+the device is bound; another seed taken; the device binding to every
+greeting; a report taken before the package left.
 
 ## What this does not show
 
@@ -124,7 +160,14 @@ inputs that are nothing.
 - **The way the package travels**, and a package in pieces. Here it is
   handed from one object to the other.
 - **The comparison by a human.** The bench compares two strings.
+- **A proof of the construction.** The binding (the phone's key in the
+  greeting, the device's signature over it, the package opening only under
+  both keys) is built from the platform's X25519, Ed25519, HKDF-SHA-256,
+  AES-GCM and HMAC and is reasoned about on this page and tested against
+  the cases named; it is not an analysed protocol. The library's entry
+  should take an established one.
 - **The device's key as a writer** of the log of the person's devices. The
-  new device draws it and the phone knows it; nothing signs with it yet.
+  new device draws it, keeps it and signs its answer with it; the phone
+  knows it. Nothing in the log is signed with it yet.
 - **A third device**, a connected device that pairs, handing the main role
   on, removing a device.

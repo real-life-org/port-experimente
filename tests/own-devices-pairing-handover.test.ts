@@ -1,231 +1,341 @@
 // own-devices, the pairing: the hand-over by itself (own-devices/pairing.ts),
-// apart from the rule and the runs. What a code, a greeting, a package and a
-// report have to be for either device to act on them, and what stands on
-// each device after every step.
-import { describe, expect, test } from 'vitest'
-import { CODE_LIFE_MS, Giver, Taker, comparison, giverDisk, readCodeText, takerDisk, type Bundle, type Sealed } from '../src/lab/own-devices/pairing'
+// apart from the rule and the runs. What a code, a greeting, an answer, a
+// package and a report have to be for either device to act on them, and
+// what stands on each device after every step.
+import { createHash } from 'node:crypto'
+import { afterEach, describe, expect, test, vi } from 'vitest'
+import { CODE_LIFE_MS, Giver, Taker, bundleProblem, comparison, giverDisk, readCodeText, takerDisk, type Bound, type Bundle, type Clock, type Sealed } from '../src/lab/own-devices/pairing'
 
 const NOW = Date.parse('2026-12-11T10:00:00Z')
+const at = (t: number): Clock => () => t
+const now = at(NOW)
 const bundle = (seed = 'c2VlZC1B', as = 'Ada'): Bundle => ({ seed, as, state: { contacts: ['Bea'] }, log: [{ id: 'T.login' }], applied: ['T.login'], app: { lines: 2 }, head: 'T.login' })
+type Pair = { T: Giver, L: Taker, tDisk: ReturnType<typeof giverDisk>, lDisk: ReturnType<typeof takerDisk> }
 /** a phone and a new device, each over its own disk */
-function pair (o: { seed?: string | null, main?: boolean } = {}): { T: Giver, L: Taker, tDisk: ReturnType<typeof giverDisk>, lDisk: ReturnType<typeof takerDisk> } {
+function pair (o: { seed?: string | null, main?: boolean } = {}): Pair {
   const tDisk = giverDisk(), lDisk = takerDisk(o.seed ?? null)
   return { T: new Giver(tDisk, { main: o.main ?? true }), L: new Taker(lDisk), tDisk, lDisk }
 }
-/** from the shown code to the package on its way */
-async function upTo (p: ReturnType<typeof pair>, b = bundle(), now = NOW): Promise<{ id: string, sealed: Sealed, text: string }> {
-  const shown = await p.L.show(now)
-  if (shown.outcome !== 'shown') throw new Error(shown.outcome)
-  const id = p.T.scan(shown.text, now, true).id!
-  await p.L.hear((await p.T.greet(id))!.greeting, now)
-  p.T.release(id, now); p.T.admit(id); await p.T.pack(id, async () => b)
-  const sent = p.T.send(id, now)
-  if (sent.outcome !== 'sent') throw new Error(sent.outcome)
-  return { id, sealed: sent.sealed, text: shown.text }
+const shownBy = async (L: Taker, t = now): Promise<string> => { const s = await L.show(t); if (s.outcome !== 'shown') throw new Error(s.outcome); return s.text }
+/** from the shown code to the released attempt: the device is bound to the phone, both show the value */
+async function released (p: Pair, t = now): Promise<{ id: string, text: string, value: string }> {
+  const text = await shownBy(p.L, t)
+  const id = (await p.T.scan(text, t, true)).id!
+  const heard = await p.L.hear(p.T.greet(id), t)
+  if (heard.outcome !== 'heard') throw new Error(heard.outcome)
+  const b = await p.T.bound(heard.answer, t)
+  if (b.outcome !== 'bound') throw new Error(b.outcome)
+  p.T.release(id, t)
+  return { id, text, value: b.value }
 }
+/** up to the package on its way */
+async function upTo (p: Pair, b = bundle(), t = now): Promise<{ id: string, sealed: Sealed, text: string }> {
+  const r = await released(p, t)
+  p.T.admit(r.id); await p.T.pack(r.id, async () => b)
+  const sent = p.T.send(r.id, t)
+  if (sent.outcome !== 'sent') throw new Error(sent.outcome)
+  return { id: r.id, sealed: sent.sealed, text: r.text }
+}
+afterEach(() => { vi.restoreAllMocks() })
 
 describe('pairing, the hand-over: the whole way', () => {
-  test('shown, scanned, greeted, released, admitted, packed, sent, taken, confirmed, reported: each device shows each stage, and the new device holds what the phone packed', async () => {
+  test('shown, scanned, greeted, bound, released, admitted, packed, sent, taken, confirmed, reported: each device shows each stage and writes once per step, and the new device holds what the phone packed', async () => {
     const p = pair(), b = bundle()
-    const shown = await p.L.show(NOW)
-    expect(shown.outcome).toBe('shown')
-    const text = (shown as { text: string }).text
-    expect(p.L.stands()).toMatchObject({ heard: false, asks: null, active: null })
-    const scan = p.T.scan(text, NOW, true)
-    expect([scan.outcome, p.T.shows()[scan.id!]]).toEqual(['read', 'scanned'])
-    const id = scan.id!, greeted = (await p.T.greet(id))!
-    const heard = await p.L.hear(greeted.greeting, NOW)
+    const wrote = (): number[] => [p.tDisk.writes, p.lDisk.writes]
+    const text = await shownBy(p.L)
+    expect([wrote(), p.L.stands()]).toMatchObject([[0, 1], { bound: false, asks: null, active: null }])
+    const scan = await p.T.scan(text, now, true), id = scan.id!
+    expect([scan.outcome, p.T.shows()[id], await p.T.value(id), wrote()]).toEqual(['read', 'scanned', null, [1, 1]])
+    const heard = await p.L.hear(p.T.greet(id), now) as { outcome: string, answer: Bound }
+    expect([heard.outcome, p.L.stands().bound, wrote()]).toEqual(['heard', true, [1, 2]])
+    const b0 = await p.T.bound(heard.answer, now) as { outcome: string, value: string }
     // one value on both devices, of six digits
-    expect([heard.outcome, (heard as { value: string }).value, /^\d{3} \d{3}$/.test(greeted.value), await p.L.value()]).toEqual(['heard', greeted.value, true, greeted.value])
-    expect([p.T.release(id, NOW), p.T.shows()[id]]).toEqual(['released', 'released'])
-    expect([p.T.admit(id), p.T.shows()[id]]).toEqual(['noted', 'prepared'])
-    expect([await p.T.pack(id, async () => b), p.T.shows()[id]]).toEqual(['packed', 'prepared'])
-    const sent = p.T.send(id, NOW)
-    expect([sent.outcome, p.T.shows()[id]]).toEqual(['sent', 'handed over, outcome unknown'])
-    expect((await p.L.take((sent as { sealed: Sealed }).sealed, NOW)).outcome).toBe('taken')
-    // the new device asks as whom, and holds nothing as its own yet
-    expect([p.L.asks(), p.L.stands().active, p.L.bundle()]).toEqual(['Ada', null, null])
-    const confirmed = p.L.confirm()
-    expect([confirmed.outcome, p.L.stands().active, p.L.bundle()]).toEqual(['confirmed', 'Ada', b])
-    expect([await p.T.learn(await p.L.report()), p.T.shows()[id]]).toEqual(['confirmed', 'confirmed on the new device'])
+    expect([b0.outcome, /^\d{3} \d{3}$/.test(b0.value), await p.L.value(), await p.T.value(id), p.T.shows()[id], wrote()]).toEqual(['bound', true, b0.value, b0.value, 'compare', [2, 2]])
+    expect([p.T.release(id, now), p.T.shows()[id], wrote()]).toEqual(['released', 'released', [3, 2]])
+    expect([p.T.admit(id), p.T.shows()[id], wrote()]).toEqual(['noted', 'prepared', [4, 2]])
+    expect([await p.T.pack(id, async () => b), p.T.shows()[id], wrote()]).toEqual(['packed', 'prepared', [5, 2]])
+    const sent = p.T.send(id, now)
+    expect([sent.outcome, p.T.shows()[id], wrote()]).toEqual(['sent', 'handed over, outcome unknown', [6, 2]])
+    expect([(await p.L.take((sent as { sealed: Sealed }).sealed, now)).outcome, wrote()]).toEqual(['taken', [6, 3]])
+    // the new device asks as whom, with the value the phone shows, and holds nothing as its own yet
+    expect([await p.L.asks(), p.L.stands().active, p.L.bundle()]).toEqual([{ as: 'Ada', value: b0.value }, null, null])
+    expect([p.L.confirm().outcome, p.L.stands().active, p.L.bundle(), wrote()]).toEqual(['confirmed', 'Ada', b, [6, 4]])
+    expect([await p.T.learn(await p.L.report()), p.T.shows()[id], wrote()]).toEqual(['confirmed', 'confirmed on the new device', [7, 4]])
     // the device's key of the code is the one the phone names
     expect(p.T.deviceKey(id)).toBe(readCodeText(text)!.device)
   })
-  test('what stands is written in one write per step: the phone six, the new device four (shown, heard, taken, confirmed)', async () => {
-    const p = pair()
-    await upTo(p)
-    expect(p.tDisk.writes).toBe(5)   // read, released, admitted, packed, sent
-    const before = p.lDisk.writes
-    expect(before).toBe(2)           // shown, heard
-    const q = pair(), r = await upTo(q)
-    await q.L.take(r.sealed, NOW); q.L.confirm()
-    expect(q.lDisk.writes).toBe(4)
-    await q.T.learn(await q.L.report())
-    expect(q.tDisk.writes).toBe(6)
+  test('the value: from the code as it was shown and the phone\'s key, each of them; two fixed pairs', async () => {
+    expect([await comparison('rltp-pair:AAAA', 'k1'), await comparison('rltp-pair:AAAB', 'k1'), await comparison('rltp-pair:AAAA', 'k2')]).toEqual(['375 738', '995 929', '601 863'])
   })
 })
 
 describe('pairing, the hand-over: one attempt, one package', () => {
-  test('a code scanned twice is one attempt with one number; packing twice gives the package that stands, also when what would be packed changed; sending again sends it again', async () => {
-    const p = pair(), shown = await p.L.show(NOW) as { text: string }
-    const a = p.T.scan(shown.text, NOW, true), b = p.T.scan(shown.text, NOW, true)
-    expect([a.id, Object.keys(p.T.shows()).length]).toEqual([b.id, 1])
-    const id = a.id!, g1 = (await p.T.greet(id))!, g2 = (await p.T.greet(id))!
-    expect(g1).toEqual(g2)
-    await p.L.hear(g1.greeting, NOW); p.T.release(id, NOW); p.T.admit(id)
+  test('a code scanned twice is one attempt with one key; packing twice gives the package that stands, also when what would be packed changed; sending again sends it again', async () => {
+    const p = pair(), text = await shownBy(p.L)
+    const a = await p.T.scan(text, now, true), b = await p.T.scan(text, now, true)
+    expect([a.id, Object.keys(p.T.shows()).length, p.T.greet(a.id!)]).toEqual([b.id, 1, p.T.greet(b.id!)])
+    const id = a.id!
+    await p.T.bound((await p.L.hear(p.T.greet(id), now) as { answer: Bound }).answer, now); p.T.release(id, now); p.T.admit(id)
     await p.T.pack(id, async () => bundle('c2VlZC1B', 'Ada'))
-    const first = p.T.send(id, NOW) as { sealed: Sealed }
+    const first = p.T.send(id, now) as { sealed: Sealed }
     expect(await p.T.pack(id, async () => bundle('c2VlZC1B', 'Ada, later'))).toBe('packed')
-    const again = p.T.send(id, NOW) as { sealed: Sealed }
-    expect(again.sealed).toEqual(first.sealed)
-    await p.L.take(again.sealed, NOW)
-    expect(p.L.asks()).toBe('Ada')
+    expect((p.T.send(id, now) as { sealed: Sealed }).sealed).toEqual(first.sealed)
+    await p.L.take(first.sealed, now)
+    expect((await p.L.asks())!.as).toBe('Ada')
+  })
+  test('two packings at once give one package: the second finds the first one\'s and leaves it', async () => {
+    const p = pair(), r = await released(p)
+    p.T.admit(r.id)
+    const [x, y] = await Promise.all([p.T.pack(r.id, async () => bundle('c2VlZC1B', 'one')), p.T.pack(r.id, async () => bundle('c2VlZC1B', 'two'))])
+    expect([x, y, p.tDisk.writes]).toEqual(['packed', 'packed', 5])
+    const sealed = (p.T.send(r.id, now) as { sealed: Sealed }).sealed
+    expect((p.T.send(r.id, now) as { sealed: Sealed }).sealed).toEqual(sealed)
+    await p.L.take(sealed, now)
+    expect((await p.L.asks())!.as).toBe('one')
+  })
+  test('what is packed is the phone\'s own copy of one reading: changing what was read, while the packing waits, changes nothing', async () => {
+    const p = pair(), r = await released(p), b = bundle()
+    p.T.admit(r.id)
+    const packing = p.T.pack(r.id, async () => b)
+    await Promise.resolve(); await Promise.resolve()
+    b.as = 'changed'; (b.state as { contacts: string[] }).contacts.push('Eve')
+    await packing
+    await p.L.take((p.T.send(r.id, now) as { sealed: Sealed }).sealed, now)
+    p.L.confirm()
+    expect(p.L.bundle()).toEqual(bundle())
+  })
+  test('an attempt forgotten and its code scanned again is a new attempt: a step that waited through that writes nothing into it', async () => {
+    const p = pair(), r = await released(p)
+    p.T.admit(r.id)
+    let go: () => void = () => {}
+    const packing = p.T.pack(r.id, () => new Promise<Bundle>((ok) => { go = () => ok(bundle()) }))
+    p.T.forget(r.id)
+    expect((await p.T.scan(r.text, now, true)).outcome).toBe('read')
+    go()
+    expect([await packing, p.T.shows()[r.id]]).toEqual(['unknown', 'scanned'])
+    // and a report for the forgotten attempt restores nothing
+    const q = pair(), s = await upTo(q)
+    await q.L.take(s.sealed, now); q.L.confirm()
+    const report = await q.L.report()
+    q.T.forget(s.id)
+    expect([await q.T.learn(report), q.T.shows()]).toEqual(['refused', {}])
   })
   test('the new device takes a package once: the same package again is `already`, before and after the confirmation, and writes nothing', async () => {
     const p = pair(), r = await upTo(p)
-    expect((await p.L.take(r.sealed, NOW)).outcome).toBe('taken')
+    expect((await p.L.take(r.sealed, now)).outcome).toBe('taken')
     const writes = p.lDisk.writes
-    expect((await p.L.take(r.sealed, NOW)).outcome).toBe('already')
+    expect([(await p.L.take(r.sealed, now)).outcome, p.lDisk.writes]).toEqual(['already', writes])
     p.L.confirm()
-    expect([(await p.L.take(r.sealed, NOW)).outcome, p.lDisk.writes]).toEqual(['already', writes + 1])
+    expect([(await p.L.take(r.sealed, now)).outcome, p.lDisk.writes]).toEqual(['already', writes + 1])
   })
-  test('the steps of the phone in another order do nothing: not admitted before the release, not packed before admitted, not sent before packed', async () => {
-    const p = pair(), shown = await p.L.show(NOW) as { text: string }
-    const id = p.T.scan(shown.text, NOW, true).id!
-    expect([p.T.admit(id), await p.T.pack(id, async () => bundle()), p.T.send(id, NOW).outcome, p.T.shows()[id]]).toEqual(['not-released', 'not-admitted', 'not-packed', 'scanned'])
-    p.T.release(id, NOW)
-    expect([await p.T.pack(id, async () => bundle()), p.T.send(id, NOW).outcome]).toEqual(['not-admitted', 'not-packed'])
-    expect([p.T.release('nobody', NOW), p.T.admit('nobody'), await p.T.pack('nobody', async () => bundle()), p.T.send('nobody', NOW).outcome, await p.T.greet('nobody')]).toEqual(['unknown', 'unknown', 'unknown', 'unknown', null])
+  test('the steps of the phone in another order do nothing: not released before the device is bound, not admitted before the release, not packed before admitted, not sent before packed', async () => {
+    const p = pair(), text = await shownBy(p.L)
+    const id = (await p.T.scan(text, now, true)).id!
+    expect([p.T.release(id, now), p.T.admit(id), await p.T.pack(id, async () => bundle()), p.T.send(id, now).outcome, p.T.shows()[id]]).toEqual(['not-bound', 'not-released', 'not-admitted', 'not-packed', 'scanned'])
+    await p.T.bound((await p.L.hear(p.T.greet(id), now) as { answer: Bound }).answer, now)
+    expect([p.T.admit(id), await p.T.pack(id, async () => bundle()), p.T.send(id, now).outcome]).toEqual(['not-released', 'not-admitted', 'not-packed'])
+    p.T.release(id, now)
+    expect([await p.T.pack(id, async () => bundle()), p.T.send(id, now).outcome]).toEqual(['not-admitted', 'not-packed'])
+    expect([p.T.release('nobody', now), p.T.admit('nobody'), await p.T.pack('nobody', async () => bundle()), p.T.send('nobody', now).outcome, p.T.greet('nobody')]).toEqual(['unknown', 'unknown', 'unknown', 'unknown', null])
+  })
+  test('what is no bundle is not packed, and a reading that fails is an outcome: the attempt stays admitted', async () => {
+    for (const [what, read] of [['not-a-bundle', async () => ({ ...bundle(), extra: 1 })], ['not-a-bundle', async () => ({ ...bundle(), applied: [1] })], ['not-a-bundle', async () => null], ['failed', async () => { throw new Error('store') }]] as const) {
+      const p = pair(), r = await released(p)
+      p.T.admit(r.id)
+      expect([await p.T.pack(r.id, read as () => Promise<unknown>), p.T.send(r.id, now).outcome]).toEqual([what, 'not-packed'])
+    }
+    const b = bundle() as Record<string, unknown>
+    for (const k of Object.keys(b)) { const { [k]: _gone, ...rest } = b; expect([k, bundleProblem(rest) !== null]).toEqual([k, true]) }
+    expect(bundleProblem(b)).toBe(null)
   })
 })
 
 describe('pairing, the hand-over: time', () => {
+  const LAST = at(NOW + CODE_LIFE_MS - 1), OVER = at(NOW + CODE_LIFE_MS)
   test('a code holds for two minutes: one millisecond before its end every step is taken, at its end none is', async () => {
-    const LAST = NOW + CODE_LIFE_MS - 1, OVER = NOW + CODE_LIFE_MS
     // the scan
-    { const p = pair(), s = await p.L.show(NOW) as { text: string }; expect([p.T.scan(s.text, LAST, true).outcome, pair().T.scan(s.text, OVER, true).outcome]).toEqual(['read', 'expired']) }
-    // the greeting and the release
-    { const p = pair(), s = await p.L.show(NOW) as { text: string }, id = p.T.scan(s.text, NOW, true).id!, g = (await p.T.greet(id))!.greeting
-      expect([(await p.L.hear(g, OVER)).outcome, p.T.release(id, OVER), p.T.shows()[id]]).toEqual(['expired', 'expired', 'scanned'])
-      expect([(await p.L.hear(g, LAST)).outcome, p.T.release(id, LAST)]).toEqual(['heard', 'released']) }
+    { const text = await shownBy(pair().L); expect([(await pair().T.scan(text, LAST, true)).outcome, (await pair().T.scan(text, OVER, true)).outcome]).toEqual(['read', 'expired']) }
+    // the greeting, the answer and the release
+    { const p = pair(), text = await shownBy(p.L), id = (await p.T.scan(text, now, true)).id!
+      expect((await p.L.hear(p.T.greet(id), OVER)).outcome).toBe('expired')
+      const heard = await p.L.hear(p.T.greet(id), LAST) as { outcome: string, answer: Bound }
+      expect([heard.outcome, (await p.T.bound(heard.answer, OVER)).outcome, p.T.shows()[id]]).toEqual(['heard', 'expired', 'scanned'])
+      expect([(await p.T.bound(heard.answer, LAST)).outcome, p.T.release(id, OVER), p.T.shows()[id], p.T.release(id, LAST)]).toEqual(['bound', 'expired', 'compare', 'released']) }
     // the sending: a package not yet sent stays; one that was sent may be sent again
-    { const p = pair(), s = await p.L.show(NOW) as { text: string }, id = p.T.scan(s.text, NOW, true).id!
-      await p.L.hear((await p.T.greet(id))!.greeting, NOW); p.T.release(id, NOW); p.T.admit(id); await p.T.pack(id, async () => bundle())
-      expect([p.T.send(id, OVER).outcome, p.T.shows()[id]]).toEqual(['not-sent', 'prepared'])
-      expect(p.T.send(id, LAST).outcome).toBe('sent')
-      expect(p.T.send(id, OVER).outcome).toBe('sent') }
+    { const p = pair(), r = await released(p)
+      p.T.admit(r.id); await p.T.pack(r.id, async () => bundle())
+      expect([p.T.send(r.id, OVER).outcome, p.T.shows()[r.id], p.T.send(r.id, LAST).outcome, p.T.send(r.id, OVER).outcome]).toEqual(['not-sent', 'prepared', 'sent', 'sent']) }
     // the taking
-    { const p = pair(), r = await upTo(p); expect([(await p.L.take(r.sealed, OVER)).outcome, p.L.stands().asks]).toEqual(['expired', null]) }
-    { const p = pair(), r = await upTo(p); expect((await p.L.take(r.sealed, LAST)).outcome).toBe('taken') }
+    { const p = pair(), r = await upTo(p); expect([(await p.L.take(r.sealed, OVER)).outcome, p.L.stands().asks, (await p.L.take(r.sealed, LAST)).outcome]).toEqual(['expired', null, 'taken']) }
+  })
+  test('the clock is read where it is decided: a code that runs out while the package is being opened is not taken', async () => {
+    const p = pair(), r = await upTo(p)
+    let t = NOW
+    const decrypt = globalThis.crypto.subtle.decrypt.bind(globalThis.crypto.subtle)
+    vi.spyOn(globalThis.crypto.subtle, 'decrypt').mockImplementation(async (...args: Parameters<typeof decrypt>) => { const out = await decrypt(...args); t = NOW + CODE_LIFE_MS; return out })
+    expect([(await p.L.take(r.sealed, () => t)).outcome, p.L.stands().asks, p.L.stands().code !== null]).toEqual(['expired', null, true])
   })
   test('a new code ends the one shown before: a package for the earlier code is not for this code', async () => {
     const p = pair(), r = await upTo(p)
-    expect((await p.L.show(NOW + 1000)).outcome).toBe('shown')
-    expect([(await p.L.take(r.sealed, NOW + 1000)).outcome, p.L.stands().heard]).toEqual(['not-for-this-code', false])
+    await shownBy(p.L, at(NOW + 1000))
+    expect([(await p.L.take(r.sealed, at(NOW + 1000))).outcome, p.L.stands().bound]).toEqual(['not-for-this-code', false])
+  })
+  test('a code shown while a package is taken does not undo it: the device waits for the human', async () => {
+    const p = pair(), r = await upTo(p)
+    const [taken, shown] = await Promise.all([p.L.take(r.sealed, now), p.L.show(now)])
+    // whichever came first: either the package stands and no code was shown, or the code was replaced and the package is not for it
+    expect([[taken.outcome, shown.outcome], p.L.stands().asks !== null && p.L.stands().code !== null]).toEqual([taken.outcome === 'taken' ? ['taken', 'waits-for-the-human'] : ['no-code', 'shown'], false])
   })
 })
 
 describe('pairing, the hand-over: who can do what with a code', () => {
-  test('a code read by a stranger opens nothing: a package sealed to it is unreadable on another device, also one that shows a code with the same id', async () => {
+  test('a code read by a stranger opens nothing: the package of the phone is unreadable on any other device, also one made to show the same id and bound to the phone\'s key', async () => {
     const p = pair(), r = await upTo(p)
-    // the stranger knows the code's text and builds a device around the same id
-    const other = pair(), shown = await other.L.show(NOW) as { text: string }
+    const other = pair(), text = await shownBy(other.L)
     const disk = other.lDisk.read()
-    disk.code!.id = r.id; disk.code!.heard = 'anything'
+    disk.code!.id = r.id; disk.code!.bound = p.T.greet(r.id)!.key
     other.lDisk.write(disk)
-    expect([(await other.L.take(r.sealed, NOW)).outcome, shown.text === r.text]).toEqual(['unreadable', false])
+    expect([(await other.L.take(r.sealed, now)).outcome, text === r.text]).toEqual(['unreadable', false])
   })
-  test('a package that was changed is unreadable: any of its three parts, and its attempt', async () => {
-    for (const part of ['epk', 'iv', 'ct'] as const) {
+  test('who saw the code and the greeting cannot make a package the device takes: the device opens only under the key it is bound to, and the stranger does not hold that key', async () => {
+    const p = pair(), r = await released(p)
+    // the stranger's phone scans the same code, and seals what it likes to the key in it, for the same attempt
+    const e = pair(), eid = (await e.T.scan(r.text, now, true)).id!
+    const disk = e.tDisk.read()
+    disk.attempts[eid]!.stage = 'admitted'
+    e.tDisk.write(disk)
+    await e.T.pack(eid, async () => bundle('c2VlZC1F', 'Ada'))
+    const forged = (e.T.send(eid, now) as { sealed: Sealed }).sealed
+    expect([forged.to, (await p.L.take(forged, now)).outcome, p.L.stands().asks]).toEqual([r.id, 'unreadable', null])
+    // the phone's own package is still taken
+    p.T.admit(r.id); await p.T.pack(r.id, async () => bundle())
+    expect((await p.L.take((p.T.send(r.id, now) as { sealed: Sealed }).sealed, now)).outcome).toBe('taken')
+  })
+  test('a stranger\'s greeting that comes first: the device is bound to the stranger, the phone gets an answer for another key and shows no value, releases nothing and packs nothing', async () => {
+    const p = pair(), e = pair(), text = await shownBy(p.L)
+    const id = (await p.T.scan(text, now, true)).id!, eid = (await e.T.scan(text, now, true)).id!
+    const first = await p.L.hear(e.T.greet(eid), now) as { outcome: string, answer: Bound }
+    const mine = await p.L.hear(p.T.greet(id), now) as { outcome: string, answer: Bound }
+    expect([first.outcome, mine.outcome, mine.answer.key]).toEqual(['heard', 'another', e.T.greet(eid)!.key])
+    expect([(await p.T.bound(mine.answer, now)).outcome, await p.T.value(id), p.T.release(id, now), p.T.admit(id), await p.T.pack(id, async () => bundle()), p.T.shows()[id]]).toEqual(['another-phone', null, 'not-bound', 'not-released', 'not-admitted', 'scanned'])
+    // the stranger's own package is taken; the device asks, with a value no phone of the person shows; declined, nothing of it stays
+    await e.T.bound(first.answer, now); e.T.release(eid, now); e.T.admit(eid); await e.T.pack(eid, async () => bundle('c2VlZC1F', 'Eve'))
+    expect((await p.L.take((e.T.send(eid, now) as { sealed: Sealed }).sealed, now)).outcome).toBe('taken')
+    expect([(await p.L.asks())!.as, p.L.stands().active]).toEqual(['Eve', null])
+    expect([p.L.decline(), p.L.stands()]).toEqual(['declined', { code: null, bound: false, asks: null, active: null, seed: null }])
+    expect((await p.L.show(now)).outcome).toBe('shown')
+  })
+  test('a stranger who makes the device show the very six digits the phone would show gains nothing: the phone, not bound, shows none', async () => {
+    const p = pair(), text = await shownBy(p.L), id = (await p.T.scan(text, now, true)).id!
+    const would = await comparison(text, p.T.greet(id)!.key)
+    // ground: a key whose value with this code is the phone's (any 32 bytes are a key)
+    const digits = (key: string): string => { const h = createHash('sha256').update(`rltp pairing bench, value\n${text}\n${key}`).digest(); return String(((h[0]! << 16) | (h[1]! << 8) | h[2]!) % 1_000_000).padStart(6, '0').replace(/^(\d{3})/, '$1 ') }
+    let ground = ''
+    for (let i = 0; ground === '' && i < 30_000_000; i++) { const k = createHash('sha256').update(`try ${i}`).digest().toString('base64url'); if (digits(k) === would) ground = k }
+    expect(ground).not.toBe('')
+    const first = await p.L.hear({ to: id, key: ground }, now) as { outcome: string, answer: Bound }
+    expect([first.outcome, await p.L.value()]).toEqual(['heard', would])
+    const mine = await p.L.hear(p.T.greet(id), now) as { answer: Bound }
+    expect([(await p.T.bound(mine.answer, now)).outcome, (await p.T.bound(first.answer, now)).outcome, await p.T.value(id), p.T.release(id, now)]).toEqual(['another-phone', 'another-phone', null, 'not-bound'])
+  }, 120_000)
+  test('the answer has to be the device\'s: one signed by another key, one for another attempt and one that was changed do not bind the phone', async () => {
+    const p = pair(), other = pair(), text = await shownBy(p.L), id = (await p.T.scan(text, now, true)).id!
+    const real = (await p.L.hear(p.T.greet(id), now) as { answer: Bound }).answer
+    // another device signs the phone's key for its own code
+    const otherText = await shownBy(other.L), oid = readCodeText(otherText)!.id
+    const foreign = (await other.L.hear({ to: oid, key: p.T.greet(id)!.key }, now) as { answer: Bound }).answer
+    for (const bad of [{ ...foreign, of: id }, { ...real, sig: real.sig.slice(0, -2) + (real.sig.endsWith('AA') ? 'BB' : 'AA') }, { ...real, key: other.T.greet('x')?.key ?? foreign.sig.slice(0, 43) }, { of: id, key: real.key }, null]) {
+      expect(['not-an-answer', 'another-phone']).toContain((await p.T.bound(bad, now)).outcome)
+      expect([await p.T.value(id), p.T.shows()[id]]).toEqual([null, 'scanned'])
+    }
+    expect((await p.T.bound(real, now)).outcome).toBe('bound')
+  })
+  test('a package whose content was changed is unreadable, and one for another attempt is not for this code', async () => {
+    for (const part of ['iv', 'ct'] as const) {
       const p = pair(), r = await upTo(p)
-      const bytes = Buffer.from(r.sealed[part], 'base64url'); bytes[bytes.length - 1]! ^= 1
-      expect([part, (await p.L.take({ ...r.sealed, [part]: bytes.toString('base64url') }, NOW)).outcome, p.L.stands().asks]).toEqual([part, 'unreadable', null])
+      const bytes = Buffer.from(r.sealed[part], 'base64url'); bytes[0]! ^= 1
+      expect([part, (await p.L.take({ ...r.sealed, [part]: bytes.toString('base64url') }, now)).outcome, p.L.stands().asks]).toEqual([part, 'unreadable', null])
     }
     const p = pair(), r = await upTo(p)
-    expect((await p.L.take({ ...r.sealed, to: 'another' }, NOW)).outcome).toBe('not-for-this-code')
+    expect((await p.L.take({ ...r.sealed, to: 'another' }, now)).outcome).toBe('not-for-this-code')
   })
-  test('two phones scan one code: the new device shows the value of the phone it heard first and takes only that phone\'s package; the other phone\'s value is another one and its package is not taken', async () => {
-    const p = pair(), other = pair()
-    const shown = await p.L.show(NOW) as { text: string }
-    const id = p.T.scan(shown.text, NOW, true).id!, eid = other.T.scan(shown.text, NOW, true).id!
-    const mine = (await p.T.greet(id))!, theirs = (await other.T.greet(eid))!
-    expect(mine.value).not.toBe(theirs.value)
-    // the stranger's phone is heard first
-    expect([(await p.L.hear(theirs.greeting, NOW)).outcome, (await p.L.hear(mine.greeting, NOW)).outcome, await p.L.value()]).toEqual(['heard', 'another', theirs.value])
-    // the human sees two values that differ and does not release; if the phone packs all the same, its package is not taken
-    p.T.release(id, NOW); p.T.admit(id); await p.T.pack(id, async () => bundle('c2VlZC1B', 'Ada'))
-    expect((await p.L.take((p.T.send(id, NOW) as { sealed: Sealed }).sealed, NOW)).outcome).toBe('not-greeted')
-    // the stranger's package is taken, and the device asks as whom: the human declines, and nothing of it stays
-    other.T.release(eid, NOW); other.T.admit(eid); await other.T.pack(eid, async () => bundle('c2VlZC1F', 'Eve'))
-    expect((await p.L.take((other.T.send(eid, NOW) as { sealed: Sealed }).sealed, NOW)).outcome).toBe('taken')
-    expect([p.L.asks(), p.L.stands().active]).toEqual(['Eve', null])
-    expect([p.L.decline(), p.L.stands()]).toEqual(['declined', { code: null, heard: false, asks: null, active: null, seed: null }])
-    // and a new code can be shown
-    expect((await p.L.show(NOW)).outcome).toBe('shown')
-  })
-  test('a package without the greeting is not taken: the device shows no value it could have been compared with', async () => {
-    const p = pair(), shown = await p.L.show(NOW) as { text: string }
-    const id = p.T.scan(shown.text, NOW, true).id!
-    p.T.release(id, NOW); p.T.admit(id); await p.T.pack(id, async () => bundle())
-    expect([(await p.L.take((p.T.send(id, NOW) as { sealed: Sealed }).sealed, NOW)).outcome, await p.L.value()]).toEqual(['not-greeted', null])
+  test('a package before any greeting is not taken: the device is bound to no phone', async () => {
+    const p = pair(), e = pair(), text = await shownBy(p.L), eid = (await e.T.scan(text, now, true)).id!
+    const disk = e.tDisk.read()
+    disk.attempts[eid]!.stage = 'admitted'
+    e.tDisk.write(disk)
+    await e.T.pack(eid, async () => bundle())
+    expect([(await p.L.take((e.T.send(eid, now) as { sealed: Sealed }).sealed, now)).outcome, await p.L.value()]).toEqual(['not-bound', null])
   })
   test('words typed on the new device: a package with the same seed is taken, one with another seed is not, and the typed seed stays through a decline', async () => {
     const same = pair({ seed: 'c2VlZC1B' }), r = await upTo(same, bundle('c2VlZC1B'))
-    expect((await same.L.take(r.sealed, NOW)).outcome).toBe('taken')
+    expect((await same.L.take(r.sealed, now)).outcome).toBe('taken')
     expect([same.L.decline(), same.L.stands().seed]).toEqual(['declined', 'c2VlZC1B'])
     const other = pair({ seed: 'c2VlZC1Y' }), q = await upTo(other, bundle('c2VlZC1B'))
-    expect([(await other.L.take(q.sealed, NOW)).outcome, other.L.stands()]).toMatchObject(['other-seed', { asks: null, seed: 'c2VlZC1Y', heard: true }])
+    expect([(await other.L.take(q.sealed, now)).outcome, other.L.stands()]).toMatchObject(['other-seed', { asks: null, seed: 'c2VlZC1Y', bound: true }])
   })
-  test('the phone scans only as the main device and only freshly unlocked; a device that is paired shows no code', async () => {
-    const p = pair({ main: false }), shown = await p.L.show(NOW) as { text: string }
-    expect(p.T.scan(shown.text, NOW, true).outcome).toBe('not-main')
-    expect([pair().T.scan(shown.text, NOW, false).outcome, Object.keys(p.T.shows())]).toEqual(['locked', []])
-    const q = pair(), r = await upTo(q)
-    await q.L.take(r.sealed, NOW)
-    expect((await q.L.show(NOW)).outcome).toBe('waits-for-the-human')
-    q.L.confirm()
-    expect((await q.L.show(NOW)).outcome).toBe('active')
+  test('the phone scans only as the main device and only freshly unlocked, and writes nothing otherwise; a code whose keys are no keys is no code; a device that is paired shows no code', async () => {
+    const text = await shownBy(pair().L)
+    const p = pair({ main: false })
+    expect([(await p.T.scan(text, now, true)).outcome, p.tDisk.writes]).toEqual(['not-main', 0])
+    const q = pair()
+    expect([(await q.T.scan(text, now, false)).outcome, q.tDisk.writes, q.T.shows()]).toEqual(['locked', 0, {}])
+    expect((await q.T.scan(text, now, true)).outcome).toBe('read')
+    // well written, and its keys are not keys of 32 bytes
+    const c = readCodeText(text)!
+    const short = 'rltp-pair:' + Buffer.from(JSON.stringify([c.id, 'AAAA', c.device, c.expires])).toString('base64url')
+    expect([readCodeText(short), (await pair().T.scan(short, now, true)).outcome]).toEqual([null, 'not-a-code'])
+    const s = pair(), r = await upTo(s)
+    await s.L.take(r.sealed, now)
+    expect((await s.L.show(now)).outcome).toBe('waits-for-the-human')
+    s.L.confirm()
+    expect((await s.L.show(now)).outcome).toBe('active')
   })
-  test('the report: only who opened the package can make it; a report for another attempt, a changed one, one before the package left and no report at all are refused and change nothing', async () => {
+  test('the report: only who opened the package can make it; a changed one, one for another attempt and none are refused; one that is right and comes before the package left is refused too', async () => {
     const p = pair(), r = await upTo(p)
-    await p.L.take(r.sealed, NOW)
+    await p.L.take(r.sealed, now)
     expect(await p.L.report()).toBe(null)          // nothing confirmed, nothing to report
     p.L.confirm()
     const report = (await p.L.report())!
-    for (const bad of [{ ...report, proof: report.proof.slice(0, -2) + 'AA' }, { ...report, of: 'another' }, { of: report.of }, null, 'report', 7]) expect(await p.T.learn(bad)).toBe('refused')
+    for (const bad of [{ ...report, proof: report.proof.slice(0, -2) + (report.proof.endsWith('AA') ? 'BB' : 'AA') }, { ...report, of: 'another' }, { of: report.of }, null, 'report', 7]) expect(await p.T.learn(bad)).toBe('refused')
     expect(p.T.shows()[r.id]).toBe('handed over, outcome unknown')
-    // a phone that packed and did not send holds the attempt as prepared, whatever arrives
-    const q = pair(), s = await q.L.show(NOW) as { text: string }, id = q.T.scan(s.text, NOW, true).id!
-    await q.L.hear((await q.T.greet(id))!.greeting, NOW); q.T.release(id, NOW); q.T.admit(id); await q.T.pack(id, async () => bundle())
-    expect([await q.T.learn({ of: id, proof: report.proof }), q.T.shows()[id]]).toEqual(['refused', 'prepared'])
     expect([await p.T.learn(report), await p.T.learn(report), p.T.shows()[r.id]]).toEqual(['confirmed', 'confirmed', 'confirmed on the new device'])
+    // packed and not sent: the package reaches the device by another way, the device confirms and reports rightly
+    const q = pair(), s = await released(q)
+    q.T.admit(s.id); await q.T.pack(s.id, async () => bundle())
+    await q.L.take(q.tDisk.read().attempts[s.id]!.sealed, now); q.L.confirm()
+    const early = (await q.L.report())!
+    expect([await q.T.learn(early), q.T.shows()[s.id]]).toEqual(['refused', 'prepared'])
+    q.T.send(s.id, now)
+    expect(await q.T.learn(early)).toBe('confirmed')
   })
 })
 
 describe('pairing, the hand-over: nothing handed in makes it throw', () => {
   const JUNK: unknown[] = [undefined, null, 0, -1, NaN, '', 'x', 'rltp-pair:', 'rltp-pair:!!!', 'rltp-pair:' + Buffer.from('{}').toString('base64url'), 'rltp-pair:' + Buffer.from('[1,2,3,4]').toString('base64url'),
-    'rltp-pair:' + Buffer.from('["a","b","c","d"]').toString('base64url'), 'rltp-pair:' + Buffer.from('["a","b","c",1,2]').toString('base64url'), [], {}, { to: 1 }, { to: 'a', nonce: {} }, { to: '__proto__', nonce: 'a' },
-    { to: 'a', epk: 'b', iv: 'c', ct: 'd' }, { to: 'a', epk: '!', iv: 'c', ct: 'd' }, 'rltp-pair:' + 'A'.repeat(2000), () => 1, Symbol('s'), new Date(), { get to () { throw new Error('getter') } }]
-  test('twenty-five inputs that are no code, no greeting, no package and no report: every entry answers with an outcome and writes nothing', async () => {
-    const p = pair()
-    await p.L.show(NOW)
-    const [tw, lw] = [p.tDisk.writes, p.lDisk.writes]
+    'rltp-pair:' + Buffer.from('["a","b","c","d"]').toString('base64url'), 'rltp-pair:' + Buffer.from('["a","b","c",1,2]').toString('base64url'), [], {}, { to: 1 }, { to: 'a', key: {} }, { to: '__proto__', key: 'a' },
+    { to: 'a', iv: 'c', ct: 'd' }, { to: 'a', iv: '!', ct: 'd' }, 'rltp-pair:' + 'A'.repeat(2000), () => 1, Symbol('s'), new Date(), { get to () { throw new Error('getter') } }]
+  test('twenty-five inputs that are no code, no greeting, no answer, no package and no report: every entry answers with an outcome and writes nothing', async () => {
+    const p = pair(), r = await released(p)
+    void r
+    const q = pair()
+    await shownBy(q.L)
+    const writes = (): number[] => [p.tDisk.writes, p.lDisk.writes, q.tDisk.writes, q.lDisk.writes]
+    const before = writes()
     expect(JUNK.length).toBe(25)
     for (const x of JUNK) {
       expect(readCodeText(x)).toBe(null)
-      expect(p.T.scan(x, NOW, true).outcome).toBe('not-a-code')
-      expect(['not-a-greeting', 'no-code']).toContain((await p.L.hear(x, NOW)).outcome)
-      expect(['not-a-package', 'not-for-this-code', 'unreadable']).toContain((await p.L.take(x, NOW)).outcome)
+      expect((await p.T.scan(x, now, true)).outcome).toBe('not-a-code')
+      expect(['not-a-greeting', 'no-code']).toContain((await q.L.hear(x, now)).outcome)
+      expect(['not-an-answer', 'unknown']).toContain((await p.T.bound(x, now)).outcome)
+      expect(['not-a-package', 'not-for-this-code', 'not-bound', 'unreadable']).toContain((await q.L.take(x, now)).outcome)
       expect(await p.T.learn(x)).toBe('refused')
     }
-    expect([p.tDisk.writes, p.lDisk.writes]).toEqual([tw, lw])
+    expect(writes()).toEqual(before)
   })
   test('a code is one text: the same four values written another way are no code', async () => {
-    const p = pair(), shown = await p.L.show(NOW) as { text: string }
-    const c = readCodeText(shown.text)!
+    const text = await shownBy(pair().L), c = readCodeText(text)!
     const loose = 'rltp-pair:' + Buffer.from(JSON.stringify([c.id, c.box, c.device, c.expires], null, 1)).toString('base64url')
-    expect([readCodeText(loose), p.T.scan(loose, NOW, true).outcome]).toEqual([null, 'not-a-code'])
-    // and the value follows from the text that was shown
-    expect(await comparison(shown.text, 'n')).not.toBe(await comparison(shown.text, 'm'))
+    expect([readCodeText(loose), (await pair().T.scan(loose, now, true)).outcome]).toEqual([null, 'not-a-code'])
   })
 })
