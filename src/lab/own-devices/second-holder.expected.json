@@ -87,9 +87,9 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to phone (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to phone (duplicate-known): nothing",
+          "phone to friend (duplicate-known): nothing"
         ],
         "lost": [],
         "unsettled": false,
@@ -106,9 +106,9 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "laptop to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "laptop to friend (duplicate-known): nothing"
         ],
         "lost": [],
         "unsettled": false,
@@ -126,11 +126,11 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to phone (duplicate-known): nothing",
+          "laptop to friend (duplicate-known): nothing",
+          "phone to friend (duplicate-known): nothing"
         ],
         "lost": [],
         "unsettled": false,
@@ -148,11 +148,11 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to phone (duplicate-known): nothing",
+          "laptop to friend (duplicate-known): nothing",
+          "phone to friend (duplicate-known): nothing"
         ],
         "lost": [],
         "unsettled": false,
@@ -170,10 +170,10 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to phone (duplicate-known): nothing",
+          "laptop to friend (duplicate-known): nothing",
+          "phone to friend (duplicate-known): nothing"
         ],
         "lost": [],
         "unsettled": false,
@@ -191,10 +191,10 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "laptop to friend (duplicate-known): nothing",
+          "phone to friend (duplicate-known): nothing"
         ],
         "lost": [],
         "unsettled": false,
@@ -318,9 +318,10 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to phone (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to phone (duplicate-known): nothing",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): its document"
         ],
         "lost": [],
         "unsettled": false,
@@ -340,7 +341,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -356,9 +361,10 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "laptop to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "laptop to friend (duplicate-known): nothing",
+          "laptop to friend (unique): its document"
         ],
         "lost": [],
         "unsettled": false,
@@ -378,7 +384,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -399,12 +409,13 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "laptop to friend (unique)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to phone (duplicate-known): nothing",
+          "laptop to friend (duplicate-known): nothing",
+          "laptop to friend (unique): nothing",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): its document"
         ],
         "lost": [],
         "unsettled": false,
@@ -425,7 +436,21 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -446,12 +471,13 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)",
-          "phone to friend (unique)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to phone (duplicate-known): nothing",
+          "laptop to friend (duplicate-known): nothing",
+          "laptop to friend (unique): its document",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): nothing"
         ],
         "lost": [],
         "unsettled": false,
@@ -472,7 +498,21 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -489,10 +529,11 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to phone (duplicate-known): nothing",
+          "laptop to friend (duplicate-known): nothing",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): its document"
         ],
         "lost": [],
         "unsettled": false,
@@ -512,7 +553,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -532,10 +577,11 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "laptop to friend (duplicate-known): nothing",
+          "laptop to friend (unique): its document",
+          "phone to friend (duplicate-known): nothing"
         ],
         "lost": [],
         "unsettled": false,
@@ -555,7 +601,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           }
         ]
       }
@@ -681,9 +731,11 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to phone (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to phone (duplicate-known): nothing",
+          "friend to phone (unique): its document",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): its document"
         ],
         "lost": [],
         "unsettled": false,
@@ -703,7 +755,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "star/0.2",
@@ -720,7 +776,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -738,9 +798,11 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "laptop to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to laptop (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "laptop to friend (unique): its document"
         ],
         "lost": [],
         "unsettled": false,
@@ -760,7 +822,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "star/0.2",
@@ -777,7 +843,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -811,12 +881,14 @@
           "day 4: laptop star/0.2",
           "day 5: laptop star/0.2"
         ],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "laptop to friend (unique)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to phone (duplicate-known): nothing",
+          "friend to phone (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "laptop to friend (unique): nothing",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): its document"
         ],
         "lost": [],
         "unsettled": false,
@@ -837,7 +909,21 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "star/0.2",
@@ -852,7 +938,10 @@
               "friend"
             ],
             "confirmed": [],
-            "again": 5
+            "acknowledged": [],
+            "again": {
+              "laptop": 5
+            }
           },
           {
             "kind": "star/0.2",
@@ -869,7 +958,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -903,12 +996,14 @@
           "day 4: phone star/0.2",
           "day 5: phone star/0.2"
         ],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)",
-          "phone to friend (unique)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to laptop (unique): its document",
+          "friend to phone (duplicate-known): nothing",
+          "laptop to friend (duplicate-known): nothing",
+          "laptop to friend (unique): its document",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): nothing"
         ],
         "lost": [],
         "unsettled": false,
@@ -929,7 +1024,21 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "star/0.2",
@@ -946,7 +1055,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "star/0.2",
@@ -961,7 +1074,10 @@
               "friend"
             ],
             "confirmed": [],
-            "again": 5
+            "acknowledged": [],
+            "again": {
+              "phone": 5
+            }
           }
         ]
       },
@@ -979,10 +1095,12 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to phone (duplicate-known): nothing",
+          "friend to phone (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): its document"
         ],
         "lost": [],
         "unsettled": false,
@@ -1002,7 +1120,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "star/0.2",
@@ -1019,7 +1141,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -1041,10 +1167,12 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to laptop (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "laptop to friend (unique): its document",
+          "phone to friend (duplicate-known): nothing"
         ],
         "lost": [],
         "unsettled": false,
@@ -1064,7 +1192,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "star/0.2",
@@ -1081,7 +1213,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           }
         ]
       }
@@ -1206,9 +1342,10 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to phone (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to phone (duplicate-known): nothing",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): its document"
         ],
         "lost": [],
         "unsettled": false,
@@ -1228,7 +1365,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -1244,9 +1385,10 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "laptop to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "laptop to friend (duplicate-known): nothing",
+          "laptop to friend (unique): its document"
         ],
         "lost": [],
         "unsettled": false,
@@ -1266,7 +1408,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -1287,12 +1433,13 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "laptop to friend (unique)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to phone (duplicate-known): nothing",
+          "laptop to friend (duplicate-known): nothing",
+          "laptop to friend (unique): nothing",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): its document"
         ],
         "lost": [],
         "unsettled": false,
@@ -1313,7 +1460,23 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -1334,12 +1497,13 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)",
-          "phone to friend (unique)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to phone (duplicate-known): nothing",
+          "laptop to friend (duplicate-known): nothing",
+          "laptop to friend (unique): its document",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): nothing"
         ],
         "lost": [],
         "unsettled": false,
@@ -1360,7 +1524,23 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -1377,10 +1557,11 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to phone (duplicate-known): nothing",
+          "laptop to friend (duplicate-known): nothing",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): its document"
         ],
         "lost": [],
         "unsettled": false,
@@ -1400,7 +1581,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -1420,10 +1605,11 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "laptop to friend (duplicate-known): nothing",
+          "laptop to friend (unique): its document",
+          "phone to friend (duplicate-known): nothing"
         ],
         "lost": [],
         "unsettled": false,
@@ -1443,7 +1629,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           }
         ]
       }
@@ -1572,9 +1762,11 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to phone (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to phone (duplicate-known): nothing",
+          "friend to phone (unique): its document",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): its document"
         ],
         "lost": [],
         "unsettled": false,
@@ -1594,7 +1786,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "group-star/0.1",
@@ -1611,7 +1807,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-accept/0.2",
@@ -1628,7 +1828,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-invite/0.2",
@@ -1645,7 +1849,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-prelude-reply/0.1",
@@ -1662,7 +1870,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-prelude-request/0.1",
@@ -1679,7 +1891,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-access-page/0.1",
@@ -1696,7 +1912,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-access-sync/0.1",
@@ -1713,7 +1933,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-membership-welcome/0.1",
@@ -1730,7 +1954,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -1754,9 +1982,11 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "laptop to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to laptop (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "laptop to friend (unique): its document"
         ],
         "lost": [],
         "unsettled": false,
@@ -1776,7 +2006,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "group-star/0.1",
@@ -1793,7 +2027,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-accept/0.2",
@@ -1810,7 +2048,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-invite/0.2",
@@ -1827,7 +2069,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-prelude-reply/0.1",
@@ -1844,7 +2090,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-prelude-request/0.1",
@@ -1861,7 +2111,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-access-page/0.1",
@@ -1878,7 +2132,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-access-sync/0.1",
@@ -1895,7 +2153,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-membership-welcome/0.1",
@@ -1912,7 +2174,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -1951,12 +2217,14 @@
           "day 4: laptop membership-prelude-reply/0.1",
           "day 5: laptop membership-prelude-reply/0.1"
         ],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "laptop to friend (unique)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to phone (duplicate-known): nothing",
+          "friend to phone (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "laptop to friend (unique): nothing",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): its document"
         ],
         "lost": [],
         "unsettled": false,
@@ -1977,7 +2245,23 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "group-star/0.1",
@@ -1994,7 +2278,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-accept/0.2",
@@ -2011,7 +2299,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-invite/0.2",
@@ -2029,7 +2321,23 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-prelude-reply/0.1",
@@ -2044,7 +2352,10 @@
               "friend"
             ],
             "confirmed": [],
-            "again": 5
+            "acknowledged": [],
+            "again": {
+              "laptop": 5
+            }
           },
           {
             "kind": "membership-prelude-reply/0.1",
@@ -2061,7 +2372,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-prelude-request/0.1",
@@ -2079,7 +2394,23 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-access-page/0.1",
@@ -2098,7 +2429,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-access-sync/0.1",
@@ -2115,7 +2450,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-membership-welcome/0.1",
@@ -2134,7 +2473,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -2174,12 +2517,16 @@
           "day 4: phone membership-prelude-reply/0.1",
           "day 5: phone membership-prelude-reply/0.1"
         ],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)",
-          "phone to friend (unique)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to laptop (unique): its document",
+          "friend to phone (duplicate-known): nothing",
+          "friend to phone (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "laptop to friend (unique): its document",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): its document",
+          "phone to friend (unique): nothing"
         ],
         "lost": [],
         "unsettled": false,
@@ -2200,7 +2547,23 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "group-star/0.1",
@@ -2217,7 +2580,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-accept/0.2",
@@ -2234,7 +2601,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-invite/0.2",
@@ -2252,7 +2623,23 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-prelude-reply/0.1",
@@ -2269,7 +2656,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-prelude-reply/0.1",
@@ -2284,7 +2675,10 @@
               "friend"
             ],
             "confirmed": [],
-            "again": 5
+            "acknowledged": [],
+            "again": {
+              "phone": 5
+            }
           },
           {
             "kind": "membership-prelude-request/0.1",
@@ -2302,7 +2696,23 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-access-page/0.1",
@@ -2321,7 +2731,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-access-sync/0.1",
@@ -2338,7 +2752,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-membership-welcome/0.1",
@@ -2357,7 +2775,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -2378,10 +2800,12 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to phone (duplicate-known): nothing",
+          "friend to phone (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): its document"
         ],
         "lost": [],
         "unsettled": false,
@@ -2401,7 +2825,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "group-star/0.1",
@@ -2418,7 +2846,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-accept/0.2",
@@ -2435,7 +2867,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-invite/0.2",
@@ -2452,7 +2888,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-prelude-reply/0.1",
@@ -2469,7 +2909,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-prelude-request/0.1",
@@ -2486,7 +2930,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-access-page/0.1",
@@ -2503,7 +2951,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-access-sync/0.1",
@@ -2520,7 +2972,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-membership-welcome/0.1",
@@ -2537,7 +2993,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -2565,10 +3025,12 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to laptop (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "laptop to friend (unique): its document",
+          "phone to friend (duplicate-known): nothing"
         ],
         "lost": [],
         "unsettled": false,
@@ -2588,7 +3050,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "group-star/0.1",
@@ -2605,7 +3071,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-accept/0.2",
@@ -2622,7 +3092,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-invite/0.2",
@@ -2639,7 +3113,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-prelude-reply/0.1",
@@ -2656,7 +3134,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-prelude-request/0.1",
@@ -2673,7 +3155,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-access-page/0.1",
@@ -2690,7 +3176,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-access-sync/0.1",
@@ -2707,7 +3197,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-membership-welcome/0.1",
@@ -2724,7 +3218,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           }
         ]
       }
@@ -2852,9 +3350,11 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to phone (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to phone (duplicate-known): nothing",
+          "friend to phone (unique): its document",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): its document"
         ],
         "lost": [],
         "unsettled": false,
@@ -2874,7 +3374,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-access-sync/0.1",
@@ -2891,7 +3395,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -2909,9 +3417,11 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "laptop to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to laptop (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "laptop to friend (unique): its document"
         ],
         "lost": [],
         "unsettled": false,
@@ -2931,7 +3441,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-access-sync/0.1",
@@ -2948,7 +3462,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -2982,12 +3500,14 @@
           "day 4: laptop x-access-page/0.1",
           "day 5: laptop x-access-page/0.1"
         ],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "laptop to friend (unique)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to phone (duplicate-known): nothing",
+          "friend to phone (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "laptop to friend (unique): nothing",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): its document"
         ],
         "lost": [],
         "unsettled": false,
@@ -3005,7 +3525,10 @@
               "friend"
             ],
             "confirmed": [],
-            "again": 5
+            "acknowledged": [],
+            "again": {
+              "laptop": 5
+            }
           },
           {
             "kind": "x-access-page/0.1",
@@ -3022,7 +3545,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-access-sync/0.1",
@@ -3040,7 +3567,21 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -3074,12 +3615,14 @@
           "day 4: phone x-access-page/0.1",
           "day 5: phone x-access-page/0.1"
         ],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)",
-          "phone to friend (unique)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to laptop (unique): its document",
+          "friend to phone (duplicate-known): nothing",
+          "laptop to friend (duplicate-known): nothing",
+          "laptop to friend (unique): its document",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): nothing"
         ],
         "lost": [],
         "unsettled": false,
@@ -3099,7 +3642,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-access-page/0.1",
@@ -3114,7 +3661,10 @@
               "friend"
             ],
             "confirmed": [],
-            "again": 5
+            "acknowledged": [],
+            "again": {
+              "phone": 5
+            }
           },
           {
             "kind": "x-access-sync/0.1",
@@ -3132,7 +3682,21 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -3150,10 +3714,12 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to phone (duplicate-known): nothing",
+          "friend to phone (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): its document"
         ],
         "lost": [],
         "unsettled": false,
@@ -3173,7 +3739,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-access-sync/0.1",
@@ -3190,7 +3760,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -3212,10 +3786,12 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to laptop (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "laptop to friend (unique): its document",
+          "phone to friend (duplicate-known): nothing"
         ],
         "lost": [],
         "unsettled": false,
@@ -3235,7 +3811,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-access-sync/0.1",
@@ -3252,7 +3832,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           }
         ]
       }
@@ -3374,9 +3958,10 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to phone (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to phone (duplicate-known): nothing",
+          "friend to phone (unique): its document",
+          "phone to friend (duplicate-known): nothing"
         ],
         "lost": [],
         "unsettled": false,
@@ -3396,7 +3981,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -3413,9 +4002,10 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "laptop to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to laptop (unique): its document",
+          "laptop to friend (duplicate-known): nothing"
         ],
         "lost": [],
         "unsettled": false,
@@ -3435,7 +4025,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -3454,11 +4048,12 @@
           "laptop delivery-ack/0.1"
         ],
         "repeated": [],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to phone (duplicate-known): nothing",
+          "friend to phone (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "phone to friend (duplicate-known): nothing"
         ],
         "lost": [],
         "unsettled": false,
@@ -3478,7 +4073,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -3497,11 +4096,12 @@
           "laptop delivery-ack/0.1"
         ],
         "repeated": [],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to phone (duplicate-known): nothing",
+          "friend to phone (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "phone to friend (duplicate-known): nothing"
         ],
         "lost": [],
         "unsettled": false,
@@ -3521,7 +4121,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -3538,10 +4142,11 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to phone (duplicate-known): nothing",
+          "friend to phone (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "phone to friend (duplicate-known): nothing"
         ],
         "lost": [],
         "unsettled": false,
@@ -3561,7 +4166,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -3580,10 +4189,11 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to laptop (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "phone to friend (duplicate-known): nothing"
         ],
         "lost": [],
         "unsettled": false,
@@ -3603,7 +4213,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           }
         ]
       }
@@ -3725,9 +4339,10 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to phone (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to phone (duplicate-known): nothing",
+          "friend to phone (unique): its document",
+          "phone to friend (duplicate-known): nothing"
         ],
         "lost": [],
         "unsettled": false,
@@ -3747,7 +4362,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -3764,9 +4383,10 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "laptop to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to laptop (unique): its document",
+          "laptop to friend (duplicate-known): nothing"
         ],
         "lost": [],
         "unsettled": false,
@@ -3786,7 +4406,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -3803,11 +4427,13 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to laptop (unique): its document",
+          "friend to phone (duplicate-known): nothing",
+          "friend to phone (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "phone to friend (duplicate-known): nothing"
         ],
         "lost": [],
         "unsettled": false,
@@ -3829,7 +4455,11 @@
               "friend to laptop",
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -3846,11 +4476,13 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to laptop (unique): its document",
+          "friend to phone (duplicate-known): nothing",
+          "friend to phone (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "phone to friend (duplicate-known): nothing"
         ],
         "lost": [],
         "unsettled": false,
@@ -3872,7 +4504,11 @@
               "friend to laptop",
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -3897,10 +4533,11 @@
           "day 4: laptop message/0.1",
           "day 5: laptop message/0.1"
         ],
-        "idle": [
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to phone (duplicate-known): nothing",
+          "friend to phone (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "phone to friend (duplicate-known): nothing"
         ],
         "lost": [],
         "unsettled": false,
@@ -3922,7 +4559,13 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 5
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {
+              "laptop": 5
+            }
           }
         ]
       },
@@ -3946,10 +4589,11 @@
           "day 4: phone message/0.1",
           "day 5: phone message/0.1"
         ],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to laptop (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "phone to friend (duplicate-known): nothing"
         ],
         "lost": [],
         "unsettled": false,
@@ -3970,7 +4614,13 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 5
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {
+              "phone": 5
+            }
           }
         ]
       }
@@ -4092,9 +4742,10 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to phone (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to phone (duplicate-known): nothing",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): origin not seen"
         ],
         "lost": [],
         "unsettled": false,
@@ -4112,9 +4763,10 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "laptop to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "laptop to friend (duplicate-known): nothing",
+          "laptop to friend (unique): its document"
         ],
         "lost": [],
         "unsettled": false,
@@ -4134,7 +4786,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -4151,11 +4807,12 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to phone (duplicate-known): nothing",
+          "laptop to friend (duplicate-known): nothing",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): origin not seen"
         ],
         "lost": [],
         "unsettled": false,
@@ -4174,11 +4831,12 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to phone (duplicate-known): nothing",
+          "laptop to friend (duplicate-known): nothing",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): origin not seen"
         ],
         "lost": [],
         "unsettled": false,
@@ -4197,10 +4855,11 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to phone (duplicate-known): nothing",
+          "laptop to friend (duplicate-known): nothing",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): origin not seen"
         ],
         "lost": [],
         "unsettled": false,
@@ -4219,10 +4878,11 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "laptop to friend (duplicate-known): nothing",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): origin not seen"
         ],
         "lost": [],
         "unsettled": false,
@@ -4347,9 +5007,11 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to phone (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to phone (duplicate-known): nothing",
+          "friend to phone (unique): its document",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): its document"
         ],
         "lost": [],
         "unsettled": false,
@@ -4369,7 +5031,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "star/0.2",
@@ -4386,7 +5052,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -4404,9 +5074,11 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "laptop to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to laptop (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "laptop to friend (unique): its document"
         ],
         "lost": [],
         "unsettled": false,
@@ -4426,7 +5098,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "star/0.2",
@@ -4443,7 +5119,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -4477,12 +5157,14 @@
           "day 4: laptop anchor-mapping/0.3",
           "day 5: laptop anchor-mapping/0.3"
         ],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "laptop to friend (unique)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to phone (duplicate-known): nothing",
+          "friend to phone (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "laptop to friend (unique): nothing",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): its document"
         ],
         "lost": [],
         "unsettled": false,
@@ -4500,7 +5182,10 @@
               "friend"
             ],
             "confirmed": [],
-            "again": 5
+            "acknowledged": [],
+            "again": {
+              "laptop": 5
+            }
           },
           {
             "kind": "anchor-mapping/0.3",
@@ -4517,7 +5202,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "star/0.2",
@@ -4535,7 +5224,21 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -4569,12 +5272,14 @@
           "day 4: phone anchor-mapping/0.3",
           "day 5: phone anchor-mapping/0.3"
         ],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)",
-          "phone to friend (unique)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to laptop (unique): its document",
+          "friend to phone (duplicate-known): nothing",
+          "laptop to friend (duplicate-known): nothing",
+          "laptop to friend (unique): its document",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): nothing"
         ],
         "lost": [],
         "unsettled": false,
@@ -4594,7 +5299,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "anchor-mapping/0.3",
@@ -4609,7 +5318,10 @@
               "friend"
             ],
             "confirmed": [],
-            "again": 5
+            "acknowledged": [],
+            "again": {
+              "phone": 5
+            }
           },
           {
             "kind": "star/0.2",
@@ -4627,7 +5339,21 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -4656,10 +5382,12 @@
           "day 4: laptop anchor-mapping/0.3",
           "day 5: laptop anchor-mapping/0.3"
         ],
-        "idle": [
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to phone (duplicate-known): nothing",
+          "friend to phone (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): its document"
         ],
         "lost": [],
         "unsettled": false,
@@ -4677,7 +5405,10 @@
               "friend"
             ],
             "confirmed": [],
-            "again": 5
+            "acknowledged": [],
+            "again": {
+              "laptop": 5
+            }
           },
           {
             "kind": "anchor-mapping/0.3",
@@ -4694,7 +5425,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "star/0.2",
@@ -4711,7 +5446,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -4742,10 +5481,12 @@
           "day 4: phone anchor-mapping/0.3",
           "day 5: phone anchor-mapping/0.3"
         ],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to laptop (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "laptop to friend (unique): its document",
+          "phone to friend (duplicate-known): nothing"
         ],
         "lost": [],
         "unsettled": false,
@@ -4765,7 +5506,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "anchor-mapping/0.3",
@@ -4780,7 +5525,10 @@
               "friend"
             ],
             "confirmed": [],
-            "again": 5
+            "acknowledged": [],
+            "again": {
+              "phone": 5
+            }
           },
           {
             "kind": "star/0.2",
@@ -4797,7 +5545,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           }
         ]
       }
@@ -4920,9 +5672,11 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to phone (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to phone (duplicate-known): nothing",
+          "friend to phone (unique): its document",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): its document"
         ],
         "lost": [],
         "unsettled": false,
@@ -4942,7 +5696,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "star/0.2",
@@ -4959,7 +5717,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -4977,9 +5739,11 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "laptop to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to laptop (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "laptop to friend (unique): its document"
         ],
         "lost": [],
         "unsettled": false,
@@ -4999,7 +5763,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "star/0.2",
@@ -5016,7 +5784,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -5050,12 +5822,14 @@
           "day 4: laptop anchor-mapping/0.3",
           "day 5: laptop anchor-mapping/0.3"
         ],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "laptop to friend (unique)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to phone (duplicate-known): nothing",
+          "friend to phone (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "laptop to friend (unique): nothing",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): its document"
         ],
         "lost": [],
         "unsettled": false,
@@ -5073,7 +5847,10 @@
               "friend"
             ],
             "confirmed": [],
-            "again": 5
+            "acknowledged": [],
+            "again": {
+              "laptop": 5
+            }
           },
           {
             "kind": "anchor-mapping/0.3",
@@ -5090,7 +5867,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "star/0.2",
@@ -5108,7 +5889,21 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -5142,12 +5937,14 @@
           "day 4: phone anchor-mapping/0.3",
           "day 5: phone anchor-mapping/0.3"
         ],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)",
-          "phone to friend (unique)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to laptop (unique): its document",
+          "friend to phone (duplicate-known): nothing",
+          "laptop to friend (duplicate-known): nothing",
+          "laptop to friend (unique): its document",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): nothing"
         ],
         "lost": [],
         "unsettled": false,
@@ -5167,7 +5964,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "anchor-mapping/0.3",
@@ -5182,7 +5983,10 @@
               "friend"
             ],
             "confirmed": [],
-            "again": 5
+            "acknowledged": [],
+            "again": {
+              "phone": 5
+            }
           },
           {
             "kind": "star/0.2",
@@ -5200,7 +6004,21 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -5229,10 +6047,12 @@
           "day 4: laptop anchor-mapping/0.3",
           "day 5: laptop anchor-mapping/0.3"
         ],
-        "idle": [
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to phone (duplicate-known): nothing",
+          "friend to phone (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): its document"
         ],
         "lost": [],
         "unsettled": false,
@@ -5250,7 +6070,10 @@
               "friend"
             ],
             "confirmed": [],
-            "again": 5
+            "acknowledged": [],
+            "again": {
+              "laptop": 5
+            }
           },
           {
             "kind": "anchor-mapping/0.3",
@@ -5267,7 +6090,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "star/0.2",
@@ -5284,7 +6111,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -5315,10 +6146,12 @@
           "day 4: phone anchor-mapping/0.3",
           "day 5: phone anchor-mapping/0.3"
         ],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to laptop (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "laptop to friend (unique): its document",
+          "phone to friend (duplicate-known): nothing"
         ],
         "lost": [],
         "unsettled": false,
@@ -5338,7 +6171,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "anchor-mapping/0.3",
@@ -5353,7 +6190,10 @@
               "friend"
             ],
             "confirmed": [],
-            "again": 5
+            "acknowledged": [],
+            "again": {
+              "phone": 5
+            }
           },
           {
             "kind": "star/0.2",
@@ -5370,7 +6210,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           }
         ]
       }
@@ -5492,9 +6336,10 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to phone (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to phone (duplicate-known): nothing",
+          "friend to phone (unique): its document",
+          "phone to friend (duplicate-known): nothing"
         ],
         "lost": [],
         "unsettled": false,
@@ -5514,7 +6359,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -5531,9 +6380,10 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "laptop to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to laptop (unique): its document",
+          "laptop to friend (duplicate-known): nothing"
         ],
         "lost": [],
         "unsettled": false,
@@ -5553,7 +6403,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -5576,11 +6430,13 @@
           "phone delivery-ack/0.1"
         ],
         "repeated": [],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to laptop (unique): its document",
+          "friend to phone (duplicate-known): nothing",
+          "friend to phone (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "phone to friend (duplicate-known): nothing"
         ],
         "lost": [],
         "unsettled": false,
@@ -5600,7 +6456,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "profile/0.1",
@@ -5617,7 +6477,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -5640,11 +6504,13 @@
           "phone delivery-ack/0.1"
         ],
         "repeated": [],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to laptop (unique): its document",
+          "friend to phone (duplicate-known): nothing",
+          "friend to phone (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "phone to friend (duplicate-known): nothing"
         ],
         "lost": [],
         "unsettled": false,
@@ -5664,7 +6530,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "profile/0.1",
@@ -5681,7 +6551,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -5710,10 +6584,11 @@
           "day 4: laptop profile/0.1",
           "day 5: laptop profile/0.1"
         ],
-        "idle": [
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to phone (duplicate-known): nothing",
+          "friend to phone (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "phone to friend (duplicate-known): nothing"
         ],
         "lost": [],
         "unsettled": false,
@@ -5731,7 +6606,10 @@
             ],
             "refusers": [],
             "confirmed": [],
-            "again": 5
+            "acknowledged": [],
+            "again": {
+              "laptop": 5
+            }
           },
           {
             "kind": "profile/0.1",
@@ -5748,7 +6626,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -5777,10 +6659,11 @@
           "day 4: phone profile/0.1",
           "day 5: phone profile/0.1"
         ],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to laptop (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "phone to friend (duplicate-known): nothing"
         ],
         "lost": [],
         "unsettled": false,
@@ -5800,7 +6683,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "profile/0.1",
@@ -5815,7 +6702,10 @@
             ],
             "refusers": [],
             "confirmed": [],
-            "again": 5
+            "acknowledged": [],
+            "again": {
+              "phone": 5
+            }
           }
         ]
       }
@@ -5942,9 +6832,11 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to phone (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to phone (duplicate-known): nothing",
+          "friend to phone (unique): its document",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): its document"
         ],
         "lost": [],
         "unsettled": false,
@@ -5964,7 +6856,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "group-star/0.1",
@@ -5981,7 +6877,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-accept/0.2",
@@ -5998,7 +6898,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-invite/0.2",
@@ -6015,7 +6919,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-prelude-reply/0.1",
@@ -6032,7 +6940,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-prelude-request/0.1",
@@ -6049,7 +6961,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-access-page/0.1",
@@ -6066,7 +6982,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-access-sync/0.1",
@@ -6083,7 +7003,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-membership-welcome/0.1",
@@ -6100,7 +7024,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -6126,9 +7054,11 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "laptop to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to laptop (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "laptop to friend (unique): its document"
         ],
         "lost": [],
         "unsettled": false,
@@ -6148,7 +7078,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "group-star/0.1",
@@ -6165,7 +7099,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-accept/0.2",
@@ -6182,7 +7120,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-invite/0.2",
@@ -6199,7 +7141,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-prelude-reply/0.1",
@@ -6216,7 +7162,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-prelude-request/0.1",
@@ -6233,7 +7183,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-access-page/0.1",
@@ -6250,7 +7204,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-access-sync/0.1",
@@ -6267,7 +7225,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-membership-welcome/0.1",
@@ -6284,7 +7246,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -6330,12 +7296,16 @@
           "day 4: laptop group-star/0.1",
           "day 5: laptop group-star/0.1"
         ],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "laptop to friend (unique)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to laptop (unique): its document",
+          "friend to phone (duplicate-known): nothing",
+          "friend to phone (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "laptop to friend (unique): its document",
+          "laptop to friend (unique): nothing",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): its document"
         ],
         "lost": [],
         "unsettled": false,
@@ -6356,7 +7326,23 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "group-star/0.1",
@@ -6371,7 +7357,10 @@
               "friend"
             ],
             "confirmed": [],
-            "again": 5
+            "acknowledged": [],
+            "again": {
+              "laptop": 5
+            }
           },
           {
             "kind": "group-star/0.1",
@@ -6388,7 +7377,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-accept/0.2",
@@ -6407,7 +7400,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-accept/0.2",
@@ -6426,7 +7423,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-invite/0.2",
@@ -6443,7 +7444,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-invite/0.2",
@@ -6460,7 +7465,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-prelude-reply/0.1",
@@ -6478,7 +7487,23 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-prelude-request/0.1",
@@ -6497,7 +7522,11 @@
               "friend to laptop",
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-access-page/0.1",
@@ -6514,7 +7543,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-access-sync/0.1",
@@ -6533,7 +7566,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-membership-welcome/0.1",
@@ -6550,7 +7587,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-membership-welcome/0.1",
@@ -6567,7 +7608,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -6613,12 +7658,16 @@
           "day 4: phone group-star/0.1",
           "day 5: phone group-star/0.1"
         ],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)",
-          "phone to friend (unique)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to laptop (unique): its document",
+          "friend to phone (duplicate-known): nothing",
+          "friend to phone (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "laptop to friend (unique): its document",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): its document",
+          "phone to friend (unique): nothing"
         ],
         "lost": [],
         "unsettled": false,
@@ -6639,7 +7688,23 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "group-star/0.1",
@@ -6656,7 +7721,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "group-star/0.1",
@@ -6671,7 +7740,10 @@
               "friend"
             ],
             "confirmed": [],
-            "again": 5
+            "acknowledged": [],
+            "again": {
+              "phone": 5
+            }
           },
           {
             "kind": "membership-accept/0.2",
@@ -6690,7 +7762,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-accept/0.2",
@@ -6709,7 +7785,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-invite/0.2",
@@ -6726,7 +7806,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-invite/0.2",
@@ -6743,7 +7827,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-prelude-reply/0.1",
@@ -6761,7 +7849,23 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-prelude-request/0.1",
@@ -6780,7 +7884,11 @@
               "friend to laptop",
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-access-page/0.1",
@@ -6797,7 +7905,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-access-sync/0.1",
@@ -6816,7 +7928,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-membership-welcome/0.1",
@@ -6833,7 +7949,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-membership-welcome/0.1",
@@ -6850,7 +7970,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -6890,10 +8014,12 @@
           "day 5: laptop group-star/0.1",
           "day 5: laptop membership-prelude-request/0.1"
         ],
-        "idle": [
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to phone (duplicate-known): nothing",
+          "friend to phone (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): its document"
         ],
         "lost": [],
         "unsettled": false,
@@ -6913,7 +8039,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "group-star/0.1",
@@ -6928,7 +8058,10 @@
               "friend"
             ],
             "confirmed": [],
-            "again": 5
+            "acknowledged": [],
+            "again": {
+              "laptop": 5
+            }
           },
           {
             "kind": "group-star/0.1",
@@ -6945,7 +8078,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-accept/0.2",
@@ -6962,7 +8099,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-invite/0.2",
@@ -6979,7 +8120,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-prelude-reply/0.1",
@@ -6996,7 +8141,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-prelude-request/0.1",
@@ -7015,7 +8164,13 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 5
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {
+              "laptop": 5
+            }
           },
           {
             "kind": "x-access-page/0.1",
@@ -7032,7 +8187,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-access-sync/0.1",
@@ -7049,7 +8208,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-membership-welcome/0.1",
@@ -7066,7 +8229,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -7110,10 +8277,12 @@
           "day 5: phone group-star/0.1",
           "day 5: phone membership-prelude-request/0.1"
         ],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to laptop (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "laptop to friend (unique): its document",
+          "phone to friend (duplicate-known): nothing"
         ],
         "lost": [],
         "unsettled": false,
@@ -7133,7 +8302,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "group-star/0.1",
@@ -7150,7 +8323,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "group-star/0.1",
@@ -7165,7 +8342,10 @@
               "friend"
             ],
             "confirmed": [],
-            "again": 5
+            "acknowledged": [],
+            "again": {
+              "phone": 5
+            }
           },
           {
             "kind": "membership-accept/0.2",
@@ -7182,7 +8362,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-invite/0.2",
@@ -7199,7 +8383,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-prelude-reply/0.1",
@@ -7216,7 +8404,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-prelude-request/0.1",
@@ -7234,7 +8426,13 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 5
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {
+              "phone": 5
+            }
           },
           {
             "kind": "x-access-page/0.1",
@@ -7251,7 +8449,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-access-sync/0.1",
@@ -7268,7 +8470,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-membership-welcome/0.1",
@@ -7285,7 +8491,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           }
         ]
       }
@@ -7413,9 +8623,11 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to phone (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to phone (duplicate-known): nothing",
+          "friend to phone (unique): its document",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): its document"
         ],
         "lost": [],
         "unsettled": false,
@@ -7435,7 +8647,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-accept/0.2",
@@ -7452,7 +8668,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-access-page/0.1",
@@ -7469,7 +8689,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-access-sync/0.1",
@@ -7486,7 +8710,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-membership-welcome/0.1",
@@ -7503,7 +8731,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -7525,9 +8757,11 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "laptop to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to laptop (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "laptop to friend (unique): its document"
         ],
         "lost": [],
         "unsettled": false,
@@ -7547,7 +8781,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-accept/0.2",
@@ -7564,7 +8802,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-access-page/0.1",
@@ -7581,7 +8823,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-access-sync/0.1",
@@ -7598,7 +8844,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-membership-welcome/0.1",
@@ -7615,7 +8865,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -7639,11 +8893,13 @@
           "laptop x-membership-welcome/0.1"
         ],
         "repeated": [],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to phone (duplicate-known): nothing",
+          "friend to phone (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): its document"
         ],
         "lost": [],
         "unsettled": false,
@@ -7663,7 +8919,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-accept/0.2",
@@ -7680,7 +8940,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-access-page/0.1",
@@ -7699,7 +8963,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-access-sync/0.1",
@@ -7716,7 +8984,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-membership-welcome/0.1",
@@ -7735,7 +9007,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -7759,11 +9035,13 @@
           "laptop x-membership-welcome/0.1"
         ],
         "repeated": [],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to phone (duplicate-known): nothing",
+          "friend to phone (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): its document"
         ],
         "lost": [],
         "unsettled": false,
@@ -7783,7 +9061,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-accept/0.2",
@@ -7800,7 +9082,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-access-page/0.1",
@@ -7819,7 +9105,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-access-sync/0.1",
@@ -7836,7 +9126,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-membership-welcome/0.1",
@@ -7855,7 +9149,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -7875,10 +9173,12 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to phone (duplicate-known): nothing",
+          "friend to phone (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): its document"
         ],
         "lost": [],
         "unsettled": false,
@@ -7898,7 +9198,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-accept/0.2",
@@ -7915,7 +9219,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-access-page/0.1",
@@ -7932,7 +9240,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-access-sync/0.1",
@@ -7949,7 +9261,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-membership-welcome/0.1",
@@ -7966,7 +9282,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -7992,10 +9312,12 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to laptop (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "laptop to friend (unique): its document",
+          "phone to friend (duplicate-known): nothing"
         ],
         "lost": [],
         "unsettled": false,
@@ -8015,7 +9337,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "membership-accept/0.2",
@@ -8032,7 +9358,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-access-page/0.1",
@@ -8049,7 +9379,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-access-sync/0.1",
@@ -8066,7 +9400,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "x-membership-welcome/0.1",
@@ -8083,7 +9421,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           }
         ]
       }
@@ -8214,9 +9556,11 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to phone (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to phone (duplicate-known): nothing",
+          "friend to phone (unique): its document",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): its document"
         ],
         "lost": [],
         "unsettled": false,
@@ -8236,7 +9580,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "continuity-probe/0.1",
@@ -8253,7 +9601,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "encounter-bundle/0.1",
@@ -8270,7 +9622,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "encounter-credential-delivery/0.1",
@@ -8287,7 +9643,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "group-star/0.1",
@@ -8304,7 +9664,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "group-star/0.1",
@@ -8321,7 +9685,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "star/0.2",
@@ -8338,7 +9706,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "star/0.2",
@@ -8355,7 +9727,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -8379,9 +9755,11 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "laptop to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to laptop (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "laptop to friend (unique): its document"
         ],
         "lost": [],
         "unsettled": false,
@@ -8401,7 +9779,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "continuity-probe/0.1",
@@ -8418,7 +9800,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "encounter-bundle/0.1",
@@ -8435,7 +9821,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "encounter-credential-delivery/0.1",
@@ -8452,7 +9842,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "group-star/0.1",
@@ -8469,7 +9863,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "group-star/0.1",
@@ -8486,7 +9884,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "star/0.2",
@@ -8503,7 +9905,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "star/0.2",
@@ -8520,7 +9926,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -8567,12 +9977,15 @@
           "day 5: laptop group-star/0.1",
           "day 5: laptop star/0.2"
         ],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "laptop to friend (unique)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to laptop (unique): its document",
+          "friend to phone (duplicate-known): nothing",
+          "friend to phone (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "laptop to friend (unique): nothing",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): its document"
         ],
         "lost": [],
         "unsettled": false,
@@ -8593,7 +10006,23 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "continuity-probe/0.1",
@@ -8610,7 +10039,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "continuity-probe/0.1",
@@ -8625,7 +10058,8 @@
               "friend"
             ],
             "confirmed": [],
-            "again": 0
+            "acknowledged": [],
+            "again": {}
           },
           {
             "kind": "continuity-probe/0.1",
@@ -8642,7 +10076,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "encounter-bundle/0.1",
@@ -8660,7 +10098,23 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "encounter-credential-delivery/0.1",
@@ -8677,7 +10131,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "group-star/0.1",
@@ -8695,7 +10153,23 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "group-star/0.1",
@@ -8710,7 +10184,10 @@
               "friend"
             ],
             "confirmed": [],
-            "again": 5
+            "acknowledged": [],
+            "again": {
+              "laptop": 5
+            }
           },
           {
             "kind": "group-star/0.1",
@@ -8727,7 +10204,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "star/0.2",
@@ -8745,7 +10226,23 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "star/0.2",
@@ -8760,7 +10257,10 @@
               "friend"
             ],
             "confirmed": [],
-            "again": 5
+            "acknowledged": [],
+            "again": {
+              "laptop": 5
+            }
           },
           {
             "kind": "star/0.2",
@@ -8777,7 +10277,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -8824,12 +10328,15 @@
           "day 5: phone group-star/0.1",
           "day 5: phone star/0.2"
         ],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "friend to phone (duplicate-known)",
-          "laptop to friend (duplicate-known)",
-          "phone to friend (duplicate-known)",
-          "phone to friend (unique)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to laptop (unique): its document",
+          "friend to phone (duplicate-known): nothing",
+          "friend to phone (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "laptop to friend (unique): its document",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): nothing"
         ],
         "lost": [],
         "unsettled": false,
@@ -8850,7 +10357,23 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "continuity-probe/0.1",
@@ -8867,7 +10390,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "continuity-probe/0.1",
@@ -8884,7 +10411,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "continuity-probe/0.1",
@@ -8899,7 +10430,8 @@
               "friend"
             ],
             "confirmed": [],
-            "again": 0
+            "acknowledged": [],
+            "again": {}
           },
           {
             "kind": "encounter-bundle/0.1",
@@ -8917,7 +10449,23 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "encounter-credential-delivery/0.1",
@@ -8934,7 +10482,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "group-star/0.1",
@@ -8952,7 +10504,23 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "group-star/0.1",
@@ -8969,7 +10537,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "group-star/0.1",
@@ -8984,7 +10556,10 @@
               "friend"
             ],
             "confirmed": [],
-            "again": 5
+            "acknowledged": [],
+            "again": {
+              "phone": 5
+            }
           },
           {
             "kind": "star/0.2",
@@ -9002,7 +10577,23 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing",
+              "laptop nothing",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "star/0.2",
@@ -9019,7 +10610,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "star/0.2",
@@ -9034,7 +10629,10 @@
               "friend"
             ],
             "confirmed": [],
-            "again": 5
+            "acknowledged": [],
+            "again": {
+              "phone": 5
+            }
           }
         ]
       },
@@ -9052,9 +10650,11 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to phone (duplicate-known)",
-          "phone to friend (duplicate-known)"
+        "acks": [
+          "friend to phone (duplicate-known): nothing",
+          "friend to phone (unique): its document",
+          "phone to friend (duplicate-known): nothing",
+          "phone to friend (unique): its document"
         ],
         "lost": [],
         "unsettled": false,
@@ -9074,7 +10674,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "continuity-probe/0.1",
@@ -9091,7 +10695,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "encounter-bundle/0.1",
@@ -9108,7 +10716,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "encounter-credential-delivery/0.1",
@@ -9125,7 +10737,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "group-star/0.1",
@@ -9142,7 +10758,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "group-star/0.1",
@@ -9159,7 +10779,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "star/0.2",
@@ -9176,7 +10800,11 @@
             "confirmed": [
               "phone to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "phone marked",
+              "phone nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "star/0.2",
@@ -9193,7 +10821,11 @@
             "confirmed": [
               "friend to phone"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           }
         ]
       },
@@ -9217,9 +10849,11 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
-        "idle": [
-          "friend to laptop (duplicate-known)",
-          "laptop to friend (duplicate-known)"
+        "acks": [
+          "friend to laptop (duplicate-known): nothing",
+          "friend to laptop (unique): its document",
+          "laptop to friend (duplicate-known): nothing",
+          "laptop to friend (unique): its document"
         ],
         "lost": [],
         "unsettled": false,
@@ -9239,7 +10873,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "continuity-probe/0.1",
@@ -9256,7 +10894,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "encounter-bundle/0.1",
@@ -9273,7 +10915,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "encounter-credential-delivery/0.1",
@@ -9290,7 +10936,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "group-star/0.1",
@@ -9307,7 +10957,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "group-star/0.1",
@@ -9324,7 +10978,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "star/0.2",
@@ -9341,7 +10999,11 @@
             "confirmed": [
               "laptop to friend"
             ],
-            "again": 0
+            "acknowledged": [
+              "laptop marked",
+              "laptop nothing"
+            ],
+            "again": {}
           },
           {
             "kind": "star/0.2",
@@ -9358,7 +11020,11 @@
             "confirmed": [
               "friend to laptop"
             ],
-            "again": 0
+            "acknowledged": [
+              "friend marked",
+              "friend nothing"
+            ],
+            "again": {}
           }
         ]
       }

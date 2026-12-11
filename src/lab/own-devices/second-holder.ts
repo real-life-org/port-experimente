@@ -43,8 +43,10 @@ type Log = {
   /** `digest`: of the document delivered; `confirms`: for an acknowledgement, the documents the receiver marked as
    *  delivered when it took it */
   deliveries: Array<{ to: string, from: string, type: string, bytes: string, digest: string, verdict: string, confirms: string[] }>, lost: string[], unsettled: boolean,
+  /** for an acknowledgement, by its digest: the document whose taking produced it, where the run saw that */
+  ackFor: Map<string, string>,
 }
-const log0 = (): Log => ({ sent: [], refused: [], taken: [], deliveries: [], lost: [], unsettled: false })
+const log0 = (ackFor = new Map<string, string>()): Log => ({ sent: [], refused: [], taken: [], deliveries: [], lost: [], unsettled: false, ackFor })
 export type Row = Record<string, string>
 const DAY = 86_400_000, DAYS = 5
 
@@ -83,7 +85,11 @@ async function settle (c: Cast, first: Sent[], log: Log, rounds = 14, step = 10_
         if (bad(got)) log.refused.push(`${who(c, to)} refuses ${who(c, from)}'s ${short(o.type)} (${verdict.slice(9)})`)
         else {
           if (to !== c.B) log.taken.push(`${who(c, to)} takes ${short(o.type)} (${got.disposition})`)
-          for (const x of got.outbound) out.push({ o: x, from: to })
+          for (const x of got.outbound) {
+            // an acknowledgement that comes of taking this document is for this document
+            if (short(x.type).startsWith('delivery-ack/') && !short(o.type).startsWith('delivery-ack/') && !log.ackFor.has(x.digest)) log.ackFor.set(x.digest, o.digest)
+            out.push({ o: x, from: to })
+          }
         }
       }
     }
@@ -239,8 +245,11 @@ export type Facts = {
   refusedOfFriend: string[]
   /** per day after the scenario, what each device of the person sent, acknowledgements apart: `day 1: laptop star/0.2` */
   repeated: string[]
-  /** acknowledgements a device took that marked nothing as delivered there: `phone to friend`, by sender and taker */
-  idle: string[]
+  /** Every acknowledgement a device took, by what it marked there against the document it is for: `its document`
+   *  (exactly that one), `nothing` (no document newly marked as delivered), `another document`, or `origin not
+   *  seen` (the run did not see what it is for: produced before the copy, or in the meeting). With sender, taker
+   *  and the taker's verdict: `laptop to friend (unique): nothing`. */
+  acks: string[]
   /** envelopes nobody took, and whether the run came to rest */
   lost: string[], unsettled: boolean
   /** every document that is no acknowledgement, at the end; documents that fared alike are one entry */
@@ -248,8 +257,16 @@ export type Facts = {
 }
 /** What became of a document: who sent it; what each device that knows it as sent holds of its delivery
  *  (`submitted`, `delivered`, …); who took it and who refused it; whose acknowledgement, taken by whom, marked it as
- *  delivered (`friend to phone`); on how many of the days after it was sent again. */
-export type Fate = { kind: string, senders: string[], held: Record<string, string>, takers: string[], refusers: string[], confirmed: string[], again: number }
+ *  delivered (`friend to phone`). Only documents sent after the copy are followed: one taken before it is not. */
+export type Fate = {
+  kind: string, senders: string[], held: Record<string, string>, takers: string[], refusers: string[], confirmed: string[]
+  /** the acknowledgements for this document that a sender of it took, in the order they arrived: who sent each and
+   *  whether the sender marked the document as delivered when it took it (`phone marked`, `laptop nothing`); the
+   *  same line twice in a row is kept once */
+  acknowledged: string[]
+  /** per device that sent it, on how many of the days after it sent it again */
+  again: Record<string, number>
+}
 const uniq = (xs: string[]): string[] => [...new Set(xs)].sort()
 /** Read from the deliveries in the order they were made, before anything is condensed. */
 function conflicts (deliveries: Log['deliveries']): string[] {
@@ -277,7 +294,9 @@ async function documents (c: Cast, now: Log, days: Log[]): Promise<Fate[]> {
       takers: uniq(delivered.filter((d) => d.digest === digest && !d.verdict.startsWith('refused')).map((d) => d.to)),
       refusers: uniq(delivered.filter((d) => d.digest === digest && d.verdict.startsWith('refused')).map((d) => d.to)),
       confirmed: uniq(delivered.filter((d) => d.confirms.includes(digest)).map((d) => `${d.from} to ${d.to}`)),
-      again: days.filter((l) => l.sent.some((x) => x.digest === digest)).length,
+      acknowledged: delivered.filter((d) => d.type.startsWith('delivery-ack/') && !d.verdict.startsWith('refused') && now.ackFor.get(d.digest) === digest)
+        .map((d) => `${d.from} ${d.confirms.includes(digest) ? 'marked' : 'nothing'}`).filter((x, i, xs) => x !== xs[i - 1]),
+      again: Object.fromEntries(uniq(days.flatMap((l) => l.sent).filter((x) => x.digest === digest).map((x) => x.who)).map((w) => [w, days.filter((l) => l.sent.some((x) => x.digest === digest && x.who === w)).length])),
     }
     out.set(JSON.stringify(fate), fate)
   }
@@ -298,13 +317,18 @@ function facts (now: Log, days: Log[]): Omit<Facts, 'documents'> {
     conflicts: uniq(conflicts(logs.flatMap((l) => l.deliveries))),
     refusedOfFriend: uniq(logs.flatMap((l) => l.deliveries).filter((d) => d.from === 'friend' && d.verdict.startsWith('refused')).map((d) => `${d.to} ${d.type}`)),
     repeated: days.flatMap((l, i) => uniq(l.sent.filter((x) => x.who !== 'friend' && !x.type.startsWith('delivery-ack/')).map((x) => `day ${i + 1}: ${x.who} ${x.type}`))),
-    idle: uniq(logs.flatMap((l) => l.deliveries).filter((d) => d.type.startsWith('delivery-ack/') && !d.verdict.startsWith('refused') && d.confirms.length === 0).map((d) => `${d.from} to ${d.to} (${d.verdict})`)),
+    acks: uniq(logs.flatMap((l) => l.deliveries).filter((d) => d.type.startsWith('delivery-ack/') && !d.verdict.startsWith('refused')).map((d) => {
+      const is = now.ackFor.get(d.digest)
+      const marks = is === undefined ? (d.confirms.length === 0 ? 'nothing' : 'origin not seen') : d.confirms.length === 0 ? 'nothing' : d.confirms.length === 1 && d.confirms[0] === is ? 'its document' : 'another document'
+      return `${d.from} to ${d.to} (${d.verdict}): ${marks}`
+    })),
     lost: uniq(logs.flatMap((l) => l.lost)), unsettled: logs.some((l) => l.unsettled),
   }
 }
 
 async function run (name: string, fill: number, mode: Mode): Promise<{ row: Row, facts: Facts }> {
-  const now = log0()
+  const ackFor = new Map<string, string>()
+  const now = log0(ackFor)
   let c: Cast, held: Sent[] = []
   if (name === CARD) {
     const T = await mk(fill), B = await mk(fill + 1)
@@ -319,7 +343,7 @@ async function run (name: string, fill: number, mode: Mode): Promise<{ row: Row,
     const s = SCENARIOS[name]!
     const T = await mk(fill), B = await mk(fill + 1)
     const { a, b } = await met(T, B)
-    const setup = log0()
+    const setup = log0(ackFor)
     if (s.before) held = await s.before(T, B, a, b, setup, { T, L: null, B, mode: 'one' })
     if (setup.refused.length) throw new Error(`${name}: the setup refuses: ${setup.refused.join('; ')}`)
     c = { T, L: mode === 'one' ? null : await copyOf(T), B, mode }
@@ -329,8 +353,8 @@ async function run (name: string, fill: number, mode: Mode): Promise<{ row: Row,
   }
   const days: Log[] = []
   const start = tick(0)
-  for (let d = 0; d < DAYS; d++) { tick(DAY); days.push(log0()); await settle(c, [], days[d]!, 6, 0) }
-  const later: Log = { ...log0(), sent: days.flatMap((l) => l.sent), refused: days.flatMap((l) => l.refused) }
+  for (let d = 0; d < DAYS; d++) { tick(DAY); days.push(log0(ackFor)); await settle(c, [], days[d]!, 6, 0) }
+  const later: Log = { ...log0(ackFor), sent: days.flatMap((l) => l.sent), refused: days.flatMap((l) => l.refused) }
   if (tick(0) - start !== DAYS * DAY) throw new Error(`observed ${(tick(0) - start) / DAY} days, not ${DAYS}`)
   const row: Row = {
     sent: sentRow(now),

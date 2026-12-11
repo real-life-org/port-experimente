@@ -129,34 +129,46 @@ plain ones: the friend writes, trusts, sets a profile.
 
 ## What an acknowledgement settles
 
-Every document that is no acknowledgement is followed to its end: who sent
-it; what each device that knows it as sent holds of its delivery; who took
-it; whose acknowledgement, taken by whom, marked it as delivered; on how
-many of the five days it was sent again. Which document an acknowledgement
-confirms is read from what its receiver marked when it took it.
+Every document that is no acknowledgement and was sent after the copy is
+followed to its end: who sent it; what each device that knows it as sent
+holds of its delivery; who took it; which acknowledgements for it a sender
+took, in the order they arrived, and whether each marked the document as
+delivered there; which device sent it again on how many of the five days.
+What an acknowledgement is for is kept where it is produced (it comes of
+taking that document); what it marks is read from what its receiver marked
+when it took it. A document taken before the copy is not followed, and of
+an acknowledgement produced before the copy the run does not see what it is
+for.
 
-**An acknowledgement marks the document it is for, at the device that takes
-it, and nothing else.** A document is held as delivered only by a device
-that took the acknowledgement of someone who took the document: never
-without a taker, never through an acknowledgement for another document.
+**No acknowledgement marked another document than the one it is for.**
+Every one a device took, and whose origin the run saw, marked exactly its
+document or no document. A document is held as delivered only by a device
+that took an acknowledgement for it from someone who took the document.
 
 **The friend's documents.** Every one ends as delivered at the friend and
-is not sent again, in every run: one acknowledgement of one device settles
-it. Where both devices get every envelope, the acknowledgement of the
-device served first marks it; the second one's is taken as new and marks
-nothing. Where one device picks up, that device alone took the document:
-the friend holds it as delivered, and the other device never had it.
+is not sent again in the five days after, in every run: one acknowledgement
+of one device settles it.
 
-**The person's documents.** A document a device still holds as submitted
-at the end, it sent again on each of the five days (a continuity probe
-apart). That is the case for a document the friend refused, and for a
-document both devices hold (the phone produced it before the copy) where
-one device picks up: the friend took it, its acknowledgement went to the
-device that picks up, and the other one holds it as submitted. Where both
-get the acknowledgement, both hold it as delivered.
+- Where both devices get every envelope and both took the document, the
+  acknowledgement of the device served first marks it; the second device's
+  is taken as new and marks no document.
+- Where only one of them took it (the other refused it, as an answer to its
+  sister's document), that device's acknowledgement marks it, also where it
+  is served second.
+- Where one device picks up, that device alone took the document: the
+  friend holds it as delivered, and the other device never had it.
 
-So an acknowledgement settles a delivery at the one device that takes it.
-It tells the sister device nothing, in either direction.
+**The person's documents.** The device that still holds a document as
+submitted at the end is the one that sent it again, on each of the five
+days (a continuity probe apart). That is so for a document the friend
+refused; for a profile the friend took, where the acknowledgement went to
+the device that picks up; and for a document both devices hold (the phone
+produced it before the copy) where one device picks up: the one that gets
+the acknowledgement holds it as delivered, the other as submitted. Where
+both get the acknowledgement, both hold it as delivered.
+
+So in these runs an acknowledgement settled a delivery at the one device
+that took it, and the sister device held what it held before.
 
 ## What follows for a device that follows
 
@@ -167,11 +179,12 @@ Measured:
 
 - To an acknowledgement of it that reached the friend, the friend never
   answered with a refusal, and it never marked another document than the
-  one it was for. Where it was the second for a document, it changed
-  nothing.
-- An acknowledgement of one device ends the delivery for both: after it the
-  friend does not send the document again, whether or not the other device
-  has it.
+  one it was for. Where it was the second for a document both devices
+  took, it marked no document; what else it may change at the friend is
+  not compared.
+- An acknowledgement of one device ends the delivery for both: in the five
+  days after it the friend did not send the document again, whether or not
+  the other device had it.
 - Where both devices produced one of the six kinds for one cause, the
   friend took one and refused the other, and the refused device repeated
   five of them daily. Which of the two was refused followed the order of

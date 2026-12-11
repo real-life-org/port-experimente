@@ -115,35 +115,60 @@ describe('a second holder over the same seed: what an acknowledgement settles', 
   /** every document's fate in the runs `mode`, with its scenario */
   const fates = (mode: Mode): Array<Fate & { name: string }> => Object.entries(got).flatMap(([name, m]) => m.facts[mode].documents.map((f) => ({ ...f, name })))
   const friends = (f: Fate): boolean => f.senders.includes('friend')
+  const order = (mode: Mode): [string, string] => (mode === 'both-L' ? ['laptop', 'phone'] : ['phone', 'laptop'])
 
-  test('a document is held as delivered only by a device that took the acknowledgement of someone who took the document: never without a taker, never by another one\'s acknowledgement', () => {
+  test('no acknowledgement marked another document than the one it is for: every one a device took marked exactly its document, or no document; of some the run did not see what they are for', () => {
+    const marks = all((_n, m) => MODES.flatMap((mode) => m.facts[mode].acks.map((x) => x.slice(x.indexOf(': ') + 2))))
+    expect(marks).toEqual(['its document', 'nothing', 'origin not seen'])
+    // those whose origin was not seen come of the phone, from before the copy
+    expect(all((_n, m) => MODES.flatMap((mode) => m.facts[mode].acks.filter((x) => x.endsWith('origin not seen'))))).toEqual(['phone to friend (unique): origin not seen'])
+    // an acknowledgement taken as known marks nothing
+    expect(all((_n, m) => MODES.flatMap((mode) => m.facts[mode].acks.filter((x) => x.includes('(duplicate-known)') && !x.endsWith(': nothing'))))).toEqual([])
+  })
+  test('a document is held as delivered only by a device that took an acknowledgement for it from someone who took the document', () => {
     for (const mode of MODES) for (const f of fates(mode)) for (const [holder, status] of Object.entries(f.held)) {
       if (status !== 'delivered') continue
-      expect([mode, f.name, f.kind, holder, f.takers.some((t) => f.confirmed.includes(`${t} to ${holder}`))]).toEqual([mode, f.name, f.kind, holder, true])
+      expect([mode, f.name, f.kind, holder, f.takers.some((t) => f.confirmed.includes(`${t} to ${holder}`) && f.acknowledged.includes(`${t} marked`))]).toEqual([mode, f.name, f.kind, holder, true])
     }
   })
-  test('every document of the friend ends as delivered at the friend and is not sent again, in every run; where one device picks up, that device alone took it', () => {
-    for (const mode of MODES) expect([mode, fates(mode).filter(friends).filter((f) => f.held.friend !== 'delivered' || f.again !== 0).map((f) => f.kind)]).toEqual([mode, []])
+  test('every document of the friend ends as delivered at the friend and is not sent again in the five days after, in every run; where one device picks up, that device alone took it', () => {
+    for (const mode of MODES) expect([mode, fates(mode).filter(friends).filter((f) => f.held.friend !== 'delivered' || Object.keys(f.again).length > 0).map((f) => f.kind)]).toEqual([mode, []])
     const takers = (mode: Mode): string[] => [...new Set(fates(mode).filter(friends).map((f) => f.takers.join(' and ')))].sort()
     expect([takers('one'), takers('alone'), takers('pick-T'), takers('pick-L')]).toEqual([['phone'], ['laptop'], ['phone'], ['laptop']])
-    // where both get every envelope, both took most of them; some only one device took, the other refused it
     expect([takers('both'), takers('both-L')]).toEqual([['laptop', 'laptop and phone', 'phone'], ['laptop', 'laptop and phone', 'phone']])
-    expect(fates('both').filter(friends).filter((f) => f.takers.length === 1 && f.refusers.length === 0)).toEqual([])
   })
-  test('a document both devices of the person hold: where both get the friend\'s acknowledgement, both hold it as delivered; where one picks up, the other holds it as submitted and sends it again on each of the five days', () => {
-    const shared = (mode: Mode): string[] => [...new Set(fates(mode).filter((f) => 'phone' in f.held && 'laptop' in f.held).map((f) => `${f.kind}: phone ${f.held.phone}, laptop ${f.held.laptop}, again ${f.again}`))].sort()
+  test('both get every envelope: of a document of the friend both devices took, the acknowledgement of the device served first marks it and no later one does; of one only one device took, that device\'s marks it, also where it is served second', () => {
+    for (const mode of ['both', 'both-L'] as const) {
+      const [first, second] = order(mode)
+      for (const f of fates(mode).filter(friends)) {
+        if (f.takers.length === 2) {
+          expect([mode, f.name, f.kind, f.acknowledged.slice(0, 2), f.acknowledged.slice(1).some((x) => x.endsWith('marked'))]).toEqual([mode, f.name, f.kind, [`${first} marked`, `${second} nothing`], false])
+        } else {
+          // the other device refused it
+          expect([mode, f.name, f.kind, f.refusers.length, f.acknowledged[0]]).toEqual([mode, f.name, f.kind, 1, `${f.takers[0]} marked`])
+        }
+      }
+      // the case in which the device served second is the one whose acknowledgement marks occurs
+      expect([mode, fates(mode).filter(friends).filter((f) => f.takers.length === 1 && f.takers[0] === second).length > 0]).toEqual([mode, true])
+    }
+  })
+  test('a document both devices of the person hold: where both get the friend\'s acknowledgement, both hold it as delivered; where one picks up, the other holds it as submitted, and that device sends it again on each of the five days', () => {
+    const shared = (mode: Mode): string[] => [...new Set(fates(mode).filter((f) => 'phone' in f.held && 'laptop' in f.held).map((f) => `${f.kind}: phone ${f.held.phone}, laptop ${f.held.laptop}, again ${JSON.stringify(f.again)}`))].sort()
     const kinds = ['membership-prelude-request/0.1', 'message/0.1']
-    expect([shared('both'), shared('both-L')]).toEqual([kinds.map((k) => `${k}: phone delivered, laptop delivered, again 0`), kinds.map((k) => `${k}: phone delivered, laptop delivered, again 0`)])
-    expect([shared('pick-T'), shared('pick-L')]).toEqual([kinds.map((k) => `${k}: phone delivered, laptop submitted, again 5`), kinds.map((k) => `${k}: phone submitted, laptop delivered, again 5`)])
+    const both = kinds.map((k) => `${k}: phone delivered, laptop delivered, again {}`)
+    expect([shared('both'), shared('both-L')]).toEqual([both, both])
+    expect([shared('pick-T'), shared('pick-L')]).toEqual([kinds.map((k) => `${k}: phone delivered, laptop submitted, again {"laptop":5}`), kinds.map((k) => `${k}: phone submitted, laptop delivered, again {"phone":5}`)])
   })
-  test('a document a device still holds as submitted at the end, it sent again on each of the five days; only a continuity probe it did not', () => {
-    const open = MODES.flatMap((mode) => fates(mode).filter((f) => Object.values(f.held).includes('submitted')).map((f) => `${f.kind.startsWith('continuity-probe/') ? 'probe' : 'other'}: again ${f.again}`))
-    expect([...new Set(open)].sort()).toEqual(['other: again 5', 'probe: again 0'])
-    // and nothing held as delivered by everyone who holds it was sent again
-    for (const mode of MODES) expect([mode, fates(mode).filter((f) => f.again > 0 && Object.values(f.held).every((v) => v === 'delivered')).map((f) => f.kind)]).toEqual([mode, []])
+  test('the device that still holds a document as submitted at the end is the one that sent it again, on each of the five days; only a continuity probe it did not send again; a device that holds a document as delivered did not', () => {
+    for (const mode of MODES) for (const f of fates(mode)) for (const [holder, status] of Object.entries(f.held)) {
+      const want = status === 'submitted' && !f.kind.startsWith('continuity-probe/') ? 5 : undefined
+      expect([mode, f.name, f.kind, holder, status, f.again[holder]]).toEqual([mode, f.name, f.kind, holder, status, want])
+    }
+    // among them a document the friend took: its acknowledgement went to the device that picks up
+    expect(fates('pick-T').filter((f) => f.takers.includes('friend') && f.held.laptop === 'submitted' && !('phone' in f.held)).map((f) => f.kind)).toEqual(['profile/0.1'])
   })
-  test('an acknowledgement taken as new that marks nothing as delivered comes from the device served second, where both get every envelope: the document was marked by the first one\'s', () => {
-    const idle = (mode: Mode): string[] => all((_n, m) => m.facts[mode].idle.filter((x) => x.endsWith('(unique)')))
-    expect([idle('one'), idle('alone'), idle('both'), idle('both-L'), idle('pick-T'), idle('pick-L')]).toEqual([[], [], ['laptop to friend (unique)'], ['phone to friend (unique)'], [], []])
+  test('an acknowledgement taken as new that marks no document comes from the device served second, where both get every envelope', () => {
+    const idle = (mode: Mode): string[] => all((_n, m) => m.facts[mode].acks.filter((x) => x.includes('(unique): nothing')))
+    expect([idle('one'), idle('alone'), idle('both'), idle('both-L'), idle('pick-T'), idle('pick-L')]).toEqual([[], [], ['laptop to friend (unique): nothing'], ['phone to friend (unique): nothing'], [], []])
   })
 })
