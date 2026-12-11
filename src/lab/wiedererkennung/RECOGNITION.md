@@ -178,10 +178,10 @@ contact into the relationship.
 
 ## Carried over from chaining, a lost acknowledgement, time
 
-One device per person. Written by hand, not found by a walk: the walk does
-not take these events yet. Status: a first slice, to settle how the library
-is to be built (trust-protocol#271); R11 to R14 are not part of the rule
-the library implements today.
+One device per person. The traces are written by hand; the walk at the end of this section found
+three of them. Status: there to settle how the library is to be built
+(trust-protocol#271); R11 to R14 are not part of the rule the library
+implements today.
 
 Three things are added to the four events, each off unless a trace asks.
 A person may **begin** with what an earlier version left it, which chained
@@ -221,17 +221,49 @@ joined; the other order, the other person verifying first and over another
 pair, is replayed in `tests/wiedererkennung-traces.test.ts`).
 
 R14. **Time.** When the time has passed, what a person still owes is no
-longer sent. A pair it verified, or one an earlier version chained, rests:
-a sign of life from the counterpart sends its mapping once more, and if the
-time passes again before it is sent, that sending is over. A pair that
-only ever had a hit lapses; it comes back once, when the counterpart's
-mapping over it is verified for the first time. An acknowledgement that
-arrives after the time sets its fact.
+longer sent: the pair rests. A sign of life from the counterpart sends its
+mapping once more, and if the time passes again before it is sent, that
+sending is over. A pair the person verified, or one an earlier version
+chained, keeps its keys while it rests. A pair that only ever had a hit
+(lapsed) has nothing kept for it and is sent again only while the keys are
+there; the model drops no key, so it treats the two alike. A resting pair
+comes back for good when the counterpart's mapping over it is verified, and
+a lapsed one also when a probe that has just arrived hits it; a kept probe
+read again does not bring it back. An acknowledgement that arrives after
+the time sets its fact.
 *Pinned by:* `traces/chain-acknowledgement-late.json` (rests, woken, sent
 once, acknowledged; that a sending the time overtakes is over, the test
 `wake, then the time passes` in `tests/wiedererkennung-traces.test.ts`);
-`traces/upgraded-after-the-pause.json` (lapsed, and
-back at the first proof, without a new meeting).
+`traces/upgraded-after-the-pause.json` (lapsed, and back at the first
+proof, without a new meeting); `traces/lapsed-and-a-new-probe.json` (back
+at a probe that has just arrived, where the counterpart kept none);
+`traces/lapsed-on-both-sides.json` (both lapsed, nothing verified anywhere:
+a sign of life is enough).
+
+What a sign of life is, the model does not say; it is an event. Two things
+follow for whoever builds it. Without one, two people can rest with
+different heads (`traces/heads-apart-until-a-sign-of-life.json`), so a sign
+of life must not depend on the two naming the same head: a document that is
+authentic under a key of any tuple of the relationship has to count, also
+where it is refused because that tuple is not the head. And every end the
+walk below reaches needs at most signs of life, never a new meeting.
+
+**The walk.** `walkCarried` in `enumerate.ts` takes every order of
+deliveries and upgrades from a start carried over and lets, for each
+person, the time pass once, one acknowledgement be lost and one sign of
+life come. Every state with both people upgraded is brought to rest; then
+every resting mapping is woken and delivered until nothing moves. Checked
+there, where both hold the keys of every tuple: the same relationships, the
+same heads, every join both candidate relations hold, nothing owed and
+nothing resting.
+*Pinned by:* `tests/wiedererkennung-enumerate.test.ts`: five starts (both
+chained; one chained and one apart; apart with the probes kept; apart with
+none kept; opened in opposite order), between 492 and 3 087 states each,
+all ending in one relationship with one head; a sixth with the keys of two
+chained tuples gone on one side (9 239 states: one relationship, the two
+mappings nobody can verify owed or resting). At rest **without** signs of
+life the same walk also reaches ends with different heads or with the
+tuples still apart; the test pins that they are there.
 
 R10 over a start carried over: a chained pair is no proven pair until both
 its facts stand.
@@ -246,10 +278,12 @@ of the counterpart and was opened with a candidate.
 *Pinned by:* `traces/crossed-before-the-upgrade.json` and its `noReprobe`
 outcome (two relationships on both sides).
 
-Not in this slice: a walk over these events; a relationship's departure; a
-restart between two steps; a person that upgrades between a mapping and its
-acknowledgement; the new probe where only one direction would hit and that
-direction is not sent; what a mapping names on the wire (`entry` or `prior`).
+Not in the model: a relationship's departure; a restart between two steps
+(a step is one commit here); keys dropped over time; the new probe where
+only one direction would hit and that direction is not sent; a walk with
+three tuples or with more than one tick per person; what a mapping names on
+the wire (`entry` or `prior`). A person that upgrades between a mapping and
+its acknowledgement is in the walk.
 
 ## Read by a second implementation
 

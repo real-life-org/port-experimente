@@ -76,11 +76,15 @@
 // A path that settles a mapping (R8) and a proven head (R10) need both facts.
 // A pair counts for the head only where both its tuples are in the relationship.
 // Time is one step, `tick`: what a person still owes then stops being sent.
-// A pair it verified or carried over rests (`dormant`): a sign of life from
-// the counterpart (`wake`) sends it once more, and if the time passes again
-// before it is sent, that sending is over. A pair that only ever had a
-// hit ends (`lapsed`) and comes back once, when the counterpart's mapping
-// over it is verified for the first time.
+// A sign of life from the counterpart (`wake`) sends it once more, and if the
+// time passes again before it is sent, that sending is over. The model keeps
+// two lists and treats them alike: a pair the person verified or carried
+// over rests (`dormant`), and its keys are kept for it; a pair that only
+// ever had a hit rests too (`lapsed`), and nothing is kept for it: it is
+// sent again as long as the keys happen to be there. The model drops no key
+// over time, so here the two differ in name only. Either comes back for good
+// when the counterpart's mapping over it is verified, and a lapsed one also
+// when a probe that has just arrived hits it; a kept probe read again does not.
 
 export type Device = 'a1' | 'a2' | 'b1' | 'b2'
 export type Person = 'a' | 'b'
@@ -260,13 +264,18 @@ export function rule (setup: Setup) {
   const owe = (dev: DeviceState, p: Pair, on: Tuple): void => { dev.owed = add(dev.owed, p); if (!(p in dev.via)) dev.via[p] = on }
 
   /** A device reads probes it holds (all of them, or the one on `only`): every hit makes its person owe the mapping. */
-  const read = (s: State, d: Device, only?: Tuple): void => {
+  /** `fresh`: the tuple whose probe has just arrived. A hit of a probe that has just arrived brings a lapsed pair back;
+   *  reading a kept probe again does not. */
+  const read = (s: State, d: Device, only?: Tuple, fresh?: Tuple): void => {
     const me = personOf(d), dev = s.devices[d]
     if (s.people[me].old) return
     for (const t of dev.probes) {
       if ((only !== undefined && t !== only) || dev.gone.includes(t)) continue
       for (const named of s.people[otherPerson(me)].candidates[t] ?? []) {
-        if (named !== t && dev.tuples.includes(named) && !dev.gone.includes(named) && (admitted(s, me, t, named) || provenHead(s, d, t, named))) owe(dev, pairOf(t, named), t)
+        if (named !== t && dev.tuples.includes(named) && !dev.gone.includes(named) && (admitted(s, me, t, named) || provenHead(s, d, t, named))) {
+          if (t === fresh) s.people[me].lapsed = s.people[me].lapsed.filter((p) => p !== pairOf(t, named))
+          owe(dev, pairOf(t, named), t)
+        }
       }
     }
   }
@@ -279,7 +288,7 @@ export function rule (setup: Setup) {
     const [d1, d2] = both(p), me = s.people[p], ack = me.acknowledged
     const proven = union(s.devices[d1].united, s.devices[d2].united).filter((x) => ack.includes(x))
     const joined = relationships(setup.tuples, proven)
-    const closed = (x: Pair): boolean => me.lapsed.includes(x) || (me.dormant.includes(x) && !me.awake.includes(x))
+    const closed = (x: Pair): boolean => (me.lapsed.includes(x) || me.dormant.includes(x)) && !me.awake.includes(x)
     return union(s.devices[d1].owed, s.devices[d2].owed).filter((x) => !ack.includes(x) && !closed(x) && !joined.some((g) => tuplesOf(x).every((t) => g.includes(t))))
   }
   /** the tuple a person's mapping over `x` travels on */
@@ -290,7 +299,7 @@ export function rule (setup: Setup) {
     if (setup.single && ('sync' in e || ('on' in e && (e.on === 'a2' || e.on === 'b2')))) return false
     if ('upgrade' in e) return s.people[e.upgrade].old
     if ('tick' in e) return outstanding(s, e.tick).length > 0
-    if ('wake' in e) return s.people[e.of].dormant.includes(e.wake) && !s.people[e.of].awake.includes(e.wake)
+    if ('wake' in e) return (s.people[e.of].dormant.includes(e.wake) || s.people[e.of].lapsed.includes(e.wake)) && !s.people[e.of].awake.includes(e.wake)
     if ('fetchAck' in e) return s.people[personOf(e.on)].ackWaiting.includes(e.fetchAck)
     if ('dropAck' in e) return s.people[personOf(e.on)].ackWaiting.includes(e.dropAck)
     if ('open' in e) {
@@ -326,7 +335,7 @@ export function rule (setup: Setup) {
       const me = personOf(e.on), dev = n.devices[e.on]
       n.people[me].waiting = n.people[me].waiting.filter((t) => t !== e.fetchProbe)
       dev.probes = add(dev.probes, e.fetchProbe)
-      read(n, e.on, setup.readOnce ? e.fetchProbe : undefined)
+      read(n, e.on, setup.readOnce ? e.fetchProbe : undefined, e.fetchProbe)
       return { state: n, effect: true }
     }
     if ('fetchMapping' in e) {
@@ -355,7 +364,7 @@ export function rule (setup: Setup) {
       me.ackWaiting = me.ackWaiting.filter((x) => x !== p)
       if ('dropAck' in e) return { state: n, effect: true }
       // also after the time passed: the fact is taken, nothing is sent again
-      me.acknowledged = add(me.acknowledged, p); me.dormant = me.dormant.filter((x) => x !== p); me.awake = me.awake.filter((x) => x !== p)
+      me.acknowledged = add(me.acknowledged, p); me.dormant = me.dormant.filter((x) => x !== p); me.lapsed = me.lapsed.filter((x) => x !== p); me.awake = me.awake.filter((x) => x !== p)
       if (!setup.noProvenHead && !setup.readOnce) for (const d of both(personOf(e.on))) read(n, d)   // a pair became proven, or a head changed
       return { state: n, effect: true }
     }
@@ -377,7 +386,7 @@ export function rule (setup: Setup) {
       const stands = (p: Pair): boolean => [d1, d2].some((d) => n.devices[d].united.includes(p) || n.devices[d].legacy.includes(p))
       for (const p of outstanding(s, e.tick)) {
         // a mapping a sign of life woke and that was not sent in time: that one sending is over, the pair rests again
-        if (me.dormant.includes(p)) me.awake = me.awake.filter((x) => x !== p)
+        if (me.dormant.includes(p) || me.lapsed.includes(p)) me.awake = me.awake.filter((x) => x !== p)
         else if (stands(p)) me.dormant = add(me.dormant, p)
         else me.lapsed = add(me.lapsed, p)
       }

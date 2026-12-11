@@ -159,3 +159,29 @@ test('an event reports an effect exactly when it changes the state', () => {
     }
   }
 })
+
+// Without a sign of life the two people can rest with different heads; the first sending after one ends it.
+test('heads-apart-until-a-sign-of-life: different heads while both rest, the same from the step that verifies the woken mapping', () => {
+  const t = traces.find((x) => x.name === 'heads-apart-until-a-sign-of-life') as Trace, r = rule(t.setup)
+  const heads = (n: number): string[][] => { const s = replay(t.setup, t.steps.slice(0, n) as Event[]).state; return [r.heads(s.devices.a1, s.people.a.acknowledged), r.heads(s.devices.b1, s.people.b.acknowledged)] }
+  const wake = t.steps.findIndex((s) => 'wake' in s)
+  const rested = replay(t.setup, t.steps.slice(0, wake) as Event[]).state
+  expect([...r.events(rested, false)].filter((e) => r.apply(rested, e).effect)).toEqual([])   // at rest before the sign of life
+  expect(heads(wake)).toEqual([['x'], ['p']])
+  expect(t.steps[wake + 1]).toMatchObject({ fetchMapping: 'p+x', on: 'a1' })
+  expect(heads(wake + 2)).toEqual([['p'], ['p']])
+  expect(t.expect.heads).toEqual({ a: ['p'], b: ['p'] })
+})
+
+// A probe that has just arrived brings a lapsed pair back; the same probe kept and read again would not.
+test('lapsed-and-a-new-probe: the pair comes back at the step that fetches the new probe', () => {
+  const t = traces.find((x) => x.name === 'lapsed-and-a-new-probe') as Trace
+  const i = t.steps.findIndex((s) => 'fetchProbe' in s && s.on === 'a1')
+  expect((t.steps[i - 1] as Trace['steps'][number]).after.stillOwed.a).toEqual([])
+  expect((t.steps[i] as Trace['steps'][number]).after.stillOwed.a).toEqual(['p+x'])
+  expect(t.expect.relationships.a1).toEqual([['p', 'x']])
+  // read again, with no probe arriving: closed
+  const r = rule(t.setup), before = replay(t.setup, t.steps.slice(0, 3) as Event[]).state
+  expect(before.people.a.lapsed).toEqual(['p+x'])
+  expect(r.outstanding(before, 'a')).toEqual([])
+})

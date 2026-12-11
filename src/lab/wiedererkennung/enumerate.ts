@@ -6,7 +6,7 @@
 // (everything synced, fetched and sent) and checked: the two people show the
 // same relationships, nothing stays owed, and every join the two people's
 // candidate relations give is there.
-import { DEVICES, relationships, rule, start, type Event, type Setup, type State } from './rule'
+import { DEVICES, groupsOf, relationships, rule, start, type Event, type Pair, type Person, type Setup, type State } from './rule'
 
 /** candidates are keyed by tuple; the key of a state must not depend on the order they were written in */
 const keyOf = (s: State): string => JSON.stringify(s, (_k, v: unknown) =>
@@ -70,4 +70,89 @@ export function draw (setup: Setup, n: number): Outcome {
     judge(setup, r, cur, atRest, problems)
   }
   return { states: n, judged: n, atRest, problems: [...problems].sort() }
+}
+
+/** How often each person may do what no delivery does: let the time pass, lose an acknowledgement, give a sign of life. */
+export type Budget = { ticks: number, drops: number, wakes: number }
+export type CarriedOutcome = {
+  states: number
+  /** per end, the number of states that come to it: once everything that can be delivered is, and again once every
+   *  resting mapping was woken and sent as often as it takes */
+  atRest: Record<string, number>
+  revived: Record<string, number>
+  problems: string[]
+  /** a shortest schedule to each end at rest, for the ends worth a trace */
+  first: Record<string, Event[]>
+}
+
+/** Every schedule of a start carried over (rule.ts, `begin`), one device per person: deliveries in any order, each
+ *  person upgrading when it does, and within `budget` the time passing, acknowledgements lost and signs of life. Every
+ *  state reached with both people upgraded is brought to rest and described; then every resting mapping is woken and
+ *  delivered until nothing rests that a sign of life can move, and described again. An end is what the two people hold
+ *  (their relationships, heads, what rests, what lapsed, what is still owed). What must hold is checked at the second
+ *  description, where no sign of life is missing: the same relationships and the same heads where both hold the keys of
+ *  every tuple, and nothing owed that the counterpart could verify. */
+export function walkCarried (setup: Setup, budget: Budget = { ticks: 1, drops: 1, wakes: 1 }): CarriedOutcome {
+  const r = rule(setup), people: Person[] = ['a', 'b']
+  type Used = Record<Person, Budget>
+  type Node = { s: State, used: Used }
+  const first: Node = { s: start(setup), used: { a: { ticks: 0, drops: 0, wakes: 0 }, b: { ticks: 0, drops: 0, wakes: 0 } } }
+  const key = (n: Node): string => keyOf(n.s) + JSON.stringify(n.used)
+  const seen = new Map<string, { from: string | null, by: Event | null }>([[key(first), { from: null, by: null }]])
+  const todo: Node[] = [first], atRest: Record<string, number> = {}, revived: Record<string, number> = {}, problems = new Set<string>(), shortest: Record<string, Event[]> = {}
+  const scheduleOf = (k: string): Event[] => { const out: Event[] = []; for (let c = seen.get(k); c?.by; c = seen.get(c.from as string)) out.unshift(c.by); return out }
+  const spend = (u: Used, p: Person, what: keyof Budget): Used => ({ ...u, [p]: { ...u[p], [what]: u[p][what] + 1 } })
+  const next = function * (n: Node): Generator<{ e: Event, used: Used }> {
+    for (const e of r.events(n.s, false)) yield { e, used: n.used }
+    for (const p of people) {
+      yield { e: { upgrade: p }, used: n.used }
+      if (n.used[p].ticks < budget.ticks) yield { e: { tick: p }, used: spend(n.used, p, 'ticks') }
+      if (n.used[p].drops < budget.drops) for (const x of n.s.people[p].ackWaiting) yield { e: { dropAck: x, on: `${p}1` }, used: spend(n.used, p, 'drops') }
+      if (n.used[p].wakes < budget.wakes) for (const x of [...n.s.people[p].dormant, ...n.s.people[p].lapsed]) yield { e: { wake: x, of: p }, used: spend(n.used, p, 'wakes') }
+    }
+  }
+  const side = (s: State, p: Person): string => {
+    const d = s.devices[`${p}1`], me = s.people[p]
+    return `${groupsOf(d).map((g) => g.join('')).join(' ')} head ${r.heads(d, me.acknowledged).join(' ')}${me.dormant.length ? ` rests ${me.dormant.join(' ')}` : ''}${me.lapsed.length ? ` lapsed ${me.lapsed.join(' ')}` : ''}${r.outstanding(s, p).length ? ` owes ${r.outstanding(s, p).join(' ')}` : ''}`
+  }
+  const describe = (s: State): string => `a: ${side(s, 'a')} | b: ${side(s, 'b')}`
+  /** every resting mapping woken and everything delivered, until a round moves nothing */
+  const revive = (s: State): State => {
+    let cur = r.settle(s).state
+    for (let round = 0; round < 8; round++) {
+      const before = keyOf(cur)
+      for (const p of people) for (const x of [...cur.people[p].dormant, ...cur.people[p].lapsed]) if (r.possible(cur, { wake: x, of: p })) cur = r.settle(r.apply(cur, { wake: x, of: p }).state).state
+      if (keyOf(cur) === before) return cur
+    }
+    problems.add('signs of life keep moving something after eight rounds')
+    return cur
+  }
+  const wholeKeys = (s: State): boolean => people.every((p) => s.devices[`${p}1`].gone.length === 0)
+  for (let i = 0; i < todo.length; i++) {
+    const n = todo[i] as Node, k = key(n)
+    for (const { e, used } of next(n)) {
+      if (!r.possible(n.s, e)) continue
+      const to = r.apply(n.s, e)
+      if (!to.effect) continue
+      const node = { s: to.state, used }, nk = key(node)
+      if (!seen.has(nk)) { seen.set(nk, { from: k, by: e }); todo.push(node) }
+    }
+    if (people.some((p) => n.s.people[p].old)) continue
+    const rest = r.settle(n.s).state, label = describe(rest)
+    if (!(label in atRest)) shortest[label] = scheduleOf(k)
+    atRest[label] = (atRest[label] ?? 0) + 1
+    const end = revive(rest), endLabel = describe(end)
+    if (!(endLabel in revived)) shortest[`revived: ${endLabel}`] = scheduleOf(k)
+    revived[endLabel] = (revived[endLabel] ?? 0) + 1
+    // every join both candidate relations hold is there, whatever was lost on the way, where both hold all keys
+    const joins = (g: string[][], want: string[][]): boolean => want.every((w) => g.some((x) => w.every((t) => x.includes(t))))
+    if (wholeKeys(end) && people.some((p) => !joins(groupsOf(end.devices[`${p}1`]), r.expected(end)))) problems.add(`with every sign of life given, a join both relations hold is missing: ${endLabel}`)
+    if (wholeKeys(end)) {
+      const [ga, gb] = [JSON.stringify(groupsOf(end.devices.a1)), JSON.stringify(groupsOf(end.devices.b1))]
+      if (ga !== gb) problems.add(`with every sign of life given, the two people hold different relationships: ${endLabel}`)
+      else if (JSON.stringify(r.heads(end.devices.a1, end.people.a.acknowledged)) !== JSON.stringify(r.heads(end.devices.b1, end.people.b.acknowledged))) problems.add(`with every sign of life given, the two people name different heads: ${endLabel}`)
+      if (r.outstanding(end, 'a').length || r.outstanding(end, 'b').length || people.some((p) => end.people[p].dormant.length + end.people[p].lapsed.length > 0)) problems.add(`with every sign of life given and all keys there, a mapping is still owed or rests: ${endLabel}`)
+    }
+  }
+  return { states: seen.size, atRest, revived, problems: [...problems].sort(), first: shortest }
 }
