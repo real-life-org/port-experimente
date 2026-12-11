@@ -137,6 +137,8 @@ export function walkCarried (setup: Setup, budget: Budget = { ticks: 1, drops: 1
       const node = { s: to.state, used }, nk = key(node)
       if (!seen.has(nk)) { seen.set(nk, { from: k, by: e }); todo.push(node) }
     }
+    // in every state reached: only a pair that rests can have a sending permitted by a sign of life
+    for (const p of people) if (n.s.people[p].awake.some((x) => !n.s.people[p].dormant.includes(x) && !n.s.people[p].lapsed.includes(x))) problems.add('a pair that does not rest has a sending permitted by a sign of life')
     if (people.some((p) => n.s.people[p].old)) continue
     const rest = r.settle(n.s).state, label = describe(rest)
     if (!(label in atRest)) shortest[label] = scheduleOf(k)

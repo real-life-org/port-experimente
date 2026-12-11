@@ -216,8 +216,56 @@
           ]
         ],
         "stillOwed": {
-          "a": [],
+          "a": [
+            "p+x"
+          ],
           "b": []
+        },
+        "heads": [
+          "p"
+        ]
+      }
+    },
+    {
+      "fetchMapping": "p+x",
+      "on": "b1",
+      "effect": true,
+      "after": {
+        "relationships": [
+          [
+            "p",
+            "x"
+          ]
+        ],
+        "stillOwed": {
+          "a": [
+            "p+x"
+          ],
+          "b": [
+            "p+x"
+          ]
+        },
+        "heads": [
+          "p"
+        ]
+      }
+    },
+    {
+      "fetchAck": "p+x",
+      "on": "a1",
+      "effect": true,
+      "after": {
+        "relationships": [
+          [
+            "p",
+            "x"
+          ]
+        ],
+        "stillOwed": {
+          "a": [],
+          "b": [
+            "p+x"
+          ]
         },
         "heads": [
           "p"
@@ -290,9 +338,7 @@
     },
     "closed": {
       "a": {
-        "dormant": [
-          "p+x"
-        ],
+        "dormant": [],
         "lapsed": []
       },
       "b": {

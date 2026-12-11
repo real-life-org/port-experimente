@@ -66,24 +66,28 @@ const BARE: Side = { chains: [['p'], ['x']], candidates: { p: [], x: ['p'] } }
 const LONG: Side = { chains: [['p', 'x', 'y'], ['z']], candidates: { p: [], x: ['p'], y: ['x'], z: ['y'] }, kept: ['z'], found: { 'y+z': 'z' } }
 const carried = (tuples: string[], a: Side, b: Side, rank?: string[]): Setup => ({ tuples, ...(rank ? { rank } : {}), single: true, ackApart: true, begin: { a, b } })
 test.each([
-  ['both chained x onto p', carried(['p', 'x'], CHAIN, CHAIN, ['x', 'p']), 492, { 'a: px head p | b: px head p': 483 }],
-  ['one chained, the other holds the two apart', carried(['p', 'x'], CHAIN, APART, ['x', 'p']), 690, { 'a: px head p | b: px head p': 681 }],
-  ['two apart, each kept the other\'s probe', carried(['p', 'x'], APART, APART), 960, { 'a: px head x | b: px head x': 951 }],
-  ['two apart, no probe kept', carried(['p', 'x'], BARE, BARE), 3087, { 'a: px head x | b: px head x': 3082 }],
-  ['opened in opposite order, no probe kept', carried(['x', 'y'], { chains: [['x'], ['y']], candidates: { x: [], y: ['x'] } }, { chains: [['x'], ['y']], candidates: { x: ['y'], y: [] } }), 3081, { 'a: xy head y | b: xy head y': 3076 }],
+  ['both chained x onto p', carried(['p', 'x'], CHAIN, CHAIN, ['x', 'p']), 771, { 'a: px head p | b: px head p': 762 }],
+  ['one chained, the other holds the two apart', carried(['p', 'x'], CHAIN, APART, ['x', 'p']), 771, { 'a: px head p | b: px head p': 762 }],
+  ['two apart, each kept the other\'s probe', carried(['p', 'x'], APART, APART), 771, { 'a: px head x | b: px head x': 762 }],
+  ['two apart, no probe kept', carried(['p', 'x'], BARE, BARE), 3402, { 'a: px head x | b: px head x': 3397 }],
+  ['opened in opposite order, no probe kept', carried(['x', 'y'], { chains: [['x'], ['y']], candidates: { x: [], y: ['x'] } }, { chains: [['x'], ['y']], candidates: { x: ['y'], y: [] } }), 3396, { 'a: xy head y | b: xy head y': 3391 }],
 ] as const)('carried over, %s: with every sign of life given, every schedule ends in one relationship with one head and nothing owed', (_name, setup, states, revived) => {
   const o = walkCarried(setup as Setup)
   expect(o.problems).toEqual([])
   expect([o.states, o.revived]).toEqual([states, revived])
 }, 240_000)
 
-// Without a sign of life the same schedules also end where the two name different heads, or hold the tuples apart
-// while a mapping rests: ends the walk names, not ends it forbids.
+// Without a sign of life the same schedules also end where the two name different heads while both mappings rest:
+// ends the walk names, not ends it forbids. How many states come to each of them is not pinned: bringing a state to rest
+// delivers in a fixed order, and the order can decide whether a mapping is sent again before its acknowledgement
+// arrives, which is a proof like the first and brings the receiver's own resting mapping back.
 test('carried over, both chained: at rest without a sign of life the two can name different heads', () => {
   const o = walkCarried(carried(['p', 'x'], CHAIN, CHAIN, ['x', 'p']))
-  expect(o.atRest['a: px head p rests p+x | b: px head x rests p+x']).toBe(4)
-  expect(o.atRest['a: px head x rests p+x | b: px head p rests p+x']).toBe(4)
-  expect(o.atRest['a: px head p | b: px head p']).toBe(324)
+  expect(o.atRest['a: px head p rests p+x | b: px head x rests p+x']).toBeGreaterThan(0)
+  expect(o.atRest['a: px head x rests p+x | b: px head p rests p+x']).toBeGreaterThan(0)
+  expect(o.atRest['a: px head p | b: px head p']).toBeGreaterThan(0)
+  // and no end at rest has the two holding different relationships here: the chain joins the tuples on both sides
+  expect(Object.keys(o.atRest).every((l) => l.startsWith('a: px ') && l.includes('| b: px '))).toBe(true)
 }, 240_000)
 
 // Keys gone on one side: the walk does not ask for more than the keys allow. One relationship and one head on both
@@ -91,5 +95,12 @@ test('carried over, both chained: at rest without a sign of life the two can nam
 test('carried over, keys of two chained tuples gone on one side: one relationship, the mappings over them never verified', () => {
   const o = walkCarried(carried(['p', 'x', 'y', 'z'], { ...LONG, gone: ['p', 'x'] }, LONG, ['z', 'y', 'x', 'p']))
   expect(o.problems).toEqual([])
-  expect([o.states, o.revived]).toEqual([9239, { 'a: pxyz head y | b: pxyz head y owes p+x x+y': 1116, 'a: pxyz head y | b: pxyz head y rests p+x x+y': 8102 }])
+  expect([o.states, o.revived]).toEqual([7839, { 'a: pxyz head y | b: pxyz head y owes p+x x+y': 1001, 'a: pxyz head y | b: pxyz head y rests p+x x+y': 6817 }])
+}, 240_000)
+
+// The time passing twice for each person, and two signs of life: what a first rest left behind must not outlive the second.
+test('carried over, two apart with the probes kept, two ticks and two signs of life each: the same end, nothing wrong', () => {
+  const o = walkCarried(carried(['p', 'x'], APART, APART), { ticks: 2, drops: 1, wakes: 2 })
+  expect(o.problems).toEqual([])
+  expect(Object.keys(o.revived)).toEqual(['a: px head x | b: px head x'])
 }, 240_000)

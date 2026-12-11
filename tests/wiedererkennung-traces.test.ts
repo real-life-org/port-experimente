@@ -185,3 +185,28 @@ test('lapsed-and-a-new-probe: the pair comes back at the step that fetches the n
   expect(before.people.a.lapsed).toEqual(['p+x'])
   expect(r.outstanding(before, 'a')).toEqual([])
 })
+
+// What a sign of life permits is one sending of a resting pair. When the pair comes back another way, that permission
+// is void: the next time the time passes, the pair rests and is not sent.
+test('a lapsed pair woken, then brought back by a new probe: after the time passes again it is not sent', () => {
+  const t = traces.find((x) => x.name === 'lapsed-and-a-new-probe') as Trace, r = rule(t.setup)
+  let s = start(t.setup)
+  for (const e of [{ upgrade: 'a' }, { fetchMapping: 'p+x', on: 'b1' }, { tick: 'a' }, { wake: 'p+x', of: 'a' }, { upgrade: 'b' }, { fetchProbe: 'x', on: 'a1' }] as Event[]) s = r.apply(s, e).state
+  expect([s.people.a.lapsed, s.people.a.awake, r.outstanding(s, 'a')]).toEqual([[], [], ['p+x']])
+  const later = r.apply(s, { tick: 'a' }).state
+  expect([later.people.a.lapsed, later.people.a.awake, r.outstanding(later, 'a')]).toEqual([['p+x'], [], []])
+  expect(r.possible(later, { tick: 'a' })).toBe(false)
+  // and a sign of life then gives one sending again
+  expect(r.outstanding(r.apply(later, { wake: 'p+x', of: 'a' }).state, 'a')).toEqual(['p+x'])
+})
+
+// A resting pair comes back when the counterpart's mapping over it is verified: the own mapping is owed from that
+// step, with no sign of life in between.
+test('heads-apart-until-a-sign-of-life: the person that verifies owes its own resting mapping from that step', () => {
+  const t = traces.find((x) => x.name === 'heads-apart-until-a-sign-of-life') as Trace
+  const i = t.steps.findIndex((s) => 'fetchMapping' in s && s.on === 'a1')
+  expect((t.steps[i - 1] as Trace['steps'][number]).after.stillOwed.a).toEqual([])
+  expect((t.steps[i] as Trace['steps'][number]).after.stillOwed.a).toEqual(['p+x'])
+  expect(t.steps.filter((s) => 'wake' in s).length).toBe(1)
+  expect(t.expect.closed).toEqual({ a: { dormant: [], lapsed: [] }, b: { dormant: [], lapsed: [] } })
+})

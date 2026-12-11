@@ -227,9 +227,11 @@ sending is over. A pair the person verified, or one an earlier version
 chained, keeps its keys while it rests. A pair that only ever had a hit
 (lapsed) has nothing kept for it and is sent again only while the keys are
 there; the model drops no key, so it treats the two alike. A resting pair
-comes back for good when the counterpart's mapping over it is verified, and
-a lapsed one also when a probe that has just arrived hits it; a kept probe
-read again does not bring it back. An acknowledgement that arrives after
+comes back when the counterpart's mapping over it is verified, and a lapsed
+one also when a probe that has just arrived hits it; a kept probe read
+again does not bring it back. Back means: owed like any other pair from
+that step on, with no sign of life needed, until the time passes again; a
+sending a sign of life had permitted before is void then. An acknowledgement that arrives after
 the time sets its fact.
 *Pinned by:* `traces/chain-acknowledgement-late.json` (rests, woken, sent
 once, acknowledged; that a sending the time overtakes is over, the test
@@ -238,7 +240,9 @@ once, acknowledged; that a sending the time overtakes is over, the test
 proof, without a new meeting); `traces/lapsed-and-a-new-probe.json` (back
 at a probe that has just arrived, where the counterpart kept none);
 `traces/lapsed-on-both-sides.json` (both lapsed, nothing verified anywhere:
-a sign of life is enough).
+a sign of life is enough); that the person that verifies owes its own resting
+mapping from that step, and that a permission does not outlive the pair's
+return, two tests in `tests/wiedererkennung-traces.test.ts`.
 
 What a sign of life is, the model does not say; it is an event. Two things
 follow for whoever builds it. Without one, two people can rest with
@@ -258,12 +262,16 @@ same heads, every join both candidate relations hold, nothing owed and
 nothing resting.
 *Pinned by:* `tests/wiedererkennung-enumerate.test.ts`: five starts (both
 chained; one chained and one apart; apart with the probes kept; apart with
-none kept; opened in opposite order), between 492 and 3 087 states each,
+none kept; opened in opposite order), between 771 and 3 402 states each,
 all ending in one relationship with one head; a sixth with the keys of two
-chained tuples gone on one side (9 239 states: one relationship, the two
-mappings nobody can verify owed or resting). At rest **without** signs of
-life the same walk also reaches ends with different heads or with the
-tuples still apart; the test pins that they are there.
+chained tuples gone on one side (7 839 states: one relationship, the two
+mappings nobody can verify owed or resting); one start again with two
+ticks and two signs of life per person. At rest **without** signs of life
+the same walk also reaches ends with different heads; the test pins that
+they are there, not how many states come to each: the rest of a state can
+depend on the order of delivery, because a mapping sent again before its
+acknowledgement arrives is a proof like the first and brings the
+receiver's own resting mapping back.
 
 R10 over a start carried over: a chained pair is no proven pair until both
 its facts stand.

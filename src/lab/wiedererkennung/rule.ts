@@ -82,9 +82,11 @@
 // over rests (`dormant`), and its keys are kept for it; a pair that only
 // ever had a hit rests too (`lapsed`), and nothing is kept for it: it is
 // sent again as long as the keys happen to be there. The model drops no key
-// over time, so here the two differ in name only. Either comes back for good
-// when the counterpart's mapping over it is verified, and a lapsed one also
-// when a probe that has just arrived hits it; a kept probe read again does not.
+// over time, so here the two differ in name only. Either comes back when the
+// counterpart's mapping over it is verified, and a lapsed one also when a
+// probe that has just arrived hits it; a kept probe read again does not. Back
+// means owed like any other pair, at once and until the time passes again;
+// what a sign of life had permitted before is void then.
 
 export type Device = 'a1' | 'a2' | 'b1' | 'b2'
 export type Person = 'a' | 'b'
@@ -260,6 +262,11 @@ export function rule (setup: Setup) {
     return heads(dev, ack).includes(named) && (s.people[personOf(d)].candidates[t] ?? []).some((c) => dev.united.includes(pairOf(c, named)) && ack.includes(pairOf(c, named)))
   }
 
+  /** A resting pair is owed again like any other: it rests no more, and what a sign of life permitted is void. Only a
+   *  pair that rests can be awake. */
+  const back = (me: PersonState, p: Pair): void => {
+    me.lapsed = me.lapsed.filter((x) => x !== p); me.dormant = me.dormant.filter((x) => x !== p); me.awake = me.awake.filter((x) => x !== p)
+  }
   /** The person owes its mapping over `p`; it travels on `on` unless the device already knows another tuple for it (one intent per pair). */
   const owe = (dev: DeviceState, p: Pair, on: Tuple): void => { dev.owed = add(dev.owed, p); if (!(p in dev.via)) dev.via[p] = on }
 
@@ -273,7 +280,8 @@ export function rule (setup: Setup) {
       if ((only !== undefined && t !== only) || dev.gone.includes(t)) continue
       for (const named of s.people[otherPerson(me)].candidates[t] ?? []) {
         if (named !== t && dev.tuples.includes(named) && !dev.gone.includes(named) && (admitted(s, me, t, named) || provenHead(s, d, t, named))) {
-          if (t === fresh) s.people[me].lapsed = s.people[me].lapsed.filter((p) => p !== pairOf(t, named))
+          // back for good, until the time passes again: a permission for one sending it had as a resting pair is gone with it
+          if (t === fresh && s.people[me].lapsed.includes(pairOf(t, named))) back(s.people[me], pairOf(t, named))
           owe(dev, pairOf(t, named), t)
         }
       }
@@ -350,7 +358,7 @@ export function rule (setup: Setup) {
       if (n.people[me].old || !dev.tuples.includes(x) || !dev.tuples.includes(y) || dev.gone.includes(x) || dev.gone.includes(y) || !(admitted(s, me, x, y) || owedHere)) return woken ? { state: n, effect: true } : { state: s, effect: false }
       dev.united = add(dev.united, e.fetchMapping)
       owe(dev, e.fetchMapping, travelsOn(s, otherPerson(me), e.fetchMapping))   // the answer travels on the tuple the mapping came on
-      n.people[me].lapsed = n.people[me].lapsed.filter((p) => p !== e.fetchMapping)   // the first proof of the counterpart brings a lapsed pair back
+      back(n.people[me], e.fetchMapping)   // the counterpart's proof brings a resting pair back, lapsed or dormant: its own mapping is owed again at once
       if (setup.ackApart) sender.ackWaiting = add(sender.ackWaiting, e.fetchMapping)
       else sender.acknowledged = add(sender.acknowledged, e.fetchMapping)
       // a pair became proven or a head changed: a kept probe may hit now. On this device, which verified, and on the
@@ -364,7 +372,7 @@ export function rule (setup: Setup) {
       me.ackWaiting = me.ackWaiting.filter((x) => x !== p)
       if ('dropAck' in e) return { state: n, effect: true }
       // also after the time passed: the fact is taken, nothing is sent again
-      me.acknowledged = add(me.acknowledged, p); me.dormant = me.dormant.filter((x) => x !== p); me.lapsed = me.lapsed.filter((x) => x !== p); me.awake = me.awake.filter((x) => x !== p)
+      me.acknowledged = add(me.acknowledged, p); back(me, p)
       if (!setup.noProvenHead && !setup.readOnce) for (const d of both(personOf(e.on))) read(n, d)   // a pair became proven, or a head changed
       return { state: n, effect: true }
     }
@@ -386,8 +394,9 @@ export function rule (setup: Setup) {
       const stands = (p: Pair): boolean => [d1, d2].some((d) => n.devices[d].united.includes(p) || n.devices[d].legacy.includes(p))
       for (const p of outstanding(s, e.tick)) {
         // a mapping a sign of life woke and that was not sent in time: that one sending is over, the pair rests again
-        if (me.dormant.includes(p) || me.lapsed.includes(p)) me.awake = me.awake.filter((x) => x !== p)
-        else if (stands(p)) me.dormant = add(me.dormant, p)
+        me.awake = me.awake.filter((x) => x !== p)
+        if (me.dormant.includes(p) || me.lapsed.includes(p)) continue
+        if (stands(p)) me.dormant = add(me.dormant, p)
         else me.lapsed = add(me.lapsed, p)
       }
       return { state: n, effect: true }
