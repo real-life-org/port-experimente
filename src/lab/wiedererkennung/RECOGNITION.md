@@ -176,11 +176,77 @@ It is the head alone, not any tuple of a candidate's relationship: taking
 any of them would let the copied key of a replaced tuple bring a new
 contact into the relationship.
 
+## Carried over from chaining, a lost acknowledgement, time
+
+One device per person. Written by hand, not found by a walk: the walk does
+not take these events yet. Status: a first slice, to settle how the library
+is to be built (trust-protocol#271); R11 to R14 are not part of the rule
+the library implements today.
+
+Three things are added to the four events, each off unless a trace asks.
+A person may **begin** with what an earlier version left it, which chained
+tuples instead of uniting them, and runs that version until it **upgrades**:
+until then it keeps probes, reads none and understands no mapping. The
+**acknowledgement** of a mapping is a delivery of its own (fetched, or
+dropped). Time is one step, **tick**, and a sign of life is **wake**.
+
+R11. **Two facts.** A pair carries two facts that are set and never taken
+back: this side verified the counterpart's mapping over it, and this side's
+own mapping over it was acknowledged. A path that settles a mapping (R8)
+and a proven pair (R10) need both.
+
+R12. **Chained pairs.** A pair an earlier version chained joins its tuples
+into one relationship and proves nothing. After the upgrade the person owes
+its mapping over it where it has the keys of both tuples. A tuple whose key
+is gone stays a member; it is never an end of a mapping, and no mapping is
+owed or verified over a pair it is in.
+*Pinned by:* `traces/chain-keys-gone-on-one-side.json` (the two steps with
+`"effect": false`; nothing owed by the person without the keys).
+
+R13. **Head.** The head of a relationship is the tuple of the highest rank
+among those that are an end of a pair of the relationship with at least one
+of the two facts. Where no pair of it has a fact, the head is the one the
+chain had. Without a start carried over this is R9.
+*Pinned by:* `traces/chain-acknowledgement-lost.json` (one acknowledgement
+never arrives; both name the same head, and it is not the chain's);
+`traces/chain-keys-gone-on-one-side.json` (the head is not the highest tuple
+of the relationship); `traces/two-grown-relationships.json` (two relationships of two tuples
+joined; the other order, the other person verifying first and over another
+pair, is replayed in `tests/wiedererkennung-traces.test.ts`).
+
+R14. **Time.** When the time has passed, what a person still owes is no
+longer sent. A pair it verified, or one an earlier version chained, rests:
+a sign of life from the counterpart sends its mapping once more. A pair that
+only ever had a hit lapses; it comes back once, when the counterpart's
+mapping over it is verified for the first time. An acknowledgement that
+arrives after the time sets its fact.
+*Pinned by:* `traces/chain-acknowledgement-late.json` (rests, woken, sent
+once, acknowledged); `traces/upgraded-after-the-pause.json` (lapsed, and
+back at the first proof, without a new meeting).
+
+R10 over a start carried over: a chained pair is no proven pair until both
+its facts stand.
+*Pinned by:* `traces/proven-head-carried-over.json` (no hit before the
+acknowledgement; one mapping more at that step, the relationships
+unchanged; its `noProvenHead` outcome) and
+`traces/proven-head-carried-over-other-rank.json` (the tuple the probe names
+is no head: no hit there, the hit is on the other side).
+
+An upgrade sends the probe once more on every head that has no kept probe
+of the counterpart and was opened with a candidate.
+*Pinned by:* `traces/crossed-before-the-upgrade.json` and its `noReprobe`
+outcome (two relationships on both sides).
+
+Not in this slice: a walk over these events; a relationship's departure; a
+restart between two steps; a person that upgrades between a mapping and its
+acknowledgement; the new probe where only one direction would hit and that
+direction is not sent; what a mapping names on the wire (`entry` or `prior`).
+
 ## Read by a second implementation
 
 A session that was given this page, the format of the traces and their
 steps without results wrote the rule in Rust, without the model and the
-library. Its output equals the traces at every step (eleven traces, 198
+library. Its output equals the traces at every step (eleven of the first thirteen traces, 198
 steps; one of the traces was written after its program, and
 `fresh-ones-first` after the reading). It listed where
 the page left it to decide; the section on the four events and the words
@@ -215,11 +281,11 @@ that list.
 ## Not in the model
 
 Contact entries and what an app shows; lost devices and restore; time
-(retry, how long a mapping is owed, when a replaced tuple stops being
-answered); what a union sends afterwards (profile, anchor mapping) and
+beyond the one step of R14 (retry, when a replaced tuple stops being
+answered, when a key is dropped); what a union sends afterwards (profile, anchor mapping) and
 whether the other side takes it; a tuple opened by one side only; a probe
 in several parts fetched by two devices; relationships migrated from
-Trust 0.31; the ceremony that opens a tuple.
+Trust 0.31 beyond the traces of R12 to R14; the ceremony that opens a tuple.
 
 ## Against the library
 
@@ -258,6 +324,8 @@ mappings still owed, differs between them (`lib-run.expected.json`):
 | `settled-by-a-path` (three tuples, one device each) | ends with one contact and one relationship on both sides, but not by the rule's steps: it chains, so on t3 it issues a mapping over t1+t3 where the rule asks for t2+t3; from there on it differs at every step and four steps are not followed |
 | `fresh-ones-first` (three tuples, one device each; `traces/fresh-ones-first.json`) | ends with two contacts on both sides, and the two sides hold **different** relationships: one has t1+t3 and t2, the other t1+t2 and t3. Each still owes mappings that nothing will answer. The rule gives one relationship of all three. A fresh tuple is appended onto one prior, and a tuple already appended is no prior for the other pair |
 | the eight traces with two devices of one person | not runnable |
+| `two-grown-relationships` (four tuples, one device each) | not in the pinned run: a drawing with the trace's rank comes up once in 24. Run once by hand on 11 December 2026 under both ceremonies: one contact and one relationship of all four on both sides, but its head is t3 where the rule gives t4, and six steps are not followed (the mappings that join the two relationships and two late probes are refused) |
+| the seven traces that start with what an earlier version left | not runnable: the run opens every tuple by a ceremony |
 
 For `shared-connect`, each side opens its tuple when it has taken both the
 other side's issue and the other side's receipt of its own

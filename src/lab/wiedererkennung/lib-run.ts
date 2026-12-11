@@ -84,7 +84,11 @@ export async function runOnLibrary (t: Trace, ceremony: Ceremony = 'shared-conne
 async function runOnce (t: Trace, ceremony: Ceremony, draw: number, rounds: number): Promise<{ run: LibRun, rank: string[] }> {
   // the devices that act (a sync is no act of the person): a trace can run where each person acts on one, whatever its name
   const acting = { a: new Set<string>(), b: new Set<string>() }
-  for (const s of t.steps) if (!('sync' in s)) acting[s.on[0]].add(s.on)
+  // a start carried over from an earlier version, acknowledgements delivered apart: this run opens every tuple by a ceremony and hands over whole deliveries
+  if (t.setup.begin || t.setup.ackApart) { const expected = { a: t.expect.relationships.a1.length, b: t.expect.relationships.b1.length }; return { rank: [], run: { runnable: false, why: 'the trace starts with what an earlier version left or delivers acknowledgements apart; this run has no such step', notFollowed: [], afterStep: [], differsAt: [], holds: [], holdsDifferAt: [], atRest: null, sameAtRest: false, contacts: { a: 0, b: 0 }, expected, asExpected: false } } }
+  // measured once by hand (RECOGNITION.md), not pinned: it would take minutes of every test run
+  if (t.setup.tuples.length > 3 && !t.steps.some((s) => 'sync' in s)) { const expected = { a: t.expect.relationships.a1.length, b: t.expect.relationships.b1.length }; return { rank: [], run: { runnable: false, why: 'four tuples: a drawing under which the tuples the library makes rank as the trace says comes up once in 24, and each try runs the whole trace', notFollowed: [], afterStep: [], differsAt: [], holds: [], holdsDifferAt: [], atRest: null, sameAtRest: false, contacts: { a: 0, b: 0 }, expected, asExpected: false } } }
+  for (const s of t.steps) if (!('sync' in s) && 'on' in s) acting[s.on[0] as Person].add(s.on)
   const device = { a: ([...acting.a][0] ?? 'a1') as Device, b: ([...acting.b][0] ?? 'b1') as Device }
   const expected = { a: t.expect.relationships[device.a].length, b: t.expect.relationships[device.b].length }
   if (acting.a.size > 1 || acting.b.size > 1) return { rank: [], run: { runnable: false, why: 'a person acts on two devices; the library has one device per holder', notFollowed: [], afterStep: [], differsAt: [], holds: [], holdsDifferAt: [], atRest: null, sameAtRest: false, contacts: { a: 0, b: 0 }, expected, asExpected: false } }

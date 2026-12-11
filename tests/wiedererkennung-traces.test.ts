@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
-import { DEVICES, relationships, rule, type Event } from '../src/lab/wiedererkennung/rule'
+import { DEVICES, groupsOf, rule, type Event } from '../src/lab/wiedererkennung/rule'
 import { build, replay, type Trace } from '../src/lab/wiedererkennung/traces'
 
 const dir = new URL('../src/lab/wiedererkennung/traces/', import.meta.url)
@@ -13,13 +13,15 @@ test.each(traces.map((t) => [t.name, t] as const))('trace %s replays to what it 
   const r = rule(t.setup), run = replay(t.setup, t.steps as Event[])
   expect(run.steps).toEqual(t.steps)
   expect([...r.events(run.state, false)].filter((e) => r.apply(run.state, e).effect)).toEqual([])   // at rest
-  for (const d of DEVICES) expect(relationships(run.state.devices[d].tuples, run.state.devices[d].united)).toEqual(t.expect.relationships[d])
+  for (const d of DEVICES) expect(groupsOf(run.state.devices[d])).toEqual(t.expect.relationships[d])
   expect(run.state.people.a.candidates).toEqual(t.expect.candidates.a)
   expect(run.state.people.b.candidates).toEqual(t.expect.candidates.b)
   expect({ a: r.outstanding(run.state, 'a'), b: r.outstanding(run.state, 'b') }).toEqual(t.expect.stillOwed)
+  if (t.expect.heads) for (const p of ['a', 'b'] as const) expect(r.heads(run.state.devices[`${p}1`], run.state.people[p].acknowledged)).toEqual(t.expect.heads[p])
+  if (t.expect.closed) for (const p of ['a', 'b'] as const) expect({ dormant: run.state.people[p].dormant, lapsed: run.state.people[p].lapsed }).toEqual(t.expect.closed[p])
   if (t.control) {
     const c = { ...t.setup, [t.control.without]: true }, end = rule(c).settle(replay(c, t.steps as Event[], true).state).state
-    for (const d of DEVICES) expect(relationships(end.devices[d].tuples, end.devices[d].united)).toEqual(t.control.relationships[d])
+    for (const d of DEVICES) expect(groupsOf(end.devices[d])).toEqual(t.control.relationships[d])
     expect(t.control.relationships).not.toEqual(t.expect.relationships)
   }
 })
@@ -36,14 +38,14 @@ test('the page names every trace, and only traces that exist', () => {
 })
 
 // The proven head changes one pinned case and no other: without it, only stale-device ends differently.
-test('without the proven head only the three traces of R10 end differently', () => {
+test('without the proven head only the five traces of R10 end differently', () => {
   const differs: string[] = []
   for (const t of traces) {
     const c = { ...t.setup, noProvenHead: true }, end = rule(c).settle(replay(c, t.steps as Event[], true).state).state
-    if (DEVICES.some((d) => JSON.stringify(relationships(end.devices[d].tuples, end.devices[d].united)) !== JSON.stringify(t.expect.relationships[d]))) differs.push(t.name)
+    if (DEVICES.some((d) => JSON.stringify(groupsOf(end.devices[d])) !== JSON.stringify(t.expect.relationships[d]))) differs.push(t.name)
     expect([rule(c).outstanding(end, 'a'), rule(c).outstanding(end, 'b')]).toEqual([[], []])
   }
-  expect(differs).toEqual(['head-changed-before-the-answer', 'proven-by-the-acknowledgement', 'stale-device'])
+  expect(differs).toEqual(['head-changed-before-the-answer', 'proven-by-the-acknowledgement', 'proven-head-carried-over-other-rank', 'proven-head-carried-over', 'stale-device'])
 })
 
 // The two observations the trace is there for: the probe step gives no hit while the pair is not proven, and the
@@ -66,4 +68,40 @@ test('met-again-older-ranks-higher: the rule names the older tuple as the head f
   const again = traces.find((x) => x.name === 'met-again') as Trace
   const r2 = rule(again.setup), end2 = replay(again.setup, again.steps as Event[]).state
   for (const d of ['a1', 'b1'] as const) expect(r2.heads(end2.devices[d])).toEqual(['t2'])
+})
+
+// The step the trace is there for: the acknowledgement makes the chained pair proven, the kept probe hits on the head,
+// one mapping more is owed and nothing is united by it.
+test('proven-head-carried-over: the acknowledgement brings one mapping more and leaves the relationships as they were', () => {
+  const t = traces.find((x) => x.name === 'proven-head-carried-over') as Trace
+  const i = t.steps.findIndex((s) => 'fetchAck' in s && s.fetchAck === 'p+x' && s.on === 'a1')
+  const before = (t.steps[i - 1] as Trace['steps'][number]).after, after = (t.steps[i] as Trace['steps'][number]).after
+  expect([before.stillOwed.a, after.stillOwed.a]).toEqual([['p+x'], ['t+x']])
+  expect(after.relationships).toEqual([['p', 'x'], ['t']])
+  // while the chained pair has no fact, the kept probe that names the head gives nothing: nothing but the chained pair is owed
+  for (const s of t.steps.slice(0, i)) expect([...s.after.stillOwed.a, ...s.after.stillOwed.b].every((p) => p === 'p+x')).toBe(true)
+})
+
+// Two relationships of two tuples each, joined by one mapping: whoever verifies first and over whichever pair, the
+// relationship and the head are the same. The trace has one order; the other is replayed here from the same opening steps.
+test('two grown relationships: the same relationship and the same head in both orders', () => {
+  const t = traces.find((x) => x.name === 'two-grown-relationships') as Trace, r = rule(t.setup)
+  const join = t.steps.findIndex((s) => 'fetchMapping' in s && s.fetchMapping === 't1+t4')
+  expect((t.steps[join - 1] as Trace['steps'][number]).after.relationships).toEqual([['t1', 't2'], ['t3', 't4']])
+  const other = replay(t.setup, [...(t.steps.slice(0, join) as Event[]), { fetchMapping: 't2+t4', on: 'b1' }, { fetchMapping: 't2+t4', on: 'a1' }]).state
+  for (const end of [replay(t.setup, t.steps as Event[]).state, r.settle(other).state]) {
+    for (const d of ['a1', 'b1'] as const) {
+      expect(groupsOf(end.devices[d])).toEqual([['t1', 't2', 't3', 't4']])
+      expect(r.heads(end.devices[d], end.people[d[0] as 'a' | 'b'].acknowledged)).toEqual(['t4'])
+    }
+    expect([r.outstanding(end, 'a'), r.outstanding(end, 'b')]).toEqual([[], []])
+  }
+})
+
+// One acknowledgement lost for good: the two people still name the same head, and it is not the head the chain had.
+test('chain-acknowledgement-lost: the same head on both sides while one mapping rests', () => {
+  const t = traces.find((x) => x.name === 'chain-acknowledgement-lost') as Trace
+  expect(t.expect.heads).toEqual({ a: ['p'], b: ['p'] })
+  expect(t.expect.closed).toEqual({ a: { dormant: [], lapsed: [] }, b: { dormant: ['p+x'], lapsed: [] } })
+  expect((t.steps[0] as Trace['steps'][number]).after.heads).toEqual(['x'])
 })

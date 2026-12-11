@@ -3,14 +3,15 @@
 // left to do, with what every device then shows. A trace is data
 // (traces/*.json): another implementation of the rule replays the steps and
 // compares. `build` recomputes them; the test fails when a file is stale.
-import { DEVICES, relationships, rule, start, type Device, type Event, type Pair, type Person, type Setup, type State, type Tuple } from './rule'
+import { DEVICES, groupsOf, rule, start, type Device, type Event, type Pair, type Person, type Setup, type Side, type State, type Tuple } from './rule'
 import { walk } from './enumerate'
 
 /** `after`: what the device the step acted on (for a sync, the one that received) shows then, and what each person still owes */
-export type Step = Event & { effect: boolean, after: { relationships: Tuple[][], stillOwed: Record<Person, Pair[]> } }
+export type Step = Event & { effect: boolean, after: { relationships: Tuple[][], stillOwed: Record<Person, Pair[]>, heads?: Tuple[] } }
 /** `readOnce`: a probe is read when fetched and never again; `noProvenHead`: only admitted pairs hit */
-export type Control = 'readOnce' | 'noProvenHead'
-export type Shown = { relationships: Record<Device, Tuple[][]>, candidates: Record<Person, Record<Tuple, Tuple[]>>, stillOwed: Record<Person, Pair[]> }
+export type Control = 'readOnce' | 'noProvenHead' | 'noReprobe'
+/** `heads` and `closed` (per person: the pairs that rest and the pairs that lapsed) are there for a start carried over or acknowledgements apart */
+export type Shown = { relationships: Record<Device, Tuple[][]>, candidates: Record<Person, Record<Tuple, Tuple[]>>, stillOwed: Record<Person, Pair[]>, heads?: Record<Person, Tuple[]>, closed?: Record<Person, { dormant: Pair[], lapsed: Pair[] }> }
 export type Trace = {
   name: string
   shows: string
@@ -24,22 +25,28 @@ export type Trace = {
 const shown = (setup: Setup, s: State): Shown => {
   const r = rule(setup)
   return {
-    relationships: Object.fromEntries(DEVICES.map((d) => [d, relationships(s.devices[d].tuples, s.devices[d].united)])) as Shown['relationships'],
+    relationships: Object.fromEntries(DEVICES.map((d) => [d, groupsOf(s.devices[d])])) as Shown['relationships'],
     candidates: { a: sorted(s.people.a.candidates), b: sorted(s.people.b.candidates) },
     stillOwed: { a: r.outstanding(s, 'a'), b: r.outstanding(s, 'b') },
+    ...(extended(setup) ? {
+      heads: { a: r.heads(s.devices.a1, s.people.a.acknowledged), b: r.heads(s.devices.b1, s.people.b.acknowledged) },
+      closed: { a: { dormant: s.people.a.dormant, lapsed: s.people.a.lapsed }, b: { dormant: s.people.b.dormant, lapsed: s.people.b.lapsed } },
+    } : {}),
   }
 }
+const extended = (setup: Setup): boolean => setup.begin !== undefined || setup.ackApart === true
 const sorted = <V>(o: Record<string, V>): Record<string, V> => Object.fromEntries(Object.entries(o).sort(([a], [b]) => a.localeCompare(b)))
 
 /** Replay steps from the start. `lenient`: a step that cannot happen is left out (for the control run); otherwise it throws. */
 export function replay (setup: Setup, steps: Event[], lenient = false): { state: State, steps: Step[] } {
   const r = rule(setup), done: Step[] = []
-  let cur = start()
+  let cur = start(setup)
   for (const raw of steps) {
     const e = Object.fromEntries(Object.entries(raw).filter(([k]) => k !== 'effect' && k !== 'after')) as Event
     if (lenient && !r.possible(cur, e)) continue
-    const n = r.apply(cur, e), on = cur = n.state, dev = on.devices['sync' in e ? e.to : e.on]
-    done.push({ ...e, effect: n.effect, after: { relationships: relationships(dev.tuples, dev.united), stillOwed: { a: r.outstanding(on, 'a'), b: r.outstanding(on, 'b') } } })
+    const n = r.apply(cur, e), on = cur = n.state
+    const at: Device = 'sync' in e ? e.to : 'on' in e ? e.on : `${'upgrade' in e ? e.upgrade : 'tick' in e ? e.tick : e.of}1`, dev = on.devices[at]
+    done.push({ ...e, effect: n.effect, after: { relationships: groupsOf(dev), stillOwed: { a: r.outstanding(on, 'a'), b: r.outstanding(on, 'b') }, ...(extended(setup) ? { heads: r.heads(dev, on.people[at[0] as Person].acknowledged) } : {}) } })
   }
   return { state: cur, steps: done }
 }
@@ -78,7 +85,7 @@ export function build (): Trace[] {
     if (two && idle(s, 'b2') && s.people.a.candidates.t2?.length === 0 && lists(s, 'b', 't2', 't1') && s.devices.a1.tuples.join() === 't1' && s.devices.a2.tuples.join() === 't2') take('apart', schedule)
     if (one && !('readAgain' in pick)) {
       const c = { ...setup, readOnce: true }, end = rule(c).settle(replay(c, [...schedule, ...r.settle(s).events], true).state).state
-      if (DEVICES.every((d) => relationships(end.devices[d].tuples, end.devices[d].united).length === 2)) take('readAgain', schedule)
+      if (DEVICES.every((d) => groupsOf(end.devices[d]).length === 2)) take('readAgain', schedule)
     }
     if (one && !('cannotVerify' in pick)) {
       for (const e of r.events(s, false)) if ('fetchMapping' in e && !r.apply(s, e).effect) { take('cannotVerify', [...schedule, e]); break }
@@ -123,5 +130,49 @@ export function build (): Trace[] {
       { fetchProbe: 't3', on: 'a1' }, { fetchProbe: 't3', on: 'b1' },
       { fetchMapping: 't2+t3', on: 'a1' }, { fetchMapping: 't2+t3', on: 'b1' },
     ]),
+    ...carriedOver(),
+  ]
+}
+
+/** a chain of two on both sides, the counterpart's probe on the later tuple still kept */
+const CHAIN: Side = { chains: [['p', 'x']], candidates: { p: [], x: ['p'] }, kept: ['x'] }
+const CLOSED: Event[] = [
+  { upgrade: 'a' }, { upgrade: 'b' }, { fetchMapping: 'p+x', on: 'b1' }, { fetchMapping: 'p+x', on: 'a1' },
+  { fetchAck: 'p+x', on: 'a1' }, { dropAck: 'p+x', on: 'b1' }, { tick: 'b' },
+]
+/** all four tuples open and the probes read before any mapping; then the two older and the two newer tuples are united, each pair on both sides */
+const GROWN: Event[] = [
+  ...(['t1', 't2', 't3', 't4'] as const).flatMap((t): Event[] => [{ open: t, on: 'a1' }, { open: t, on: 'b1' }]),
+  ...(['t2', 't4'] as const).flatMap((t): Event[] => [{ fetchProbe: t, on: 'a1' }, { fetchProbe: t, on: 'b1' }]),
+  ...(['t1+t2', 't3+t4'] as const).flatMap((p): Event[] => [{ fetchMapping: p, on: 'a1' }, { fetchMapping: p, on: 'b1' }]),
+]
+
+/** What an earlier version left behind, a lost acknowledgement, time: written by hand, one device per person. */
+function carriedOver (): Trace[] {
+  const closed: Setup = { tuples: ['p', 'x'], rank: ['x', 'p'], single: true, ackApart: true, begin: { a: CHAIN, b: CHAIN } }
+  const three = (rank: Tuple[]): Setup => ({
+    tuples: ['p', 't', 'x'], rank, single: true, ackApart: true,
+    begin: {
+      a: { chains: [['p', 'x'], ['t']], candidates: { p: [], t: ['p'], x: ['p'] }, kept: ['t', 'x'] },
+      b: { chains: [['p', 'x'], ['t']], candidates: { p: [], t: ['x'], x: ['p'] }, kept: ['t', 'x'] },
+    },
+  })
+  const proving: Event[] = [{ upgrade: 'a' }, { upgrade: 'b' }, { fetchMapping: 'p+x', on: 'b1' }, { fetchMapping: 'p+x', on: 'a1' }, { fetchAck: 'p+x', on: 'b1' }, { fetchAck: 'p+x', on: 'a1' }]
+  const long: Side = { chains: [['p', 'x', 'y'], ['z']], candidates: { p: [], x: ['p'], y: ['x'], z: ['y'] }, kept: ['z'], found: { 'y+z': 'z' } }
+  const apart: Side = { chains: [['p'], ['x']], candidates: { p: [], x: ['p'] }, kept: ['x'] }
+  return [
+    traceOf('chain-acknowledgement-lost', 'Both people chained x onto p under the earlier version; p ranks higher. After both upgrade, each sends its mapping over the chained pair and each verifies the other\'s. One acknowledgement arrives, the other is lost, and the time passes. Both hold p as the head: to have verified the counterpart\'s mapping is enough for the head. The mapping of the person whose acknowledgement was lost rests.', closed, CLOSED),
+    traceOf('chain-acknowledgement-late', 'The schedule of chain-acknowledgement-lost, and then a sign of life: the resting mapping is sent once more, verified again and acknowledged. Nothing rests, nothing is owed, the head is as before.', closed, [...CLOSED, { wake: 'p+x', of: 'b' }, { fetchMapping: 'p+x', on: 'a1' }]),
+    traceOf('chain-keys-gone-on-one-side', 'Both chained p, x and y; one person has since dropped the keys of p and x. Both opened z and had a hit on y under the earlier version, not yet chained. After the upgrade the pair of y and z is united on both sides. The person without the keys owes nothing over its two old pairs and cannot verify the counterpart\'s mappings over them; those rest when the time passes. One relationship of all four on both sides, and its head is y, the highest of the two tuples a fact stands for, though p and x rank higher.', { tuples: ['p', 'x', 'y', 'z'], rank: ['z', 'y', 'x', 'p'], single: true, ackApart: true, begin: { a: { ...long, gone: ['p', 'x'] }, b: long } }, [
+      { upgrade: 'a' }, { upgrade: 'b' }, { fetchMapping: 'p+x', on: 'a1' }, { fetchMapping: 'x+y', on: 'a1' },
+      { fetchMapping: 'y+z', on: 'a1' }, { fetchMapping: 'y+z', on: 'b1' }, { fetchAck: 'y+z', on: 'a1' }, { fetchAck: 'y+z', on: 'b1' }, { tick: 'b' },
+    ]),
+    traceOf('upgraded-after-the-pause', 'Two people hold two tuples apart; each kept the other\'s probe on the later one. One upgrades and has a hit; its mapping reaches a counterpart that does not understand it, and the time passes: the pair lapses. Then the counterpart upgrades, without a new meeting. Its mapping is the first proof over the pair: it is verified, the lapsed pair comes back and is answered. One relationship on both sides.', { tuples: ['p', 'x'], single: true, ackApart: true, begin: { a: apart, b: apart } }, [
+      { upgrade: 'a' }, { fetchMapping: 'p+x', on: 'b1' }, { tick: 'a' }, { upgrade: 'b' },
+    ]),
+    traceOf('proven-head-carried-over', 'Both chained x onto p; x ranks higher. A third tuple t stands apart. One person lists p as its candidate of t; the other\'s kept probe on t names x, the head, as a probe repeated under the earlier version does. No pair of t is admitted by both. The chained pair proves nothing; once its two mappings are verified and acknowledged it is proven, and at the step that brings the acknowledgement the kept probe hits on the head x: one mapping more is owed and the relationships are as before. Then the answer unites all three. Without the proven head t stays apart.', three(['t', 'p', 'x']), proving, 'noProvenHead'),
+    traceOf('proven-head-carried-over-other-rank', 'The schedule of proven-head-carried-over with p ranking above x. Once the chained pair has a fact, the head is p: x, which the one probe names, is no head and gives no hit. The other person\'s kept probe names p, its head now, and the proven pair joins it to its candidate x: the hit is on the other side. One relationship of all three.', three(['t', 'x', 'p']), proving, 'noProvenHead'),
+    traceOf('two-grown-relationships', 'Four tuples, all open before anything is united. The two older ones are united and the two newer ones, on both sides: two relationships of two tuples each. Then one mapping that joins them is verified, first by one person. One relationship of all four on both sides, the head the tuple of the highest rank.', { tuples: ['t1', 't2', 't3', 't4'], single: true }, [...GROWN, { fetchMapping: 't1+t4', on: 'a1' }, { fetchMapping: 't1+t4', on: 'b1' }]),
+    traceOf('crossed-before-the-upgrade', 'Under the earlier version the two people opened two tuples in opposite order; it did not admit the pair, and no probe is kept. Each upgrade sends the probe of the tuple that was opened with a candidate once more. Read by the rule, it hits: one relationship. Without the new probe nothing happens and it stays two relationships on both sides.', { tuples: ['x', 'y'], single: true, begin: { a: { chains: [['x'], ['y']], candidates: { x: [], y: ['x'] } }, b: { chains: [['x'], ['y']], candidates: { x: ['y'], y: [] } } } }, [{ upgrade: 'a' }, { upgrade: 'b' }], 'noReprobe'),
   ]
 }
