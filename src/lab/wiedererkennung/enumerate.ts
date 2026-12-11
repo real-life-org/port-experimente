@@ -81,7 +81,9 @@ export type CarriedOutcome = {
   atRest: Record<string, number>
   revived: Record<string, number>
   problems: string[]
-  /** a shortest schedule to each end at rest, for the ends worth a trace */
+  /** for each end, a whole schedule that comes to it from the start: a shortest one to a state, then the deliveries that
+   *  bring that state to rest, and for an end under `revived: ` also the signs of life and the deliveries after them.
+   *  Replayed from the start with nothing added, it gives the end it is filed under (`endOf`). */
   first: Record<string, Event[]>
 }
 
@@ -92,6 +94,16 @@ export type CarriedOutcome = {
  *  (their relationships, heads, what rests, what lapsed, what is still owed). What must hold is checked at the second
  *  description, where no sign of life is missing: the same relationships and the same heads where both hold the keys of
  *  every tuple, and nothing owed that the counterpart could verify. */
+/** What the two people hold in `s`, in the words the ends of `walkCarried` are named by. */
+export function endOf (setup: Setup, s: State): string {
+  const r = rule(setup)
+  const side = (p: Person): string => {
+    const d = s.devices[`${p}1`], me = s.people[p]
+    return `${groupsOf(d).map((g) => g.join('')).join(' ')} head ${r.heads(d, me.acknowledged).join(' ')}${me.dormant.length ? ` rests ${me.dormant.join(' ')}` : ''}${me.lapsed.length ? ` lapsed ${me.lapsed.join(' ')}` : ''}${r.outstanding(s, p).length ? ` owes ${r.outstanding(s, p).join(' ')}` : ''}`
+  }
+  return `a: ${side('a')} | b: ${side('b')}`
+}
+
 export function walkCarried (setup: Setup, budget: Budget = { ticks: 1, drops: 1, wakes: 1 }): CarriedOutcome {
   const r = rule(setup), people: Person[] = ['a', 'b']
   type Used = Record<Person, Budget>
@@ -111,21 +123,25 @@ export function walkCarried (setup: Setup, budget: Budget = { ticks: 1, drops: 1
       if (n.used[p].wakes < budget.wakes) for (const x of [...n.s.people[p].dormant, ...n.s.people[p].lapsed]) yield { e: { wake: x, of: p }, used: spend(n.used, p, 'wakes') }
     }
   }
-  const side = (s: State, p: Person): string => {
-    const d = s.devices[`${p}1`], me = s.people[p]
-    return `${groupsOf(d).map((g) => g.join('')).join(' ')} head ${r.heads(d, me.acknowledged).join(' ')}${me.dormant.length ? ` rests ${me.dormant.join(' ')}` : ''}${me.lapsed.length ? ` lapsed ${me.lapsed.join(' ')}` : ''}${r.outstanding(s, p).length ? ` owes ${r.outstanding(s, p).join(' ')}` : ''}`
-  }
-  const describe = (s: State): string => `a: ${side(s, 'a')} | b: ${side(s, 'b')}`
+  const describe = (s: State): string => endOf(setup, s)
   /** every resting mapping woken and everything delivered, until a round moves nothing */
-  const revive = (s: State): State => {
-    let cur = r.settle(s).state
+  const revive = (s: State): { state: State, events: Event[] } => {
+    const events: Event[] = []
+    let cur = s
     for (let round = 0; round < 8; round++) {
       const before = keyOf(cur)
-      for (const p of people) for (const x of [...cur.people[p].dormant, ...cur.people[p].lapsed]) if (r.possible(cur, { wake: x, of: p })) cur = r.settle(r.apply(cur, { wake: x, of: p }).state).state
-      if (keyOf(cur) === before) return cur
+      for (const p of people) {
+        for (const x of [...cur.people[p].dormant, ...cur.people[p].lapsed]) {
+          const wake: Event = { wake: x, of: p }
+          if (!r.possible(cur, wake)) continue
+          const rest = r.settle(r.apply(cur, wake).state)
+          cur = rest.state; events.push(wake, ...rest.events)
+        }
+      }
+      if (keyOf(cur) === before) return { state: cur, events }
     }
     problems.add('signs of life keep moving something after eight rounds')
-    return cur
+    return { state: cur, events }
   }
   const wholeKeys = (s: State): boolean => people.every((p) => s.devices[`${p}1`].gone.length === 0)
   for (let i = 0; i < todo.length; i++) {
@@ -140,11 +156,11 @@ export function walkCarried (setup: Setup, budget: Budget = { ticks: 1, drops: 1
     // in every state reached: only a pair that rests can have a sending permitted by a sign of life
     for (const p of people) if (n.s.people[p].awake.some((x) => !n.s.people[p].dormant.includes(x) && !n.s.people[p].lapsed.includes(x))) problems.add('a pair that does not rest has a sending permitted by a sign of life')
     if (people.some((p) => n.s.people[p].old)) continue
-    const rest = r.settle(n.s).state, label = describe(rest)
-    if (!(label in atRest)) shortest[label] = scheduleOf(k)
+    const settled = r.settle(n.s), rest = settled.state, label = describe(rest)
+    if (!(label in atRest)) shortest[label] = [...scheduleOf(k), ...settled.events]
     atRest[label] = (atRest[label] ?? 0) + 1
-    const end = revive(rest), endLabel = describe(end)
-    if (!(endLabel in revived)) shortest[`revived: ${endLabel}`] = scheduleOf(k)
+    const woken = revive(rest), end = woken.state, endLabel = describe(end)
+    if (!(endLabel in revived)) shortest[`revived: ${endLabel}`] = [...scheduleOf(k), ...settled.events, ...woken.events]
     revived[endLabel] = (revived[endLabel] ?? 0) + 1
     // every join both candidate relations hold is there, whatever was lost on the way, where both hold all keys
     const joins = (g: string[][], want: string[][]): boolean => want.every((w) => g.some((x) => w.every((t) => x.includes(t))))

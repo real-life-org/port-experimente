@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
-import { draw, walk, walkCarried } from '../src/lab/wiedererkennung/enumerate'
-import type { Setup, Side } from '../src/lab/wiedererkennung/rule'
+import { draw, endOf, walk, walkCarried } from '../src/lab/wiedererkennung/enumerate'
+import { rule, start, type Setup, type Side } from '../src/lab/wiedererkennung/rule'
 
 // Every schedule of two people with two devices each and two tuples
 // (src/lab/wiedererkennung/enumerate.ts, over the rule in rule.ts). A check
@@ -104,3 +104,33 @@ test('carried over, two apart with the probes kept, two ticks and two signs of l
   expect(o.problems).toEqual([])
   expect(Object.keys(o.revived)).toEqual(['a: px head x | b: px head x'])
 }, 240_000)
+
+// The schedule the walk files under an end is the whole way there: replayed from the start, step by step and with
+// nothing added, it gives that end, and every step of it has an effect. For every end of every start above.
+test.each([
+  ['both chained', carried(['p', 'x'], CHAIN, CHAIN, ['x', 'p'])],
+  ['one chained, one apart', carried(['p', 'x'], CHAIN, APART, ['x', 'p'])],
+  ['apart, probes kept', carried(['p', 'x'], APART, APART)],
+  ['apart, none kept', carried(['p', 'x'], BARE, BARE)],
+  ['keys gone on one side', carried(['p', 'x', 'y', 'z'], { ...LONG, gone: ['p', 'x'] }, LONG, ['z', 'y', 'x', 'p'])],
+] as const)('carried over, %s: the schedule filed under each end replays to that end', (_name, setup) => {
+  const o = walkCarried(setup as Setup), r = rule(setup as Setup)
+  expect(Object.keys(o.first).sort()).toEqual([...Object.keys(o.atRest), ...Object.keys(o.revived).map((l) => `revived: ${l}`)].sort())
+  for (const [label, schedule] of Object.entries(o.first)) {
+    let s = start(setup as Setup)
+    for (const e of schedule) { expect(r.possible(s, e)).toBe(true); const n = r.apply(s, e); expect([label, e, n.effect]).toEqual([label, e, true]); s = n.state }
+    expect(endOf(setup as Setup, s)).toBe(label.replace(/^revived: /, ''))
+  }
+}, 240_000)
+
+// The case the review named: the end with head p on both sides is not reached by the two upgrades alone.
+test('carried over, both chained: the schedule to the end with one head holds the deliveries, not the upgrades alone', () => {
+  const setup = carried(['p', 'x'], CHAIN, CHAIN, ['x', 'p']), o = walkCarried(setup), r = rule(setup)
+  const schedule = o.first['a: px head p | b: px head p'] as NonNullable<typeof o.first[string]>
+  expect(schedule.slice(0, 2)).toEqual([{ upgrade: 'a' }, { upgrade: 'b' }])
+  expect(schedule.filter((e) => 'fetchMapping' in e).length).toBe(2)
+  expect(schedule.filter((e) => 'fetchAck' in e).length).toBe(2)
+  let s = start(setup)
+  for (const e of schedule.slice(0, 2)) s = r.apply(s, e).state
+  expect(endOf(setup, s)).toBe('a: px head x owes p+x | b: px head x owes p+x')
+})
