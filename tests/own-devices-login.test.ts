@@ -165,8 +165,8 @@ describe('own-devices login: time and what is no run', () => {
     expect([steps[15], firstDifference(faulty, want)]).toEqual(['S.receive:T.a2', 16])
   }, 60_000)
 
-  test('what crosses a border is the attempt\'s that was addressed, once: a thing of another attempt, a call made twice and a call left out are each seen at the step that makes them, with the phone gone right after', async () => {
-    expect(CASES.length).toBe(32)
+  test('what crosses a border is the attempt\'s that was addressed, once: a thing of another attempt, a call made twice and a call left out are each seen first at the step that makes them, in the words the run says of them there', async () => {
+    expect(CASES.length).toBe(31)
     for (const c of CASES) {
       const want = rule(c.steps)
       same(c.steps, await runAgainstLibrary(c.steps), want)

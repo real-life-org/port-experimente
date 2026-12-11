@@ -429,7 +429,7 @@ too. A browser that is there can start another attempt.
   the arguments and the result of that very call, not from what the run
   meant to hand over) and from the device's own lists. It names every
   thing by the attempt it belongs to, found from the thing. The two lists
-  are compared at every step of every run. Thirty-two faults of this kind
+  are compared at every step of every run. Thirty-one cases of this kind
   (a thing of another attempt, a call made twice, a call left out) are one
   test: each differs first at the step that makes it, also where the
   outcome and everything seen afterwards are the same, and each with the
@@ -438,7 +438,7 @@ too. A browser that is there can start another attempt.
   transport, at the start, the open (also after a restart), the
   confirmation, the answer, the reply, the code, the entries and the key
   change (`tests/own-devices-login-swaps.ts`). What is shown is those
-  thirty-two; for other faults of the kind the comparison is the same and
+  thirty-one; for other faults of the kind the comparison is the same and
   nothing more is claimed. What it does not reach: what the library does
   inside a call; a hint changed while an entry is learned, where the
   identifier stays the same (the entry is seen with its identifier, not
