@@ -87,8 +87,13 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to phone (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": []
       },
       "alone": {
         "same": [],
@@ -101,8 +106,13 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "laptop to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": []
       },
       "both": {
         "same": [
@@ -116,8 +126,15 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": []
       },
       "both-L": {
         "same": [
@@ -131,8 +148,15 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": []
       },
       "pick-T": {
         "same": [
@@ -146,8 +170,14 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": []
       },
       "pick-L": {
         "same": [
@@ -161,8 +191,14 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": []
       }
     },
     "friend": {
@@ -282,8 +318,31 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to phone (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "message/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          }
+        ]
       },
       "alone": {
         "same": [],
@@ -297,8 +356,31 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "laptop to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "message/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          }
+        ]
       },
       "both": {
         "same": [
@@ -317,8 +399,35 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "laptop to friend (unique)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "message/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop",
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          }
+        ]
       },
       "both-L": {
         "same": [
@@ -337,8 +446,35 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)",
+          "phone to friend (unique)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "message/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop",
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          }
+        ]
       },
       "pick-T": {
         "same": [
@@ -353,8 +489,32 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "message/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          }
+        ]
       },
       "pick-L": {
         "same": [
@@ -372,8 +532,32 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "message/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          }
+        ]
       }
     },
     "friend": {
@@ -497,8 +681,48 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to phone (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "anchor-mapping/0.3",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "star/0.2",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          }
+        ]
       },
       "alone": {
         "same": [],
@@ -514,8 +738,48 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "laptop to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "anchor-mapping/0.3",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "star/0.2",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          }
+        ]
       },
       "both": {
         "same": [
@@ -547,8 +811,67 @@
           "day 4: laptop star/0.2",
           "day 5: laptop star/0.2"
         ],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "laptop to friend (unique)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "anchor-mapping/0.3",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop",
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "star/0.2",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "submitted"
+            },
+            "takers": [],
+            "refusers": [
+              "friend"
+            ],
+            "confirmed": [],
+            "again": 5
+          },
+          {
+            "kind": "star/0.2",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          }
+        ]
       },
       "both-L": {
         "same": [
@@ -580,8 +903,67 @@
           "day 4: phone star/0.2",
           "day 5: phone star/0.2"
         ],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)",
+          "phone to friend (unique)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "anchor-mapping/0.3",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop",
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "star/0.2",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "star/0.2",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "submitted"
+            },
+            "takers": [],
+            "refusers": [
+              "friend"
+            ],
+            "confirmed": [],
+            "again": 5
+          }
+        ]
       },
       "pick-T": {
         "same": [
@@ -597,8 +979,49 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "anchor-mapping/0.3",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "star/0.2",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          }
+        ]
       },
       "pick-L": {
         "same": [
@@ -618,8 +1041,49 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "anchor-mapping/0.3",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "star/0.2",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          }
+        ]
       }
     },
     "friend": {
@@ -742,8 +1206,31 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to phone (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "profile/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          }
+        ]
       },
       "alone": {
         "same": [],
@@ -757,8 +1244,31 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "laptop to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "profile/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          }
+        ]
       },
       "both": {
         "same": [
@@ -777,8 +1287,35 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "laptop to friend (unique)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "profile/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop",
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          }
+        ]
       },
       "both-L": {
         "same": [
@@ -797,8 +1334,35 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)",
+          "phone to friend (unique)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "profile/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop",
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          }
+        ]
       },
       "pick-T": {
         "same": [
@@ -813,8 +1377,32 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "profile/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          }
+        ]
       },
       "pick-L": {
         "same": [
@@ -832,8 +1420,32 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "profile/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          }
+        ]
       }
     },
     "friend": {
@@ -960,8 +1572,167 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to phone (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-accept/0.2",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-invite/0.2",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-prelude-reply/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-prelude-request/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-access-page/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-access-sync/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-membership-welcome/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          }
+        ]
       },
       "alone": {
         "same": [],
@@ -983,8 +1754,167 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "laptop to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-accept/0.2",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-invite/0.2",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-prelude-reply/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-prelude-request/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-access-page/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-access-sync/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-membership-welcome/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          }
+        ]
       },
       "both": {
         "same": [
@@ -1021,8 +1951,192 @@
           "day 4: laptop membership-prelude-reply/0.1",
           "day 5: laptop membership-prelude-reply/0.1"
         ],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "laptop to friend (unique)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop",
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-accept/0.2",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-invite/0.2",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop",
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-prelude-reply/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "submitted"
+            },
+            "takers": [],
+            "refusers": [
+              "friend"
+            ],
+            "confirmed": [],
+            "again": 5
+          },
+          {
+            "kind": "membership-prelude-reply/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-prelude-request/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop",
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-access-page/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [
+              "laptop"
+            ],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-access-sync/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-membership-welcome/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [
+              "laptop"
+            ],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          }
+        ]
       },
       "both-L": {
         "same": [
@@ -1060,8 +2174,192 @@
           "day 4: phone membership-prelude-reply/0.1",
           "day 5: phone membership-prelude-reply/0.1"
         ],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)",
+          "phone to friend (unique)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop",
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-accept/0.2",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-invite/0.2",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop",
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-prelude-reply/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-prelude-reply/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "submitted"
+            },
+            "takers": [],
+            "refusers": [
+              "friend"
+            ],
+            "confirmed": [],
+            "again": 5
+          },
+          {
+            "kind": "membership-prelude-request/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop",
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-access-page/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [
+              "laptop"
+            ],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-access-sync/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-membership-welcome/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [
+              "laptop"
+            ],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          }
+        ]
       },
       "pick-T": {
         "same": [
@@ -1080,8 +2378,168 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-accept/0.2",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-invite/0.2",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-prelude-reply/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-prelude-request/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-access-page/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-access-sync/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-membership-welcome/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          }
+        ]
       },
       "pick-L": {
         "same": [
@@ -1107,8 +2565,168 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-accept/0.2",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-invite/0.2",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-prelude-reply/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-prelude-request/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-access-page/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-access-sync/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-membership-welcome/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          }
+        ]
       }
     },
     "friend": {
@@ -1234,8 +2852,48 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to phone (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "x-access-page/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-access-sync/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          }
+        ]
       },
       "alone": {
         "same": [],
@@ -1251,8 +2909,48 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "laptop to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "x-access-page/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-access-sync/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          }
+        ]
       },
       "both": {
         "same": [
@@ -1284,8 +2982,67 @@
           "day 4: laptop x-access-page/0.1",
           "day 5: laptop x-access-page/0.1"
         ],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "laptop to friend (unique)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "x-access-page/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "submitted"
+            },
+            "takers": [],
+            "refusers": [
+              "friend"
+            ],
+            "confirmed": [],
+            "again": 5
+          },
+          {
+            "kind": "x-access-page/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-access-sync/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop",
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          }
+        ]
       },
       "both-L": {
         "same": [
@@ -1317,8 +3074,67 @@
           "day 4: phone x-access-page/0.1",
           "day 5: phone x-access-page/0.1"
         ],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)",
+          "phone to friend (unique)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "x-access-page/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-access-page/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "submitted"
+            },
+            "takers": [],
+            "refusers": [
+              "friend"
+            ],
+            "confirmed": [],
+            "again": 5
+          },
+          {
+            "kind": "x-access-sync/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop",
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          }
+        ]
       },
       "pick-T": {
         "same": [
@@ -1334,8 +3150,49 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "x-access-page/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-access-sync/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          }
+        ]
       },
       "pick-L": {
         "same": [
@@ -1355,8 +3212,49 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "x-access-page/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-access-sync/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          }
+        ]
       }
     },
     "friend": {
@@ -1476,8 +3374,31 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to phone (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "message/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          }
+        ]
       },
       "alone": {
         "same": [],
@@ -1492,8 +3413,31 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "laptop to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "message/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          }
+        ]
       },
       "both": {
         "same": [
@@ -1510,8 +3454,33 @@
           "laptop delivery-ack/0.1"
         ],
         "repeated": [],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "message/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          }
+        ]
       },
       "both-L": {
         "same": [
@@ -1528,8 +3497,33 @@
           "laptop delivery-ack/0.1"
         ],
         "repeated": [],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "message/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          }
+        ]
       },
       "pick-T": {
         "same": [
@@ -1544,8 +3538,32 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "message/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          }
+        ]
       },
       "pick-L": {
         "same": [
@@ -1562,8 +3580,32 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "message/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          }
+        ]
       }
     },
     "friend": {
@@ -1683,8 +3725,31 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to phone (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "message/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          }
+        ]
       },
       "alone": {
         "same": [],
@@ -1699,8 +3764,31 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "laptop to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "message/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          }
+        ]
       },
       "both": {
         "same": [
@@ -1715,8 +3803,35 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "message/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "laptop": "delivered",
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop",
+              "friend to phone"
+            ],
+            "again": 0
+          }
+        ]
       },
       "both-L": {
         "same": [
@@ -1731,8 +3846,35 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "message/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "laptop": "delivered",
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop",
+              "friend to phone"
+            ],
+            "again": 0
+          }
+        ]
       },
       "pick-T": {
         "same": [
@@ -1755,8 +3897,34 @@
           "day 4: laptop message/0.1",
           "day 5: laptop message/0.1"
         ],
+        "idle": [
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "message/0.1",
+            "senders": [
+              "laptop",
+              "phone"
+            ],
+            "held": {
+              "laptop": "submitted",
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 5
+          }
+        ]
       },
       "pick-L": {
         "same": [
@@ -1778,8 +3946,33 @@
           "day 4: phone message/0.1",
           "day 5: phone message/0.1"
         ],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "message/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "laptop": "delivered",
+              "phone": "submitted"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 5
+          }
+        ]
       }
     },
     "friend": {
@@ -1899,8 +4092,13 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to phone (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": []
       },
       "alone": {
         "same": [],
@@ -1914,8 +4112,31 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "laptop to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "message/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          }
+        ]
       },
       "both": {
         "same": [
@@ -1930,8 +4151,15 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": []
       },
       "both-L": {
         "same": [
@@ -1946,8 +4174,15 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": []
       },
       "pick-T": {
         "same": [
@@ -1962,8 +4197,14 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": []
       },
       "pick-L": {
         "same": [
@@ -1978,8 +4219,14 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": []
       }
     },
     "friend": {
@@ -2100,8 +4347,48 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to phone (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "anchor-mapping/0.3",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "star/0.2",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          }
+        ]
       },
       "alone": {
         "same": [],
@@ -2117,8 +4404,48 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "laptop to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "anchor-mapping/0.3",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "star/0.2",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          }
+        ]
       },
       "both": {
         "same": [
@@ -2150,8 +4477,67 @@
           "day 4: laptop anchor-mapping/0.3",
           "day 5: laptop anchor-mapping/0.3"
         ],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "laptop to friend (unique)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "anchor-mapping/0.3",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "submitted"
+            },
+            "takers": [],
+            "refusers": [
+              "friend"
+            ],
+            "confirmed": [],
+            "again": 5
+          },
+          {
+            "kind": "anchor-mapping/0.3",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "star/0.2",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop",
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          }
+        ]
       },
       "both-L": {
         "same": [
@@ -2183,8 +4569,67 @@
           "day 4: phone anchor-mapping/0.3",
           "day 5: phone anchor-mapping/0.3"
         ],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)",
+          "phone to friend (unique)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "anchor-mapping/0.3",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "anchor-mapping/0.3",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "submitted"
+            },
+            "takers": [],
+            "refusers": [
+              "friend"
+            ],
+            "confirmed": [],
+            "again": 5
+          },
+          {
+            "kind": "star/0.2",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop",
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          }
+        ]
       },
       "pick-T": {
         "same": [
@@ -2211,8 +4656,64 @@
           "day 4: laptop anchor-mapping/0.3",
           "day 5: laptop anchor-mapping/0.3"
         ],
+        "idle": [
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "anchor-mapping/0.3",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "submitted"
+            },
+            "takers": [],
+            "refusers": [
+              "friend"
+            ],
+            "confirmed": [],
+            "again": 5
+          },
+          {
+            "kind": "anchor-mapping/0.3",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "star/0.2",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          }
+        ]
       },
       "pick-L": {
         "same": [
@@ -2241,8 +4742,64 @@
           "day 4: phone anchor-mapping/0.3",
           "day 5: phone anchor-mapping/0.3"
         ],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "anchor-mapping/0.3",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "anchor-mapping/0.3",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "submitted"
+            },
+            "takers": [],
+            "refusers": [
+              "friend"
+            ],
+            "confirmed": [],
+            "again": 5
+          },
+          {
+            "kind": "star/0.2",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          }
+        ]
       }
     },
     "friend": {
@@ -2363,8 +4920,48 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to phone (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "anchor-mapping/0.3",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "star/0.2",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          }
+        ]
       },
       "alone": {
         "same": [],
@@ -2380,8 +4977,48 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "laptop to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "anchor-mapping/0.3",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "star/0.2",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          }
+        ]
       },
       "both": {
         "same": [
@@ -2413,8 +5050,67 @@
           "day 4: laptop anchor-mapping/0.3",
           "day 5: laptop anchor-mapping/0.3"
         ],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "laptop to friend (unique)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "anchor-mapping/0.3",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "submitted"
+            },
+            "takers": [],
+            "refusers": [
+              "friend"
+            ],
+            "confirmed": [],
+            "again": 5
+          },
+          {
+            "kind": "anchor-mapping/0.3",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "star/0.2",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop",
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          }
+        ]
       },
       "both-L": {
         "same": [
@@ -2446,8 +5142,67 @@
           "day 4: phone anchor-mapping/0.3",
           "day 5: phone anchor-mapping/0.3"
         ],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)",
+          "phone to friend (unique)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "anchor-mapping/0.3",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "anchor-mapping/0.3",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "submitted"
+            },
+            "takers": [],
+            "refusers": [
+              "friend"
+            ],
+            "confirmed": [],
+            "again": 5
+          },
+          {
+            "kind": "star/0.2",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop",
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          }
+        ]
       },
       "pick-T": {
         "same": [
@@ -2474,8 +5229,64 @@
           "day 4: laptop anchor-mapping/0.3",
           "day 5: laptop anchor-mapping/0.3"
         ],
+        "idle": [
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "anchor-mapping/0.3",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "submitted"
+            },
+            "takers": [],
+            "refusers": [
+              "friend"
+            ],
+            "confirmed": [],
+            "again": 5
+          },
+          {
+            "kind": "anchor-mapping/0.3",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "star/0.2",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          }
+        ]
       },
       "pick-L": {
         "same": [
@@ -2504,8 +5315,64 @@
           "day 4: phone anchor-mapping/0.3",
           "day 5: phone anchor-mapping/0.3"
         ],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "anchor-mapping/0.3",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "anchor-mapping/0.3",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "submitted"
+            },
+            "takers": [],
+            "refusers": [
+              "friend"
+            ],
+            "confirmed": [],
+            "again": 5
+          },
+          {
+            "kind": "star/0.2",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          }
+        ]
       }
     },
     "friend": {
@@ -2625,8 +5492,31 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to phone (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "profile/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          }
+        ]
       },
       "alone": {
         "same": [],
@@ -2641,8 +5531,31 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "laptop to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "profile/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          }
+        ]
       },
       "both": {
         "same": [
@@ -2663,8 +5576,50 @@
           "phone delivery-ack/0.1"
         ],
         "repeated": [],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "profile/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "profile/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          }
+        ]
       },
       "both-L": {
         "same": [
@@ -2685,8 +5640,50 @@
           "phone delivery-ack/0.1"
         ],
         "repeated": [],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "profile/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "profile/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          }
+        ]
       },
       "pick-T": {
         "same": [
@@ -2713,8 +5710,47 @@
           "day 4: laptop profile/0.1",
           "day 5: laptop profile/0.1"
         ],
+        "idle": [
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "profile/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "submitted"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [],
+            "again": 5
+          },
+          {
+            "kind": "profile/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          }
+        ]
       },
       "pick-L": {
         "same": [
@@ -2741,8 +5777,47 @@
           "day 4: phone profile/0.1",
           "day 5: phone profile/0.1"
         ],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "profile/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "profile/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "submitted"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [],
+            "again": 5
+          }
+        ]
       }
     },
     "friend": {
@@ -2867,8 +5942,167 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to phone (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-accept/0.2",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-invite/0.2",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-prelude-reply/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-prelude-request/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-access-page/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-access-sync/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-membership-welcome/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          }
+        ]
       },
       "alone": {
         "same": [],
@@ -2892,8 +6126,167 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "laptop to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-accept/0.2",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-invite/0.2",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-prelude-reply/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-prelude-request/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-access-page/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-access-sync/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-membership-welcome/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          }
+        ]
       },
       "both": {
         "same": [
@@ -2937,8 +6330,246 @@
           "day 4: laptop group-star/0.1",
           "day 5: laptop group-star/0.1"
         ],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "laptop to friend (unique)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop",
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "submitted"
+            },
+            "takers": [],
+            "refusers": [
+              "friend"
+            ],
+            "confirmed": [],
+            "again": 5
+          },
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-accept/0.2",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [
+              "phone"
+            ],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-accept/0.2",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [
+              "laptop"
+            ],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-invite/0.2",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-invite/0.2",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-prelude-reply/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop",
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-prelude-request/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "laptop": "delivered",
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop",
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-access-page/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-access-sync/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [
+              "laptop"
+            ],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-membership-welcome/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-membership-welcome/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          }
+        ]
       },
       "both-L": {
         "same": [
@@ -2982,8 +6613,246 @@
           "day 4: phone group-star/0.1",
           "day 5: phone group-star/0.1"
         ],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)",
+          "phone to friend (unique)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop",
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "submitted"
+            },
+            "takers": [],
+            "refusers": [
+              "friend"
+            ],
+            "confirmed": [],
+            "again": 5
+          },
+          {
+            "kind": "membership-accept/0.2",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [
+              "phone"
+            ],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-accept/0.2",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [
+              "laptop"
+            ],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-invite/0.2",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-invite/0.2",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-prelude-reply/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop",
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-prelude-request/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "laptop": "delivered",
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop",
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-access-page/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-access-sync/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [
+              "laptop"
+            ],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-membership-welcome/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-membership-welcome/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          }
+        ]
       },
       "pick-T": {
         "same": [
@@ -3021,8 +6890,185 @@
           "day 5: laptop group-star/0.1",
           "day 5: laptop membership-prelude-request/0.1"
         ],
+        "idle": [
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "submitted"
+            },
+            "takers": [],
+            "refusers": [
+              "friend"
+            ],
+            "confirmed": [],
+            "again": 5
+          },
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-accept/0.2",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-invite/0.2",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-prelude-reply/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-prelude-request/0.1",
+            "senders": [
+              "laptop",
+              "phone"
+            ],
+            "held": {
+              "laptop": "submitted",
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 5
+          },
+          {
+            "kind": "x-access-page/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-access-sync/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-membership-welcome/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          }
+        ]
       },
       "pick-L": {
         "same": [
@@ -3064,8 +7110,184 @@
           "day 5: phone group-star/0.1",
           "day 5: phone membership-prelude-request/0.1"
         ],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "submitted"
+            },
+            "takers": [],
+            "refusers": [
+              "friend"
+            ],
+            "confirmed": [],
+            "again": 5
+          },
+          {
+            "kind": "membership-accept/0.2",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-invite/0.2",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-prelude-reply/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-prelude-request/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "laptop": "delivered",
+              "phone": "submitted"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 5
+          },
+          {
+            "kind": "x-access-page/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-access-sync/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-membership-welcome/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          }
+        ]
       }
     },
     "friend": {
@@ -3191,8 +7413,99 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to phone (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-accept/0.2",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-access-page/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-access-sync/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-membership-welcome/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          }
+        ]
       },
       "alone": {
         "same": [],
@@ -3212,8 +7525,99 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "laptop to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-accept/0.2",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-access-page/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-access-sync/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-membership-welcome/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          }
+        ]
       },
       "both": {
         "same": [
@@ -3235,8 +7639,105 @@
           "laptop x-membership-welcome/0.1"
         ],
         "repeated": [],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-accept/0.2",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-access-page/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [
+              "laptop"
+            ],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-access-sync/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-membership-welcome/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [
+              "laptop"
+            ],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          }
+        ]
       },
       "both-L": {
         "same": [
@@ -3258,8 +7759,105 @@
           "laptop x-membership-welcome/0.1"
         ],
         "repeated": [],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-accept/0.2",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-access-page/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [
+              "laptop"
+            ],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-access-sync/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-membership-welcome/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [
+              "laptop"
+            ],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          }
+        ]
       },
       "pick-T": {
         "same": [
@@ -3277,8 +7875,100 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-accept/0.2",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-access-page/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-access-sync/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-membership-welcome/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          }
+        ]
       },
       "pick-L": {
         "same": [
@@ -3302,8 +7992,100 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "membership-accept/0.2",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-access-page/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-access-sync/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "x-membership-welcome/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          }
+        ]
       }
     },
     "friend": {
@@ -3432,8 +8214,150 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to phone (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "continuity-probe/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "continuity-probe/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "encounter-bundle/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "encounter-credential-delivery/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "star/0.2",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "star/0.2",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          }
+        ]
       },
       "alone": {
         "same": [],
@@ -3455,8 +8379,150 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "laptop to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "continuity-probe/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "continuity-probe/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "encounter-bundle/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "encounter-credential-delivery/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "star/0.2",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "star/0.2",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          }
+        ]
       },
       "both": {
         "same": [],
@@ -3501,8 +8567,219 @@
           "day 5: laptop group-star/0.1",
           "day 5: laptop star/0.2"
         ],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "laptop to friend (unique)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "continuity-probe/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop",
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "continuity-probe/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "continuity-probe/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "submitted"
+            },
+            "takers": [],
+            "refusers": [
+              "friend"
+            ],
+            "confirmed": [],
+            "again": 0
+          },
+          {
+            "kind": "continuity-probe/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "encounter-bundle/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop",
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "encounter-credential-delivery/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop",
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "submitted"
+            },
+            "takers": [],
+            "refusers": [
+              "friend"
+            ],
+            "confirmed": [],
+            "again": 5
+          },
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "star/0.2",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop",
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "star/0.2",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "submitted"
+            },
+            "takers": [],
+            "refusers": [
+              "friend"
+            ],
+            "confirmed": [],
+            "again": 5
+          },
+          {
+            "kind": "star/0.2",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          }
+        ]
       },
       "both-L": {
         "same": [],
@@ -3547,8 +8824,219 @@
           "day 5: phone group-star/0.1",
           "day 5: phone star/0.2"
         ],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "friend to phone (duplicate-known)",
+          "laptop to friend (duplicate-known)",
+          "phone to friend (duplicate-known)",
+          "phone to friend (unique)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "continuity-probe/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop",
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "continuity-probe/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "continuity-probe/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "continuity-probe/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "submitted"
+            },
+            "takers": [],
+            "refusers": [
+              "friend"
+            ],
+            "confirmed": [],
+            "again": 0
+          },
+          {
+            "kind": "encounter-bundle/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop",
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "encounter-credential-delivery/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop",
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "submitted"
+            },
+            "takers": [],
+            "refusers": [
+              "friend"
+            ],
+            "confirmed": [],
+            "again": 5
+          },
+          {
+            "kind": "star/0.2",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop",
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "star/0.2",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "star/0.2",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "submitted"
+            },
+            "takers": [],
+            "refusers": [
+              "friend"
+            ],
+            "confirmed": [],
+            "again": 5
+          }
+        ]
       },
       "pick-T": {
         "same": [],
@@ -3564,8 +9052,150 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to phone (duplicate-known)",
+          "phone to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "continuity-probe/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "continuity-probe/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "encounter-bundle/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "encounter-credential-delivery/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "star/0.2",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "phone"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "phone to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "star/0.2",
+            "senders": [
+              "phone"
+            ],
+            "held": {
+              "phone": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to phone"
+            ],
+            "again": 0
+          }
+        ]
       },
       "pick-L": {
         "same": [],
@@ -3587,8 +9217,150 @@
         "conflicts": [],
         "refusedOfFriend": [],
         "repeated": [],
+        "idle": [
+          "friend to laptop (duplicate-known)",
+          "laptop to friend (duplicate-known)"
+        ],
         "lost": [],
-        "unsettled": false
+        "unsettled": false,
+        "documents": [
+          {
+            "kind": "continuity-probe/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "continuity-probe/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "encounter-bundle/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "encounter-credential-delivery/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "group-star/0.1",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "star/0.2",
+            "senders": [
+              "friend"
+            ],
+            "held": {
+              "friend": "delivered"
+            },
+            "takers": [
+              "laptop"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "laptop to friend"
+            ],
+            "again": 0
+          },
+          {
+            "kind": "star/0.2",
+            "senders": [
+              "laptop"
+            ],
+            "held": {
+              "laptop": "delivered"
+            },
+            "takers": [
+              "friend"
+            ],
+            "refusers": [],
+            "confirmed": [
+              "friend to laptop"
+            ],
+            "again": 0
+          }
+        ]
       }
     },
     "friend": {
