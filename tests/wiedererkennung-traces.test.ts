@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
-import { DEVICES, groupsOf, rule, type Event } from '../src/lab/wiedererkennung/rule'
+import { DEVICES, groupsOf, rule, start, type Event } from '../src/lab/wiedererkennung/rule'
 import { build, replay, type Trace } from '../src/lab/wiedererkennung/traces'
 
 const dir = new URL('../src/lab/wiedererkennung/traces/', import.meta.url)
@@ -104,4 +104,58 @@ test('chain-acknowledgement-lost: the same head on both sides while one mapping 
   expect(t.expect.heads).toEqual({ a: ['p'], b: ['p'] })
   expect(t.expect.closed).toEqual({ a: { dormant: [], lapsed: [] }, b: { dormant: ['p+x'], lapsed: [] } })
   expect((t.steps[0] as Trace['steps'][number]).after.heads).toEqual(['x'])
+})
+
+// An acknowledgement alone moves the head where the pair's two tuples are in the relationship already, and at that step.
+test('chain-acknowledged-before-the-answer: both name the same head from the step that brings the acknowledgement', () => {
+  const t = traces.find((x) => x.name === 'chain-acknowledged-before-the-answer') as Trace
+  const at = (i: number): string[] | undefined => (t.steps[i] as Trace['steps'][number]).after.heads
+  expect(t.steps[2]).toMatchObject({ fetchMapping: 'p+x', on: 'b1' })
+  expect(t.steps[3]).toMatchObject({ fetchAck: 'p+x', on: 'a1' })
+  expect([at(1), at(2), at(3)]).toEqual([['x'], ['p'], ['p']])
+  // before the answer: the person whose mapping was acknowledged has not verified the pair
+  const r = rule(t.setup), s = replay(t.setup, t.steps.slice(0, 4) as Event[]).state
+  expect(s.devices.a1.united).toEqual([])
+  expect(r.heads(s.devices.a1, s.people.a.acknowledged)).toEqual(['p'])
+})
+
+// An acknowledgement over a pair whose tuples are in two relationships gives no head: the two stay as they are.
+test('an acknowledgement over two relationships moves no head', () => {
+  const t = traces.find((x) => x.name === 'upgraded-after-the-pause') as Trace, r = rule({ ...t.setup, rank: ['x', 'p'] })
+  let s = start(t.setup)
+  for (const e of [{ upgrade: 'a' }, { upgrade: 'b' }, { fetchMapping: 'p+x', on: 'b1' }, { fetchAck: 'p+x', on: 'a1' }] as Event[]) s = r.apply(s, e).state
+  expect(groupsOf(s.devices.a1)).toEqual([['p'], ['x']])
+  expect(r.heads(s.devices.a1, s.people.a.acknowledged)).toEqual(['p', 'x'])
+})
+
+// A sign of life gives one sending. If the time passes before it is sent, that sending is over and the pair rests.
+test('wake, then the time passes before the mapping is sent: the pair rests again and is not sent', () => {
+  const t = traces.find((x) => x.name === 'chain-acknowledgement-late') as Trace, r = rule(t.setup)
+  const wake = t.steps.findIndex((s) => 'wake' in s)
+  const woken = replay(t.setup, t.steps.slice(0, wake + 1) as Event[]).state
+  expect(r.outstanding(woken, 'b')).toEqual(['p+x'])
+  const ticked = r.apply(woken, { tick: 'b' })
+  expect(ticked.effect).toBe(true)
+  expect([ticked.state.people.b.awake, ticked.state.people.b.dormant, r.outstanding(ticked.state, 'b')]).toEqual([[], ['p+x'], []])
+  expect(r.possible(ticked.state, { tick: 'b' })).toBe(false)
+  expect(r.possible(ticked.state, { fetchMapping: 'p+x', on: 'a1' })).toBe(false)
+  // woken once more, it is sent
+  const again = r.apply(ticked.state, { wake: 'p+x', of: 'b' }).state
+  expect(r.apply(again, { fetchMapping: 'p+x', on: 'a1' }).effect).toBe(true)
+})
+
+// What a step reports as its effect is whether the state changed: at every step of every trace, and for every event
+// possible after it (the ticks, wakes and dropped acknowledgements no trace takes included).
+test('an event reports an effect exactly when it changes the state', () => {
+  for (const t of traces) {
+    const r = rule(t.setup)
+    let s = start(t.setup)
+    const people = ['a', 'b'] as const
+    for (const raw of t.steps) {
+      const more: Event[] = [...r.events(s, true), ...people.flatMap((p): Event[] => [{ tick: p }, { upgrade: p }, ...s.people[p].dormant.map((x): Event => ({ wake: x, of: p })), ...s.people[p].ackWaiting.map((x): Event => ({ dropAck: x, on: `${p}1` }))])]
+      for (const e of more) if (r.possible(s, e)) { const n = r.apply(s, e); expect([t.name, e, n.effect]).toEqual([t.name, e, JSON.stringify(n.state) !== JSON.stringify(s)]) }
+      const e = Object.fromEntries(Object.entries(raw).filter(([k]) => k !== 'effect' && k !== 'after')) as Event
+      s = r.apply(s, e).state
+    }
+  }
 })

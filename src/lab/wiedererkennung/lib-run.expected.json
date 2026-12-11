@@ -1,5 +1,25 @@
 {
   "shared-connect": {
+    "chain-acknowledged-before-the-answer": {
+      "runnable": false,
+      "why": "the trace starts with what an earlier version left or delivers acknowledgements apart; this run has no such step",
+      "notFollowed": [],
+      "afterStep": [],
+      "differsAt": [],
+      "holds": [],
+      "holdsDifferAt": [],
+      "atRest": null,
+      "sameAtRest": false,
+      "contacts": {
+        "a": 0,
+        "b": 0
+      },
+      "expected": {
+        "a": 1,
+        "b": 1
+      },
+      "asExpected": false
+    },
     "chain-acknowledgement-late": {
       "runnable": false,
       "why": "the trace starts with what an earlier version left or delivers acknowledgements apart; this run has no such step",
@@ -5923,6 +5943,26 @@
     }
   },
   "encounter-scan": {
+    "chain-acknowledged-before-the-answer": {
+      "runnable": false,
+      "why": "the trace starts with what an earlier version left or delivers acknowledgements apart; this run has no such step",
+      "notFollowed": [],
+      "afterStep": [],
+      "differsAt": [],
+      "holds": [],
+      "holdsDifferAt": [],
+      "atRest": null,
+      "sameAtRest": false,
+      "contacts": {
+        "a": 0,
+        "b": 0
+      },
+      "expected": {
+        "a": 1,
+        "b": 1
+      },
+      "asExpected": false
+    },
     "chain-acknowledgement-late": {
       "runnable": false,
       "why": "the trace starts with what an earlier version left or delivers acknowledgements apart; this run has no such step",

@@ -74,9 +74,11 @@
 // verified or had its own mapping acknowledged for, one fact being enough;
 // where no pair of it has either fact, the head is the one the chain had.
 // A path that settles a mapping (R8) and a proven head (R10) need both facts.
+// A pair counts for the head only where both its tuples are in the relationship.
 // Time is one step, `tick`: what a person still owes then stops being sent.
 // A pair it verified or carried over rests (`dormant`): a sign of life from
-// the counterpart (`wake`) sends it once more. A pair that only ever had a
+// the counterpart (`wake`) sends it once more, and if the time passes again
+// before it is sent, that sending is over. A pair that only ever had a
 // hit ends (`lapsed`) and comes back once, when the counterpart's mapping
 // over it is verified for the first time.
 
@@ -234,9 +236,12 @@ export function rule (setup: Setup) {
    *  relationship the device verified or its person had acknowledged (`ack`); where none is, the head the chain had.
    *  Without a start carried over every tuple of a relationship of several is such an end. */
   const heads = (d: DeviceState, ack: Pair[] = []): Tuple[] => {
-    const pairs = union(d.united, d.legacy)
+    // a pair of the relationship with a fact: also one that is neither verified here nor chained, when its two tuples are
+    // in the relationship already and the own mapping over it was acknowledged. The counterpart verified it there, so it
+    // counts the same two tuples. A pair whose tuples are in two relationships gives no head by an acknowledgement.
+    const facts = union(d.united, ack)
     return groupsOf(d).map((g) => {
-      const ends = g.filter((t) => !d.gone.includes(t) && pairs.some((p) => tuplesOf(p).includes(t) && tuplesOf(p).every((u) => g.includes(u)) && (d.united.includes(p) || ack.includes(p))))
+      const ends = g.filter((t) => !d.gone.includes(t) && facts.some((p) => tuplesOf(p).includes(t) && tuplesOf(p).every((u) => g.includes(u))))
       return ends.length ? ends.reduce(higher) : g.find((t) => d.fallback.includes(t)) ?? g.reduce(higher)
     }).sort()
   }
@@ -370,7 +375,12 @@ export function rule (setup: Setup) {
     if ('tick' in e) {
       const me = n.people[e.tick], [d1, d2] = both(e.tick)
       const stands = (p: Pair): boolean => [d1, d2].some((d) => n.devices[d].united.includes(p) || n.devices[d].legacy.includes(p))
-      for (const p of outstanding(s, e.tick)) { if (stands(p)) me.dormant = add(me.dormant, p); else me.lapsed = add(me.lapsed, p) }
+      for (const p of outstanding(s, e.tick)) {
+        // a mapping a sign of life woke and that was not sent in time: that one sending is over, the pair rests again
+        if (me.dormant.includes(p)) me.awake = me.awake.filter((x) => x !== p)
+        else if (stands(p)) me.dormant = add(me.dormant, p)
+        else me.lapsed = add(me.lapsed, p)
+      }
       return { state: n, effect: true }
     }
     if ('wake' in e) { n.people[e.of].awake = add(n.people[e.of].awake, e.wake); return { state: n, effect: true } }

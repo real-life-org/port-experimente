@@ -205,10 +205,16 @@ owed or verified over a pair it is in.
 
 R13. **Head.** The head of a relationship is the tuple of the highest rank
 among those that are an end of a pair of the relationship with at least one
-of the two facts. Where no pair of it has a fact, the head is the one the
-chain had. Without a start carried over this is R9.
+of the two facts. A pair counts where both its tuples are in the
+relationship, whether or not this side verified or chained it: an
+acknowledgement over two tuples of one relationship is enough, one over
+tuples of two relationships gives no head. Where no pair of it has a fact,
+the head is the one the chain had. Without a start carried over this is R9.
 *Pinned by:* `traces/chain-acknowledgement-lost.json` (one acknowledgement
 never arrives; both name the same head, and it is not the chain's);
+`traces/chain-acknowledged-before-the-answer.json` (an acknowledgement over
+a pair that was neither verified nor chained here, before the counterpart's
+mapping arrives: both name the same head from that step);
 `traces/chain-keys-gone-on-one-side.json` (the head is not the highest tuple
 of the relationship); `traces/two-grown-relationships.json` (two relationships of two tuples
 joined; the other order, the other person verifying first and over another
@@ -216,12 +222,15 @@ pair, is replayed in `tests/wiedererkennung-traces.test.ts`).
 
 R14. **Time.** When the time has passed, what a person still owes is no
 longer sent. A pair it verified, or one an earlier version chained, rests:
-a sign of life from the counterpart sends its mapping once more. A pair that
+a sign of life from the counterpart sends its mapping once more, and if the
+time passes again before it is sent, that sending is over. A pair that
 only ever had a hit lapses; it comes back once, when the counterpart's
 mapping over it is verified for the first time. An acknowledgement that
 arrives after the time sets its fact.
 *Pinned by:* `traces/chain-acknowledgement-late.json` (rests, woken, sent
-once, acknowledged); `traces/upgraded-after-the-pause.json` (lapsed, and
+once, acknowledged; that a sending the time overtakes is over, the test
+`wake, then the time passes` in `tests/wiedererkennung-traces.test.ts`);
+`traces/upgraded-after-the-pause.json` (lapsed, and
 back at the first proof, without a new meeting).
 
 R10 over a start carried over: a chained pair is no proven pair until both
