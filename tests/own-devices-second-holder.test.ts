@@ -7,14 +7,15 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest'
 import { MODES, measure, type Measured, type Mode } from '../src/lab/own-devices/second-holder'
 
 const FILE = new URL('../src/lab/own-devices/second-holder.expected.json', import.meta.url)
-/** `OWN_DEVICES_WRITE=1` writes the measurement to the stored file, once every statement below held of it; nothing
- *  is compared with the old file then */
+/** `OWN_DEVICES_WRITE=1` writes the measurement to the stored file, once it ran to its end and every statement
+ *  below held of it; nothing is compared with the old file then */
 const writing = process.env.OWN_DEVICES_WRITE === '1'
-let got: Measured = {}, failed = false
+let got: Measured = {}, failed = false, measured = false
 const stored: Measured = writing ? {} : JSON.parse(readFileSync(FILE, 'utf8'))
-beforeAll(async () => { got = await measure() }, 600_000)
+beforeAll(async () => { got = await measure(); measured = true }, 600_000)
 afterEach((ctx) => { if (ctx.task.result?.state === 'fail') failed = true })
-afterAll(() => { if (writing && !failed) writeFileSync(FILE, JSON.stringify(got, null, 2) + '\n') })
+// (only a measurement that ran to its end and of which every statement held replaces the stored one)
+afterAll(() => { if (writing && measured && !failed && Object.keys(got).length > 0) writeFileSync(FILE, JSON.stringify(got, null, 2) + '\n') })
 const all = <T>(f: (name: string, m: Measured[string]) => T[]): T[] => [...new Set(Object.entries(got).flatMap(([name, m]) => f(name, m)))].sort()
 
 describe('a second holder over the same seed', () => {
