@@ -32,6 +32,101 @@
           "value": null,
           "asks": null,
           "active": null,
+          "imports": 0,
+          "device": null
+        },
+        "wire": [],
+        "B": {
+          "delivered": [],
+          "heard": [],
+          "trusted": false
+        },
+        "S": {
+          "accounts": [
+            "k1"
+          ],
+          "sessions": {
+            "T": "k1"
+          }
+        }
+      }
+    },
+    {
+      "step": "T.stop",
+      "outcome": "",
+      "calls": [],
+      "after": {
+        "T": {
+          "shows": {},
+          "values": [],
+          "device": {
+            "ident": "k1",
+            "inbox": [],
+            "lines": [],
+            "mark": null,
+            "unread": 0,
+            "prompts": 0,
+            "entries": [],
+            "open": []
+          }
+        },
+        "E": {
+          "shows": {},
+          "values": []
+        },
+        "L": {
+          "code": null,
+          "value": null,
+          "asks": null,
+          "active": null,
+          "imports": 0,
+          "device": null
+        },
+        "wire": [],
+        "B": {
+          "delivered": [],
+          "heard": [],
+          "trusted": false
+        },
+        "S": {
+          "accounts": [
+            "k1"
+          ],
+          "sessions": {
+            "T": "k1"
+          }
+        }
+      }
+    },
+    {
+      "step": "T.restart",
+      "outcome": "",
+      "calls": [],
+      "after": {
+        "T": {
+          "shows": {},
+          "values": [],
+          "device": {
+            "ident": "k1",
+            "inbox": [],
+            "lines": [],
+            "mark": null,
+            "unread": 0,
+            "prompts": 0,
+            "entries": [],
+            "open": []
+          }
+        },
+        "E": {
+          "shows": {},
+          "values": []
+        },
+        "L": {
+          "code": null,
+          "value": null,
+          "asks": null,
+          "active": null,
+          "imports": 0,
           "device": null
         },
         "wire": [],
@@ -80,6 +175,7 @@
           "value": null,
           "asks": null,
           "active": null,
+          "imports": 0,
           "device": null
         },
         "wire": [],
@@ -130,6 +226,7 @@
           "value": null,
           "asks": null,
           "active": null,
+          "imports": 0,
           "device": null
         },
         "wire": [],
@@ -181,6 +278,7 @@
           "value": "T.c1",
           "asks": null,
           "active": null,
+          "imports": 0,
           "device": null
         },
         "wire": [],
@@ -233,6 +331,7 @@
           "value": "T.c1",
           "asks": null,
           "active": null,
+          "imports": 0,
           "device": null
         },
         "wire": [],
@@ -283,6 +382,7 @@
           "value": "T.c1",
           "asks": null,
           "active": null,
+          "imports": 0,
           "device": null
         },
         "wire": [],
@@ -335,6 +435,7 @@
           "value": "T.c1",
           "asks": null,
           "active": null,
+          "imports": 0,
           "device": null
         },
         "wire": [],
@@ -387,6 +488,7 @@
           "value": "T.c1",
           "asks": null,
           "active": null,
+          "imports": 0,
           "device": null
         },
         "wire": [],
@@ -441,6 +543,7 @@
           "value": "T.c1",
           "asks": null,
           "active": null,
+          "imports": 0,
           "device": null
         },
         "wire": [
@@ -500,6 +603,7 @@
             "of": "T"
           },
           "active": null,
+          "imports": 0,
           "device": null
         },
         "wire": [
@@ -554,6 +658,7 @@
           "value": "T.c1",
           "asks": null,
           "active": "T",
+          "imports": 0,
           "device": null
         },
         "wire": [
@@ -611,6 +716,7 @@
           "value": "T.c1",
           "asks": null,
           "active": "T",
+          "imports": 0,
           "device": null
         },
         "wire": [
@@ -665,6 +771,7 @@
           "value": "T.c1",
           "asks": null,
           "active": "T",
+          "imports": 1,
           "device": {
             "ident": "k1",
             "inbox": [],
@@ -732,6 +839,7 @@
           "value": "T.c1",
           "asks": null,
           "active": "T",
+          "imports": 1,
           "device": {
             "ident": "k1",
             "inbox": [],
@@ -800,6 +908,7 @@
           "value": "T.c1",
           "asks": null,
           "active": "T",
+          "imports": 1,
           "device": {
             "ident": "k1",
             "inbox": [],
@@ -868,6 +977,7 @@
           "value": "T.c1",
           "asks": null,
           "active": "T",
+          "imports": 1,
           "device": {
             "ident": "k1",
             "inbox": [],
@@ -936,6 +1046,7 @@
           "value": "T.c1",
           "asks": null,
           "active": "T",
+          "imports": 1,
           "device": {
             "ident": "k1",
             "inbox": [],
@@ -1010,6 +1121,7 @@
           "value": "T.c1",
           "asks": null,
           "active": "T",
+          "imports": 1,
           "device": {
             "ident": "k1",
             "inbox": [],
@@ -1084,6 +1196,7 @@
           "value": "T.c1",
           "asks": null,
           "active": "T",
+          "imports": 1,
           "device": {
             "ident": "k1",
             "inbox": [],
@@ -1154,6 +1267,7 @@
           "value": "T.c1",
           "asks": null,
           "active": "T",
+          "imports": 1,
           "device": {
             "ident": "k1",
             "inbox": [],

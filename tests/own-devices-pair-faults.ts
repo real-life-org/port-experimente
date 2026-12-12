@@ -108,6 +108,21 @@ export const CASES: Case[] = [
     wrong: (got, want) => got.outcome === 'not-admitted' && got.after.L.device === null && want.outcome === 'started',
   },
   {
+    name: 'the process that runs again finds a log that does not admit its key, and says so', trace: 'ends-and-restarts', at: 'L.restart', nth: 4,
+    tamper: (pw) => { const real = pw.everything; pw.everything = async (D) => { const all = await real(D); return { ...all, log: all.log.filter((e) => e.body.kind !== 'admitted'), applied: all.applied.filter((id) => id !== 'T.admitted') } } },
+    wrong: (got, want) => got.outcome === 'not-admitted' && got.after.L.imports === 0 && got.after.L.device === null && want.outcome === 'started' && want.after.L.imports === 1,
+  },
+  {
+    name: 'a package handed on says it is for another attempt', trace: 'the-code-runs-out', at: 'L.take:T.c3',
+    tamper: (pw) => { pw.L.taker = over(pw.L.taker, { take: (t: Taker) => (s: any, c: any) => t.take({ ...s, to: 'another' }, c) }) },
+    wrong: (got, want) => got.outcome === 'not-for-this-code' && got.calls[0] === 'L is handed the package of ?' && want.calls[0] === 'L is handed the package of T.c3',
+  },
+  {
+    name: 'the start writes the store only when the process runs again', trace: 'start-interrupted', at: 'L.start!',
+    tamper: (pw) => { const inner: any = pw.w.L.inner, commit = inner.commit.bind(inner); let held = true; inner.commit = async (v: any, next: any) => { if (held && next?.register?.community != null) { held = false; return { ok: true, version: v } } return commit(v, next) } },
+    wrong: (got, want) => got.after.L.imports === 0 && want.after.L.imports === 1,
+  },
+  {
     name: 'the phone reads its conversation out of what it packs', trace: 'paired-answers-and-logs-in', at: 'L.start',
     tamper: (pw) => { const real = pw.everything; pw.everything = async (D) => { const all = await real(D); return { ...all, app: { ...all.app, conversation: [] } } } },
     wrong: (got, want) => got.after.L.device!.lines.length === 0 && want.after.L.device!.lines.length === 1,

@@ -56,7 +56,7 @@ export function build (): Trace[] {
     t('start-interrupted', 'The new device\'s process ends in the middle of its start: the holder\'s store is written, the device has not begun. Nothing of it is a device meanwhile. The process that runs again takes the start up before anything else, and does not write the store a second time: what the device took since stays.',
       ['L.show', ...releases(), ...handsOver(), 'L.confirm', 'B.issue:m1', 'L.start!', 'T.accept:m1', 'L.restart', 'L.accept:m1', 'L.stop', 'L.restart', 'L.start', 'L.take', 'L.wake']),
     t('login-noted-after-the-package', 'The phone logged in and its process ended before the entry; then it packed. The laptop holds the identifier with the state and no entry for it: at its own login it writes one. The phone writes its own later. Two entries for one identifier, one account; each device finds the other\'s the same.',
-      ['T.login!', ...PAIRS, 'L.login', 'T.note', 'L.note', 'learn:T>L', 'learn:L>T', 'L.apply', 'T.apply']),
+      ['T.login!', 'T.stop', 'T.restart', ...PAIRS, 'L.login', 'T.note', 'L.note', 'learn:T>L', 'learn:L>T', 'L.apply', 'T.apply']),
     t('first-login-on-both', 'The named rest of the logins, at pairing: the laptop was paired before the phone ever logged in at the service. Each logs in for the first time and writes an identifier: two accounts. After each learned from the other, each keeps its own.',
       [...PAIRS, 'T.login', 'L.login', 'learn:T>L', 'learn:L>T', 'L.apply', 'T.apply']),
   ]

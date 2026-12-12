@@ -207,7 +207,11 @@ What the runs show:
 - **A start that broke off.** The start is two writes: the holder's store,
   then the device. Where the process ends between them, nothing of it is a
   device; the process that runs again takes the start up before anything
-  else, and does not write the store a second time.
+  else and says what came of it. The run counts the writes that make a
+  person's holder of the store: one at the start that broke off, none at
+  the restart, none at a later start. A start can break off only where one
+  is under way: something confirmed that admits the device, and the store
+  not written yet.
 - **A message the phone takes, takes over and reads after it packed**
   reaches the laptop by the log: it learns the three entries, applies them
   and shows what the phone shows.
@@ -310,7 +314,7 @@ to what JSON keeps; what was read not copied; an array with a gap and a
 name let through; the size not asked before the package stands; a greeting
 that lost answered with no code; a later packing replacing the package.
 
-The rule and the runs, `tests/own-devices-pair.test.ts`, fifty-eight tests:
+The rule and the runs, `tests/own-devices-pair.test.ts`, sixty-three tests:
 
 - the sixteen stored runs are the rule's, and the hand-over with the
   library behind it shows the same after every step: the outcome, what
@@ -323,10 +327,15 @@ The rule and the runs, `tests/own-devices-pair.test.ts`, fifty-eight tests:
   eleven messages that do not move it; an acknowledgement right before
   and on the second it is due again, on the phone and on the copy; the
   start that broke off; the findings;
-- twenty-three faults, one at a time, each found at the step named: five
-  of a caller (another phone's first word handed over, the answer lost,
-  the answer to an earlier attempt handed over, the package changed, the
-  report changed) and eighteen of a part (the device asks under another
+- a step is read once (`parse`), and the rule and the run are given what
+  was read: thirty-six texts that look like steps and are none; a run of a
+  thousand million seconds, the longest there is, and one second more;
+- twenty-six faults, one at a time, each found at the step named: six of a
+  caller (another phone's first word handed over, the answer lost, the
+  answer to an earlier attempt handed over, the package changed, a package
+  that says it is for another attempt, the report changed) and twenty of a
+  part (the store written only at the restart; a restart that finds a log
+  that does not admit the device; the device asks under another
   name; asks with another value than it shows; binds to every first word;
   the phone shows a value unbound; releases unbound; a package taken after
   the end; packed again; a device before the yes; the entry admits another

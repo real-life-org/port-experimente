@@ -9,7 +9,7 @@ import { InMemoryStore } from 'rltp-own-devices/testing'
 import { describe, expect, test } from 'vitest'
 import { build, type Trace } from '../src/lab/own-devices/pair-traces'
 import { runAgainstLibrary } from '../src/lab/own-devices/pair-run'
-import { LOCKED, run, seen, take, start } from '../src/lab/own-devices/pair-rule'
+import { LOCKED, LONGEST, parse, run, seen, take, start } from '../src/lab/own-devices/pair-rule'
 import { Device } from '../src/lab/own-devices/device'
 import { CLOSED, OPEN, following, sorted } from '../src/lab/own-devices/follow'
 import { at, met, mk, ok, tick, type Person } from '../src/lab/own-devices/fixture'
@@ -72,7 +72,7 @@ describe('own-devices pairing: what the traces say', () => {
     const first = of('stranger-first')
     expect(['T.bound:c1', 'T.release:c1', 'T.admit:c1', 'T.pack:c1', 'T.send:c1'].map((s) => after(first, s).outcome)).toEqual(['another-phone', 'not-bound', 'not-released', 'not-admitted', 'not-packed'])
     expect([after(first, 'T.send:c1').after.T, after(first, 'L.take:E.c1').after.L]).toMatchObject([{ shows: { c1: 'scanned' }, values: [] }, { asks: { as: 'Eve', of: 'E' }, value: 'E.c1', active: null, device: null }])
-    expect(after(first, 'L.decline').after.L).toEqual({ code: null, value: null, asks: null, active: null, device: null })
+    expect(after(first, 'L.decline').after.L).toEqual({ code: null, value: null, asks: null, active: null, imports: 0, device: null })
     const second = of('stranger-second')
     expect(['E.bound:c1', 'E.release:c1', 'E.admit:c1', 'E.pack:c1', 'E.send:c1', 'E.learn'].map((s) => after(second, s).outcome)).toEqual(['another-phone', 'not-bound', 'not-released', 'not-admitted', 'not-packed', 'refused'])
   })
@@ -123,6 +123,9 @@ describe('own-devices pairing: what the traces say', () => {
     const t = of('start-interrupted')
     // between the store and the device, nothing of it is a device; the restart starts it; what it took after that stays through the next start
     expect([after(t, 'L.start!').after.L.device, after(t, 'L.restart').after.L.device!.inbox, after(t, 'L.accept:m1').outcome, after(t, 'L.start').outcome, after(t, 'L.start').after.L.device!.inbox]).toEqual([null, [], 'unique', 'started', ['m1']])
+    // the store is written from what was confirmed exactly once: at the start that broke off, and by no restart and no later start
+    const i = t.steps.findIndex((s) => s.step === 'L.start!')
+    expect([t.steps[i - 1]!.after.L.imports, t.steps[i]!.after.L.imports, [...new Set(t.steps.slice(i).map((s) => s.after.L.imports))], after(t, 'L.restart').outcome]).toEqual([0, 1, [1], 'started'])
   })
   test('a login noted after the package: two entries for one identifier, one account (a finding)', () => {
     const end = of('login-noted-after-the-package').steps.slice(-1)[0]!.after
@@ -134,10 +137,39 @@ describe('own-devices pairing: what the traces say', () => {
     expect(() => take(s([]), 'T.scan:c1')).toThrow('never shown')
     expect(() => take(s(['L.show', 'T.scan:c1']), 'L.take:T.c1')).toThrow('no package on its way')
     expect(() => take(s([]), 'L.locked:show')).toThrow('does not run as a device')
+    // a start can end in the middle only where one is under way, and once
+    const confirmed = ['L.show', 'T.scan:c1', 'L.hear:T.c1', 'T.bound:c1', 'T.release:c1', 'T.admit:c1', 'T.pack:c1', 'T.send:c1', 'L.take:T.c1', 'L.confirm']
+    expect(() => take(s([]), 'L.start!')).toThrow('no start to end in the middle')
+    expect(() => take(s(confirmed.slice(0, -1)), 'L.start!')).toThrow('no start to end in the middle')
+    expect(() => take(s([...confirmed, 'L.start']), 'L.start!')).toThrow('runs as a device already')
+    expect(() => take(s([...confirmed, 'L.start!', 'L.restart', 'L.stop', 'L.restart']), 'L.start!')).toThrow('runs as a device already')
+    expect(seen(s([...confirmed, 'L.start!'])).L).toMatchObject({ imports: 1, device: null })
     const stranger = ['L.show', 'E.scan:c1', 'L.hear:E.c1', 'E.bound:c1', 'E.release:c1', 'E.admit:c1', 'E.pack:c1', 'E.send:c1', 'L.take:E.c1', 'L.confirm']
     expect(seen(s(stranger)).L.active).toBe('E')
     expect(() => take(s(stranger), 'L.start')).toThrow('not followed')
   })
+})
+
+describe('own-devices pairing: a step is read once', () => {
+  test('what is none of the forms is no step, whatever it looks like: a time with a device before it, a time that is no number, none or too long, an entry on the wrong device, a name that is none', () => {
+    for (const text of ['T.time:bogus', 'T.time', 'L.time:5', 'time:', 'time:0', 'time:-1', 'time:1.5', 'time:1e3', 'time:bogus', 'time:1234567890', ' time', 'time ', 'T.start!', 'E.stop', 'E.wake', 'T.show', 'L.scan:c1', 'L.trust', 'T.locked:show', 'L.locked:receive', 'L.accept!:m1',
+      'B.issue:m0', 'B.issue:1', 'T.scan:c0', 'T.scan:c', 'T.scan', 'T.learn:c1', 'L.take:T', 'L.take:L.c1', 'learn:T>T', 'learn:T>E', 'X.take', 'T.take:m1', '', 'T.', 'T.accept:m1:m2']) {
+      expect(() => parse(text)).toThrow('not a step')
+      expect(() => run([text])).toThrow('not a step')
+    }
+    expect([parse('time'), parse('time:1'), parse('L.take:T.c12'), parse('L.take'), parse('T.learn'), parse('learn:T>L')]).toEqual([
+      { text: 'time', who: '', act: 'time', arg: '', seconds: 61 }, { text: 'time:1', who: '', act: 'time', arg: '', seconds: 1 }, { text: 'L.take:T.c12', who: 'L', act: 'handed', arg: 'c12', from: 'T' },
+      { text: 'L.take', who: 'L', act: 'take', arg: '' }, { text: 'T.learn', who: 'T', act: 'report', arg: '' }, { text: 'learn:T>L', who: 'L', act: 'learn', arg: '', from: 'T' }])
+  })
+  test('a run lasts at most a thousand million seconds: every time in it is a whole number of milliseconds a device can write down, and a step that would pass it is refused before a clock moves', async () => {
+    const long = ['time:999999999', 'L.show', 'T.scan:c1']
+    expect(() => run([...long, 'time'])).toThrow('longer than a run may last')
+    expect(run(['time:999999999', 'time:1']).slice(-1)[0]!.state.t).toBe(LONGEST)
+    // at the far end the code is still one, and the two agree
+    const rule = run(long).slice(1), got = await runAgainstLibrary(long)
+    same(long, got, rule.map((r) => ({ outcome: r.outcome, calls: r.calls, after: seen(r.state) })))
+    expect(got.map((g) => g.outcome)).toEqual(['', 'shown', 'read'])
+  }, 60_000)
 })
 
 describe('own-devices pairing: faults the run has to see', () => {
