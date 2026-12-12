@@ -283,7 +283,8 @@ other. A `time` is 61 seconds; no other length is enumerated.
 
 **A step that breaks off** (`!`) is a process that ended in the middle of
 the step. The device does not run afterwards, and takes its next step
-after it runs again. These are the write boundaries: an envelope taken
+after it runs again. In the run against the library a process that ends
+closes its holder, and whether a device runs is read from there. These are the write boundaries: an envelope taken
 without its entry (`T.accept!`), an entry `taken` or `read` written and not
 applied (`X.take!`, `X.read!`), a login without its entry (`X.login!`), and
 the start between its two writes (`L.start!`). The phone packs before and
@@ -437,7 +438,7 @@ to what JSON keeps; what was read not copied; an array with a gap and a
 name let through; the size not asked before the package stands; a greeting
 that lost answered with no code; a later packing replacing the package.
 
-The rule and the runs, `tests/own-devices-pair.test.ts`, sixty-eight tests:
+The rule and the runs, `tests/own-devices-pair.test.ts`, sixty-nine tests:
 
 - the seventeen stored runs are the rule's, and the hand-over with the
   library behind it shows the same after every step: the outcome, what

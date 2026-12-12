@@ -84,7 +84,7 @@ describe('own-devices pairing: what the traces say', () => {
     const first = of('stranger-first')
     expect(['T.bound:c1', 'T.release:c1', 'T.admit:c1', 'T.pack:c1', 'T.send:c1'].map((s) => after(first, s).outcome)).toEqual(['another-phone', 'not-bound', 'not-released', 'not-admitted', 'not-packed'])
     expect([after(first, 'T.send:c1').after.T, after(first, 'L.take:E.c1').after.L]).toMatchObject([{ shows: { c1: 'scanned' }, values: [] }, { asks: { as: 'Eve', of: 'E' }, value: 'E.c1', active: null, device: null }])
-    expect(after(first, 'L.decline').after.L).toEqual({ code: null, value: null, asks: null, active: null, imports: 0, device: null })
+    expect(after(first, 'L.decline').after.L).toEqual({ runs: true, code: null, value: null, asks: null, active: null, imports: 0, device: null })
     const second = of('stranger-second')
     expect(['E.bound:c1', 'E.release:c1', 'E.admit:c1', 'E.pack:c1', 'E.send:c1', 'E.learn'].map((s) => after(second, s).outcome)).toEqual(['another-phone', 'not-bound', 'not-released', 'not-admitted', 'not-packed', 'refused'])
   })
@@ -156,6 +156,8 @@ describe('own-devices pairing: what the traces say', () => {
     expect([at('T.take!', 1).T.device.open, at('T.take!', 1).T.device.lines, at('T.apply', 1).T.device.lines, at('T.apply', 1).T.device.open, after(t, 'T.apply', 2).outcome]).toEqual([['T.taken'], [], ['m1'], [], 'nothing to apply'])
     expect([at('T.read!', 1).T.device.unread, at('T.apply', 3).T.device.unread, at('T.apply', 3).T.device.mark, after(t, 'T.apply', 4).outcome]).toEqual([1, 0, 'm1', 'nothing to apply'])
     expect([at('L.take!', 1).L.device!.open, at('L.apply', 1).L.device!.lines, after(t, 'L.apply', 2).outcome, at('L.read!', 1).L.device!.unread, at('L.apply', 3).L.device!.mark, after(t, 'L.apply', 4).outcome]).toEqual([['L.taken'], ['m1', 'm2'], 'nothing to apply', 1, 'm2', 'nothing to apply'])
+    // right after each, the process of that device does not run (in the run against the library: its holder is closed), and after the restart it does
+    expect([at('T.take!', 1).T.runs, at('T.restart', 1).T.runs, at('T.read!', 1).T.runs, at('T.restart', 2).T.runs, at('L.take!', 1).L.runs, at('L.restart', 1).L.runs, at('L.read!', 1).L.runs, at('L.restart', 2).L.runs, at('L.read!', 1).T.runs]).toEqual([false, true, false, true, false, true, false, true, true])
     // a step with `!` is a process that ended: nothing is taken on that device before it runs again
     const s = (steps: string[]): ReturnType<typeof start> => run(steps).slice(-1)[0]!.state
     for (const [steps, next] of [[['B.issue:m1', 'T.accept:m1', 'T.take!'], 'T.apply'], [['B.issue:m1', 'T.accept!:m1'], 'T.take'], [['T.login!'], 'T.note']] as const) {
@@ -172,6 +174,16 @@ describe('own-devices pairing: what the traces say', () => {
     same(steps, got, rule.map((r) => ({ outcome: r.outcome, calls: r.calls, after: seen(r.state) })))
     expect([got[12]!.after.T.device.entries, got[15]!.after.T.device.lines, got[15]!.after.B.delivered]).toEqual([['T.received#2: received m2', 'T.received: received m10', 'T.taken: taken m2+m10'], ['m1', 'm2', 'm9', 'm10'], ['m1', 'm2', 'm9', 'm10']])
   }, 60_000)
+  test('every step that breaks off leaves its device not running, by the rule and by the run, where its holder is closed; and running again after the restart (#200)', async () => {
+    const paired = ['L.show', 'T.scan:c1', 'L.hear:T.c1', 'T.bound:c1', 'T.release:c1', 'T.admit:c1', 'T.pack:c1', 'T.send:c1', 'L.take:T.c1', 'L.confirm']
+    for (const [steps, x] of [[['B.issue:m1', 'T.accept!:m1'], 'T'], [['B.issue:m1', 'T.accept:m1', 'T.take!'], 'T'], [['B.issue:m1', 'T.accept:m1', 'T.take', 'T.read!'], 'T'], [['T.login!'], 'T'], [[...paired, 'L.start!'], 'L'],
+      [[...paired, 'L.start', 'B.issue:m1', 'L.accept:m1', 'L.take!'], 'L'], [[...paired, 'L.start', 'B.issue:m1', 'L.accept:m1', 'L.take', 'L.read!'], 'L'], [[...paired, 'L.start', 'L.login!'], 'L'], [['T.stop'], 'T'], [['L.stop'], 'L']] as const) {
+      const all = [...steps, `${x}.restart`], rule = run(all).slice(1), got = await runAgainstLibrary(all)
+      same(all, got, rule.map((r) => ({ outcome: r.outcome, calls: r.calls, after: seen(r.state) })))
+      const before = got[got.length - 2]!.after, after = got[got.length - 1]!.after
+      expect([all.join(' '), before[x].runs, after[x].runs, before[x === 'T' ? 'L' : 'T'].runs]).toEqual([all.join(' '), false, true, true])
+    }
+  }, 120_000)
   test('a start that broke off is taken up by the process that runs again, and the store is not written a second time', () => {
     const t = of('start-interrupted')
     // between the store and the device, nothing of it is a device; the restart starts it; what it took after that stays through the next start

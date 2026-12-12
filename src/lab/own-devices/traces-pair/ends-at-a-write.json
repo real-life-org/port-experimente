@@ -8,6 +8,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {},
           "values": [],
           "device": {
@@ -26,6 +27,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": null,
           "asks": null,
@@ -53,6 +55,7 @@
       ],
       "after": {
         "T": {
+          "runs": true,
           "shows": {},
           "values": [],
           "device": {
@@ -75,6 +78,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": null,
           "asks": null,
@@ -102,6 +106,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": false,
           "shows": {},
           "values": [],
           "device": {
@@ -127,6 +132,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": null,
           "asks": null,
@@ -154,6 +160,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {},
           "values": [],
           "device": {
@@ -179,6 +186,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": null,
           "asks": null,
@@ -206,6 +214,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {},
           "values": [],
           "device": {
@@ -229,6 +238,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": null,
           "asks": null,
@@ -256,6 +266,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {},
           "values": [],
           "device": {
@@ -279,6 +290,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": null,
           "asks": null,
@@ -306,6 +318,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": false,
           "shows": {},
           "values": [],
           "device": {
@@ -332,6 +345,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": null,
           "asks": null,
@@ -359,6 +373,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {},
           "values": [],
           "device": {
@@ -385,6 +400,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": null,
           "asks": null,
@@ -412,6 +428,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {},
           "values": [],
           "device": {
@@ -436,6 +453,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": null,
           "asks": null,
@@ -463,6 +481,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {},
           "values": [],
           "device": {
@@ -487,6 +506,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": null,
           "asks": null,
@@ -516,6 +536,7 @@
       ],
       "after": {
         "T": {
+          "runs": true,
           "shows": {},
           "values": [],
           "device": {
@@ -540,6 +561,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": "c1",
           "value": null,
           "asks": null,
@@ -569,6 +591,7 @@
       ],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "scanned"
           },
@@ -595,6 +618,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": "c1",
           "value": null,
           "asks": null,
@@ -625,6 +649,7 @@
       ],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "scanned"
           },
@@ -651,6 +676,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": "c1",
           "value": "T.c1",
           "asks": null,
@@ -680,6 +706,7 @@
       ],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "compare"
           },
@@ -708,6 +735,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": "c1",
           "value": "T.c1",
           "asks": null,
@@ -735,6 +763,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "released"
           },
@@ -763,6 +792,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": "c1",
           "value": "T.c1",
           "asks": null,
@@ -790,6 +820,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "prepared"
           },
@@ -819,6 +850,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": "c1",
           "value": "T.c1",
           "asks": null,
@@ -846,6 +878,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "prepared"
           },
@@ -875,6 +908,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": "c1",
           "value": "T.c1",
           "asks": null,
@@ -904,6 +938,7 @@
       ],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "handed over, outcome unknown"
           },
@@ -933,6 +968,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": "c1",
           "value": "T.c1",
           "asks": null,
@@ -964,6 +1000,7 @@
       ],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "handed over, outcome unknown"
           },
@@ -993,6 +1030,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": "T.c1",
           "asks": {
@@ -1025,6 +1063,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "handed over, outcome unknown"
           },
@@ -1054,6 +1093,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": "T.c1",
           "asks": null,
@@ -1086,6 +1126,7 @@
       ],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "confirmed on the new device"
           },
@@ -1115,6 +1156,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": "T.c1",
           "asks": null,
@@ -1144,6 +1186,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "confirmed on the new device"
           },
@@ -1173,6 +1216,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": "T.c1",
           "asks": null,
@@ -1218,6 +1262,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "confirmed on the new device"
           },
@@ -1247,6 +1292,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": "T.c1",
           "asks": null,
@@ -1294,6 +1340,7 @@
       ],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "confirmed on the new device"
           },
@@ -1323,6 +1370,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": "T.c1",
           "asks": null,
@@ -1372,6 +1420,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "confirmed on the new device"
           },
@@ -1401,6 +1450,7 @@
           "values": []
         },
         "L": {
+          "runs": false,
           "code": null,
           "value": "T.c1",
           "asks": null,
@@ -1453,6 +1503,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "confirmed on the new device"
           },
@@ -1482,6 +1533,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": "T.c1",
           "asks": null,
@@ -1534,6 +1586,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "confirmed on the new device"
           },
@@ -1563,6 +1616,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": "T.c1",
           "asks": null,
@@ -1612,6 +1666,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "confirmed on the new device"
           },
@@ -1641,6 +1696,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": "T.c1",
           "asks": null,
@@ -1690,6 +1746,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "confirmed on the new device"
           },
@@ -1719,6 +1776,7 @@
           "values": []
         },
         "L": {
+          "runs": false,
           "code": null,
           "value": "T.c1",
           "asks": null,
@@ -1771,6 +1829,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "confirmed on the new device"
           },
@@ -1800,6 +1859,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": "T.c1",
           "asks": null,
@@ -1852,6 +1912,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "confirmed on the new device"
           },
@@ -1881,6 +1942,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": "T.c1",
           "asks": null,
@@ -1931,6 +1993,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "confirmed on the new device"
           },
@@ -1960,6 +2023,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": "T.c1",
           "asks": null,
@@ -2010,6 +2074,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "confirmed on the new device"
           },
@@ -2046,6 +2111,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": "T.c1",
           "asks": null,
@@ -2098,6 +2164,7 @@
       ],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "confirmed on the new device"
           },
@@ -2135,6 +2202,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": "T.c1",
           "asks": null,
@@ -2185,6 +2253,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "confirmed on the new device"
           },
@@ -2220,6 +2289,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": "T.c1",
           "asks": null,
@@ -2270,6 +2340,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "confirmed on the new device"
           },
@@ -2303,6 +2374,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": "T.c1",
           "asks": null,
@@ -2353,6 +2425,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "confirmed on the new device"
           },
@@ -2386,6 +2459,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": "T.c1",
           "asks": null,

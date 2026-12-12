@@ -216,6 +216,17 @@ export async function runAgainstLibrary (steps: string[], o: { fill?: number, be
   }
 
   const device = (x: Dev): Device => w[x].D
+  /** A device's process ends: its holder is closed (every entry of it refuses from then on), and what the device
+   *  showed is gone. Whether a process runs is read from its holder. */
+  async function ends (x: Dev): Promise<void> { await w[x].D.P.h.close(); w[x].end() }
+  const runs = (x: Dev): boolean => w[x].D.P.h.closed !== true
+  /** the holder to read a device's store by: its own while its process runs; else one made for the reading */
+  async function reading<T> (x: Dev, read: (h: any) => Promise<T>): Promise<T> {
+    const P = w[x].D.P
+    if (runs(x)) return read(P.h)
+    const h = await createHolder({ store: w[x].inner, keys: seedKeys(P.seed) } as any, { modules: [], invariants: true } as any) as any
+    try { return await read(h) } finally { await h.close() }
+  }
   /** the new device's process over what it was handed: a holder over the handed seed, reached as a following device */
   async function over (seed: Uint8Array): Promise<Person> {
     const store = w.L.inner
@@ -236,7 +247,7 @@ export async function runAgainstLibrary (steps: string[], o: { fill?: number, be
     const store = (await w.L.inner.read()) as any
     // (a holder that never was a person's has no community; one that began from a phone's state has the phone's)
     if (store.state?.register?.community === null) ok(await (w.L.inner as InMemoryStore).commit(store.version, bundle.state as any))
-    if (breaks) { w.L.end(); return '' }
+    if (breaks) { await ends('L'); return '' }
     const seed = new Uint8Array(Buffer.from(bundle.seed, 'base64url'))
     const D = new Device('L', await over(seed), { store: w.L.inner, keys: seedKeys(seed) as any, transport: ports.transport as any, now: ports.now, appLink: APP_LINK })
     const began = D.begin(all, held.id, held.device)
@@ -259,11 +270,11 @@ export async function runAgainstLibrary (steps: string[], o: { fill?: number, be
     }
     return {
       ident: k(heldFor(state, w.did)),
-      inbox: (await D.P.h.inbox()).map((m: any) => nameOf(m.id)).sort(byName),
+      inbox: (await reading<any[]>(x, (h) => h.inbox())).map((m: any) => nameOf(m.id)).sort(byName),
       // a line by its message's name, where it carries the text and the second that message was written with
       lines: [...D.conversation].map(([id, line]) => { const name = nameOf(id); return line.text === name && line.at === pw.written.get(name) ? name : `${name}: "${line.text}" at ${whenOf(line.at)}` }).sort(byName),
       mark: D.mark === -Infinity ? null : whenOf(D.mark),
-      unread: D.unread(), prompts: (await D.P.h.prompts()).length,
+      unread: D.unread(), prompts: (await reading<any[]>(x, (h) => h.prompts())).length,
       entries: [...D.entries].map(([name, e]) => `${found(name, e.id)}: ${says(e)}`).sort(),
       open: D.open(),
     }
@@ -334,7 +345,7 @@ export async function runAgainstLibrary (steps: string[], o: { fill?: number, be
           if (sent.outcome === 'sent') onWire.set(`${x}.${c!.name}`, sent.sealed)
           outcome = sent.outcome
         } else if (act === 'report') outcome = await G.learn(await pw.L.taker.report())
-        else if (act === 'stop') w.T.end()
+        else if (act === 'stop') await ends('T')
         else if (act === 'restart') { await w.T.restart(); pw.T.inner = new Giver(pw.T.disk, { main: true }) } else if (act === 'trust') waiting.push(...ok(await D.P.h.trust(pw.contactOfB, at(D.P))).outbound)
         else if (act === 'wake') {
           const res = await D.P.h.resume(clk(D.P, now()))
@@ -349,9 +360,9 @@ export async function runAgainstLibrary (steps: string[], o: { fill?: number, be
         if (act === 'show') outcome = (await pw.L.taker.show(clock.L)).outcome
         else if (act === 'confirm') outcome = pw.L.taker.confirm().outcome
         else if (act === 'decline') outcome = pw.L.taker.decline()
-        else if (act === 'stop') w.L.end()
+        else if (act === 'stop') await ends('L')
         else if (act === 'start') outcome = await startL()
-        else if (act === 'start!') { const r = await startL(true); if (r !== '') { w.L.end(); outcome = `the start did not get to the middle: ${r}` } } else if (act === 'restart') {
+        else if (act === 'start!') { const r = await startL(true); if (r !== '') { await ends('L'); outcome = `the start did not get to the middle: ${r}` } } else if (act === 'restart') {
           pw.L.inner = new Taker(pw.L.disk)
           // a device that began runs over its seed again; one that did not takes its start up first, where
           // something is confirmed, and says what came of it
@@ -390,12 +401,12 @@ export async function runAgainstLibrary (steps: string[], o: { fill?: number, be
         if ('refused' in got) return 'refused'
         for (const ack of got.outbound.filter(isAck)) if (!pw.ackFor.has(ack.digest)) pw.ackFor.set(ack.digest, arg)
         // a process that ended before the entry gave nothing to the carrier
-        if (act === 'accept') await hands(x, got.outbound, true); else w[x].end()
+        if (act === 'accept') await hands(x, got.outbound, true); else await ends(x)
         return got.disposition
       }
       // the entry stands and the process ended before it was applied
-      if (act === 'take!') { await D.noteTaken(); w[x].end(); return '' }
-      if (act === 'read!') { D.noteRead(); w[x].end(); return '' }
+      if (act === 'take!') { await D.noteTaken(); await ends(x); return '' }
+      if (act === 'read!') { D.noteRead(); await ends(x); return '' }
       if (act === 'take' || act === 'read') {
         const e = act === 'take' ? await D.noteTaken() : D.noteRead()
         const r = await D.step(now())
@@ -418,7 +429,7 @@ export async function runAgainstLibrary (steps: string[], o: { fill?: number, be
       }
       if (act === 'login' || act === 'login!') {
         const r = await logIn(w, x)
-        if (act === 'login') await D.noteLogins(); else w[x].end()
+        if (act === 'login') await D.noteLogins(); else await ends(x)
         return r.handed?.kind === 'login' ? `session as ${k(r.handed.did)}` : `no session: ${JSON.stringify(r.opened?.ok === false ? r.opened : r.decision)?.slice(0, 80)}`
       }
       if (act === 'note') {
@@ -452,9 +463,9 @@ export async function runAgainstLibrary (steps: string[], o: { fill?: number, be
       outcome: pw.trouble.length ? `${outcome}: ${pw.trouble.join('; ')}` : outcome,
       calls: crossed.slice(mark).map(said).filter((x): x is string => x !== null),
       after: {
-        T: { ...T, device: await seenDevice('T') }, E,
+        T: { runs: runs('T'), ...T, device: await seenDevice('T') }, E,
         L: {
-          code: stands.code === null ? null : codeOfId(stands.code), value: valueOf,
+          runs: runs('L'), code: stands.code === null ? null : codeOfId(stands.code), value: valueOf,
           asks: asks === null ? null : { as: asks.as, of: whose(disk.pending?.bundle.seed) }, active: disk.active === null ? null : whose(disk.active.bundle.seed), imports,
           device: device('L').from === null ? null : await seenDevice('L'),
         },

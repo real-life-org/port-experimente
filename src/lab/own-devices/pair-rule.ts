@@ -567,12 +567,13 @@ export type SeenDevice = {
 }
 export type Seen = {
   /** per attempt what the phone shows; and the attempts it shows the value to compare for */
-  T: { shows: Record<string, string>, values: string[], device: SeenDevice }
+  /** `runs`: its process runs */
+  T: { runs: boolean, shows: Record<string, string>, values: string[], device: SeenDevice }
   E: { shows: Record<string, string>, values: string[] }
   /** `value`: the phone's attempt whose value L shows; `asks`: the name L asks the human about, and the phone
    *  whose identity the package it holds is of; `active`: the phone whose identity L took */
   /** `imports`: how often its holder's store was written from what was confirmed */
-  L: { code: string | null, value: string | null, asks: { as: string, of: Phone } | null, active: Phone | null, imports: number, device: SeenDevice | null }
+  L: { runs: boolean, code: string | null, value: string | null, asks: { as: string, of: Phone } | null, active: Phone | null, imports: number, device: SeenDevice | null }
   wire: string[]
   B: { delivered: string[], heard: Dev[], trusted: boolean }
   S: { accounts: string[], sessions: Partial<Record<Dev, string>> }
@@ -593,9 +594,9 @@ const seenPhone = (P: { attempts: Record<string, Attempt> }): { shows: Record<st
 export function seen (s: State): Seen {
   const held = s.L.pending ?? s.L.active
   return {
-    T: { ...seenPhone(s.T), device: seenDevice(s, s.T.holds) }, E: seenPhone(s.E),
+    T: { runs: s.T.running, ...seenPhone(s.T), device: seenDevice(s, s.T.holds) }, E: seenPhone(s.E),
     L: {
-      code: s.L.code, value: held !== null ? `${held.from}.${held.code}` : s.L.code !== null && s.L.bound !== null ? `${s.L.bound}.${s.L.code}` : null,
+      runs: s.L.running, code: s.L.code, value: held !== null ? `${held.from}.${held.code}` : s.L.code !== null && s.L.bound !== null ? `${s.L.bound}.${s.L.code}` : null,
       asks: s.L.pending === null ? null : { as: AS[s.L.pending.from], of: s.L.pending.from }, active: s.L.active?.from ?? null, imports: s.L.imported ? 1 : 0, device: s.L.holds === null ? null : seenDevice(s, s.L.holds),
     },
     wire: [...s.wire], B: { delivered: [...s.B.delivered], heard: [...s.B.heard], trusted: s.B.trusted }, S: structuredClone(s.S),
