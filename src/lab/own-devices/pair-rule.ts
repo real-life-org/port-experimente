@@ -80,9 +80,14 @@
 // it carries.
 //
 // An acknowledgement is named where it is for a message the friend wrote in
-// the run: when the message is taken, and once more when the holder next
-// wakes while the message is still in its inbox (the library does that).
-// What the rule leaves out: acknowledgements for what is no such message
+// the run. A holder hands it out when it takes the message, and keeps it
+// as not sent (nothing in these runs tells it otherwise): woken when the
+// next attempt is due by its own clock, it offers it again. The first is
+// due 30 seconds after the taking, each later one after twice as long as
+// the one before (ACK_FIRST; the library's retry policy, which ends after
+// seven days, beyond these runs). The state a new device is handed carries
+// these attempts. Of several due at one waking, the device gives them to
+// the carrier in the order of their messages. What the rule leaves out: acknowledgements for what is no such message
 // (the documents of the meeting, the friend's own documents); they pass to
 // the friend unnamed. And what L does after it confirmed a stranger's
 // identity: `L.start` is not a step there.
@@ -91,6 +96,8 @@ export type Dev = 'T' | 'L'
 /** `LATE`: how far the new device's clock is ahead of the phones'. A code ends by the clock of the device that
  *  shows it: a phone that is behind takes it for that much longer. */
 export const TICK = 61, CODE_LIFE = 120, LATE = 13
+/** seconds until a holder offers an acknowledgement again for the first time, and the longest it ever waits */
+export const ACK_FIRST = 30, ACK_LONGEST = 6 * 3600
 /** what a trust given sends once the holder wakes */
 export const TRUST_SENDS = 'anchor-mapping/0.3'
 /** what the phone's holder answers an invitation with, before the human is asked */
@@ -107,9 +114,9 @@ export type Entry = { kind: 'received' | 'taken' | 'read' | 'login' | 'admitted'
 export type Holds = {
   ident: string | null, library: string[], inbox: string[], lines: string[], mark: number,
   entries: string[], applied: string[], waits: string[], prompts: number,
-  /** the messages whose acknowledgement its holder offers once more when it next wakes: those it took and that
-   *  are still in its inbox */
-  again: string[],
+  /** per message its library took: how often its holder handed the acknowledgement out by itself, and when,
+   *  by this device's clock, it is due again */
+  acks: Record<string, { n: number, next: number }>,
 }
 /** A phone's attempt. `packed`: what the one package holds (for E: another person's, not followed). */
 export type Attempt = { stage: Stage, packed: Holds | 'another person' | null }
@@ -137,7 +144,7 @@ export type State = {
   minted: number
 }
 
-const holds0 = (): Holds => ({ ident: null, library: [], inbox: [], lines: [], mark: 0, entries: [], applied: [], waits: [], prompts: 0, again: [] })
+const holds0 = (): Holds => ({ ident: null, library: [], inbox: [], lines: [], mark: 0, entries: [], applied: [], waits: [], prompts: 0, acks: {} })
 export const start = (): State => ({
   t: 0, entries: {}, codes: {}, T: { running: true, holds: holds0(), attempts: {} }, E: { attempts: {} },
   L: { running: true, code: null, bound: null, pending: null, active: null, holds: null },
@@ -160,12 +167,13 @@ function write (s: State, x: Dev, H: Holds, e: Omit<Entry, 'deps'>, done: boolea
 /** A message the person's devices took over before it arrived here goes into the conversation on arrival. */
 function arrived (s: State, H: Holds): void {
   const ids = H.applied.flatMap((id) => (s.entries[id]!.kind === 'taken' ? s.entries[id]!.ids! : []))
-  for (const m of H.inbox.filter((i) => ids.includes(i))) { add(H.lines, m); H.inbox = H.inbox.filter((i) => i !== m); H.again = H.again.filter((i) => i !== m) }
+  for (const m of H.inbox.filter((i) => ids.includes(i))) { add(H.lines, m); H.inbox = H.inbox.filter((i) => i !== m) }
 }
 /** X's library is handed m. */
-function library (H: Holds, m: string): 'unique' | 'duplicate-known' {
+function library (H: Holds, m: string, now: number): 'unique' | 'duplicate-known' {
   if (H.library.includes(m)) return 'duplicate-known'
-  add(H.library, m); add(H.inbox, m); add(H.again, m)
+  add(H.library, m); add(H.inbox, m)
+  H.acks[m] = { n: 1, next: now + ACK_FIRST }
   return 'unique'
 }
 
@@ -223,6 +231,11 @@ function why (s: State, p: Read): string | null {
   }
   return 'not a step'
 }
+
+/** a device's own clock, in seconds: the new device's is ahead */
+const clockOf = (s: State, x: Dev): number => s.t + (x === 'L' ? LATE : 0)
+/** the messages whose acknowledgement a holder offers again when it wakes now, in the order of the messages */
+const due = (H: Holds, now: number): string[] => Object.keys(H.acks).filter((m) => now >= H.acks[m]!.next).sort((a, b) => num(a) - num(b))
 
 /** The new device's start: from what was confirmed, where the log in it admits this device by its attempt. */
 function begin (s: State): 'started' | 'nothing' | 'not-admitted' {
@@ -296,9 +309,11 @@ export function take (before: State, step: string): { state: State, outcome: str
   if (who === 'L' && act === 'locked') return done('locked')
   if (act === 'wake') {
     // a holder offers what waits once when it wakes; its next attempt is a day later, beyond these runs
-    if (who === 'L') { if (L.holds === null) return done('nothing'); L.holds.waits = []; L.holds.again = []; return done('awake') }
-    if (s.T.holds.waits.length) { s.T.holds.waits = []; s.B.trusted = true }
-    s.T.holds.again = []
+    const H = who === 'L' ? L.holds : s.T.holds
+    if (H === null) return done('nothing')
+    if (who === 'T' && H.waits.length) s.B.trusted = true
+    H.waits = []
+    for (const m of due(H, clockOf(s, who as Dev))) { const a = H.acks[m]!; a.n += 1; a.next = clockOf(s, who as Dev) + Math.min(ACK_FIRST * 2 ** (a.n - 1), ACK_LONGEST); add(s.B.delivered, m) }
     return done('awake')
   }
   if ((who === 'T' || who === 'E') && PHONE.includes(act) && p.from === undefined) {
@@ -363,7 +378,7 @@ export function take (before: State, step: string): { state: State, outcome: str
   }
   if (act === 'accept' || act === 'accept!') {
     if (H === null) return done('refused')
-    const got = library(H, arg)
+    const got = library(H, arg, clockOf(s, x))
     if (act === 'accept!') return done(got)
     if (!H.entries.some((id) => s.entries[id]!.kind === 'received' && s.entries[id]!.m === arg)) write(s, x, H, { kind: 'received', m: arg }, true)
     arrived(s, H)
@@ -387,7 +402,7 @@ export function take (before: State, step: string): { state: State, outcome: str
     if (id === undefined) return done('nothing to apply')
     const e = s.entries[id]!
     let what = 'done'
-    if (e.kind === 'received') { what = library(H, e.m!); add(s.B.delivered, e.m!) } else if (e.kind === 'read') H.mark = Math.max(H.mark, e.upTo!)
+    if (e.kind === 'received') { what = library(H, e.m!, clockOf(s, x)); add(s.B.delivered, e.m!) } else if (e.kind === 'read') H.mark = Math.max(H.mark, e.upTo!)
     else if (e.kind === 'login') { what = H.ident === null ? 'adopted' : H.ident === e.ident ? 'same' : 'other'; if (H.ident === null) H.ident = e.ident! }
     add(H.applied, id)
     if (e.kind !== 'login') arrived(s, H)
@@ -467,7 +482,7 @@ export function crosses (step: string, outcome: string, before: State, after: St
   if (act === 'wake') {
     const H = who === 'T' ? before.T.holds : before.L.holds
     if (H === null) return []
-    return [...H.waits.map((d) => (who === 'T' ? `T gives the carrier ${d}` : `L holds back ${d}`)), ...H.again.map((m) => `${who} acknowledges ${m}`)]
+    return [...H.waits.map((d) => (who === 'T' ? `T gives the carrier ${d}` : `L holds back ${d}`)), ...due(H, clockOf(before, who as Dev)).map((m) => `${who} acknowledges ${m}`)]
   }
   if (who === 'B' && act === 'invite') return [`T gives the carrier ${INVITED_SENDS}`]
   if (act === 'accept') return outcome === 'refused' ? [] : [`${who} acknowledges ${arg}`]

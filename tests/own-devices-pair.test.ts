@@ -90,6 +90,23 @@ describe('own-devices pairing: what the traces say', () => {
     same(steps, got, rule.map((r) => ({ outcome: r.outcome, calls: r.calls, after: seen(r.state) })))
     expect(got.slice(-5).map((g) => g.outcome)).toEqual(['read', '', 'read', '', 'expired'])
   }, 60_000)
+  test('an acknowledgement is offered again when its next attempt is due by the holder\'s clock, and what the carrier is given then counts at the friend', () => {
+    const t = of('acknowledged-again'), wakes = t.steps.filter((s) => s.step === 'T.wake').map((s) => s.calls)
+    expect(wakes).toEqual([[], [], ['T acknowledges m1'], [], ['T acknowledges m1'], [], [], ['T acknowledges m2']])
+    // the message whose taking broke off: not delivered at the friend until the phone woke when it was due
+    expect([after(t, 'T.restart').after.B.delivered, after(t, 'T.wake', 7).after.B.delivered, after(t, 'T.wake', 8).after.B.delivered]).toEqual([['m1'], ['m1'], ['m1', 'm2']])
+    const copy = of('the-copy-acknowledges-again')
+    expect([copy.steps.filter((s) => s.step === 'L.wake').map((s) => s.calls), copy.steps.filter((s) => s.step === 'T.wake').map((s) => s.calls)]).toEqual([[[], [], ['L acknowledges m1'], []], [[], [], ['T acknowledges m1']]])
+  })
+  test('the two schedules of #194, by the rule and by the run: nothing at once and the acknowledgement after 61 seconds; after a taking that broke off, the acknowledgement and the delivery', async () => {
+    for (const steps of [['B.issue:m1', 'T.accept:m1', 'T.wake', 'time:61', 'T.wake'], ['B.issue:m1', 'T.accept!:m1', 'T.stop', 'T.restart', 'time:61', 'T.wake']]) {
+      const rule = run(steps).slice(1), got = await runAgainstLibrary(steps)
+      same(steps, got, rule.map((r) => ({ outcome: r.outcome, calls: r.calls, after: seen(r.state) })))
+      expect([got.slice(-1)[0]!.calls, got.slice(-1)[0]!.after.B.delivered]).toEqual([['T acknowledges m1'], ['m1']])
+    }
+    const first = await runAgainstLibrary(['B.issue:m1', 'T.accept:m1', 'T.wake'])
+    expect(first[2]!.calls).toEqual([])
+  }, 60_000)
   test('what the phone did after it packed reaches the laptop by the log; an envelope taken without its entry does not (the expected finding)', () => {
     const t = of('after-the-package'), end = t.steps[t.steps.length - 1]!.after
     expect([after(t, 'L.start').after.L.device!.lines, end.L.device]).toEqual([[], end.T.device])

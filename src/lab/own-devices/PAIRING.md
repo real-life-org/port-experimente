@@ -146,7 +146,7 @@ and a reading that fails.
 
 `pair-rule.ts` is the hand-over as plain data, with what happens beside it:
 the phone takes messages and logs in, the friend invites, the person gives
-trust; and with the device that comes of it. Fourteen runs are written by
+trust; and with the device that comes of it. Sixteen runs are written by
 hand (`traces-pair/*.json`): for every step what came of it, what crossed a
 border and what is seen afterwards. `pair-run.ts` takes the same steps
 against the hand-over above and the published library (0.42.0): the phone
@@ -199,7 +199,8 @@ What the runs show:
   none at 120; the phone releases at 132 and does nothing for the first
   time at 133. A phone that reads the code in between gets no answer, so
   nothing follows from it. Only the step `time` moves these clocks, in the
-  rule and in the run: a message carries a time of its own.
+  rule and in the run. The holders' next attempts are due by the same
+  time. The friend's clock is its own; no code and no attempt goes by it.
 - **Every step twice, and the process of either device ended and run again
   at several places of the hand-over** (one run, each place once): one
   attempt, one package, one device.
@@ -233,9 +234,14 @@ Findings:
   again every day ([measured](SECOND-HOLDER.md)); the following device
   would hold it back each time.
 - **The laptop acknowledges again what the phone acknowledged.** A holder
-  offers the acknowledgement of a message once more when it wakes while
-  the message is still in its inbox; the laptop's copy does so for a
-  message the phone took before it packed.
+  keeps an acknowledgement as not sent (nothing in this bench reports a
+  sending to it) and offers it again when it is woken and the next attempt
+  is due by its own clock: 30 seconds after the taking, then after twice
+  as long each time. The state the laptop is handed carries these attempts,
+  so the laptop offers the acknowledgement of a message the phone took as
+  well, by its own clock. Where the process that took a message ended
+  before the acknowledgement reached the carrier, this later offer is the
+  one that makes the friend hold the message as delivered.
 - **The phone's holder answers an invitation before the human is asked**
   (`membership-prelude-reply`). What a following device's holder does with
   an invitation is not run here.
@@ -304,9 +310,9 @@ to what JSON keeps; what was read not copied; an array with a gap and a
 name let through; the size not asked before the package stands; a greeting
 that lost answered with no code; a later packing replacing the package.
 
-The rule and the runs, `tests/own-devices-pair.test.ts`, fifty-four tests:
+The rule and the runs, `tests/own-devices-pair.test.ts`, fifty-eight tests:
 
-- the fourteen stored runs are the rule's, and the hand-over with the
+- the sixteen stored runs are the rule's, and the hand-over with the
   library behind it shows the same after every step: the outcome, what
   crossed and what is seen. The outcomes and what is seen in the stored
   runs come from the rule; the run against the library is the independent
@@ -314,8 +320,9 @@ The rule and the runs, `tests/own-devices-pair.test.ts`, fifty-four tests:
 - what the runs say, read from the stored data: the paired device equals
   the phone; six wakings and five starts before the yes give nothing; the
   following device; the stranger; each device's end to the second, and
-  eleven messages that do not move it; the start that broke off; the
-  findings;
+  eleven messages that do not move it; an acknowledgement right before
+  and on the second it is due again, on the phone and on the copy; the
+  start that broke off; the findings;
 - twenty-three faults, one at a time, each found at the step named: five
   of a caller (another phone's first word handed over, the answer lost,
   the answer to an earlier attempt handed over, the package changed, the
@@ -340,7 +347,8 @@ first word and an answer by the key in it, a package by its sealed
 content. What is seen says the place that was asked and what was found
 there: a line with its text and time, an entry with what it says, the
 value the new device shows by the key it is bound to. An acknowledgement
-is named where it is for a message the friend wrote in the run. Those for
+is named where it is for a message the friend wrote in the run, also when
+a holder offers it again. Those for
 anything else (the documents of the meeting, the friend's own documents)
 pass to the friend unnamed: an empty list of what crossed does not say
 that nothing reached the carrier.

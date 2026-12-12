@@ -21,11 +21,11 @@
 // Two clocks, apart. The clock a code ends by moves in the step `time` and
 // nowhere else, by exactly what the step says; the new device's is LATE
 // seconds ahead of the phones'. Reading it does not move it. The time the
-// holders and the service are given moves with it, and beyond it by a
-// millisecond with every act (so that two acts never carry the same time)
-// and by a second with every message the friend writes (a message's place
-// in the conversation is a time in whole seconds): that is the order of
-// what happened, and no code ends by it.
+// person's holders and the service are given is that same time, and
+// nothing else moves it either: a holder's next attempt is due by it. The
+// friend has a clock of its own, an hour behind and a second further with
+// every message it writes (a message's place in the conversation is the
+// second it was written in, and no two are written in the same one).
 import { createHolder, seedKeys } from 'rltp-own-devices'
 import { InMemoryStore } from 'rltp-own-devices/testing'
 import { Giver, Taker, comparison, giverDisk, readCodeText, takerDisk, type Bundle, type Clock, type Disk, type GiverDisk, type TakerDisk } from './pairing'
@@ -71,8 +71,11 @@ export async function runAgainstLibrary (steps: string[], o: { fill?: number, be
   const fill = o.fill ?? 0x61
   // (the new device's seed is its own: what it is after the pairing, it is by what it was handed)
   const w = await loginWorld(fill, LATE * 1000, fill + 7)
-  const now = (): number => { w.pass(1); return w.now() }
-  const at = (P: Person): any => opts(clk(P, now()))
+  const now = (): number => w.now()
+  /** the friend's clock: an hour behind, and a second on with every message it wrote */
+  let wrote = 0
+  const friends = (): number => w.now() - 3_600_000 + wrote * 1000
+  const at = (P: Person): any => opts(clk(P, P === B ? friends() : now()))
   /** the time the steps `time` let pass, and nothing else: what a code ends by */
   const began = w.now()
   let passed = 0
@@ -121,7 +124,7 @@ export async function runAgainstLibrary (steps: string[], o: { fill?: number, be
       async give (x, doc, named) {
         crossed.push({ k: named ? 'give' : 'again', x, o: doc })
         if (isMessage(doc)) sentBy.set(doc.digest, x)
-        const got = await B.h.receive(doc.envelope, clk(B, now()))
+        const got = await B.h.receive(doc.envelope, clk(B, friends()))
         if (bad(got)) { pw.trouble.push(`the friend refuses ${x}'s ${short(doc.type)} (${got.reason ?? got.disposition})`); return }
         for (const back of got.outbound) {
           const P = w[x].D.P, mine = await P.h.receive(back.envelope, clk(P, now()))
@@ -147,6 +150,8 @@ export async function runAgainstLibrary (steps: string[], o: { fill?: number, be
       for (const doc of s.give) if (!outbound.includes(doc)) pw.trouble.push(`L gives a ${short(String(doc?.type))} its holder did not hand out`)
       give = s.give
     }
+    // (of several acknowledgements at once, in the order of their messages: the order is the device's to choose)
+    give = [...give].sort((x, y) => (isAck(x) && isAck(y) ? (pw.ackFor.get(x.digest) ?? '').localeCompare(pw.ackFor.get(y.digest) ?? '', undefined, { numeric: true }) : 0))
     for (const doc of give) await pw.carrier.give(x, doc, isAck(doc) ? pw.ackFor.has(doc.digest) : named || x === 'L')
   }
 
@@ -287,8 +292,7 @@ export async function runAgainstLibrary (steps: string[], o: { fill?: number, be
         }
       } else if (step.startsWith('B.issue:')) {
         const name = step.slice(8)
-        // (no two messages are written in the same second; no code ends by this time)
-        w.pass(1000)
+        wrote += 1
         const o = at(B)
         pw.docs.set(name, ok(await B.h.sendMessage(pw.contactOfA, name, o)).outbound[0])
         pw.written.set(name, Math.floor(o.when / 1000) * 1000)
