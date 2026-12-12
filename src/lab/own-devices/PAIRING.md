@@ -3,9 +3,10 @@
 Status: a test bench, not a specification, in two parts: the hand-over by
 itself (`pairing.ts`, `tests/own-devices-pairing-handover.test.ts`), and
 the rule with its runs against the hand-over and the library (`pair-rule.ts`,
-`pair-run.ts`, `traces-pair/`, `tests/own-devices-pair.test.ts`). The
-enumeration is the next part. Nothing here is in the library or in an
-application.
+`pair-run.ts`, `traces-pair/`, `tests/own-devices-pair.test.ts`), and
+every state the rule reaches within bounds, with runs chosen at random
+(`tests/own-devices-pair-rule.test.ts`). Nothing here is in the library or
+in an application.
 
 It belongs to the bench of [one message](MESSAGES.md) and [one
 login](LOGINS.md) on two devices. What the device that comes of it gives
@@ -233,10 +234,12 @@ Findings:
   identifier.** The laptop holds the identifier with the state and no
   entry for it, and writes one at its own login; the phone writes its own
   later. One account; each finds the other's entry the same.
-- **Nothing tells the laptop that the phone's document was taken.** The run
-  shows the first holding back. A whole holder offers such a document
-  again every day ([measured](SECOND-HOLDER.md)); the following device
-  would hold it back each time.
+- **Nothing tells the laptop that the phone's document was taken.** Its
+  holder offers its own again whenever the next attempt is due: 30 seconds
+  after the first, then after twice as long each time, until seven days
+  after the first. The following device holds it back every time; the run
+  has it at 30 and at 90 seconds and one second before the seven days are
+  over, and not in the seconds before each and not after.
 - **The laptop acknowledges again what the phone acknowledged.** A holder
   keeps an acknowledgement as not sent (nothing in this bench reports a
   sending to it) and offers it again when it is woken and the next attempt
@@ -254,6 +257,87 @@ Findings:
   seconds**, and the read mark of this bench is such a time: lines with the
   same time fall under the mark together. No run here has two such lines;
   the friend writes no two messages in the same second.
+
+## Every state within bounds
+
+`edges` gives, for a state, every step that can be taken within bounds; the
+enumeration visits every state that can be reached, in six passes (one run
+does not hold them all):
+
+| Pass | States |
+|---|---|
+| a message, and one step that breaks off | 210907 |
+| a message, and a time | 183661 |
+| a message, and each process ends once | 180828 |
+| a login on each device, two steps that break off, each process ends once, a time | 22086 |
+| a stranger's phone, two codes, the human says no once, two times | 51783 |
+| trust and an invitation, a message to the friend from each device, a time | 1290 |
+
+The steps that break off are the write boundaries of the phone and the new
+device: an envelope taken without its entry (`T.accept!`), an entry `taken`
+or `read` written and not applied (`X.take!`, `X.read!`), a login without
+its entry (`X.login!`), and the start between its two writes (`L.start!`).
+The phone packs before, between and after each of them.
+
+What holds in every state:
+
+1. The new device is a device only after the human's yes, from what the
+   person's phone handed it; its store is written from that and once.
+2. What it holds to ask about or took is a package a phone gave on its
+   way: that phone's one package of that attempt.
+3. A phone releases only after its own key came back from the new device;
+   a package and what is on its way agree with what the phone shows.
+4. The phone shows `confirmed` only for the attempt the human confirmed.
+5. The entry `admitted` stands in the phone's log from the moment the
+   device stands as admitted.
+6. What a device holds hangs together (the inbox and the conversation are
+   of messages its library took; an acknowledgement is for one of them).
+7. The friend has a message as delivered only where a device took it.
+8. An account is an identifier a device holds; a session lies in the
+   account of its device's identifier.
+
+From one state to the next:
+
+9. A package stays what it was packed as.
+10. The new device begins with exactly what the confirmed package holds.
+11. A step of the hand-over that did not do what it was for changes nothing
+    on the device that took it.
+16. Each fact of the new device comes of the one step that is for it, and
+    none is taken back but a package by the human's no.
+17. A step of the hand-over that says it was done, was done.
+
+Where nothing follows by itself any more (what is left is the human's, a
+process's, the friend's, a stranger's or time's to do), and both devices
+run:
+
+12. After the yes the device runs, and the phone knows of the yes.
+13. Both know and applied every entry, and both took every message.
+14. The laptop shows what the phone shows: the inbox, the conversation,
+    the read mark. In every pass, at whichever write boundary the phone
+    packed.
+15. They hold one identifier, or each wrote its own (the named rest).
+
+From every state such a state can be reached. Seven changes built into the
+rule, one at a time, each break one of these (packing again; releasing
+unbound; a `read` that is applied and does not move the mark; a package
+that counts as confirmed when taken; a start from a package not confirmed;
+admitting without the entry) but one: taking a package of a phone the
+device is not bound to cannot come about in the rule, where a phone that
+is not bound packs nothing; the hand-over's own tests have it.
+
+The missing message of the finding above is not a state that rests: the
+laptop picks the message up itself, since the carrier of this rule keeps
+it. Where a carrier dropped it after the phone took it, 14 would not hold;
+that is why taking an envelope and writing its entry have to be one write.
+
+**Runs chosen at random.** Sixty runs of up to seventy steps (more with
+`OWN_DEVICES_RUNS`), from the same `edges` with wider bounds than any pass
+(two codes, two messages, logins, a stranger, three times, two steps that
+break off, each process ending once), are taken against the hand-over and
+the library and compared after every step. They found two things the
+hand-written runs had not: the order in which a waking holder hands out
+documents and acknowledgements, and that a document held back is offered
+again on the retry policy and not once a day.
 
 ## What the library needs
 
@@ -366,9 +450,10 @@ that nothing reached the carrier.
 
 ## What this does not show
 
-- **Every order.** The runs are written by hand. Every interleaving of the
-  hand-over with a message and a login, with a process ending between any
-  two steps, is the next part.
+- **Every order beyond the bounds.** A second message together with a
+  login, or two ends of one process, are in the random runs only.
+- **A carrier that forgets.** The rule's carrier keeps every message for
+  every device of the person.
 - **A device over a stranger's identity.** Where the human says yes to a
   stranger's package, the run stops following the new device.
 - **The friend's side of a following device** beyond one message and one

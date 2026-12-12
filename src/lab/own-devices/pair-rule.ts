@@ -46,7 +46,7 @@
 //   L.wake          L's holder is asked what it has to send
 //                     nothing (L does not run) | awake: of what the copied state would send by
 //                     itself, L holds back everything that is no message. (A holder offers what
-//                     waits once per waking; its next attempt is a day later, beyond these runs.)
+//                     waits when its attempt is due, like an acknowledgement, see below.)
 //   T.wake          the same on the phone: it gives everything to the carrier, and the friend
 //                   takes it
 //   L.locked:call   the human tries on L what a following device does not do (show a card,
@@ -63,6 +63,8 @@
 //                     unique | duplicate-known | refused (L before it runs: not its address)
 //   X.take          the application on X took the inbox over into the conversation (entry `taken`)
 //   X.read          the human read the conversation on X (entry `read`)
+//                   (`X.take!`, `X.read!`: the entry stands and the process ended before it was
+//                   applied; `X.apply` applies it)
 //   learn:X>Y       Y knows every entry X knows; nothing is applied
 //   Y.apply         Y applied one entry: of the open ones whose dependencies are applied, the
 //                   first by name       <entry>: unique | duplicate-known | done | adopted | same | other
@@ -86,7 +88,9 @@
 // due 30 seconds after the taking, each later one after twice as long as
 // the one before, at most six hours; from seven days after the taking the
 // holder offers it no more (ACK_FIRST, ACK_LONGEST, ACK_ENDS: the library's
-// retry policy). The state a new device is handed carries these attempts,
+// retry policy). A document that waits to be sent goes by the same policy,
+// from the waking it is first offered at: on the phone the friend takes it
+// and it is done; on a following device it is held back every time. The state a new device is handed carries these attempts,
 // with the time of the taking. Of several due at one waking, the device gives them to
 // the carrier in the order of their messages. What the rule leaves out: acknowledgements for what is no such message
 // (the documents of the meeting, the friend's own documents); they pass to
@@ -113,10 +117,11 @@ export const SHOWS: Record<Stage, string> = { read: 'scanned', bound: 'compare',
  *  `taken`; `upTo`: the number of the last message read; `ident`: the identifier of a `login`; `code`: the
  *  attempt of an `admitted`. */
 export type Entry = { kind: 'received' | 'taken' | 'read' | 'login' | 'admitted', deps: string[], m?: string, ids?: string[], upTo?: number, ident?: string, code?: string }
-/** What a device of the person holds. `waits`: what its holder would send by itself once it wakes. */
+/** What a device of the person holds. `waits`: what its holder would send by itself, by the document: how often
+ *  it offered it, when it is due again and when it offered it first (null: not yet), by this device's clock. */
 export type Holds = {
   ident: string | null, library: string[], inbox: string[], lines: string[], mark: number,
-  entries: string[], applied: string[], waits: string[], prompts: number,
+  entries: string[], applied: string[], waits: Record<string, { n: number, next: number, first: number | null }>, prompts: number,
   /** per message its library took, while its holder still offers the acknowledgement: how often it handed it
    *  out by itself, when it is due again and when the message was taken, all by the clock of the device that took it */
   acks: Record<string, { n: number, next: number, taken: number }>,
@@ -145,13 +150,16 @@ export type State = {
   B: { issued: string[], delivered: string[], heard: Dev[], trusted: boolean, invited: boolean }
   S: { accounts: string[], sessions: Partial<Record<Dev, string>> }
   minted: number
+  /** how often what the enumeration bounds has happened: the ends of each process, the times, the steps that
+   *  broke off, the human's no */
+  n: { stops: Record<Dev, number>, times: number, breaks: number, declines: number }
 }
 
-const holds0 = (): Holds => ({ ident: null, library: [], inbox: [], lines: [], mark: 0, entries: [], applied: [], waits: [], prompts: 0, acks: {} })
+const holds0 = (): Holds => ({ ident: null, library: [], inbox: [], lines: [], mark: 0, entries: [], applied: [], waits: {}, prompts: 0, acks: {} })
 export const start = (): State => ({
   t: 0, entries: {}, codes: {}, T: { running: true, holds: holds0(), attempts: {} }, E: { attempts: {} },
   L: { running: true, code: null, bound: null, pending: null, active: null, holds: null, imported: false },
-  answers: {}, wire: [], B: { issued: [], delivered: [], heard: [], trusted: false, invited: false }, S: { accounts: [], sessions: {} }, minted: 0,
+  answers: {}, wire: [], B: { issued: [], delivered: [], heard: [], trusted: false, invited: false }, S: { accounts: [], sessions: {} }, minted: 0, n: { stops: { T: 0, L: 0 }, times: 0, breaks: 0, declines: 0 },
 })
 
 const num = (m: string): number => Number(m.slice(1))
@@ -203,18 +211,21 @@ const FORMS: Array<[RegExp, (m: RegExpExecArray) => Omit<Parsed, 'text'> | null]
   [new RegExp(`^B\\.issue:${M}$`), (m) => ({ who: 'B', act: 'issue', arg: m[1]! })],
   [new RegExp(`^([TL])\\.accept:${M}$`), (m) => ({ who: m[1] as Dev, act: 'accept', arg: m[2]! })],
   [new RegExp(`^T\\.accept!:${M}$`), (m) => ({ who: 'T', act: 'accept!', arg: m[1]! })],
-  [/^([TL])\.(take|read|apply|answer|login!?|note)$/, (m) => ({ who: m[1] as Dev, act: m[2]!, arg: '' })],
+  [/^([TL])\.(take!?|read!?|apply|answer|login!?|note)$/, (m) => ({ who: m[1] as Dev, act: m[2]!, arg: '' })],
 ]
 /** Reads a step. A text that is none of the forms above is no step, whatever it looks like. */
+const read = new Map<string, Parsed>()
 export function parse (step: string): Parsed {
-  for (const [form, make] of FORMS) { const m = form.exec(step), p = m === null ? null : make(m); if (p !== null) return { text: step, ...p } }
+  const known = read.get(step)
+  if (known !== undefined) return known
+  for (const [form, make] of FORMS) { const m = form.exec(step), p = m === null ? null : make(m); if (p !== null) { const made = Object.freeze({ text: step, ...p }); read.set(step, made); return made } }
   throw new Error(`${step}: not a step`)
 }
 /** the longest a run may last, in seconds: every time in it stays a whole number of milliseconds a device can write down */
 export const LONGEST = 1_000_000_000
 
 const PHONE = ['scan', 'bound', 'release', 'admit', 'pack', 'send', 'report']
-const DEVICE = ['accept', 'take', 'read', 'apply', 'answer', 'login', 'login!', 'note']
+const DEVICE = ['accept', 'take', 'take!', 'read', 'read!', 'apply', 'answer', 'login', 'login!', 'note']
 /** Why a step cannot be taken here, or null. */
 function why (s: State, p: Parsed): string | null {
   const { who, act, arg } = p
@@ -241,7 +252,7 @@ function why (s: State, p: Parsed): string | null {
     if (act === 'start') return s.L.active !== null && s.L.active.from !== 'T' ? 'another person\'s identity: not followed' : null
     if (act === 'locked') return s.L.holds === null ? 'L does not run as a device' : arg === 'decide' && s.L.holds.prompts === 0 ? 'no question' : null
   }
-  if (act === 'trust') return s.B.trusted || s.T.holds.waits.length ? 'given already' : null
+  if (act === 'trust') return s.B.trusted || Object.keys(s.T.holds.waits).length ? 'given already' : null
   if (act === 'wake') return null
   if (act === 'accept!') return s.B.issued.includes(arg) ? null : `${arg} was not written`
   if (act === 'learn') { const from = p.from as Dev; return (from === 'T' ? s.T.holds : s.L.holds) === null || (who === 'T' ? s.T.holds : s.L.holds) === null ? 'L does not run as a device' : !s[from].running ? `${from} does not run` : null }
@@ -250,8 +261,8 @@ function why (s: State, p: Parsed): string | null {
     if (act === 'accept') return s.B.issued.includes(arg) ? null : `${arg} was not written`
     if (H === null) return 'L does not run as a device'
     const open = H.entries.some((id) => !H.applied.includes(id))
-    if (act === 'take') return !H.inbox.length ? 'nothing in the inbox' : open ? 'an entry is open' : null
-    if (act === 'read') return !H.lines.length ? 'nothing to read' : open ? 'an entry is open' : null
+    if (act === 'take' || act === 'take!') return !H.inbox.length ? 'nothing in the inbox' : open ? 'an entry is open' : null
+    if (act === 'read' || act === 'read!') return !H.lines.length ? 'nothing to read' : open ? 'an entry is open' : null
     return null
   }
   return 'not a step'
@@ -259,6 +270,8 @@ function why (s: State, p: Parsed): string | null {
 
 /** a device's own clock, in seconds: the new device's is ahead */
 const clockOf = (s: State, x: Dev): number => s.t + (x === 'L' ? LATE : 0)
+/** the documents a holder offers when it wakes now */
+const dueDocs = (H: Holds, now: number): string[] => Object.keys(H.waits).filter((d) => { const w = H.waits[d]!; return (w.first === null || now < w.first + ACK_ENDS) && now >= w.next }).sort()
 /** the messages whose acknowledgement a holder offers again when it wakes now, in the order of the messages */
 const due = (H: Holds, now: number): string[] => Object.keys(H.acks).filter((m) => now < H.acks[m]!.taken + ACK_ENDS && now >= H.acks[m]!.next).sort((a, b) => num(a) - num(b))
 
@@ -279,21 +292,29 @@ function begin (s: State, half = false): 'started' | 'nothing' | 'not-admitted' 
   return 'started'
 }
 
+/** a state of its own, like the one given (a state is plain data: objects, arrays, texts, numbers, null) */
+function copy<T> (x: T): T {
+  if (x === null || typeof x !== 'object') return x
+  if (Array.isArray(x)) return x.map(copy) as T
+  const o: Record<string, unknown> = {}
+  for (const k in x) o[k] = copy((x as Record<string, unknown>)[k])
+  return o as T
+}
 const L0 = (s: State): State['L'] => s.L
 /** The whole rule: the state after the step, and what came of it. Throws where the step cannot be taken. */
 export function take (before: State, step: string | Parsed): { state: State, outcome: string } {
   const p = typeof step === 'string' ? parse(step) : step
   const no = why(before, p)
   if (no !== null) throw new Error(`${p.text}: ${no}`)
-  const s: State = structuredClone(before)
+  const s = copy(before)
   const { who, act, arg } = p
   const done = (outcome: string): { state: State, outcome: string } => ({ state: s, outcome })
   /** by L's clock; by a phone's, which is behind */
   const over = (c: string, by: 'L' | Phone = 'L'): boolean => s.t >= s.codes[c]! + (by === 'L' ? 0 : LATE)
-  if (act === 'time') { s.t += p.seconds!; return done('') }
+  if (act === 'time') { s.t += p.seconds!; s.n.times += 1; return done('') }
   // (`L.start!`: what was written is the holder's store; nothing of it is seen before the device began)
-  if (act === 'stop') { s[who as Dev].running = false; return done('') }
-  if (act === 'start!') { begin(s, true); L0(s).running = false; return done('') }
+  if (act === 'stop') { s[who as Dev].running = false; s.n.stops[who as Dev] += 1; return done('') }
+  if (act === 'start!') { begin(s, true); L0(s).running = false; s.n.breaks += 1; return done('') }
   // a process that runs again takes the start up first, where something is confirmed and the device has not begun
   if (act === 'restart') { s[who as Dev].running = true; return done(who === 'L' && s.L.holds === null && s.L.active !== null ? begin(s) : '') }
   if (who === 'B') {
@@ -336,17 +357,22 @@ export function take (before: State, step: string | Parsed): { state: State, out
   }
   if (who === 'L' && act === 'decline') {
     if (L.pending === null) return done('nothing-to-decline')
-    L.pending = null
+    L.pending = null; s.n.declines += 1
     return done('declined')
   }
   if (who === 'L' && act === 'start') return done(begin(s))
   if (who === 'L' && act === 'locked') return done('locked')
   if (act === 'wake') {
-    // a holder offers what waits once when it wakes; its next attempt is a day later, beyond these runs
     const H = who === 'L' ? L.holds : s.T.holds
     if (H === null) return done('nothing')
-    if (who === 'T' && H.waits.length) s.B.trusted = true
-    H.waits = []
+    const now = clockOf(s, who as Dev)
+    // what waits: offered when due; on the phone the friend takes it and it is done; on the following device it
+    // is held back and due again, until seven days after it was first offered
+    for (const d of Object.keys(H.waits)) if (H.waits[d]!.first !== null && now >= H.waits[d]!.first! + ACK_ENDS) delete H.waits[d]
+    for (const d of dueDocs(H, now)) {
+      const w = H.waits[d]!
+      if (who === 'T') { delete H.waits[d]; s.B.trusted = true } else { w.n += 1; w.first ??= now; w.next = now + Math.min(ACK_FIRST * 2 ** (w.n - 1), ACK_LONGEST) }
+    }
     // seven days after the taking the holder takes the acknowledgement for sent, and offers it no more
     for (const m of Object.keys(H.acks)) if (clockOf(s, who as Dev) >= H.acks[m]!.taken + ACK_ENDS) delete H.acks[m]
     for (const m of due(H, clockOf(s, who as Dev))) { const a = H.acks[m]!; a.n += 1; a.next = clockOf(s, who as Dev) + Math.min(ACK_FIRST * 2 ** (a.n - 1), ACK_LONGEST); add(s.B.delivered, m) }
@@ -405,7 +431,7 @@ export function take (before: State, step: string | Parsed): { state: State, out
     return done('sent')
   }
   // ---- beside it
-  if (act === 'trust') { s.T.holds.waits = [TRUST_SENDS]; return done('') }
+  if (act === 'trust') { s.T.holds.waits[TRUST_SENDS] = { n: 0, next: 0, first: null }; return done('') }
   const x = who as Dev, H = (x === 'T' ? s.T.holds : L.holds)
   if (act === 'learn') {
     const from = (p.from === 'T' ? s.T.holds : L.holds)!
@@ -415,22 +441,23 @@ export function take (before: State, step: string | Parsed): { state: State, out
   if (act === 'accept' || act === 'accept!') {
     if (H === null) return done('refused')
     const got = library(H, arg, clockOf(s, x))
-    if (act === 'accept!') return done(got)
+    if (act === 'accept!') { s.n.breaks += 1; return done(got) }
     if (!H.entries.some((id) => s.entries[id]!.kind === 'received' && s.entries[id]!.m === arg)) write(s, x, H, { kind: 'received', m: arg }, true)
     arrived(s, H)
     add(s.B.delivered, arg)
     return done(got)
   }
   if (H === null) throw new Error(`${p.text}: L does not run as a device`)
-  if (act === 'take') {
-    write(s, x, H, { kind: 'taken', ids: [...H.inbox].sort() }, true)
-    arrived(s, H)
+  // (with `!`: the entry stands, open; the process ended before it was applied)
+  if (act === 'take' || act === 'take!') {
+    write(s, x, H, { kind: 'taken', ids: [...H.inbox].sort() }, act === 'take')
+    if (act === 'take') arrived(s, H); else s.n.breaks += 1
     return done('')
   }
-  if (act === 'read') {
+  if (act === 'read' || act === 'read!') {
     const upTo = Math.max(...H.lines.map(num))
-    write(s, x, H, { kind: 'read', upTo }, true)
-    H.mark = Math.max(H.mark, upTo)
+    write(s, x, H, { kind: 'read', upTo }, act === 'read')
+    if (act === 'read') H.mark = Math.max(H.mark, upTo); else s.n.breaks += 1
     return done('')
   }
   if (act === 'apply') {
@@ -450,13 +477,69 @@ export function take (before: State, step: string | Parsed): { state: State, out
   if (act === 'note') return done(note() ? 'written' : 'nothing to write')
   if (act === 'login' || act === 'login!') {
     if (H.ident === null) H.ident = `k${++s.minted}`
-    if (act === 'login') note()
+    if (act === 'login') note(); else s.n.breaks += 1
     add(s.S.accounts, H.ident)
     s.S.sessions[x] = H.ident
     return done(`session as ${H.ident}`)
   }
   throw new Error(`${p.text}: not a step`)
 }
+
+/** What the enumeration is bounded by. `codes`: how many codes L shows; `messages`: how many the friend writes;
+ *  `logins`: whether each device logs in; `stops`: how often each process ends; `times`: how many `time`;
+ *  `breaks`: how many steps break off (`!`); `stranger`: whether another phone reads the codes; `answers`:
+ *  whether the devices write to the friend; `open`: whether the person gives trust and the friend invites. */
+export type Bounds = { codes: number, messages: number, logins: Record<Dev, boolean>, stops: Record<Dev, number>, times: number, breaks: number, declines: number, stranger: boolean, answers: boolean, open: boolean }
+export type Edge = { step: string, outcome: string, to: State }
+const ignoring = (s: State): string => JSON.stringify({ ...s, n: null })
+/** The steps the enumeration takes from a state, with what comes of each: every step that can be taken within
+ *  the bounds. A step that changes nothing but a count is left out (a second `time` after everything ended). */
+export function edges (s: State, b: Bounds): Edge[] {
+  const out: Edge[] = []
+  let here: string | undefined
+  const offer = (step: string, counted = false): void => {
+    const p = parse(step)
+    if (why(s, p) !== null) return
+    const r = take(s, p)
+    if (!counted || ignoring(r.state) !== (here ??= ignoring(s))) out.push({ step, outcome: r.outcome, to: r.state })
+  }
+  const codes = Object.keys(s.codes), phones: Phone[] = b.stranger ? ['T', 'E'] : ['T']
+  if (codes.length < b.codes) offer('L.show')
+  for (const c of codes) {
+    for (const P of phones) {
+      for (const act of ['scan', 'bound', 'release', 'admit', 'pack', 'send']) offer(`${P}.${act}:${c}`)
+      offer(`L.hear:${P}.${c}`); offer(`L.take:${P}.${c}`)
+    }
+  }
+  for (const P of phones) offer(`${P}.learn`)
+  offer('L.confirm'); offer('L.start'); offer('L.wake'); offer('T.wake')
+  if (s.n.declines < b.declines) offer('L.decline')
+  if (s.n.breaks < b.breaks) offer('L.start!')
+  for (const x of ['T', 'L'] as const) {
+    if (s.n.stops[x] < b.stops[x]) offer(`${x}.stop`)
+    offer(`${x}.restart`)
+    for (const m of s.B.issued) offer(`${x}.accept:${m}`)
+    for (const act of ['take', 'apply', 'note']) offer(`${x}.${act}`)
+    // (the human reads where there is something unread)
+    const H = x === 'T' ? s.T.holds : s.L.holds, unread = H !== null && H.lines.some((m) => num(m) > H.mark)
+    if (unread) offer(`${x}.read`)
+    if (s.n.breaks < b.breaks) { offer(`${x}.take!`); if (unread) offer(`${x}.read!`) }
+    if (b.logins[x] && s.S.sessions[x] === undefined) { offer(`${x}.login`); if (s.n.breaks < b.breaks) offer(`${x}.login!`) }
+    if (b.answers && !s.B.heard.includes(x)) offer(`${x}.answer`)
+    const y = x === 'T' ? 'L' : 'T', from = x === 'T' ? s.T.holds : s.L.holds, to = y === 'T' ? s.T.holds : s.L.holds
+    if (from !== null && to !== null && from.entries.some((id) => !to.entries.includes(id))) offer(`learn:${x}>${y}`)
+  }
+  if (s.n.breaks < b.breaks) for (const m of s.B.issued) offer(`T.accept!:${m}`)
+  if (s.B.issued.length < b.messages) offer(`B.issue:m${s.B.issued.length + 1}`)
+  if (b.open) { offer('T.trust'); offer('B.invite') }
+  if (s.n.times < b.times) offer('time', true)
+  return out
+}
+
+/** What the human, a process, the friend, a stranger and time do; everything else follows from them by itself. */
+export const CHOSEN = /^(E\.|time|B\.|L\.(show|confirm|decline|stop|start!)$|T\.(stop|trust)$|T\.(scan|release):|[TL]\.(take!?|read!?|login!?|answer)$|T\.accept!:)/
+/** A state rests: nothing follows by itself. What is left is chosen, or leads back to the same state. */
+export const rests = (_s: State, next: Edge[], loops: boolean[]): boolean => next.every((e, i) => CHOSEN.test(e.step) || loops[i])
 
 export type SeenDevice = {
   /** `lines`: the conversation, a message by its name where its line carries the text and the time it was written
@@ -518,7 +601,7 @@ export function crosses (p: Parsed, outcome: string, before: State, after: State
   if (act === 'wake') {
     const H = who === 'T' ? before.T.holds : before.L.holds
     if (H === null) return []
-    return [...H.waits.map((d) => (who === 'T' ? `T gives the carrier ${d}` : `L holds back ${d}`)), ...due(H, clockOf(before, who as Dev)).map((m) => `${who} acknowledges ${m}`)]
+    return [...dueDocs(H, clockOf(before, who as Dev)).map((d) => (who === 'T' ? `T gives the carrier ${d}` : `L holds back ${d}`)), ...due(H, clockOf(before, who as Dev)).map((m) => `${who} acknowledges ${m}`)]
   }
   if (who === 'B' && act === 'invite') return [`T gives the carrier ${INVITED_SENDS}`]
   if (act === 'accept') return outcome === 'refused' ? [] : [`${who} acknowledges ${arg}`]

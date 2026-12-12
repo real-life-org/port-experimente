@@ -64,6 +64,9 @@ describe('own-devices pairing: what the traces say', () => {
     const t = of('following-device')
     expect(after(t, 'L.wake').calls).toEqual(['L holds back anchor-mapping/0.3'])
     expect(after(t, 'T.wake').calls).toEqual(['T gives the carrier anchor-mapping/0.3'])
+    // and it is held back again whenever the holder's next attempt is due: not at 29 seconds, at 30; not at 89, at 90; one second before seven days, and then no more
+    expect(t.steps.filter((s) => s.step === 'L.wake').map((s) => s.calls.length)).toEqual([1, 0, 0, 1, 0, 1, 1, 0])
+    expect(t.steps.filter((s) => s.step === 'T.wake').map((s) => s.calls.length)).toEqual([1, 0, 0])
     expect(t.steps.filter((s) => s.step.startsWith('L.locked:')).map((s) => [s.step.slice(9), s.outcome, s.calls])).toEqual(LOCKED.map((c) => [c, 'locked', []]))
     // nothing the rule names goes from the laptop to the carrier in this run
     expect(t.steps.flatMap((s) => s.calls).filter((c) => c.startsWith('L gives') || c.startsWith('L acknowledges'))).toEqual([])

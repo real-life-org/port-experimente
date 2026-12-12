@@ -161,8 +161,9 @@ export async function runAgainstLibrary (steps: string[], o: { fill?: number, be
       for (const doc of s.give) if (!outbound.includes(doc)) pw.trouble.push(`L gives a ${short(String(doc?.type))} its holder did not hand out`)
       give = s.give
     }
-    // (of several acknowledgements at once, in the order of their messages: the order is the device's to choose)
-    give = [...give].sort((x, y) => (isAck(x) && isAck(y) ? (pw.ackFor.get(x.digest) ?? '').localeCompare(pw.ackFor.get(y.digest) ?? '', undefined, { numeric: true }) : 0))
+    // (the order is the device's to choose: first what is no acknowledgement, as the holder handed it out; then
+    // the acknowledgements, in the order of their messages)
+    give = [...give.filter((d) => !isAck(d)), ...give.filter(isAck).sort((x, y) => (pw.ackFor.get(x.digest) ?? '').localeCompare(pw.ackFor.get(y.digest) ?? '', undefined, { numeric: true }))]
     for (const doc of give) await pw.carrier.give(x, doc, isAck(doc) ? pw.ackFor.has(doc.digest) : named || x === 'L')
   }
 
@@ -246,7 +247,8 @@ export async function runAgainstLibrary (steps: string[], o: { fill?: number, be
     const says = (e: Entry): string => {
       const body = e.body
       if (body.kind === 'received') return `received ${nameOf(body.digest)}`
-      if (body.kind === 'taken') return `taken ${body.ids.map(nameOf).join('+')}`
+      // (the messages of one taking, by name: the entry lists them by digest)
+      if (body.kind === 'taken') return `taken ${body.ids.map(nameOf).sort((x, y) => x.localeCompare(y, undefined, { numeric: true })).join('+')}`
       if (body.kind === 'read') return `read ${whenOf(body.upTo)}`
       if (body.kind === 'login') return `login ${k((body.hint as any)?.log?.[0]?.state?.id ?? null) ?? '?'}`
       // whose key it admits: the new device's, where it is the key in the code of that attempt
@@ -389,6 +391,9 @@ export async function runAgainstLibrary (steps: string[], o: { fill?: number, be
         if (act === 'accept') await hands(x, got.outbound, true)
         return got.disposition
       }
+      // the entry stands and the process ended before it was applied
+      if (act === 'take!') { await D.noteTaken(); return '' }
+      if (act === 'read!') { D.noteRead(); return '' }
       if (act === 'take' || act === 'read') {
         const e = act === 'take' ? await D.noteTaken() : D.noteRead()
         const r = await D.step(now())
