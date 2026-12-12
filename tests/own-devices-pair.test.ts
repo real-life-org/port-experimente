@@ -107,6 +107,24 @@ describe('own-devices pairing: what the traces say', () => {
     const first = await runAgainstLibrary(['B.issue:m1', 'T.accept:m1', 'T.wake'])
     expect(first[2]!.calls).toEqual([])
   }, 60_000)
+  test('seven days after the taking an acknowledgement is offered no more, by the rule and by the run: one second before, it is; on the second, not; also on the copy, by its own clock, and through a restart (#196)', async () => {
+    const broke = ['B.issue:m1', 'T.accept!:m1', 'T.stop', 'T.restart']
+    const pairs = ['L.show', 'T.scan:c1', 'L.hear:T.c1', 'T.bound:c1', 'T.release:c1', 'T.admit:c1', 'T.pack:c1', 'T.send:c1', 'L.take:T.c1', 'L.confirm', 'L.start']
+    const cases: Array<[string[], string[][], string[]]> = [
+      [[...broke, 'time:604799', 'T.wake'], [['T acknowledges m1']], ['m1']],
+      [[...broke, 'time:604800', 'T.wake', 'time', 'T.wake'], [[], []], []],
+      // offered once at 30 seconds, and still over when the phone wakes after seven days
+      [['B.issue:m1', 'T.accept:m1', 'time:30', 'T.wake', 'time:604770', 'T.stop', 'T.restart', 'T.wake'], [['T acknowledges m1'], []], ['m1']],
+      // the copy, thirteen seconds ahead: its seven days are over thirteen seconds before the phone's
+      [[...broke, ...pairs, 'time:604786', 'L.stop', 'L.restart', 'L.wake', 'T.wake'], [['L acknowledges m1'], ['T acknowledges m1']], ['m1']],
+      [[...broke, ...pairs, 'time:604787', 'L.wake', 'T.wake'], [[], ['T acknowledges m1']], ['m1']],
+    ]
+    for (const [steps, wakes, delivered] of cases) {
+      const rule = run(steps).slice(1), got = await runAgainstLibrary(steps)
+      same(steps, got, rule.map((r) => ({ outcome: r.outcome, calls: r.calls, after: seen(r.state) })))
+      expect([steps.join(' '), got.filter((_, i) => steps[i]!.endsWith('.wake')).map((g) => g.calls), got.slice(-1)[0]!.after.B.delivered]).toEqual([steps.join(' '), wakes, delivered])
+    }
+  }, 120_000)
   test('what the phone did after it packed reaches the laptop by the log; an envelope taken without its entry does not (the expected finding)', () => {
     const t = of('after-the-package'), end = t.steps[t.steps.length - 1]!.after
     expect([after(t, 'L.start').after.L.device!.lines, end.L.device]).toEqual([[], end.T.device])

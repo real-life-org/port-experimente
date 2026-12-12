@@ -241,7 +241,8 @@ Findings:
   keeps an acknowledgement as not sent (nothing in this bench reports a
   sending to it) and offers it again when it is woken and the next attempt
   is due by its own clock: 30 seconds after the taking, then after twice
-  as long each time. The state the laptop is handed carries these attempts,
+  as long each time, at most six hours, and from seven days after the
+  taking no more. The state the laptop is handed carries these attempts,
   so the laptop offers the acknowledgement of a message the phone took as
   well, by its own clock. Where the process that took a message ended
   before the acknowledgement reached the carrier, this later offer is the
@@ -314,7 +315,7 @@ to what JSON keeps; what was read not copied; an array with a gap and a
 name let through; the size not asked before the package stands; a greeting
 that lost answered with no code; a later packing replacing the package.
 
-The rule and the runs, `tests/own-devices-pair.test.ts`, sixty-three tests:
+The rule and the runs, `tests/own-devices-pair.test.ts`, sixty-four tests:
 
 - the sixteen stored runs are the rule's, and the hand-over with the
   library behind it shows the same after every step: the outcome, what
@@ -325,7 +326,8 @@ The rule and the runs, `tests/own-devices-pair.test.ts`, sixty-three tests:
   the phone; six wakings and five starts before the yes give nothing; the
   following device; the stranger; each device's end to the second, and
   eleven messages that do not move it; an acknowledgement right before
-  and on the second it is due again, on the phone and on the copy; the
+  and on the second it is due again, and right before and on the second
+  seven days are over, on the phone and on the copy; the
   start that broke off; the findings;
 - a step is read once (`parse`), and the rule and the run are given what
   was read: thirty-six texts that look like steps and are none; a run of a

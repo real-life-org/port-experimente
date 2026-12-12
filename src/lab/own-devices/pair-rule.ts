@@ -84,9 +84,10 @@
 // as not sent (nothing in these runs tells it otherwise): woken when the
 // next attempt is due by its own clock, it offers it again. The first is
 // due 30 seconds after the taking, each later one after twice as long as
-// the one before (ACK_FIRST; the library's retry policy, which ends after
-// seven days, beyond these runs). The state a new device is handed carries
-// these attempts. Of several due at one waking, the device gives them to
+// the one before, at most six hours; from seven days after the taking the
+// holder offers it no more (ACK_FIRST, ACK_LONGEST, ACK_ENDS: the library's
+// retry policy). The state a new device is handed carries these attempts,
+// with the time of the taking. Of several due at one waking, the device gives them to
 // the carrier in the order of their messages. What the rule leaves out: acknowledgements for what is no such message
 // (the documents of the meeting, the friend's own documents); they pass to
 // the friend unnamed. And what L does after it confirmed a stranger's
@@ -98,6 +99,8 @@ export type Dev = 'T' | 'L'
 export const TICK = 61, CODE_LIFE = 120, LATE = 13
 /** seconds until a holder offers an acknowledgement again for the first time, and the longest it ever waits */
 export const ACK_FIRST = 30, ACK_LONGEST = 6 * 3600
+/** seconds after the taking from which a holder offers an acknowledgement no more */
+export const ACK_ENDS = 7 * 86400
 /** what a trust given sends once the holder wakes */
 export const TRUST_SENDS = 'anchor-mapping/0.3'
 /** what the phone's holder answers an invitation with, before the human is asked */
@@ -114,9 +117,9 @@ export type Entry = { kind: 'received' | 'taken' | 'read' | 'login' | 'admitted'
 export type Holds = {
   ident: string | null, library: string[], inbox: string[], lines: string[], mark: number,
   entries: string[], applied: string[], waits: string[], prompts: number,
-  /** per message its library took: how often its holder handed the acknowledgement out by itself, and when,
-   *  by this device's clock, it is due again */
-  acks: Record<string, { n: number, next: number }>,
+  /** per message its library took, while its holder still offers the acknowledgement: how often it handed it
+   *  out by itself, when it is due again and when the message was taken, all by the clock of the device that took it */
+  acks: Record<string, { n: number, next: number, taken: number }>,
 }
 /** A phone's attempt. `packed`: what the one package holds (for E: another person's, not followed). */
 export type Attempt = { stage: Stage, packed: Holds | 'another person' | null }
@@ -173,7 +176,7 @@ function arrived (s: State, H: Holds): void {
 function library (H: Holds, m: string, now: number): 'unique' | 'duplicate-known' {
   if (H.library.includes(m)) return 'duplicate-known'
   add(H.library, m); add(H.inbox, m)
-  H.acks[m] = { n: 1, next: now + ACK_FIRST }
+  H.acks[m] = { n: 1, next: now + ACK_FIRST, taken: now }
   return 'unique'
 }
 
@@ -257,7 +260,7 @@ function why (s: State, p: Parsed): string | null {
 /** a device's own clock, in seconds: the new device's is ahead */
 const clockOf = (s: State, x: Dev): number => s.t + (x === 'L' ? LATE : 0)
 /** the messages whose acknowledgement a holder offers again when it wakes now, in the order of the messages */
-const due = (H: Holds, now: number): string[] => Object.keys(H.acks).filter((m) => now >= H.acks[m]!.next).sort((a, b) => num(a) - num(b))
+const due = (H: Holds, now: number): string[] => Object.keys(H.acks).filter((m) => now < H.acks[m]!.taken + ACK_ENDS && now >= H.acks[m]!.next).sort((a, b) => num(a) - num(b))
 
 /** The new device's start: from what was confirmed, where the log in it admits this device by its attempt. */
 function startable (s: State): 'started' | 'nothing' | 'not-admitted' {
@@ -344,6 +347,8 @@ export function take (before: State, step: string | Parsed): { state: State, out
     if (H === null) return done('nothing')
     if (who === 'T' && H.waits.length) s.B.trusted = true
     H.waits = []
+    // seven days after the taking the holder takes the acknowledgement for sent, and offers it no more
+    for (const m of Object.keys(H.acks)) if (clockOf(s, who as Dev) >= H.acks[m]!.taken + ACK_ENDS) delete H.acks[m]
     for (const m of due(H, clockOf(s, who as Dev))) { const a = H.acks[m]!; a.n += 1; a.next = clockOf(s, who as Dev) + Math.min(ACK_FIRST * 2 ** (a.n - 1), ACK_LONGEST); add(s.B.delivered, m) }
     return done('awake')
   }
