@@ -200,7 +200,8 @@ and takes a second device's acknowledgement without complaint.
   the conversation, as in the application; a message that arrives later and
   sorts before it counts as read. Not run here.
 - **Messages the person writes**, and their delivery status on the sister
-  device; **acknowledgements shared between the devices**.
+  device; **acknowledgements shared between the devices**. What the library
+  does with them is measured in [a message the person writes](WRITTEN.md).
 - Whether entry and effect survive a process ending on a persistent store.
 - Groups; more than two devices; a friend with two devices; the
   application's database (conversation and read mark here are a small view
