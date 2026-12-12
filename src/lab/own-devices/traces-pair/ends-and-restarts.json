@@ -1,6 +1,6 @@
 {
   "name": "ends-and-restarts",
-  "shows": "The process of either device ends and runs again between any two steps of the hand-over, and after the device runs. Nothing is lost and nothing is done twice.",
+  "shows": "The process of either device ends and runs again at several places of the hand-over, each once, and after the device runs. Nothing is lost and nothing is done twice.",
   "steps": [
     {
       "step": "B.issue:m1",

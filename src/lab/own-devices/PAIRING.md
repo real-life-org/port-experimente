@@ -146,7 +146,7 @@ and a reading that fails.
 
 `pair-rule.ts` is the hand-over as plain data, with what happens beside it:
 the phone takes messages and logs in, the friend invites, the person gives
-trust; and with the device that comes of it. Thirteen runs are written by
+trust; and with the device that comes of it. Fourteen runs are written by
 hand (`traces-pair/*.json`): for every step what came of it, what crossed a
 border and what is seen afterwards. `pair-run.ts` takes the same steps
 against the hand-over above and the published library (0.42.0): the phone
@@ -193,12 +193,16 @@ What the runs show:
 - **A stranger's phone**, first or second at the code: as in the hand-over
   above, now against the whole way. The person's phone, not bound, shows no
   value, and no package leaves it.
-- **A code ends by the clock of the device that shows it.** The new
-  device's clock is thirteen seconds ahead here: a phone reads the code for
-  that much longer. It gets no answer, so nothing follows from it.
+- **A code ends by the clock of the device that shows it, and each device
+  decides by its own.** The new device's clock is thirteen seconds ahead
+  here: it answers a first word 119 seconds after it showed the code and
+  none at 120; the phone releases at 132 and does nothing for the first
+  time at 133. A phone that reads the code in between gets no answer, so
+  nothing follows from it. Only the step `time` moves these clocks, in the
+  rule and in the run: a message carries a time of its own.
 - **Every step twice, and the process of either device ended and run again
-  between the steps of the hand-over** (one run, each end at one place):
-  one attempt, one package, one device.
+  at several places of the hand-over** (one run, each place once): one
+  attempt, one package, one device.
 - **A start that broke off.** The start is two writes: the holder's store,
   then the device. Where the process ends between them, nothing of it is a
   device; the process that runs again takes the start up before anything
@@ -300,16 +304,17 @@ to what JSON keeps; what was read not copied; an array with a gap and a
 name let through; the size not asked before the package stands; a greeting
 that lost answered with no code; a later packing replacing the package.
 
-The rule and the runs, `tests/own-devices-pair.test.ts`, fifty-one tests:
+The rule and the runs, `tests/own-devices-pair.test.ts`, fifty-four tests:
 
-- the thirteen stored runs are the rule's, and the hand-over with the
+- the fourteen stored runs are the rule's, and the hand-over with the
   library behind it shows the same after every step: the outcome, what
   crossed and what is seen. The outcomes and what is seen in the stored
   runs come from the rule; the run against the library is the independent
   side;
 - what the runs say, read from the stored data: the paired device equals
   the phone; six wakings and five starts before the yes give nothing; the
-  following device; the stranger; the clock; the start that broke off; the
+  following device; the stranger; each device's end to the second, and
+  eleven messages that do not move it; the start that broke off; the
   findings;
 - twenty-three faults, one at a time, each found at the step named: five
   of a caller (another phone's first word handed over, the answer lost,

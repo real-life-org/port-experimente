@@ -18,9 +18,14 @@
 // part itself (`inner`, `follow`, `everything`); a test puts a faulty one
 // there, and a faulty caller before the noted one.
 //
-// The clock moves in the step `time`, by a millisecond with every act (so
-// that two acts never carry the same time) and by a second with every
-// message the friend writes. The new device's clock is LATE seconds ahead.
+// Two clocks, apart. The clock a code ends by moves in the step `time` and
+// nowhere else, by exactly what the step says; the new device's is LATE
+// seconds ahead of the phones'. Reading it does not move it. The time the
+// holders and the service are given moves with it, and beyond it by a
+// millisecond with every act (so that two acts never carry the same time)
+// and by a second with every message the friend writes (a message's place
+// in the conversation is a time in whole seconds): that is the order of
+// what happened, and no code ends by it.
 import { createHolder, seedKeys } from 'rltp-own-devices'
 import { InMemoryStore } from 'rltp-own-devices/testing'
 import { Giver, Taker, comparison, giverDisk, readCodeText, takerDisk, type Bundle, type Clock, type Disk, type GiverDisk, type TakerDisk } from './pairing'
@@ -68,7 +73,10 @@ export async function runAgainstLibrary (steps: string[], o: { fill?: number, be
   const w = await loginWorld(fill, LATE * 1000, fill + 7)
   const now = (): number => { w.pass(1); return w.now() }
   const at = (P: Person): any => opts(clk(P, now()))
-  const clock: Record<'T' | 'E' | 'L', Clock> = { T: () => w.now(), E: () => w.now(), L: () => w.now() + LATE * 1000 }
+  /** the time the steps `time` let pass, and nothing else: what a code ends by */
+  const began = w.now()
+  let passed = 0
+  const clock: Record<'T' | 'E' | 'L', Clock> = { T: () => began + passed, E: () => began + passed, L: () => began + passed + LATE * 1000 }
   const crossed = w.crossed
   // the phone as the application does it: its community, and a friend it met
   const A = w.T.D.P, B = await mk(fill + 1)
@@ -261,8 +269,7 @@ export async function runAgainstLibrary (steps: string[], o: { fill?: number, be
     // a step that cannot be done here (after a fault, a device may not be what the rule takes it for) is not an
     // error of the run: what it broke on is its outcome
     try {
-      if (step === 'time') w.pass(TICK * 1000)
-      else if (m) {
+      if (step === 'time' || step.startsWith('time:')) { const ms = (step === 'time' ? TICK : Number(step.slice(5))) * 1000; passed += ms; w.pass(ms) } else if (m) {
         const P = m[2] as Phone, c = code(m[3]!)
         if (m[1] === 'hear') {
           const heard = await pw.L.taker.hear(pw[P].giver.greet(c.id), clock.L) as any
@@ -280,7 +287,7 @@ export async function runAgainstLibrary (steps: string[], o: { fill?: number, be
         }
       } else if (step.startsWith('B.issue:')) {
         const name = step.slice(8)
-        // (a message's place in the conversation is a time in whole seconds: no two are written in the same one)
+        // (no two messages are written in the same second; no code ends by this time)
         w.pass(1000)
         const o = at(B)
         pw.docs.set(name, ok(await B.h.sendMessage(pw.contactOfA, name, o)).outbound[0])

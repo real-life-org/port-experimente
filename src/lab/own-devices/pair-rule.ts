@@ -73,7 +73,11 @@
 //                   that is missing: written | nothing to write)
 //   X.stop          X's process ended
 //   X.restart       X's process runs again; nothing else
-//   time            TICK seconds pass
+//   time            TICK seconds pass (`time:n`: n seconds)
+//
+// Time passes in the step `time` and nowhere else. Nothing else moves the
+// clocks a code ends by: not reading them, and not a message, whatever time
+// it carries.
 //
 // An acknowledgement is named where it is for a message the friend wrote in
 // the run: when the message is taken, and once more when the holder next
@@ -167,8 +171,9 @@ function library (H: Holds, m: string): 'unique' | 'duplicate-known' {
 
 type Read = { who: string, act: string, arg: string, from?: string }
 function read (step: string): Read | null {
-  if (step === 'time') return { who: '', act: 'time', arg: '' }
-  let m = /^learn:([TL])>([TL])$/.exec(step)
+  let m = /^time(?::([1-9]\d*))?$/.exec(step)
+  if (m) return { who: '', act: 'time', arg: m[1] ?? String(TICK) }
+  m = /^learn:([TL])>([TL])$/.exec(step)
   if (m) return m[1] === m[2] ? null : { who: m[2]!, act: 'learn', arg: '', from: m[1] }
   m = /^L\.(hear|take):([TE])\.(c\d+)$/.exec(step)
   if (m) return { who: 'L', act: m[1]!, arg: m[3]!, from: m[2] }
@@ -240,7 +245,7 @@ export function take (before: State, step: string): { state: State, outcome: str
   const done = (outcome: string): { state: State, outcome: string } => ({ state: s, outcome })
   /** by L's clock; by a phone's, which is behind */
   const over = (c: string, by: 'L' | Phone = 'L'): boolean => s.t >= s.codes[c]! + (by === 'L' ? 0 : LATE)
-  if (act === 'time') { s.t += TICK; return done('') }
+  if (act === 'time') { s.t += Number(arg); return done('') }
   // (`L.start!`: what was written is the holder's store; nothing of it is seen before the device began)
   if (act === 'stop' || act === 'start!') { s[who as Dev].running = false; return done('') }
   if (act === 'restart') { s[who as Dev].running = true; if (who === 'L') begin(s); return done('') }

@@ -1,6 +1,6 @@
 {
   "name": "the-code-runs-out",
-  "shows": "A code holds for two minutes by the clock of the device that shows it. A phone whose clock is behind still reads it after that, and gets no answer: the new device takes no first word for a code that is over. A package that was not sent before the end is not sent, and one that arrives after it is not taken.",
+  "shows": "A code holds for two minutes by the clock of the device that shows it. A phone whose clock is behind still reads it after that, and gets no answer: the new device takes no first word for a code that is over. A phone sends a package for the first time only before the end by its own clock (here it tries after both ends); the new device takes a package only before the end by its own.",
   "steps": [
     {
       "step": "L.show",

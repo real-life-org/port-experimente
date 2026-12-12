@@ -80,6 +80,16 @@ describe('own-devices pairing: what the traces say', () => {
     const t = of('the-code-runs-out')
     expect([after(t, 'T.scan:c1').outcome, after(t, 'L.hear:T.c1').outcome, after(t, 'E.scan:c1').outcome, after(t, 'T.send:c2').outcome, after(t, 'L.take:T.c3').outcome, after(t, 'L.take:T.c3', 2).outcome]).toEqual(['read', 'expired', 'expired', 'not-sent', 'expired', 'expired'])
   })
+  test('each device decides on its own end to the second, with messages in between: the new device at 119 and 120, the phone at 132 and 133', () => {
+    const t = of('on-the-end')
+    expect([after(t, 'L.hear:T.c1').outcome, after(t, 'L.hear:E.c1').outcome, after(t, 'T.release:c1').outcome, after(t, 'T.send:c1').outcome, after(t, 'T.scan:c2').outcome, after(t, 'E.scan:c2').outcome]).toEqual(['heard', 'expired', 'released', 'not-sent', 'read', 'expired'])
+  })
+  test('messages do not move the clock a code ends by: after 122 seconds and eleven messages the phone still reads the code, by the rule and by the run', async () => {
+    const steps = ['L.show', 'time', 'time', ...Array.from({ length: 11 }, (_, i) => `B.issue:m${i + 1}`), 'T.scan:c1', 'time:10', 'T.scan:c1', 'time:1', 'E.scan:c1']
+    const rule = run(steps).slice(1), got = await runAgainstLibrary(steps)
+    same(steps, got, rule.map((r) => ({ outcome: r.outcome, calls: r.calls, after: seen(r.state) })))
+    expect(got.slice(-5).map((g) => g.outcome)).toEqual(['read', '', 'read', '', 'expired'])
+  }, 60_000)
   test('what the phone did after it packed reaches the laptop by the log; an envelope taken without its entry does not (the expected finding)', () => {
     const t = of('after-the-package'), end = t.steps[t.steps.length - 1]!.after
     expect([after(t, 'L.start').after.L.device!.lines, end.L.device]).toEqual([[], end.T.device])
