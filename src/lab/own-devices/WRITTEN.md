@@ -52,7 +52,10 @@ out, not once.
 **The kind is not on the outside.** The envelope of a message and the
 envelope of an acknowledgement have the same four fields (`rkid`, `epk`,
 `nonce`, `ciphertext`). A device cannot sort what it picked up by kind
-without opening it, and the library opens only by taking.
+without opening it, and the holder opens only by taking (`receive`). Below
+the holder the package exports the opening by itself (`unseal`,
+`receiveByAgreement`), which returns the document and writes no state; it
+is not the holder's acceptance, and it is not run here.
 
 **Sizes.** The longest text is 4096 code points. Its envelope, as JSON, is
 22 712 bytes for four-byte characters and 33 634 bytes for `U+0001`, which
@@ -74,7 +77,8 @@ canonical JSON writes as six characters. Both are taken by the friend.
   stand at the one place where documents leave for the friend.
 - A device that may take only some kinds of document needs a way to open
   an envelope and name its kind without anything else happening. The
-  library has none.
+  holder has no such entry; the package's opening below it is the
+  candidate.
 
 ## What this does not show
 
