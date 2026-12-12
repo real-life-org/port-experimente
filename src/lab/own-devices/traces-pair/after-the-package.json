@@ -1,0 +1,1136 @@
+{
+  "name": "after-the-package",
+  "shows": "What the phone does after it packed reaches the laptop by the log: a message the phone took, took over and read. The laptop learns the entries and applies them, and shows what the phone shows.",
+  "steps": [
+    {
+      "step": "L.show",
+      "outcome": "shown",
+      "calls": [
+        "L shows c1"
+      ],
+      "after": {
+        "T": {
+          "shows": {},
+          "values": [],
+          "device": {
+            "ident": null,
+            "inbox": [],
+            "lines": [],
+            "unread": 0,
+            "prompts": 0,
+            "entries": [],
+            "open": []
+          }
+        },
+        "E": {
+          "shows": {},
+          "values": []
+        },
+        "L": {
+          "code": "c1",
+          "value": null,
+          "asks": null,
+          "active": null,
+          "device": null
+        },
+        "wire": [],
+        "B": {
+          "delivered": [],
+          "heard": [],
+          "trusted": false
+        },
+        "S": {
+          "accounts": [],
+          "sessions": {}
+        }
+      }
+    },
+    {
+      "step": "T.scan:c1",
+      "outcome": "read",
+      "calls": [
+        "T reads c1"
+      ],
+      "after": {
+        "T": {
+          "shows": {
+            "c1": "scanned"
+          },
+          "values": [],
+          "device": {
+            "ident": null,
+            "inbox": [],
+            "lines": [],
+            "unread": 0,
+            "prompts": 0,
+            "entries": [],
+            "open": []
+          }
+        },
+        "E": {
+          "shows": {},
+          "values": []
+        },
+        "L": {
+          "code": "c1",
+          "value": null,
+          "asks": null,
+          "active": null,
+          "device": null
+        },
+        "wire": [],
+        "B": {
+          "delivered": [],
+          "heard": [],
+          "trusted": false
+        },
+        "S": {
+          "accounts": [],
+          "sessions": {}
+        }
+      }
+    },
+    {
+      "step": "L.hear:T.c1",
+      "outcome": "heard",
+      "calls": [
+        "L hears T.c1",
+        "L answers T.c1: bound to T"
+      ],
+      "after": {
+        "T": {
+          "shows": {
+            "c1": "scanned"
+          },
+          "values": [],
+          "device": {
+            "ident": null,
+            "inbox": [],
+            "lines": [],
+            "unread": 0,
+            "prompts": 0,
+            "entries": [],
+            "open": []
+          }
+        },
+        "E": {
+          "shows": {},
+          "values": []
+        },
+        "L": {
+          "code": "c1",
+          "value": "T.c1",
+          "asks": null,
+          "active": null,
+          "device": null
+        },
+        "wire": [],
+        "B": {
+          "delivered": [],
+          "heard": [],
+          "trusted": false
+        },
+        "S": {
+          "accounts": [],
+          "sessions": {}
+        }
+      }
+    },
+    {
+      "step": "T.bound:c1",
+      "outcome": "bound",
+      "calls": [
+        "T is handed the answer to T.c1: bound to T"
+      ],
+      "after": {
+        "T": {
+          "shows": {
+            "c1": "compare"
+          },
+          "values": [
+            "c1"
+          ],
+          "device": {
+            "ident": null,
+            "inbox": [],
+            "lines": [],
+            "unread": 0,
+            "prompts": 0,
+            "entries": [],
+            "open": []
+          }
+        },
+        "E": {
+          "shows": {},
+          "values": []
+        },
+        "L": {
+          "code": "c1",
+          "value": "T.c1",
+          "asks": null,
+          "active": null,
+          "device": null
+        },
+        "wire": [],
+        "B": {
+          "delivered": [],
+          "heard": [],
+          "trusted": false
+        },
+        "S": {
+          "accounts": [],
+          "sessions": {}
+        }
+      }
+    },
+    {
+      "step": "T.release:c1",
+      "outcome": "released",
+      "calls": [],
+      "after": {
+        "T": {
+          "shows": {
+            "c1": "released"
+          },
+          "values": [
+            "c1"
+          ],
+          "device": {
+            "ident": null,
+            "inbox": [],
+            "lines": [],
+            "unread": 0,
+            "prompts": 0,
+            "entries": [],
+            "open": []
+          }
+        },
+        "E": {
+          "shows": {},
+          "values": []
+        },
+        "L": {
+          "code": "c1",
+          "value": "T.c1",
+          "asks": null,
+          "active": null,
+          "device": null
+        },
+        "wire": [],
+        "B": {
+          "delivered": [],
+          "heard": [],
+          "trusted": false
+        },
+        "S": {
+          "accounts": [],
+          "sessions": {}
+        }
+      }
+    },
+    {
+      "step": "T.admit:c1",
+      "outcome": "noted",
+      "calls": [],
+      "after": {
+        "T": {
+          "shows": {
+            "c1": "prepared"
+          },
+          "values": [
+            "c1"
+          ],
+          "device": {
+            "ident": null,
+            "inbox": [],
+            "lines": [],
+            "unread": 0,
+            "prompts": 0,
+            "entries": [
+              "T.admitted: admitted"
+            ],
+            "open": []
+          }
+        },
+        "E": {
+          "shows": {},
+          "values": []
+        },
+        "L": {
+          "code": "c1",
+          "value": "T.c1",
+          "asks": null,
+          "active": null,
+          "device": null
+        },
+        "wire": [],
+        "B": {
+          "delivered": [],
+          "heard": [],
+          "trusted": false
+        },
+        "S": {
+          "accounts": [],
+          "sessions": {}
+        }
+      }
+    },
+    {
+      "step": "T.pack:c1",
+      "outcome": "packed",
+      "calls": [],
+      "after": {
+        "T": {
+          "shows": {
+            "c1": "prepared"
+          },
+          "values": [
+            "c1"
+          ],
+          "device": {
+            "ident": null,
+            "inbox": [],
+            "lines": [],
+            "unread": 0,
+            "prompts": 0,
+            "entries": [
+              "T.admitted: admitted"
+            ],
+            "open": []
+          }
+        },
+        "E": {
+          "shows": {},
+          "values": []
+        },
+        "L": {
+          "code": "c1",
+          "value": "T.c1",
+          "asks": null,
+          "active": null,
+          "device": null
+        },
+        "wire": [],
+        "B": {
+          "delivered": [],
+          "heard": [],
+          "trusted": false
+        },
+        "S": {
+          "accounts": [],
+          "sessions": {}
+        }
+      }
+    },
+    {
+      "step": "B.issue:m1",
+      "outcome": "",
+      "calls": [],
+      "after": {
+        "T": {
+          "shows": {
+            "c1": "prepared"
+          },
+          "values": [
+            "c1"
+          ],
+          "device": {
+            "ident": null,
+            "inbox": [],
+            "lines": [],
+            "unread": 0,
+            "prompts": 0,
+            "entries": [
+              "T.admitted: admitted"
+            ],
+            "open": []
+          }
+        },
+        "E": {
+          "shows": {},
+          "values": []
+        },
+        "L": {
+          "code": "c1",
+          "value": "T.c1",
+          "asks": null,
+          "active": null,
+          "device": null
+        },
+        "wire": [],
+        "B": {
+          "delivered": [],
+          "heard": [],
+          "trusted": false
+        },
+        "S": {
+          "accounts": [],
+          "sessions": {}
+        }
+      }
+    },
+    {
+      "step": "T.accept:m1",
+      "outcome": "unique",
+      "calls": [
+        "T acknowledges m1"
+      ],
+      "after": {
+        "T": {
+          "shows": {
+            "c1": "prepared"
+          },
+          "values": [
+            "c1"
+          ],
+          "device": {
+            "ident": null,
+            "inbox": [
+              "m1"
+            ],
+            "lines": [],
+            "unread": 0,
+            "prompts": 0,
+            "entries": [
+              "T.admitted: admitted",
+              "T.received: received"
+            ],
+            "open": []
+          }
+        },
+        "E": {
+          "shows": {},
+          "values": []
+        },
+        "L": {
+          "code": "c1",
+          "value": "T.c1",
+          "asks": null,
+          "active": null,
+          "device": null
+        },
+        "wire": [],
+        "B": {
+          "delivered": [
+            "m1"
+          ],
+          "heard": [],
+          "trusted": false
+        },
+        "S": {
+          "accounts": [],
+          "sessions": {}
+        }
+      }
+    },
+    {
+      "step": "T.take",
+      "outcome": "",
+      "calls": [],
+      "after": {
+        "T": {
+          "shows": {
+            "c1": "prepared"
+          },
+          "values": [
+            "c1"
+          ],
+          "device": {
+            "ident": null,
+            "inbox": [],
+            "lines": [
+              "m1"
+            ],
+            "unread": 1,
+            "prompts": 0,
+            "entries": [
+              "T.admitted: admitted",
+              "T.received: received",
+              "T.taken: taken"
+            ],
+            "open": []
+          }
+        },
+        "E": {
+          "shows": {},
+          "values": []
+        },
+        "L": {
+          "code": "c1",
+          "value": "T.c1",
+          "asks": null,
+          "active": null,
+          "device": null
+        },
+        "wire": [],
+        "B": {
+          "delivered": [
+            "m1"
+          ],
+          "heard": [],
+          "trusted": false
+        },
+        "S": {
+          "accounts": [],
+          "sessions": {}
+        }
+      }
+    },
+    {
+      "step": "T.read",
+      "outcome": "",
+      "calls": [],
+      "after": {
+        "T": {
+          "shows": {
+            "c1": "prepared"
+          },
+          "values": [
+            "c1"
+          ],
+          "device": {
+            "ident": null,
+            "inbox": [],
+            "lines": [
+              "m1"
+            ],
+            "unread": 0,
+            "prompts": 0,
+            "entries": [
+              "T.admitted: admitted",
+              "T.read: read",
+              "T.received: received",
+              "T.taken: taken"
+            ],
+            "open": []
+          }
+        },
+        "E": {
+          "shows": {},
+          "values": []
+        },
+        "L": {
+          "code": "c1",
+          "value": "T.c1",
+          "asks": null,
+          "active": null,
+          "device": null
+        },
+        "wire": [],
+        "B": {
+          "delivered": [
+            "m1"
+          ],
+          "heard": [],
+          "trusted": false
+        },
+        "S": {
+          "accounts": [],
+          "sessions": {}
+        }
+      }
+    },
+    {
+      "step": "T.send:c1",
+      "outcome": "sent",
+      "calls": [
+        "T gives the package of T.c1"
+      ],
+      "after": {
+        "T": {
+          "shows": {
+            "c1": "handed over, outcome unknown"
+          },
+          "values": [
+            "c1"
+          ],
+          "device": {
+            "ident": null,
+            "inbox": [],
+            "lines": [
+              "m1"
+            ],
+            "unread": 0,
+            "prompts": 0,
+            "entries": [
+              "T.admitted: admitted",
+              "T.read: read",
+              "T.received: received",
+              "T.taken: taken"
+            ],
+            "open": []
+          }
+        },
+        "E": {
+          "shows": {},
+          "values": []
+        },
+        "L": {
+          "code": "c1",
+          "value": "T.c1",
+          "asks": null,
+          "active": null,
+          "device": null
+        },
+        "wire": [
+          "T.c1"
+        ],
+        "B": {
+          "delivered": [
+            "m1"
+          ],
+          "heard": [],
+          "trusted": false
+        },
+        "S": {
+          "accounts": [],
+          "sessions": {}
+        }
+      }
+    },
+    {
+      "step": "L.take:T.c1",
+      "outcome": "taken",
+      "calls": [
+        "L is handed the package of T.c1"
+      ],
+      "after": {
+        "T": {
+          "shows": {
+            "c1": "handed over, outcome unknown"
+          },
+          "values": [
+            "c1"
+          ],
+          "device": {
+            "ident": null,
+            "inbox": [],
+            "lines": [
+              "m1"
+            ],
+            "unread": 0,
+            "prompts": 0,
+            "entries": [
+              "T.admitted: admitted",
+              "T.read: read",
+              "T.received: received",
+              "T.taken: taken"
+            ],
+            "open": []
+          }
+        },
+        "E": {
+          "shows": {},
+          "values": []
+        },
+        "L": {
+          "code": null,
+          "value": "T.c1",
+          "asks": "T",
+          "active": null,
+          "device": null
+        },
+        "wire": [
+          "T.c1"
+        ],
+        "B": {
+          "delivered": [
+            "m1"
+          ],
+          "heard": [],
+          "trusted": false
+        },
+        "S": {
+          "accounts": [],
+          "sessions": {}
+        }
+      }
+    },
+    {
+      "step": "L.confirm",
+      "outcome": "confirmed",
+      "calls": [],
+      "after": {
+        "T": {
+          "shows": {
+            "c1": "handed over, outcome unknown"
+          },
+          "values": [
+            "c1"
+          ],
+          "device": {
+            "ident": null,
+            "inbox": [],
+            "lines": [
+              "m1"
+            ],
+            "unread": 0,
+            "prompts": 0,
+            "entries": [
+              "T.admitted: admitted",
+              "T.read: read",
+              "T.received: received",
+              "T.taken: taken"
+            ],
+            "open": []
+          }
+        },
+        "E": {
+          "shows": {},
+          "values": []
+        },
+        "L": {
+          "code": null,
+          "value": "T.c1",
+          "asks": null,
+          "active": "T",
+          "device": null
+        },
+        "wire": [
+          "T.c1"
+        ],
+        "B": {
+          "delivered": [
+            "m1"
+          ],
+          "heard": [],
+          "trusted": false
+        },
+        "S": {
+          "accounts": [],
+          "sessions": {}
+        }
+      }
+    },
+    {
+      "step": "L.start",
+      "outcome": "started",
+      "calls": [],
+      "after": {
+        "T": {
+          "shows": {
+            "c1": "handed over, outcome unknown"
+          },
+          "values": [
+            "c1"
+          ],
+          "device": {
+            "ident": null,
+            "inbox": [],
+            "lines": [
+              "m1"
+            ],
+            "unread": 0,
+            "prompts": 0,
+            "entries": [
+              "T.admitted: admitted",
+              "T.read: read",
+              "T.received: received",
+              "T.taken: taken"
+            ],
+            "open": []
+          }
+        },
+        "E": {
+          "shows": {},
+          "values": []
+        },
+        "L": {
+          "code": null,
+          "value": "T.c1",
+          "asks": null,
+          "active": "T",
+          "device": {
+            "ident": null,
+            "inbox": [],
+            "lines": [],
+            "unread": 0,
+            "prompts": 0,
+            "entries": [
+              "T.admitted: admitted"
+            ],
+            "open": []
+          }
+        },
+        "wire": [
+          "T.c1"
+        ],
+        "B": {
+          "delivered": [
+            "m1"
+          ],
+          "heard": [],
+          "trusted": false
+        },
+        "S": {
+          "accounts": [],
+          "sessions": {}
+        }
+      }
+    },
+    {
+      "step": "learn:T>L",
+      "outcome": "",
+      "calls": [],
+      "after": {
+        "T": {
+          "shows": {
+            "c1": "handed over, outcome unknown"
+          },
+          "values": [
+            "c1"
+          ],
+          "device": {
+            "ident": null,
+            "inbox": [],
+            "lines": [
+              "m1"
+            ],
+            "unread": 0,
+            "prompts": 0,
+            "entries": [
+              "T.admitted: admitted",
+              "T.read: read",
+              "T.received: received",
+              "T.taken: taken"
+            ],
+            "open": []
+          }
+        },
+        "E": {
+          "shows": {},
+          "values": []
+        },
+        "L": {
+          "code": null,
+          "value": "T.c1",
+          "asks": null,
+          "active": "T",
+          "device": {
+            "ident": null,
+            "inbox": [],
+            "lines": [],
+            "unread": 0,
+            "prompts": 0,
+            "entries": [
+              "T.admitted: admitted",
+              "T.read: read",
+              "T.received: received",
+              "T.taken: taken"
+            ],
+            "open": [
+              "T.read",
+              "T.received",
+              "T.taken"
+            ]
+          }
+        },
+        "wire": [
+          "T.c1"
+        ],
+        "B": {
+          "delivered": [
+            "m1"
+          ],
+          "heard": [],
+          "trusted": false
+        },
+        "S": {
+          "accounts": [],
+          "sessions": {}
+        }
+      }
+    },
+    {
+      "step": "L.apply",
+      "outcome": "T.received: unique",
+      "calls": [
+        "L acknowledges m1"
+      ],
+      "after": {
+        "T": {
+          "shows": {
+            "c1": "handed over, outcome unknown"
+          },
+          "values": [
+            "c1"
+          ],
+          "device": {
+            "ident": null,
+            "inbox": [],
+            "lines": [
+              "m1"
+            ],
+            "unread": 0,
+            "prompts": 0,
+            "entries": [
+              "T.admitted: admitted",
+              "T.read: read",
+              "T.received: received",
+              "T.taken: taken"
+            ],
+            "open": []
+          }
+        },
+        "E": {
+          "shows": {},
+          "values": []
+        },
+        "L": {
+          "code": null,
+          "value": "T.c1",
+          "asks": null,
+          "active": "T",
+          "device": {
+            "ident": null,
+            "inbox": [
+              "m1"
+            ],
+            "lines": [],
+            "unread": 0,
+            "prompts": 0,
+            "entries": [
+              "T.admitted: admitted",
+              "T.read: read",
+              "T.received: received",
+              "T.taken: taken"
+            ],
+            "open": [
+              "T.read",
+              "T.taken"
+            ]
+          }
+        },
+        "wire": [
+          "T.c1"
+        ],
+        "B": {
+          "delivered": [
+            "m1"
+          ],
+          "heard": [],
+          "trusted": false
+        },
+        "S": {
+          "accounts": [],
+          "sessions": {}
+        }
+      }
+    },
+    {
+      "step": "L.apply",
+      "outcome": "T.taken: done",
+      "calls": [],
+      "after": {
+        "T": {
+          "shows": {
+            "c1": "handed over, outcome unknown"
+          },
+          "values": [
+            "c1"
+          ],
+          "device": {
+            "ident": null,
+            "inbox": [],
+            "lines": [
+              "m1"
+            ],
+            "unread": 0,
+            "prompts": 0,
+            "entries": [
+              "T.admitted: admitted",
+              "T.read: read",
+              "T.received: received",
+              "T.taken: taken"
+            ],
+            "open": []
+          }
+        },
+        "E": {
+          "shows": {},
+          "values": []
+        },
+        "L": {
+          "code": null,
+          "value": "T.c1",
+          "asks": null,
+          "active": "T",
+          "device": {
+            "ident": null,
+            "inbox": [],
+            "lines": [
+              "m1"
+            ],
+            "unread": 1,
+            "prompts": 0,
+            "entries": [
+              "T.admitted: admitted",
+              "T.read: read",
+              "T.received: received",
+              "T.taken: taken"
+            ],
+            "open": [
+              "T.read"
+            ]
+          }
+        },
+        "wire": [
+          "T.c1"
+        ],
+        "B": {
+          "delivered": [
+            "m1"
+          ],
+          "heard": [],
+          "trusted": false
+        },
+        "S": {
+          "accounts": [],
+          "sessions": {}
+        }
+      }
+    },
+    {
+      "step": "L.apply",
+      "outcome": "T.read: done",
+      "calls": [],
+      "after": {
+        "T": {
+          "shows": {
+            "c1": "handed over, outcome unknown"
+          },
+          "values": [
+            "c1"
+          ],
+          "device": {
+            "ident": null,
+            "inbox": [],
+            "lines": [
+              "m1"
+            ],
+            "unread": 0,
+            "prompts": 0,
+            "entries": [
+              "T.admitted: admitted",
+              "T.read: read",
+              "T.received: received",
+              "T.taken: taken"
+            ],
+            "open": []
+          }
+        },
+        "E": {
+          "shows": {},
+          "values": []
+        },
+        "L": {
+          "code": null,
+          "value": "T.c1",
+          "asks": null,
+          "active": "T",
+          "device": {
+            "ident": null,
+            "inbox": [],
+            "lines": [
+              "m1"
+            ],
+            "unread": 0,
+            "prompts": 0,
+            "entries": [
+              "T.admitted: admitted",
+              "T.read: read",
+              "T.received: received",
+              "T.taken: taken"
+            ],
+            "open": []
+          }
+        },
+        "wire": [
+          "T.c1"
+        ],
+        "B": {
+          "delivered": [
+            "m1"
+          ],
+          "heard": [],
+          "trusted": false
+        },
+        "S": {
+          "accounts": [],
+          "sessions": {}
+        }
+      }
+    },
+    {
+      "step": "L.apply",
+      "outcome": "nothing to apply",
+      "calls": [],
+      "after": {
+        "T": {
+          "shows": {
+            "c1": "handed over, outcome unknown"
+          },
+          "values": [
+            "c1"
+          ],
+          "device": {
+            "ident": null,
+            "inbox": [],
+            "lines": [
+              "m1"
+            ],
+            "unread": 0,
+            "prompts": 0,
+            "entries": [
+              "T.admitted: admitted",
+              "T.read: read",
+              "T.received: received",
+              "T.taken: taken"
+            ],
+            "open": []
+          }
+        },
+        "E": {
+          "shows": {},
+          "values": []
+        },
+        "L": {
+          "code": null,
+          "value": "T.c1",
+          "asks": null,
+          "active": "T",
+          "device": {
+            "ident": null,
+            "inbox": [],
+            "lines": [
+              "m1"
+            ],
+            "unread": 0,
+            "prompts": 0,
+            "entries": [
+              "T.admitted: admitted",
+              "T.read: read",
+              "T.received: received",
+              "T.taken: taken"
+            ],
+            "open": []
+          }
+        },
+        "wire": [
+          "T.c1"
+        ],
+        "B": {
+          "delivered": [
+            "m1"
+          ],
+          "heard": [],
+          "trusted": false
+        },
+        "S": {
+          "accounts": [],
+          "sessions": {}
+        }
+      }
+    }
+  ]
+}

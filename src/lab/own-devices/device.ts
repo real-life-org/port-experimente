@@ -24,10 +24,18 @@ export type Body =
   | { kind: 'taken', ids: string[] }                      // the application took these inbox entries over into the conversation
   | { kind: 'read', upTo: number }                        // the human read the conversation up to this place
   | { kind: 'login', hint: LoginHint }                    // this device holds an identifier toward a service (login-adopt.ts)
+  | { kind: 'admitted', device: string, attempt: string } // the person admitted a device: its key, and the attempt it was paired by (PAIRING.md)
 /** `n`: the place of the entry among its writer's entries */
 export type Entry = { id: string, writer: string, n: number, deps: string[], body: Body }
 export type Line = { text: string, at: number }
-export type Applied = { entry: string | null, outbound: any[], waits?: string, broke?: true }
+/** Everything a device holds, at one reading: the holder's state, the log with what was applied, and what the
+ *  application keeps. All of it is JSON. */
+export type Everything = {
+  state: unknown, log: Entry[], applied: string[], head: string | null
+  app: { conversation: Array<[string, Line]>, mark: number | null, took: string[], other: string | null }
+}
+/** `disposition`: what the library answered where the entry was an envelope */
+export type Applied = { entry: string | null, outbound: any[], waits?: string, broke?: true, disposition?: string }
 /** The break a test asks for. Nothing else that throws counts as a break. */
 class BrokeOff extends Error {}
 const identOf = (hint: LoginHint): unknown => (hint.log[0] as any)?.state?.id
@@ -66,6 +74,10 @@ export class Device {
   /** the entries this device wrote itself: by what it did, not by the writer an entry names */
   private readonly own = new Set<string>()
   private written = 0
+  /** the attempt this device was paired by, where it began from what another device handed it; and the entries
+   *  that were applied in what it was handed: the state it began from is the state after them */
+  from: string | null = null
+  private readonly came = new Set<string>()
 
   constructor (readonly name: string, readonly P: Person, private readonly logins?: LoginSide) {}
 
@@ -126,9 +138,10 @@ export class Device {
     for (const id of this.applied) D.applied.add(id)
     for (const [id, r] of this.judged) D.judged.set(id, r)
     for (const id of this.own) D.own.add(id)
+    for (const id of this.came) D.came.add(id)
     for (const [id, l] of this.conversation) D.conversation.set(id, l)
     for (const d of this.took) D.took.add(d)
-    Object.assign(D, { mark: this.mark, other: this.other, removed: this.removed, recovered: this.recovered, hint: this.hint, written: this.written })
+    Object.assign(D, { mark: this.mark, other: this.other, removed: this.removed, recovered: this.recovered, hint: this.hint, written: this.written, from: this.from })
     return D
   }
 
@@ -153,7 +166,7 @@ export class Device {
 
   private async stepOn (id: string, t: number): Promise<Applied> {
     const { body } = this.entries.get(id)!
-    let outbound: any[] = []
+    let outbound: any[] = [], disposition: string | undefined
     try {
       if (body.kind === 'received') {
         const got = await this.P.h.receive(body.envelope, clk(this.P, t))
@@ -161,9 +174,10 @@ export class Device {
         this.took.add(body.digest)
         // the library hands out its acknowledgement also for an envelope it knows
         outbound = got.outbound
+        disposition = got.disposition
       } else if (body.kind === 'taken') await this.take(body.ids, t)
       else if (body.kind === 'read') this.mark = Math.max(this.mark, body.upTo)
-      else {
+      else if (body.kind === 'admitted') { /* it says who is a device of the person: nothing to do about it here */ } else {
         // judged once: taken over, held already, a finding, or not taken; only a service out of reach waits
         this.judging.push(body.hint)
         const r = await adopt(this.logins!, body.hint)
@@ -179,7 +193,7 @@ export class Device {
     }
     this.applied.add(id)
     await this.arrived(t)
-    return { entry: id, outbound }
+    return { entry: id, outbound, ...(disposition === undefined ? {} : { disposition }) }
   }
 
   /** Writes the entry `login`, done, for every identifier the state holds and no entry carries that this device
@@ -188,9 +202,52 @@ export class Device {
    *  what is missing, once. What is there is asked after the state was read, with nothing waiting before the write. */
   async noteLogins (): Promise<Entry[]> {
     const held = heldLogins((await this.P.store.read()).state)
-    const carries = (e: Entry): boolean => this.own.has(e.id) || ['adopted', 'same'].includes(this.judged.get(e.id)?.kind ?? '')
+    const carries = (e: Entry): boolean => this.own.has(e.id) || this.came.has(e.id) || ['adopted', 'same'].includes(this.judged.get(e.id)?.kind ?? '')
     const known = new Set([...this.entries.values()].flatMap((e) => (e.body.kind === 'login' && carries(e) ? [identOf(e.body.hint)] : [])))
     return held.filter((hint) => !known.has(identOf(hint))).map((hint) => this.write({ kind: 'login', hint }, true))
+  }
+
+  /** The person admits a device, paired by `attempt`: the entry, done, once per attempt. */
+  noteAdmitted (device: string, attempt: string): Entry | null {
+    if ([...this.entries.values()].some((e) => e.body.kind === 'admitted' && e.body.attempt === attempt)) return null
+    return this.write({ kind: 'admitted', device, attempt }, true)
+  }
+
+  /** Everything this device holds, as it is at one moment: the holder's state is read, then the log and the
+   *  application's part are copied with nothing waited for, then the state is read again; where the store moved
+   *  in between, once more. (A state read before an envelope was taken, with a log copied after its entry was
+   *  written, would be a device that believes it holds a message it does not.) */
+  async everything (): Promise<Everything> {
+    for (;;) {
+      const first = (await this.P.store.read()) as any
+      const mine = structuredClone({
+        log: [...this.entries.values()], applied: [...this.applied].sort(), head: this.newestOf(this.name),
+        app: { conversation: [...this.conversation], mark: Number.isFinite(this.mark) ? this.mark : null, took: [...this.took].sort(), other: this.other },
+      })
+      const again = (await this.P.store.read()) as any
+      if (again.version === first.version) return { state: structuredClone(first.state), ...mine }
+    }
+  }
+
+  /** Begins from what another device of the person handed over, paired by `attempt`, as the device with the key
+   *  `device`. Only a device that holds nothing does, and only where the log it is handed says that this device
+   *  was admitted by this attempt. What it wrote itself is nothing: every entry it is handed is another device's. */
+  begin (x: Everything, attempt: string, device: string): 'begun' | 'not-admitted' {
+    if (!Device.admits(x.log, attempt, device)) return 'not-admitted'
+    if (this.from !== null || this.entries.size || this.conversation.size) throw new Error('the device holds something already')
+    for (const e of x.log) this.entries.set(e.id, e)
+    for (const id of x.applied) { this.applied.add(id); this.came.add(id) }
+    for (const [id, line] of x.app.conversation) this.conversation.set(id, line)
+    for (const d of x.app.took) this.took.add(d)
+    this.mark = x.app.mark ?? -Infinity
+    this.other = x.app.other
+    this.from = attempt
+    return 'begun'
+  }
+
+  /** Whether a log says that the device with this key was admitted by this attempt. */
+  static admits (log: Entry[], attempt: string, device: string): boolean {
+    return Array.isArray(log) && log.some((e) => e?.body?.kind === 'admitted' && e.body.attempt === attempt && e.body.device === device)
   }
 
   /** The human opens a login link: the request is shown, under `name` (a device may show several). */

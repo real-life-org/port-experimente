@@ -467,4 +467,10 @@ export class Taker {
   shown (): string | null { return this.disk.read().code?.text ?? null }
   /** What was confirmed, for the device to start from. */
   bundle (): Bundle | null { return this.disk.read().active?.bundle ?? null }
+  /** What was confirmed, with the attempt it came by and this device's key from the code of that attempt: what a
+   *  device needs to see that the log it was handed admits it. */
+  confirmed (): { id: string, device: string, bundle: Bundle } | null {
+    const a = this.disk.read().active
+    return a === null ? null : { id: a.id, device: readCodeText(a.text)!.device, bundle: a.bundle }
+  }
 }
