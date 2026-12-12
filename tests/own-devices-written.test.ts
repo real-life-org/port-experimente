@@ -90,14 +90,35 @@ describe('a message written on one of two devices, against the library as it is'
     expect(await status(B, r.digest)).toEqual(['delivered'])
   }, 60_000)
 
-  test('an acknowledgement that was not passed on comes again: the holder hands it out when it resumes 30 seconds later, and again after that, also after it ran again', async () => {
-    const w = await world(0x4b), B = w.B
+  /** how often the holder hands the acknowledgement of the friend's answer out at each of the moments `at` (ms since the device took the answer); `restart`: the process ends and runs again before the moment of this index */
+  async function ackAt (fill: number, at: number[], restart = -1): Promise<number[]> {
+    const w = await world(fill), B = w.B
     let T = w.T.P
-    const r = ok(await B.h.sendMessage(w.contactOfA, 'answer', at(B))).outbound[0]
-    const ack = (await T.h.receive(r.envelope, clk(T, tick()))).outbound.find(isAck)
-    expect(await offers(T, ack.digest, [1000, 29_000])).toEqual([0, 1])
-    T = await again(T)
-    expect(await offers(T, ack.digest, [3_600_000, DAY])).toEqual([1, 1])
+    const r = ok(await B.h.sendMessage(w.contactOfA, 'answer', opts(clk(B, tick())))).outbound[0]
+    const t0 = tick()
+    const ack = (await T.h.receive(r.envelope, clk(T, t0))).outbound.find(isAck)
+    const out: number[] = []
+    let now = t0
+    for (const [i, x] of at.entries()) {
+      if (i === restart) T = await again(T)
+      tick(t0 + x - now); now = t0 + x
+      out.push((await T.h.resume(clk(T, now))).outbound.filter((o: any) => o.digest === ack.digest).length)
+    }
+    return out
+  }
+
+  test('an acknowledgement that was not passed on falls due again: 30 seconds after the document was taken, then after twice the wait before, counted from the resume that handed it out; between two due moments a resume hands out nothing', async () => {
+    expect(await ackAt(0x4b, [29_999, 30_000, 30_001, 89_999, 90_000, 90_001, 209_999, 210_000])).toEqual([0, 1, 0, 0, 1, 0, 0, 1])
+    // handed out late (at 100 s instead of 90 s), the next wait of 120 s counts from there
+    expect(await ackAt(0x53, [30_000, 100_000, 219_999, 220_000])).toEqual([1, 1, 0, 1])
+    // also after the process ended and runs again
+    expect(await ackAt(0x55, [30_000, 89_999, 90_000], 1)).toEqual([1, 0, 1])
+  }, 60_000)
+
+  test('it is handed out for seven days since the document was taken, and not from then on', async () => {
+    expect(await ackAt(0x57, [DAY, 7 * DAY - 1])).toEqual([1, 1])
+    expect(await ackAt(0x59, [7 * DAY])).toEqual([0])
+    expect(await ackAt(0x5b, [6 * DAY, 7 * DAY, 8 * DAY])).toEqual([1, 0, 0])
   }, 60_000)
 
   test('from outside a message and an acknowledgement look the same: an envelope of four fields, none of them the kind', async () => {

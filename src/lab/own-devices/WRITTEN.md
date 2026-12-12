@@ -3,7 +3,7 @@
 Status: a measurement of the published library
 (`@real-life/trust-protocol` 0.42.0) as it is, not a rule and not a
 specification. Each statement is a test
-(`tests/own-devices-written.test.ts`). Nothing here is in the library or in
+(`tests/own-devices-written.test.ts`), nine in all. Nothing here is in the library or in
 an application.
 
 It belongs to the bench of [one message](MESSAGES.md) on two devices, which
@@ -42,12 +42,17 @@ shows nothing.
 answer, each makes an acknowledgement of its own (the digests differ). The
 friend takes both as new and holds one delivery record, delivered.
 
-**An acknowledgement held back comes again.** A device that takes a
-document and does not pass its acknowledgement on hands the same
-acknowledgement out when it resumes 30 seconds later, and at later resumes,
-also after its process ended and runs again. Whoever decides that a device
-does not acknowledge has to decide it wherever the holder hands something
-out, not once.
+**An acknowledgement held back falls due again.** A device that takes a
+document and does not pass its acknowledgement on is handed the same
+acknowledgement again by its holder: at the first resume 30 seconds or
+more after the document was taken, then after twice the wait before (60,
+120 seconds, and so on), counted from the resume that handed it out. A
+resume between two due moments hands out nothing. This goes on for seven
+days since the document was taken; from exactly seven days on the holder
+hands it out no more. A process that ended and runs again keeps the same
+moments. Whoever decides that a device does not acknowledge has to decide
+it wherever the holder hands something out, for those seven days, not
+once.
 
 **The kind is not on the outside.** The envelope of a message and the
 envelope of an acknowledgement have the same four fields (`rkid`, `epk`,
