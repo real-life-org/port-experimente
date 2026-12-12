@@ -8,6 +8,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {},
           "values": [],
           "device": {
@@ -26,6 +27,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": null,
           "asks": null,
@@ -53,6 +55,7 @@
       ],
       "after": {
         "T": {
+          "runs": true,
           "shows": {},
           "values": [],
           "device": {
@@ -75,6 +78,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": null,
           "asks": null,
@@ -102,6 +106,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {},
           "values": [],
           "device": {
@@ -124,6 +129,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": null,
           "asks": null,
@@ -151,6 +157,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {},
           "values": [],
           "device": {
@@ -173,6 +180,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": null,
           "asks": null,
@@ -200,6 +208,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {},
           "values": [],
           "device": {
@@ -222,6 +231,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": null,
           "asks": null,
@@ -249,6 +259,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {},
           "values": [],
           "device": {
@@ -271,6 +282,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": null,
           "asks": null,
@@ -300,6 +312,7 @@
       ],
       "after": {
         "T": {
+          "runs": true,
           "shows": {},
           "values": [],
           "device": {
@@ -322,6 +335,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": null,
           "asks": null,
@@ -349,6 +363,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {},
           "values": [],
           "device": {
@@ -371,6 +386,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": null,
           "asks": null,
@@ -398,6 +414,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {},
           "values": [],
           "device": {
@@ -420,6 +437,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": null,
           "asks": null,
@@ -447,6 +465,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {},
           "values": [],
           "device": {
@@ -469,6 +488,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": null,
           "asks": null,
@@ -498,6 +518,7 @@
       ],
       "after": {
         "T": {
+          "runs": true,
           "shows": {},
           "values": [],
           "device": {
@@ -520,6 +541,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": null,
           "asks": null,
@@ -547,6 +569,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {},
           "values": [],
           "device": {
@@ -569,6 +592,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": null,
           "asks": null,
@@ -596,6 +620,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": false,
           "shows": {},
           "values": [],
           "device": {
@@ -619,56 +644,7 @@
           "values": []
         },
         "L": {
-          "code": null,
-          "value": null,
-          "asks": null,
-          "active": null,
-          "imports": 0,
-          "device": null
-        },
-        "wire": [],
-        "B": {
-          "delivered": [
-            "m1"
-          ],
-          "heard": [],
-          "trusted": false
-        },
-        "S": {
-          "accounts": [],
-          "sessions": {}
-        }
-      }
-    },
-    {
-      "step": "T.stop",
-      "outcome": "",
-      "calls": [],
-      "after": {
-        "T": {
-          "shows": {},
-          "values": [],
-          "device": {
-            "ident": null,
-            "inbox": [
-              "m1",
-              "m2"
-            ],
-            "lines": [],
-            "mark": null,
-            "unread": 0,
-            "prompts": 0,
-            "entries": [
-              "T.received: received m1"
-            ],
-            "open": []
-          }
-        },
-        "E": {
-          "shows": {},
-          "values": []
-        },
-        "L": {
+          "runs": true,
           "code": null,
           "value": null,
           "asks": null,
@@ -696,6 +672,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {},
           "values": [],
           "device": {
@@ -719,6 +696,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": null,
           "asks": null,
@@ -746,6 +724,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {},
           "values": [],
           "device": {
@@ -769,6 +748,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": null,
           "asks": null,
@@ -796,6 +776,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {},
           "values": [],
           "device": {
@@ -819,6 +800,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": null,
           "asks": null,
@@ -846,6 +828,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {},
           "values": [],
           "device": {
@@ -869,6 +852,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": null,
           "asks": null,
@@ -896,6 +880,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {},
           "values": [],
           "device": {
@@ -919,6 +904,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": null,
           "asks": null,
@@ -948,6 +934,7 @@
       ],
       "after": {
         "T": {
+          "runs": true,
           "shows": {},
           "values": [],
           "device": {
@@ -971,6 +958,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": null,
           "asks": null,

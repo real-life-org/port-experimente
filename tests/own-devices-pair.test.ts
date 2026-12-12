@@ -64,15 +64,27 @@ describe('own-devices pairing: what the traces say', () => {
     const t = of('following-device')
     expect(after(t, 'L.wake').calls).toEqual(['L holds back anchor-mapping/0.3'])
     expect(after(t, 'T.wake').calls).toEqual(['T gives the carrier anchor-mapping/0.3'])
+    // and it is held back again whenever the holder's next attempt is due: not at 29 seconds, at 30; not at 89, at 90; one second before seven days, and then no more
+    expect(t.steps.filter((s) => s.step === 'L.wake').map((s) => s.calls.length)).toEqual([1, 0, 0, 1, 0, 1, 1, 0])
+    expect(t.steps.filter((s) => s.step === 'T.wake').map((s) => s.calls.length)).toEqual([1, 0, 0, 0])
     expect(t.steps.filter((s) => s.step.startsWith('L.locked:')).map((s) => [s.step.slice(9), s.outcome, s.calls])).toEqual(LOCKED.map((c) => [c, 'locked', []]))
     // nothing the rule names goes from the laptop to the carrier in this run
     expect(t.steps.flatMap((s) => s.calls).filter((c) => c.startsWith('L gives') || c.startsWith('L acknowledges'))).toEqual([])
   })
+  test('seven days after it was first offered a document held back is offered no more, by the rule and by the run: from one state, a waking one second before is offered and held back, a waking on the second is not', async () => {
+    // (the last attempt before was at 90 seconds: without the end, the next would be due long before either waking)
+    const upTo = [...of('following-device').steps.map((s) => s.step).slice(0, 15), 'time:30', 'L.wake', 'time:60', 'L.wake']
+    for (const [last, calls] of [['time:604709', ['L holds back anchor-mapping/0.3']], ['time:604710', []]] as const) {
+      const steps = [...upTo, last, 'L.wake'], rule = run(steps).slice(1), got = await runAgainstLibrary(steps)
+      same(steps, got, rule.map((r) => ({ outcome: r.outcome, calls: r.calls, after: seen(r.state) })))
+      expect([last, got.slice(-5).map((g) => g.calls)]).toEqual([last, [['L holds back anchor-mapping/0.3'], [], ['L holds back anchor-mapping/0.3'], [], calls]])
+    }
+  }, 60_000)
   test('a stranger heard first: the person\'s phone shows no value and nothing leaves it; a stranger heard second goes no further', () => {
     const first = of('stranger-first')
     expect(['T.bound:c1', 'T.release:c1', 'T.admit:c1', 'T.pack:c1', 'T.send:c1'].map((s) => after(first, s).outcome)).toEqual(['another-phone', 'not-bound', 'not-released', 'not-admitted', 'not-packed'])
     expect([after(first, 'T.send:c1').after.T, after(first, 'L.take:E.c1').after.L]).toMatchObject([{ shows: { c1: 'scanned' }, values: [] }, { asks: { as: 'Eve', of: 'E' }, value: 'E.c1', active: null, device: null }])
-    expect(after(first, 'L.decline').after.L).toEqual({ code: null, value: null, asks: null, active: null, imports: 0, device: null })
+    expect(after(first, 'L.decline').after.L).toEqual({ runs: true, code: null, value: null, asks: null, active: null, imports: 0, device: null })
     const second = of('stranger-second')
     expect(['E.bound:c1', 'E.release:c1', 'E.admit:c1', 'E.pack:c1', 'E.send:c1', 'E.learn'].map((s) => after(second, s).outcome)).toEqual(['another-phone', 'not-bound', 'not-released', 'not-admitted', 'not-packed', 'refused'])
   })
@@ -99,7 +111,7 @@ describe('own-devices pairing: what the traces say', () => {
     expect([copy.steps.filter((s) => s.step === 'L.wake').map((s) => s.calls), copy.steps.filter((s) => s.step === 'T.wake').map((s) => s.calls)]).toEqual([[[], [], ['L acknowledges m1'], []], [[], [], ['T acknowledges m1']]])
   })
   test('the two schedules of #194, by the rule and by the run: nothing at once and the acknowledgement after 61 seconds; after a taking that broke off, the acknowledgement and the delivery', async () => {
-    for (const steps of [['B.issue:m1', 'T.accept:m1', 'T.wake', 'time:61', 'T.wake'], ['B.issue:m1', 'T.accept!:m1', 'T.stop', 'T.restart', 'time:61', 'T.wake']]) {
+    for (const steps of [['B.issue:m1', 'T.accept:m1', 'T.wake', 'time:61', 'T.wake'], ['B.issue:m1', 'T.accept!:m1', 'T.restart', 'time:61', 'T.wake']]) {
       const rule = run(steps).slice(1), got = await runAgainstLibrary(steps)
       same(steps, got, rule.map((r) => ({ outcome: r.outcome, calls: r.calls, after: seen(r.state) })))
       expect([got.slice(-1)[0]!.calls, got.slice(-1)[0]!.after.B.delivered]).toEqual([['T acknowledges m1'], ['m1']])
@@ -108,7 +120,7 @@ describe('own-devices pairing: what the traces say', () => {
     expect(first[2]!.calls).toEqual([])
   }, 60_000)
   test('seven days after the taking an acknowledgement is offered no more, by the rule and by the run: one second before, it is; on the second, not; also on the copy, by its own clock, and through a restart (#196)', async () => {
-    const broke = ['B.issue:m1', 'T.accept!:m1', 'T.stop', 'T.restart']
+    const broke = ['B.issue:m1', 'T.accept!:m1', 'T.restart']
     const pairs = ['L.show', 'T.scan:c1', 'L.hear:T.c1', 'T.bound:c1', 'T.release:c1', 'T.admit:c1', 'T.pack:c1', 'T.send:c1', 'L.take:T.c1', 'L.confirm', 'L.start']
     const cases: Array<[string[], string[][], string[]]> = [
       [[...broke, 'time:604799', 'T.wake'], [['T acknowledges m1']], ['m1']],
@@ -137,6 +149,41 @@ describe('own-devices pairing: what the traces say', () => {
     const end = of('first-login-on-both').steps.slice(-1)[0]!
     expect([end.after.S.accounts, end.after.T.device.ident, end.after.L.device!.ident]).toEqual([['k1', 'k2'], 'k1', 'k2'])
   })
+  test('a process that ended between writing an entry and applying it applies it once when it runs again: `taken` and `read`, on the phone and on the laptop (#198)', () => {
+    const t = of('ends-at-a-write')
+    const at = (step: string, nth: number): Trace['steps'][number]['after'] => after(t, step, nth).after
+    // the entry stands and is open, and the device does not go on by itself; after the restart one `apply` does it, and a second finds nothing
+    expect([at('T.take!', 1).T.device.open, at('T.take!', 1).T.device.lines, at('T.apply', 1).T.device.lines, at('T.apply', 1).T.device.open, after(t, 'T.apply', 2).outcome]).toEqual([['T.taken'], [], ['m1'], [], 'nothing to apply'])
+    expect([at('T.read!', 1).T.device.unread, at('T.apply', 3).T.device.unread, at('T.apply', 3).T.device.mark, after(t, 'T.apply', 4).outcome]).toEqual([1, 0, 'm1', 'nothing to apply'])
+    expect([at('L.take!', 1).L.device!.open, at('L.apply', 1).L.device!.lines, after(t, 'L.apply', 2).outcome, at('L.read!', 1).L.device!.unread, at('L.apply', 3).L.device!.mark, after(t, 'L.apply', 4).outcome]).toEqual([['L.taken'], ['m1', 'm2'], 'nothing to apply', 1, 'm2', 'nothing to apply'])
+    // right after each, the process of that device does not run (in the run against the library: its holder is closed), and after the restart it does
+    expect([at('T.take!', 1).T.runs, at('T.restart', 1).T.runs, at('T.read!', 1).T.runs, at('T.restart', 2).T.runs, at('L.take!', 1).L.runs, at('L.restart', 1).L.runs, at('L.read!', 1).L.runs, at('L.restart', 2).L.runs, at('L.read!', 1).T.runs]).toEqual([false, true, false, true, false, true, false, true, true])
+    // a step with `!` is a process that ended: nothing is taken on that device before it runs again
+    const s = (steps: string[]): ReturnType<typeof start> => run(steps).slice(-1)[0]!.state
+    for (const [steps, next] of [[['B.issue:m1', 'T.accept:m1', 'T.take!'], 'T.apply'], [['B.issue:m1', 'T.accept!:m1'], 'T.take'], [['T.login!'], 'T.note']] as const) {
+      expect(() => take(s([...steps]), next)).toThrow('T does not run')
+      expect(() => take(s([...steps]), 'T.stop')).toThrow('T does not run')
+      expect(take(s([...steps]), 'T.restart').state.T.running).toBe(true)
+    }
+    const end = t.steps[t.steps.length - 1]!.after
+    expect([end.T.device, end.T.device.entries.length]).toEqual([end.L.device, 7])
+  })
+  test('messages are listed in the order they were written, by the rule and by the run: m2 before m10 (#199)', async () => {
+    const steps = [...Array.from({ length: 10 }, (_, i) => `B.issue:m${i + 1}`), 'T.accept:m10', 'T.accept:m2', 'T.take', 'T.accept:m1', 'T.accept:m9', 'T.take']
+    const rule = run(steps).slice(1), got = await runAgainstLibrary(steps)
+    same(steps, got, rule.map((r) => ({ outcome: r.outcome, calls: r.calls, after: seen(r.state) })))
+    expect([got[12]!.after.T.device.entries, got[15]!.after.T.device.lines, got[15]!.after.B.delivered]).toEqual([['T.received#2: received m2', 'T.received: received m10', 'T.taken: taken m2+m10'], ['m1', 'm2', 'm9', 'm10'], ['m1', 'm2', 'm9', 'm10']])
+  }, 60_000)
+  test('every step that breaks off leaves its device not running, by the rule and by the run, where its holder is closed; and running again after the restart (#200)', async () => {
+    const paired = ['L.show', 'T.scan:c1', 'L.hear:T.c1', 'T.bound:c1', 'T.release:c1', 'T.admit:c1', 'T.pack:c1', 'T.send:c1', 'L.take:T.c1', 'L.confirm']
+    for (const [steps, x] of [[['B.issue:m1', 'T.accept!:m1'], 'T'], [['B.issue:m1', 'T.accept:m1', 'T.take!'], 'T'], [['B.issue:m1', 'T.accept:m1', 'T.take', 'T.read!'], 'T'], [['T.login!'], 'T'], [[...paired, 'L.start!'], 'L'],
+      [[...paired, 'L.start', 'B.issue:m1', 'L.accept:m1', 'L.take!'], 'L'], [[...paired, 'L.start', 'B.issue:m1', 'L.accept:m1', 'L.take', 'L.read!'], 'L'], [[...paired, 'L.start', 'L.login!'], 'L'], [['T.stop'], 'T'], [['L.stop'], 'L']] as const) {
+      const all = [...steps, `${x}.restart`], rule = run(all).slice(1), got = await runAgainstLibrary(all)
+      same(all, got, rule.map((r) => ({ outcome: r.outcome, calls: r.calls, after: seen(r.state) })))
+      const before = got[got.length - 2]!.after, after = got[got.length - 1]!.after
+      expect([all.join(' '), before[x].runs, after[x].runs, before[x === 'T' ? 'L' : 'T'].runs]).toEqual([all.join(' '), false, true, true])
+    }
+  }, 120_000)
   test('a start that broke off is taken up by the process that runs again, and the store is not written a second time', () => {
     const t = of('start-interrupted')
     // between the store and the device, nothing of it is a device; the restart starts it; what it took after that stays through the next start

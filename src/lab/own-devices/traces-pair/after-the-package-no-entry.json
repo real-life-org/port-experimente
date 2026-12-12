@@ -10,6 +10,7 @@
       ],
       "after": {
         "T": {
+          "runs": true,
           "shows": {},
           "values": [],
           "device": {
@@ -28,6 +29,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": "c1",
           "value": null,
           "asks": null,
@@ -55,6 +57,7 @@
       ],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "scanned"
           },
@@ -75,6 +78,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": "c1",
           "value": null,
           "asks": null,
@@ -103,6 +107,7 @@
       ],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "scanned"
           },
@@ -123,6 +128,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": "c1",
           "value": "T.c1",
           "asks": null,
@@ -150,6 +156,7 @@
       ],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "compare"
           },
@@ -172,6 +179,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": "c1",
           "value": "T.c1",
           "asks": null,
@@ -197,6 +205,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "released"
           },
@@ -219,6 +228,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": "c1",
           "value": "T.c1",
           "asks": null,
@@ -244,6 +254,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "prepared"
           },
@@ -268,6 +279,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": "c1",
           "value": "T.c1",
           "asks": null,
@@ -293,6 +305,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "prepared"
           },
@@ -317,6 +330,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": "c1",
           "value": "T.c1",
           "asks": null,
@@ -342,6 +356,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "prepared"
           },
@@ -366,6 +381,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": "c1",
           "value": "T.c1",
           "asks": null,
@@ -391,6 +407,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": false,
           "shows": {
             "c1": "prepared"
           },
@@ -417,57 +434,7 @@
           "values": []
         },
         "L": {
-          "code": "c1",
-          "value": "T.c1",
-          "asks": null,
-          "active": null,
-          "imports": 0,
-          "device": null
-        },
-        "wire": [],
-        "B": {
-          "delivered": [],
-          "heard": [],
-          "trusted": false
-        },
-        "S": {
-          "accounts": [],
-          "sessions": {}
-        }
-      }
-    },
-    {
-      "step": "T.stop",
-      "outcome": "",
-      "calls": [],
-      "after": {
-        "T": {
-          "shows": {
-            "c1": "prepared"
-          },
-          "values": [
-            "c1"
-          ],
-          "device": {
-            "ident": null,
-            "inbox": [
-              "m1"
-            ],
-            "lines": [],
-            "mark": null,
-            "unread": 0,
-            "prompts": 0,
-            "entries": [
-              "T.admitted: admitted L by c1"
-            ],
-            "open": []
-          }
-        },
-        "E": {
-          "shows": {},
-          "values": []
-        },
-        "L": {
+          "runs": true,
           "code": "c1",
           "value": "T.c1",
           "asks": null,
@@ -493,6 +460,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "prepared"
           },
@@ -519,6 +487,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": "c1",
           "value": "T.c1",
           "asks": null,
@@ -544,6 +513,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "prepared"
           },
@@ -571,6 +541,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": "c1",
           "value": "T.c1",
           "asks": null,
@@ -596,6 +567,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "prepared"
           },
@@ -624,6 +596,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": "c1",
           "value": "T.c1",
           "asks": null,
@@ -651,6 +624,7 @@
       ],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "handed over, outcome unknown"
           },
@@ -679,6 +653,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": "c1",
           "value": "T.c1",
           "asks": null,
@@ -708,6 +683,7 @@
       ],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "handed over, outcome unknown"
           },
@@ -736,6 +712,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": "T.c1",
           "asks": {
@@ -766,6 +743,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "handed over, outcome unknown"
           },
@@ -794,6 +772,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": "T.c1",
           "asks": null,
@@ -821,6 +800,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "handed over, outcome unknown"
           },
@@ -849,6 +829,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": "T.c1",
           "asks": null,
@@ -887,6 +868,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "handed over, outcome unknown"
           },
@@ -915,6 +897,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": "T.c1",
           "asks": null,
@@ -958,6 +941,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "handed over, outcome unknown"
           },
@@ -986,6 +970,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": "T.c1",
           "asks": null,
@@ -1028,6 +1013,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "handed over, outcome unknown"
           },
@@ -1056,6 +1042,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": "T.c1",
           "asks": null,
@@ -1096,6 +1083,7 @@
       "calls": [],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "handed over, outcome unknown"
           },
@@ -1124,6 +1112,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": "T.c1",
           "asks": null,
@@ -1166,6 +1155,7 @@
       ],
       "after": {
         "T": {
+          "runs": true,
           "shows": {
             "c1": "handed over, outcome unknown"
           },
@@ -1194,6 +1184,7 @@
           "values": []
         },
         "L": {
+          "runs": true,
           "code": null,
           "value": "T.c1",
           "asks": null,
