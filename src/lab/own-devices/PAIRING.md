@@ -1,9 +1,11 @@
 # A second device, paired by a code
 
-Status: a test bench, not a specification, and its first part: the
-hand-over by itself (`pairing.ts`, `tests/own-devices-pairing-handover.test.ts`).
-The rule with its runs against the library, and the enumeration, are the
-next parts. Nothing here is in the library or in an application.
+Status: a test bench, not a specification, in two parts: the hand-over by
+itself (`pairing.ts`, `tests/own-devices-pairing-handover.test.ts`), and
+the rule with its runs against the hand-over and the library (`pair-rule.ts`,
+`pair-run.ts`, `traces-pair/`, `tests/own-devices-pair.test.ts`). The
+enumeration is the next part. Nothing here is in the library or in an
+application.
 
 It belongs to the bench of [one message](MESSAGES.md) and [one
 login](LOGINS.md) on two devices. What the device that comes of it gives
@@ -140,6 +142,119 @@ does a code whose keys are no keys or agree with no key on a secret (that
 is found at the scan, before anything is written), a bundle that is none,
 and a reading that fails.
 
+## The rule, and the device that comes of it
+
+`pair-rule.ts` is the hand-over as plain data, with what happens beside it:
+the phone takes messages and logs in, the friend invites, the person gives
+trust; and with the device that comes of it. Sixteen runs are written by
+hand (`traces-pair/*.json`): for every step what came of it, what crossed a
+border and what is seen afterwards. `pair-run.ts` takes the same steps
+against the hand-over above and the published library (0.42.0): the phone
+is a real holder that met a friend, the service is the library's login
+service. After every step the three are compared.
+
+**The new device starts from everything the phone holds**: the seed, the
+holder's state, the log of the person's devices with what was applied, the
+conversation and the read mark, read at one moment (`Device.everything`).
+Before, it is over a seed of its own; afterwards its holder runs over the
+seed it was handed. A device begins only where the log it is handed says
+that its key was admitted by its attempt; the phone writes that entry
+(`admitted`) before it packs.
+
+What the runs show:
+
+- **It is the person's device.** It shows the phone's conversation (each
+  line with its text and time) and read mark, takes the next message,
+  writes to the friend, and logs in at the service under the identifier the
+  phone holds: one account. That it took, took over and read a message
+  reaches the phone by the log; what it wrote to the friend has no entry
+  here.
+- **Before the yes it is none.** Woken before the code, when bound, with
+  the package taken, after its process ended, after the code ran out and
+  after the human said no, its holder hands nothing out and takes none of
+  the envelopes the friend wrote, and it starts from nothing. What it asks
+  the human, with the package taken, is the name in that package and the
+  value it shows.
+- **A following device.** A holder over a copy of the phone's state acts
+  for the person by itself ([measured](SECOND-HOLDER.md)). Here the phone
+  had given trust: the laptop's holder hands out an `anchor-mapping` of
+  its own when it wakes. `follow.ts` is the stand-in for what the library
+  has to do: of what the holder hands out, only acknowledgements and
+  messages go to the carrier, and every other document is held back (the
+  run checks that each document the holder handed out is the one given or
+  the one held back); and of the holder's entries only those named open
+  are reached (receive, wake, the inbox, write a message to a contact, log
+  in, read). Showing a card, scanning one, trusting, founding a group,
+  changing the profile and deciding a question that came with the state
+  answer `locked`: the holder is not called, nothing is written and
+  nothing leaves. Three things are apart here: what the holder does inside
+  when an open entry is used (a whole holder's, also on a following
+  device), what it hands out (sorted), and what the friend takes.
+- **A stranger's phone**, first or second at the code: as in the hand-over
+  above, now against the whole way. The person's phone, not bound, shows no
+  value, and no package leaves it.
+- **A code ends by the clock of the device that shows it, and each device
+  decides by its own.** The new device's clock is thirteen seconds ahead
+  here: it answers a first word 119 seconds after it showed the code and
+  none at 120; the phone releases at 132 and does nothing for the first
+  time at 133. A phone that reads the code in between gets no answer, so
+  nothing follows from it. Only the step `time` moves these clocks, in the
+  rule and in the run. The holders' next attempts are due by the same
+  time. The friend's clock is its own; no code and no attempt goes by it.
+- **Every step twice, and the process of either device ended and run again
+  at several places of the hand-over** (one run, each place once): one
+  attempt, one package, one device.
+- **A start that broke off.** The start is two writes: the holder's store,
+  then the device. Where the process ends between them, nothing of it is a
+  device; the process that runs again takes the start up before anything
+  else and says what came of it. The run counts the writes that make a
+  person's holder of the store: one at the start that broke off, none at
+  the restart, none at a later start. A start can break off only where one
+  is under way: something confirmed that admits the device, and the store
+  not written yet.
+- **A message the phone takes, takes over and reads after it packed**
+  reaches the laptop by the log: it learns the three entries, applies them
+  and shows what the phone shows.
+
+Findings:
+
+- **An envelope taken without its entry is missing on the laptop.** After
+  it packed, the phone's library takes a message and the process ends
+  before the entry `received` is written. The phone takes the message over
+  and the human reads it. The laptop learns `taken` and `read` and has no
+  message for them, until it picks the message up itself. This is the
+  finding of [one message on two devices](MESSAGES.md) again: taking an
+  envelope and writing its entry have to be one write.
+- **Paired before the first login, two accounts**, where both then log in
+  for the first time before either learned from the other: each writes its
+  own identifier. The named rest of [the logins](LOGINS.md), reachable by
+  an ordinary pairing.
+- **A login the phone noted only after it packed gives two entries for one
+  identifier.** The laptop holds the identifier with the state and no
+  entry for it, and writes one at its own login; the phone writes its own
+  later. One account; each finds the other's entry the same.
+- **Nothing tells the laptop that the phone's document was taken.** The run
+  shows the first holding back. A whole holder offers such a document
+  again every day ([measured](SECOND-HOLDER.md)); the following device
+  would hold it back each time.
+- **The laptop acknowledges again what the phone acknowledged.** A holder
+  keeps an acknowledgement as not sent (nothing in this bench reports a
+  sending to it) and offers it again when it is woken and the next attempt
+  is due by its own clock: 30 seconds after the taking, then after twice
+  as long each time, at most six hours, and from seven days after the
+  taking no more. The state the laptop is handed carries these attempts,
+  so the laptop offers the acknowledgement of a message the phone took as
+  well, by its own clock. Where the process that took a message ended
+  before the acknowledgement reached the carrier, this later offer is the
+  one that makes the friend hold the message as delivered.
+- **The phone's holder answers an invitation before the human is asked**
+  (`membership-prelude-reply`). What a following device's holder does with
+  an invitation is not run here.
+- **The place of a message in the conversation is a time in whole
+  seconds**, and the read mark of this bench is such a time: lines with the
+  same time fall under the mark together. No run here has two such lines;
+  the friend writes no two messages in the same second.
+
 ## What the library needs
 
 - An entry "hand a device everything" and an entry "take it", with these
@@ -148,11 +263,22 @@ and a reading that fails.
 - What is packed has to be one reading of everything the device holds: the
   holder's state, the log of the person's devices with what was applied,
   what the application keeps (the conversation, the read mark). Today
-  these live in three places.
+  these live in three places. The bench reads the state, copies the rest
+  without waiting, and reads the state again; in the library it should be
+  one store.
+- A following device as a mode of the holder: which entries it has, and
+  what it sends by itself. Here both are a wrapper around a whole holder,
+  which still believes it sent what was held back.
+- The start of the new device as one write: the holder's state and where
+  the device began from. Here they are two.
+- The library at this version has entries named `addDevice`, `revokeDevice`,
+  `deviceKey`, `handOver` and `mayHandOver`. This bench does not use them
+  and says nothing about them; they are to be read before the entry for
+  pairing is built.
 
 ## How it was checked
 
-`tests/own-devices-pairing-handover.test.ts`, twenty-nine tests:
+The hand-over, `tests/own-devices-pairing-handover.test.ts`, twenty-nine tests:
 
 - the whole way, with what each device shows and the one write of each
   step; two fixed values of the comparison;
@@ -189,12 +315,64 @@ to what JSON keeps; what was read not copied; an array with a gap and a
 name let through; the size not asked before the package stands; a greeting
 that lost answered with no code; a later packing replacing the package.
 
+The rule and the runs, `tests/own-devices-pair.test.ts`, sixty-four tests:
+
+- the sixteen stored runs are the rule's, and the hand-over with the
+  library behind it shows the same after every step: the outcome, what
+  crossed and what is seen. The outcomes and what is seen in the stored
+  runs come from the rule; the run against the library is the independent
+  side;
+- what the runs say, read from the stored data: the paired device equals
+  the phone; six wakings and five starts before the yes give nothing; the
+  following device; the stranger; each device's end to the second, and
+  eleven messages that do not move it; an acknowledgement right before
+  and on the second it is due again, and right before and on the second
+  seven days are over, on the phone and on the copy; the
+  start that broke off; the findings;
+- a step is read once (`parse`), and the rule and the run are given what
+  was read: thirty-six texts that look like steps and are none; a run of a
+  thousand million seconds, the longest there is, and one second more;
+- twenty-six faults, one at a time, each found at the step named: six of a
+  caller (another phone's first word handed over, the answer lost, the
+  answer to an earlier attempt handed over, the package changed, a package
+  that says it is for another attempt, the report changed) and twenty of a
+  part (the store written only at the restart; a restart that finds a log
+  that does not admit the device; the device asks under another
+  name; asks with another value than it shows; binds to every first word;
+  the phone shows a value unbound; releases unbound; a package taken after
+  the end; packed again; a device before the yes; the entry admits another
+  key; the log handed over admits no key; a line with another text; a read
+  mark a little later; the conversation left out; what was applied left
+  out; the following device gives everything; holds back what its holder
+  did not hand out; closes nothing; closes and writes all the same);
+- beside the run: a message that arrives while the phone reads everything
+  is in the state and in the log, or in neither; a device begins only
+  where the log admits its key by its attempt, and once; every entry of
+  the holder that is not named open is closed and does not reach the
+  holder (the list of the library at this version is in the test); the
+  sorting.
+
+What crosses a border is noted where it crosses, from the arguments and
+the result of that call, and compared at every step: a code by its text, a
+first word and an answer by the key in it, a package by its sealed
+content. What is seen says the place that was asked and what was found
+there: a line with its text and time, an entry with what it says, the
+value the new device shows by the key it is bound to. An acknowledgement
+is named where it is for a message the friend wrote in the run, also when
+a holder offers it again. Those for
+anything else (the documents of the meeting, the friend's own documents)
+pass to the friend unnamed: an empty list of what crossed does not say
+that nothing reached the carrier.
+
 ## What this does not show
 
-- **The rule and the runs.** What happens when the hand-over is interleaved
-  with a message arriving or a login, where a process ends between any two
-  steps, and what the paired device does afterwards against the library:
-  the next part.
+- **Every order.** The runs are written by hand. Every interleaving of the
+  hand-over with a message and a login, with a process ending between any
+  two steps, is the next part.
+- **A device over a stranger's identity.** Where the human says yes to a
+  stranger's package, the run stops following the new device.
+- **The friend's side of a following device** beyond one message and one
+  acknowledgement, and what a following device does in a group.
 - **The way the package travels**, and a package in pieces. Here it is
   handed from one object to the other.
 - **The comparison by a human.** The bench compares two strings.
