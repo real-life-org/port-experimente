@@ -60,6 +60,8 @@
 //   B.issue:m       the friend wrote the message m; the carrier holds it for the person
 //   X.accept:m      X's library took m, and the entry `received` stands in X's log
 //                   (`T.accept!:m`: the phone's process ended before the entry)
+//                   A step with `!` is a process that ended in the middle of the step: the device
+//                   does not run afterwards, and takes its next step after `X.restart`.
 //                     unique | duplicate-known | refused (L before it runs: not its address)
 //   X.take          the application on X took the inbox over into the conversation (entry `taken`)
 //   X.read          the human read the conversation on X (entry `read`)
@@ -152,18 +154,20 @@ export type State = {
   minted: number
   /** how often what the enumeration bounds has happened: the ends of each process, the times, the steps that
    *  broke off, the human's no */
-  n: { stops: Record<Dev, number>, times: number, breaks: number, declines: number }
+  n: { stops: Record<Dev, number>, times: number, breaks: number, declines: number, rereads: number }
 }
 
 const holds0 = (): Holds => ({ ident: null, library: [], inbox: [], lines: [], mark: 0, entries: [], applied: [], waits: {}, prompts: 0, acks: {} })
 export const start = (): State => ({
   t: 0, entries: {}, codes: {}, T: { running: true, holds: holds0(), attempts: {} }, E: { attempts: {} },
   L: { running: true, code: null, bound: null, pending: null, active: null, holds: null, imported: false },
-  answers: {}, wire: [], B: { issued: [], delivered: [], heard: [], trusted: false, invited: false }, S: { accounts: [], sessions: {} }, minted: 0, n: { stops: { T: 0, L: 0 }, times: 0, breaks: 0, declines: 0 },
+  answers: {}, wire: [], B: { issued: [], delivered: [], heard: [], trusted: false, invited: false }, S: { accounts: [], sessions: {} }, minted: 0, n: { stops: { T: 0, L: 0 }, times: 0, breaks: 0, declines: 0, rereads: 0 },
 })
 
 const num = (m: string): number => Number(m.slice(1))
-const add = (xs: string[], x: string): void => { if (!xs.includes(x)) { xs.push(x); xs.sort() } }
+/** messages in the order they were written: m2 before m10 */
+const byNumber = (a: string, b: string): number => (/^m\d+$/.test(a) && /^m\d+$/.test(b) ? num(a) - num(b) : a < b ? -1 : a > b ? 1 : 0)
+const add = (xs: string[], x: string): void => { if (!xs.includes(x)) { xs.push(x); xs.sort(byNumber) } }
 
 /** Writes an entry of X as the device does: named by its writer and kind, counted among the writer's entries of
  *  that kind X knows; depending on every entry X knows. */
@@ -306,6 +310,10 @@ export function take (before: State, step: string | Parsed): { state: State, out
   const p = typeof step === 'string' ? parse(step) : step
   const no = why(before, p)
   if (no !== null) throw new Error(`${p.text}: ${no}`)
+  return move(before, p)
+}
+/** The step, where it can be taken. */
+function move (before: State, p: Parsed): { state: State, outcome: string } {
   const s = copy(before)
   const { who, act, arg } = p
   const done = (outcome: string): { state: State, outcome: string } => ({ state: s, outcome })
@@ -441,7 +449,7 @@ export function take (before: State, step: string | Parsed): { state: State, out
   if (act === 'accept' || act === 'accept!') {
     if (H === null) return done('refused')
     const got = library(H, arg, clockOf(s, x))
-    if (act === 'accept!') { s.n.breaks += 1; return done(got) }
+    if (act === 'accept!') { s.n.breaks += 1; s[x].running = false; return done(got) }
     if (!H.entries.some((id) => s.entries[id]!.kind === 'received' && s.entries[id]!.m === arg)) write(s, x, H, { kind: 'received', m: arg }, true)
     arrived(s, H)
     add(s.B.delivered, arg)
@@ -450,14 +458,15 @@ export function take (before: State, step: string | Parsed): { state: State, out
   if (H === null) throw new Error(`${p.text}: L does not run as a device`)
   // (with `!`: the entry stands, open; the process ended before it was applied)
   if (act === 'take' || act === 'take!') {
-    write(s, x, H, { kind: 'taken', ids: [...H.inbox].sort() }, act === 'take')
-    if (act === 'take') arrived(s, H); else s.n.breaks += 1
+    write(s, x, H, { kind: 'taken', ids: [...H.inbox].sort(byNumber) }, act === 'take')
+    if (act === 'take') arrived(s, H); else { s.n.breaks += 1; s[x].running = false }
     return done('')
   }
   if (act === 'read' || act === 'read!') {
     const upTo = Math.max(...H.lines.map(num))
+    if (upTo <= H.mark) s.n.rereads += 1
     write(s, x, H, { kind: 'read', upTo }, act === 'read')
-    if (act === 'read') H.mark = Math.max(H.mark, upTo); else s.n.breaks += 1
+    if (act === 'read') H.mark = Math.max(H.mark, upTo); else { s.n.breaks += 1; s[x].running = false }
     return done('')
   }
   if (act === 'apply') {
@@ -477,7 +486,7 @@ export function take (before: State, step: string | Parsed): { state: State, out
   if (act === 'note') return done(note() ? 'written' : 'nothing to write')
   if (act === 'login' || act === 'login!') {
     if (H.ident === null) H.ident = `k${++s.minted}`
-    if (act === 'login') note(); else s.n.breaks += 1
+    if (act === 'login') note(); else { s.n.breaks += 1; s[x].running = false }
     add(s.S.accounts, H.ident)
     s.S.sessions[x] = H.ident
     return done(`session as ${H.ident}`)
@@ -486,22 +495,23 @@ export function take (before: State, step: string | Parsed): { state: State, out
 }
 
 /** What the enumeration is bounded by. `codes`: how many codes L shows; `messages`: how many the friend writes;
- *  `logins`: whether each device logs in; `stops`: how often each process ends; `times`: how many `time`;
- *  `breaks`: how many steps break off (`!`); `stranger`: whether another phone reads the codes; `answers`:
- *  whether the devices write to the friend; `open`: whether the person gives trust and the friend invites. */
-export type Bounds = { codes: number, messages: number, logins: Record<Dev, boolean>, stops: Record<Dev, number>, times: number, breaks: number, declines: number, stranger: boolean, answers: boolean, open: boolean }
+ *  `logins`: whether each device logs in; `stops`: how often each process ends; `times`: how many `time` (of
+ *  TICK seconds: no other length is enumerated); `breaks`: how many steps break off (`!`); `stranger`: whether
+ *  another phone reads the codes; `answers`: whether the devices write to the friend (once each); `open`:
+ *  whether the person gives trust and the friend invites; `rereads`: how often a conversation that is read is
+ *  read again; `forgets`: the carrier hands a message out once, to the first device that takes it, and holds it
+ *  for no other (without it: it holds every message for every device, for good). */
+export type Bounds = { codes: number, messages: number, logins: Record<Dev, boolean>, stops: Record<Dev, number>, times: number, breaks: number, declines: number, stranger: boolean, answers: boolean, open: boolean, rereads: number, forgets: boolean }
 export type Edge = { step: string, outcome: string, to: State }
-const ignoring = (s: State): string => JSON.stringify({ ...s, n: null })
-/** The steps the enumeration takes from a state, with what comes of each: every step that can be taken within
- *  the bounds. A step that changes nothing but a count is left out (a second `time` after everything ended). */
+/** The steps the enumeration takes from a state, with what comes of each: every step of the rule that can be
+ *  taken within the bounds (a `learn:` only where it teaches something). */
 export function edges (s: State, b: Bounds): Edge[] {
   const out: Edge[] = []
-  let here: string | undefined
-  const offer = (step: string, counted = false): void => {
+  const offer = (step: string): void => {
     const p = parse(step)
     if (why(s, p) !== null) return
-    const r = take(s, p)
-    if (!counted || ignoring(r.state) !== (here ??= ignoring(s))) out.push({ step, outcome: r.outcome, to: r.state })
+    const r = move(s, p)
+    out.push({ step, outcome: r.outcome, to: r.state })
   }
   const codes = Object.keys(s.codes), phones: Phone[] = b.stranger ? ['T', 'E'] : ['T']
   if (codes.length < b.codes) offer('L.show')
@@ -515,29 +525,35 @@ export function edges (s: State, b: Bounds): Edge[] {
   offer('L.confirm'); offer('L.start'); offer('L.wake'); offer('T.wake')
   if (s.n.declines < b.declines) offer('L.decline')
   if (s.n.breaks < b.breaks) offer('L.start!')
+  for (const call of LOCKED) offer(`L.locked:${call}`)
+  const taken = (m: string): boolean => s.T.holds.library.includes(m) || (s.L.holds?.library.includes(m) ?? false)
   for (const x of ['T', 'L'] as const) {
     if (s.n.stops[x] < b.stops[x]) offer(`${x}.stop`)
     offer(`${x}.restart`)
-    for (const m of s.B.issued) offer(`${x}.accept:${m}`)
+    for (const m of s.B.issued) if (!b.forgets || !taken(m)) offer(`${x}.accept:${m}`)
     for (const act of ['take', 'apply', 'note']) offer(`${x}.${act}`)
-    // (the human reads where there is something unread)
-    const H = x === 'T' ? s.T.holds : s.L.holds, unread = H !== null && H.lines.some((m) => num(m) > H.mark)
-    if (unread) offer(`${x}.read`)
-    if (s.n.breaks < b.breaks) { offer(`${x}.take!`); if (unread) offer(`${x}.read!`) }
+    // (the human reads where there is something unread; and again, within its bound)
+    const H = x === 'T' ? s.T.holds : s.L.holds, reads = H !== null && (H.lines.some((m) => num(m) > H.mark) || s.n.rereads < b.rereads)
+    if (reads) offer(`${x}.read`)
+    if (s.n.breaks < b.breaks) { offer(`${x}.take!`); if (reads) offer(`${x}.read!`) }
     if (b.logins[x] && s.S.sessions[x] === undefined) { offer(`${x}.login`); if (s.n.breaks < b.breaks) offer(`${x}.login!`) }
     if (b.answers && !s.B.heard.includes(x)) offer(`${x}.answer`)
     const y = x === 'T' ? 'L' : 'T', from = x === 'T' ? s.T.holds : s.L.holds, to = y === 'T' ? s.T.holds : s.L.holds
     if (from !== null && to !== null && from.entries.some((id) => !to.entries.includes(id))) offer(`learn:${x}>${y}`)
   }
-  if (s.n.breaks < b.breaks) for (const m of s.B.issued) offer(`T.accept!:${m}`)
+  if (s.n.breaks < b.breaks) for (const m of s.B.issued) if (!b.forgets || !taken(m)) offer(`T.accept!:${m}`)
   if (s.B.issued.length < b.messages) offer(`B.issue:m${s.B.issued.length + 1}`)
   if (b.open) { offer('T.trust'); offer('B.invite') }
-  if (s.n.times < b.times) offer('time', true)
+  if (s.n.times < b.times) offer('time')
   return out
 }
 
-/** What the human, a process, the friend, a stranger and time do; everything else follows from them by itself. */
-export const CHOSEN = /^(E\.|time|B\.|L\.(show|confirm|decline|stop|start!)$|T\.(stop|trust)$|T\.(scan|release):|[TL]\.(take!?|read!?|login!?|answer)$|T\.accept!:)/
+/** What the human, a process's end, the friend, a stranger and time do. Everything else is taken to follow by
+ *  itself, and that rests on four things outside the devices: the two devices reach each other (`learn:`, the
+ *  answer, the package and the report of the hand-over); the carrier has the message for the device that asks
+ *  (`X.accept`; see `forgets`); a process that ended is run again, and a holder is woken (`X.restart`,
+ *  `X.wake`); the application starts the device once the human said yes (`L.start`, which a restart takes up). */
+export const CHOSEN = /^(E\.|time|B\.|L\.(show|confirm|decline|stop|start!|locked:.*)$|T\.(stop|trust)$|T\.(scan|release):|[TL]\.(take!?|read!?|login!?|answer)$|T\.accept!:)/
 /** A state rests: nothing follows by itself. What is left is chosen, or leads back to the same state. */
 export const rests = (_s: State, next: Edge[], loops: boolean[]): boolean => next.every((e, i) => CHOSEN.test(e.step) || loops[i])
 

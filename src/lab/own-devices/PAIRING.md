@@ -147,7 +147,7 @@ and a reading that fails.
 
 `pair-rule.ts` is the hand-over as plain data, with what happens beside it:
 the phone takes messages and logs in, the friend invites, the person gives
-trust; and with the device that comes of it. Sixteen runs are written by
+trust; and with the device that comes of it. Seventeen runs are written by
 hand (`traces-pair/*.json`): for every step what came of it, what crossed a
 border and what is seen afterwards. `pair-run.ts` takes the same steps
 against the hand-over above and the published library (0.42.0): the phone
@@ -236,8 +236,8 @@ Findings:
   later. One account; each finds the other's entry the same.
 - **Nothing tells the laptop that the phone's document was taken.** Its
   holder offers its own again whenever the next attempt is due: 30 seconds
-  after the first, then after twice as long each time, until seven days
-  after the first. The following device holds it back every time; the run
+  after the first, then after twice as long each time, at most six hours,
+  until seven days after the first. The following device holds it back every time; the run
   has it at 30 and at 90 seconds and one second before the seven days are
   over, and not in the seconds before each and not after.
 - **The laptop acknowledges again what the phone acknowledged.** A holder
@@ -261,28 +261,39 @@ Findings:
 ## Every state within bounds
 
 `edges` gives, for a state, every step that can be taken within bounds; the
-enumeration visits every state that can be reached, in six passes (one run
+enumeration visits every state that can be reached, in ten passes (one run
 does not hold them all):
 
 | Pass | States |
 |---|---|
-| a message, and one step that breaks off | 210907 |
-| a message, and a time | 183661 |
-| a message, and each process ends once | 180828 |
-| a login on each device, two steps that break off, each process ends once, a time | 22086 |
+| a message, and one step that breaks off; the carrier holds the message for both devices | 234995 |
+| the same, with a carrier that hands a message out once | 17717 |
+| a message, and each process ends once | 39024 |
+| a message, and a time | 41857 |
+| a message and a login of the phone, around the packing | 69226 |
+| paired already: a message, two steps that break off, a time | 58911 |
+| paired already: a message, a conversation read again, one step that breaks off | 24177 |
+| a login on each device, two steps that break off, each process ends once, a time | 23385 |
 | a stranger's phone, two codes, the human says no once, two times | 51783 |
 | trust and an invitation, a message to the friend from each device, a time | 1290 |
 
-The steps that break off are the write boundaries of the phone and the new
-device: an envelope taken without its entry (`T.accept!`), an entry `taken`
-or `read` written and not applied (`X.take!`, `X.read!`), a login without
-its entry (`X.login!`), and the start between its two writes (`L.start!`).
-The phone packs before, between and after each of them.
+All but the first, where a message is in them, are with a carrier that
+hands a message out once: to the first device that takes it, and to no
+other. A `time` is 61 seconds; no other length is enumerated.
+
+**A step that breaks off** (`!`) is a process that ended in the middle of
+the step. The device does not run afterwards, and takes its next step
+after it runs again. These are the write boundaries: an envelope taken
+without its entry (`T.accept!`), an entry `taken` or `read` written and not
+applied (`X.take!`, `X.read!`), a login without its entry (`X.login!`), and
+the start between its two writes (`L.start!`). The phone packs before and
+after each of its own; the laptop's are after the pairing.
 
 What holds in every state:
 
 1. The new device is a device only after the human's yes, from what the
-   person's phone handed it; its store is written from that and once.
+   person's phone handed it. (That its store is written once is counted at
+   the store in the hand-written run; the rule only has that it is written.)
 2. What it holds to ask about or took is a package a phone gave on its
    way: that phone's one package of that attempt.
 3. A phone releases only after its own key came back from the new device;
@@ -299,42 +310,69 @@ What holds in every state:
 From one state to the next:
 
 9. A package stays what it was packed as.
-10. The new device begins with exactly what the confirmed package holds.
+10. The new device begins with what the confirmed package holds. (In the
+    rule this is how the start is made; the run against the library is
+    what shows that a real store is taken over whole.)
 11. A step of the hand-over that did not do what it was for changes nothing
     on the device that took it.
-16. Each fact of the new device comes of the one step that is for it, and
-    none is taken back but a package by the human's no.
-17. A step of the hand-over that says it was done, was done.
+16. Each fact of the new device comes of the one step that is for it; none
+    is taken back but a package by the human's no, and a package held is
+    not replaced by another.
+17. A step of the hand-over that says it was done, was done, for the
+    attempt it names.
 
-Where nothing follows by itself any more (what is left is the human's, a
-process's, the friend's, a stranger's or time's to do), and both devices
-run:
+**What follows by itself, and what that rests on.** A state rests where
+nothing follows by itself: what is left is the human's, a process's end,
+the friend's, a stranger's or time's to do. "By itself" rests on four
+things outside the devices, and the rule names them: the two devices reach
+each other (learning entries, and the answer, the package and the report
+of the hand-over); the carrier has the message for the device that asks; a
+process that ended is run again, and a holder is woken; the application
+starts the device once the human said yes. From every state, the steps
+that follow by themselves lead, alone and without ever going round in a
+circle, to a state that rests. Where both devices run there:
 
 12. After the yes the device runs, and the phone knows of the yes.
-13. Both know and applied every entry, and both took every message.
-14. The laptop shows what the phone shows: the inbox, the conversation,
-    the read mark. In every pass, at whichever write boundary the phone
-    packed.
-15. They hold one identifier, or each wrote its own (the named rest).
+13. Both know and applied every entry ever written. Where the carrier holds
+    every message for both, both took every message. Where it hands a
+    message out once, both hold every message whose entry was written; a
+    message a process took and ended before the entry stays on the device
+    that took it (or on both, where the laptop was handed it with the
+    phone's state), and nothing brings it to the other.
+14. Apart from such a message, the laptop shows what the phone shows, and
+    both show what was done: a line for every message an entry took over,
+    the read mark where the last `read` put it.
+15. They hold one identifier and there is one account; or each wrote its
+    own, and where both have a session there are two.
 
-From every state such a state can be reached. Seven changes built into the
-rule, one at a time, each break one of these (packing again; releasing
-unbound; a `read` that is applied and does not move the mark; a package
-that counts as confirmed when taken; a start from a package not confirmed;
-admitting without the entry) but one: taking a package of a phone the
-device is not bound to cannot come about in the rule, where a phone that
-is not bound packs nothing; the hand-over's own tests have it.
-
-The missing message of the finding above is not a state that rests: the
-laptop picks the message up itself, since the carrier of this rule keeps
-it. Where a carrier dropped it after the phone took it, 14 would not hold;
+So the finding above is a state that rests, with a carrier that forgets:
 that is why taking an envelope and writing its entry have to be one write.
+
+Seven changes built into the rule, one at a time: six each break one of
+these (packing again; releasing unbound; a `read` that is applied and does
+not move the mark; a package that counts as confirmed when taken; a start
+from a package not confirmed; admitting without the entry). The seventh,
+taking a package of a phone the device is not bound to, cannot come about
+in the rule, where a phone that is not bound packs nothing; the
+hand-over's own tests have it.
+
+**What only the hand-written runs show**, and no pass: that a waking
+before the yes hands nothing out and picks nothing up; what crosses a
+border at a step; that a closed entry does not reach the holder; the
+seconds a code and an attempt end on; the invitation's answer; that the
+friend holds what the laptop wrote.
 
 **Runs chosen at random.** Sixty runs of up to seventy steps (more with
 `OWN_DEVICES_RUNS`), from the same `edges` with wider bounds than any pass
 (two codes, two messages, logins, a stranger, three times, two steps that
-break off, each process ending once), are taken against the hand-over and
-the library and compared after every step. They found two things the
+break off, each process ending once, a carrier that holds), are taken
+against the hand-over and the library and compared after every step.
+Every third leans towards the stranger's phone, every third towards a
+start that breaks off and a first login on each device after the packing.
+The test asks that enough of them got somewhere: a paired device, a
+stranger's package held, an envelope first taken without its entry, two
+steps that broke off, two accounts, a message and a login on both devices,
+a process that ended, a start that broke off. They found two things the
 hand-written runs had not: the order in which a waking holder hands out
 documents and acknowledgements, and that a document held back is offered
 again on the retry policy and not once a day.
@@ -399,16 +437,18 @@ to what JSON keeps; what was read not copied; an array with a gap and a
 name let through; the size not asked before the package stands; a greeting
 that lost answered with no code; a later packing replacing the package.
 
-The rule and the runs, `tests/own-devices-pair.test.ts`, sixty-four tests:
+The rule and the runs, `tests/own-devices-pair.test.ts`, sixty-eight tests:
 
-- the sixteen stored runs are the rule's, and the hand-over with the
+- the seventeen stored runs are the rule's, and the hand-over with the
   library behind it shows the same after every step: the outcome, what
   crossed and what is seen. The outcomes and what is seen in the stored
   runs come from the rule; the run against the library is the independent
   side;
 - what the runs say, read from the stored data: the paired device equals
   the phone; six wakings and five starts before the yes give nothing; the
-  following device; the stranger; each device's end to the second, and
+  following device, with what it holds back right before and on the
+  seconds its attempts are due and end; a process that ended between an
+  entry and its applying; the stranger; each device's end to the second, and
   eleven messages that do not move it; an acknowledgement right before
   and on the second it is due again, and right before and on the second
   seven days are over, on the phone and on the copy; the
@@ -450,10 +490,12 @@ that nothing reached the carrier.
 
 ## What this does not show
 
-- **Every order beyond the bounds.** A second message together with a
-  login, or two ends of one process, are in the random runs only.
-- **A carrier that forgets.** The rule's carrier keeps every message for
-  every device of the person.
+- **Every order beyond the bounds.** A second message, and a message
+  together with a login on both devices, are in the random runs only; two
+  ends of one process by `stop` are in none.
+- **A real carrier.** The two of the rule (it holds a message for both
+  devices for good; it hands it out once) are its ends. The run against
+  the library has the first only.
 - **A device over a stranger's identity.** Where the human says yes to a
   stranger's package, the run stops following the new device.
 - **The friend's side of a following device** beyond one message and one

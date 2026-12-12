@@ -58,6 +58,8 @@ export type PairWorld = {
 export type Step = { outcome: string, calls: string[], after: Seen }
 
 const b64 = (bytes: Uint8Array): string => Buffer.from(bytes).toString('base64url')
+/** names in the order of their numbers (m2 before m10), as the rule lists messages */
+const byName = (a: string, b: string): number => a.localeCompare(b, undefined, { numeric: true })
 const isAck = (o: any): boolean => short(String(o?.type)).startsWith('delivery-ack/')
 const isMessage = (o: any): boolean => short(String(o?.type)).startsWith('message/')
 const bad = (got: any): boolean => got.disposition !== 'unique' && got.disposition !== 'duplicate-known'
@@ -248,7 +250,7 @@ export async function runAgainstLibrary (steps: string[], o: { fill?: number, be
       const body = e.body
       if (body.kind === 'received') return `received ${nameOf(body.digest)}`
       // (the messages of one taking, by name: the entry lists them by digest)
-      if (body.kind === 'taken') return `taken ${body.ids.map(nameOf).sort((x, y) => x.localeCompare(y, undefined, { numeric: true })).join('+')}`
+      if (body.kind === 'taken') return `taken ${body.ids.map(nameOf).sort(byName).join('+')}`
       if (body.kind === 'read') return `read ${whenOf(body.upTo)}`
       if (body.kind === 'login') return `login ${k((body.hint as any)?.log?.[0]?.state?.id ?? null) ?? '?'}`
       // whose key it admits: the new device's, where it is the key in the code of that attempt
@@ -257,9 +259,9 @@ export async function runAgainstLibrary (steps: string[], o: { fill?: number, be
     }
     return {
       ident: k(heldFor(state, w.did)),
-      inbox: (await D.P.h.inbox()).map((m: any) => nameOf(m.id)).sort(),
+      inbox: (await D.P.h.inbox()).map((m: any) => nameOf(m.id)).sort(byName),
       // a line by its message's name, where it carries the text and the second that message was written with
-      lines: [...D.conversation].map(([id, line]) => { const name = nameOf(id); return line.text === name && line.at === pw.written.get(name) ? name : `${name}: "${line.text}" at ${whenOf(line.at)}` }).sort(),
+      lines: [...D.conversation].map(([id, line]) => { const name = nameOf(id); return line.text === name && line.at === pw.written.get(name) ? name : `${name}: "${line.text}" at ${whenOf(line.at)}` }).sort(byName),
       mark: D.mark === -Infinity ? null : whenOf(D.mark),
       unread: D.unread(), prompts: (await D.P.h.prompts()).length,
       entries: [...D.entries].map(([name, e]) => `${found(name, e.id)}: ${says(e)}`).sort(),
@@ -388,12 +390,12 @@ export async function runAgainstLibrary (steps: string[], o: { fill?: number, be
         if ('refused' in got) return 'refused'
         for (const ack of got.outbound.filter(isAck)) if (!pw.ackFor.has(ack.digest)) pw.ackFor.set(ack.digest, arg)
         // a process that ended before the entry gave nothing to the carrier
-        if (act === 'accept') await hands(x, got.outbound, true)
+        if (act === 'accept') await hands(x, got.outbound, true); else w[x].end()
         return got.disposition
       }
       // the entry stands and the process ended before it was applied
-      if (act === 'take!') { await D.noteTaken(); return '' }
-      if (act === 'read!') { D.noteRead(); return '' }
+      if (act === 'take!') { await D.noteTaken(); w[x].end(); return '' }
+      if (act === 'read!') { D.noteRead(); w[x].end(); return '' }
       if (act === 'take' || act === 'read') {
         const e = act === 'take' ? await D.noteTaken() : D.noteRead()
         const r = await D.step(now())
@@ -416,7 +418,7 @@ export async function runAgainstLibrary (steps: string[], o: { fill?: number, be
       }
       if (act === 'login' || act === 'login!') {
         const r = await logIn(w, x)
-        if (act === 'login') await D.noteLogins()
+        if (act === 'login') await D.noteLogins(); else w[x].end()
         return r.handed?.kind === 'login' ? `session as ${k(r.handed.did)}` : `no session: ${JSON.stringify(r.opened?.ok === false ? r.opened : r.decision)?.slice(0, 80)}`
       }
       if (act === 'note') {
@@ -458,7 +460,7 @@ export async function runAgainstLibrary (steps: string[], o: { fill?: number, be
         },
         // every package on its way, by the attempt it was handed on for and whose its content is
         wire: [...onWire].map(([place, sealed]) => found(place, packages.get(print(sealed)))).sort(),
-        B: { delivered: delivered.sort(), heard: heard.sort() as Dev[], trusted: contact.length === 1 && contact[0].trust?.received === true },
+        B: { delivered: delivered.sort(byName), heard: heard.sort() as Dev[], trusted: contact.length === 1 && contact[0].trust?.received === true },
         S: { accounts: [...w.app.accounts].map((d) => k(d)!).sort(), sessions },
       },
     })
