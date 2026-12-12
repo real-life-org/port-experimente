@@ -1,25 +1,30 @@
 // The steps of pair-rule.ts against the hand-over of pairing.ts and the
 // published library (0.42.0): the phone is a real holder that founded its
-// community and met a friend; the new device holds nothing until the human
-// confirmed there, and then runs over what the phone handed it. After every
-// step the run says what came of the step, what crossed a border, and reads
-// what the rule's `seen` names: from the two devices' disks and stores, from
-// the friend, from the service's application; never from the rule.
+// community and met a friend; the new device is over a seed of its own and
+// holds nothing until the human confirmed there, and then runs over the
+// seed and the state the phone handed it. After every step the run says
+// what came of the step, what crossed a border, and reads what the rule's
+// `seen` names: from the two devices' disks and stores, from what the new
+// device shows the human, from the friend, from the service's application;
+// never from the rule.
 //
 // What crosses is noted where it crosses, from the arguments and the result
 // of that very call: at the phone's and the new device's entries of the
 // hand-over, at the carrier, at the sorting of a following device. Whose a
 // thing is, is found from the thing: a code by its text, a first word and
-// an answer by the key in it, a package by its sealed content. Behind each
-// note is the part itself (`inner`, `follow`); a test puts a faulty one
+// an answer by the key in it, a package by its sealed content. A name in
+// what is seen says two things, the place that was asked and what was
+// found there; where they differ, both are said. Behind each note is the
+// part itself (`inner`, `follow`, `everything`); a test puts a faulty one
 // there, and a faulty caller before the noted one.
 //
 // The clock moves in the step `time`, by a millisecond with every act (so
 // that two acts never carry the same time) and by a second with every
 // message the friend writes. The new device's clock is LATE seconds ahead.
+import { createHolder, seedKeys } from 'rltp-own-devices'
 import { InMemoryStore } from 'rltp-own-devices/testing'
 import { Giver, Taker, comparison, giverDisk, readCodeText, takerDisk, type Bundle, type Clock, type Disk, type GiverDisk, type TakerDisk } from './pairing'
-import { logIn, world as loginWorld, type World } from './login-run'
+import { APP_LINK, logIn, world as loginWorld, type World } from './login-run'
 import { at as early, clk, ev, met, mk, ok, opts, short, type Person } from './fixture'
 import { Device, type Entry, type Everything } from './device'
 import { following, sorted } from './follow'
@@ -40,8 +45,9 @@ export type PairWorld = {
   carrier: { give: (x: Dev, o: Doc, named: boolean) => Promise<void> }
   /** what the phone reads to pack */
   everything: (D: Device) => Promise<Everything>
-  /** the messages the friend wrote, by name; the message an acknowledgement is for, by its digest */
-  docs: Map<string, Doc>, ackFor: Map<string, string>
+  /** the messages the friend wrote, by name, with the second each was written in; the message an
+   *  acknowledgement is for, by its digest */
+  docs: Map<string, Doc>, written: Map<string, number>, ackFor: Map<string, string>
   trouble: string[]
 }
 export type Step = { outcome: string, calls: string[], after: Seen }
@@ -50,13 +56,16 @@ const b64 = (bytes: Uint8Array): string => Buffer.from(bytes).toString('base64ur
 const isAck = (o: any): boolean => short(String(o?.type)).startsWith('delivery-ack/')
 const isMessage = (o: any): boolean => short(String(o?.type)).startsWith('message/')
 const bad = (got: any): boolean => got.disposition !== 'unique' && got.disposition !== 'duplicate-known'
+/** a place and what was found there: the name alone where they agree */
+const found = (place: string, is: string | undefined): string => (is === place ? place : `${place}: ${is ?? '?'}`)
 
 /** Runs the steps and returns, for each, what came of it, what crossed and what is seen after it. A run the rule
  *  does not take is refused before anything is done. */
 export async function runAgainstLibrary (steps: string[], o: { fill?: number, before?: (pw: PairWorld) => void | Promise<void>, then?: (pw: PairWorld) => Promise<void> } = {}): Promise<Step[]> {
   run(steps)
   const fill = o.fill ?? 0x61
-  const w = await loginWorld(fill, LATE * 1000)
+  // (the new device's seed is its own: what it is after the pairing, it is by what it was handed)
+  const w = await loginWorld(fill, LATE * 1000, fill + 7)
   const now = (): number => { w.pass(1); return w.now() }
   const at = (P: Person): any => opts(clk(P, now()))
   const clock: Record<'T' | 'E' | 'L', Clock> = { T: () => w.now(), E: () => w.now(), L: () => w.now() + LATE * 1000 }
@@ -66,6 +75,8 @@ export async function runAgainstLibrary (steps: string[], o: { fill?: number, be
   ok(await A.h.foundPersonalCommunity({ name: 'Ada' }, early(A)))
   const { a, b } = await met(A, B)
   const seeds: Record<Phone, string> = { T: b64(A.seed), E: '' }
+  /** what the new device's holder is given beside its store and its keys, as the world made it */
+  const ports = (w.L.D as any).logins as { transport: unknown, now: () => number }
 
   const notedGiver = (x: Phone): Giver => new Proxy({} as Giver, {
     get: (_t, name: string) => (...args: any[]) => {
@@ -74,7 +85,7 @@ export async function runAgainstLibrary (steps: string[], o: { fill?: number, be
       if (name === 'bound') crossed.push({ k: 'bound', x, answer: args[0] })
       if (name === 'learn') crossed.push({ k: 'learn', x, report: args[0] })
       const r = inner[name](...args)
-      if (name === 'send' && r.outcome === 'sent') { packages.set(r.sealed.ct, `${x}.${codeOfId(r.sealed.to)}`); crossed.push({ k: 'send', x, sealed: r.sealed }) }
+      if (name === 'send' && r.outcome === 'sent') crossed.push({ k: 'send', x, asked: args[0], sealed: r.sealed })
       return r
     },
   })
@@ -107,43 +118,44 @@ export async function runAgainstLibrary (steps: string[], o: { fill?: number, be
         for (const back of got.outbound) {
           const P = w[x].D.P, mine = await P.h.receive(back.envelope, clk(P, now()))
           if (bad(mine)) { pw.trouble.push(`${x} refuses the friend's ${short(back.type)} (${mine.reason ?? mine.disposition})`); continue }
-          for (const more of mine.outbound) await hands(x, [more], false)
+          await hands(x, mine.outbound, false)
         }
       },
     },
     everything: (D) => D.everything(),
-    docs: new Map(), ackFor: new Map(), trouble: [],
+    docs: new Map(), written: new Map(), ackFor: new Map(), trouble: [],
   }
   await o.before?.(pw)
 
-  /** what a device's holder handed out goes to the carrier; on a following device, sorted first. `named`: the
-   *  rule names it at this step (acknowledgements a holder offers when it wakes, or to what is no message, are not) */
+  /** What a device's holder handed out goes to the carrier; on a following device, sorted first: every document
+   *  the holder handed out is either given or held back, and nothing else is. `named`: the rule names it at
+   *  this step (of acknowledgements only those for a message the friend wrote in this run). */
   async function hands (x: Dev, outbound: any[], named: boolean): Promise<void> {
     let give = outbound
     if (x === 'L') {
       const s = pw.follow.sorted(outbound)
-      for (const h of s.held) crossed.push({ k: 'held', x, o: h })
+      for (const h of s.held) crossed.push({ k: 'held', x, o: h, holders: outbound.includes(h) })
+      for (const doc of outbound) if (!s.give.includes(doc) && !s.held.includes(doc)) pw.trouble.push(`L's ${short(doc.type)} is neither given nor held back`)
+      for (const doc of s.give) if (!outbound.includes(doc)) pw.trouble.push(`L gives a ${short(String(doc?.type))} its holder did not hand out`)
       give = s.give
     }
-    for (const doc of give) {
-      if (!named && !isAck(doc) && !isMessage(doc) && x === 'L') pw.trouble.push(`L gives the carrier ${short(doc.type)}`)
-      await pw.carrier.give(x, doc, isAck(doc) ? named && pw.ackFor.has(doc.digest) : true)
-    }
+    for (const doc of give) await pw.carrier.give(x, doc, isAck(doc) ? pw.ackFor.has(doc.digest) : named || x === 'L')
   }
 
   const codes: Array<{ name: string, text: string, id: string }> = []
+  /** every sealed content a phone ever gave, by itself: the phone's attempt it is of, and which of that attempt's */
   const packages = new Map<string, string>(), sentBy = new Map<string, Dev>()
+  const print = (sealed: any): string => `${sealed?.iv}.${sealed?.ct}`
   /** what is on its way between the devices, by the phone's attempt the run handed it on for */
   const answers = new Map<string, unknown>(), onWire = new Map<string, unknown>()
   const code = (name: string): { name: string, text: string, id: string } => codes.find((c) => c.name === name)!
   const codeOfText = (text: unknown): string => codes.find((c) => c.text === text)?.name ?? '?'
   const codeOfId = (id: unknown): string => codes.find((c) => c.id === id)?.name ?? '?'
   /** the phone's attempt a key is of: read from the phones' own disks */
-  const attemptOf = (key: unknown): { P: Phone, c: string } | null => {
-    for (const P of ['T', 'E'] as const) for (const [id, at] of Object.entries(pw[P].disk.read().attempts)) if (at.key === key) return { P, c: codeOfId(id) }
-    return null
+  const attemptOf = (key: unknown): string | undefined => {
+    for (const P of ['T', 'E'] as const) for (const [id, at] of Object.entries(pw[P].disk.read().attempts)) if (at.key === key) return `${P}.${codeOfId(id)}`
+    return undefined
   }
-  const named = (x: { P: Phone, c: string } | null): string => (x === null ? '?' : `${x.P}.${x.c}`)
   const names: string[] = []
   const k = (did: string | null): string | null => {
     if (did === null) return null
@@ -151,36 +163,79 @@ export async function runAgainstLibrary (steps: string[], o: { fill?: number, be
     return `k${names.indexOf(did) + 1}`
   }
   const nameOf = (digest: string): string => [...pw.docs].find(([, d]) => d.digest === digest)?.[0] ?? '?'
+  const whenOf = (time: number): string => [...pw.written].find(([, t]) => t === time)?.[0] ?? `? (${time})`
 
   /** What crossed, in the rule's words (`crosses` of pair-rule.ts); null: the rule does not name it. */
   const said = (c: Record<string, any>): string | null => {
     switch (c.k) {
       case 'show': return `L shows ${codeOfText(c.text)}`
       case 'scan': return `${c.x} reads ${codeOfText(c.text)}`
-      case 'hear': { const of = attemptOf(c.greeting?.key), to = codeOfId(c.greeting?.to); return `L hears ${named(of)}${of !== null && of.c === to ? '' : `: for ${to}`}` }
-      case 'answer': return `L answers ${named(attemptOf(c.greeting?.key))}: bound to ${attemptOf(c.answer?.key)?.P ?? '?'}`
-      case 'bound': return `${c.x} is handed the answer to ${c.x}.${codeOfId(c.answer?.of)}: bound to ${attemptOf(c.answer?.key)?.P ?? '?'}`
-      case 'send': return `${c.x} gives the package of ${packages.get(c.sealed?.ct) ?? '?'}`
-      case 'take': return `L is handed the package of ${packages.get(c.sealed?.ct) ?? '?'}`
+      // a first word: the attempt its key is of, and the code it is addressed to
+      case 'hear': { const of = attemptOf(c.greeting?.key), to = codeOfId(c.greeting?.to); return `L hears ${of ?? '?'}${of !== undefined && of.endsWith(`.${to}`) ? '' : `: for ${to}`}` }
+      // an answer: the first word it answers, the attempt it is signed for, the attempt the key in it is of
+      case 'answer': { const to = attemptOf(c.greeting?.key) ?? '?', of = codeOfId(c.answer?.of); return `L answers ${to}${to.endsWith(`.${of}`) ? '' : `: for ${of}`}: bound to ${attemptOf(c.answer?.key) ?? '?'}` }
+      case 'bound': return `${c.x} is handed the answer to ${c.x}.${codeOfId(c.answer?.of)}: bound to ${attemptOf(c.answer?.key) ?? '?'}`
+      // a package given: the attempt that was asked for, and whose the sealed content is
+      case 'send': return `${c.x} gives the package of ${found(`${c.x}.${codeOfId(c.asked)}`, packages.get(print(c.sealed)))}`
+      case 'take': return `L is handed the package of ${packages.get(print(c.sealed)) ?? '?'}`
       case 'report': return `L reports ${codeOfId(c.report?.of)}`
       case 'learn': return c.report === null || c.report === undefined ? `${c.x} is handed no report` : `${c.x} is handed the report of ${codeOfId(c.report.of)}`
       case 'give': return isAck(c.o) ? `${c.x} acknowledges ${pw.ackFor.get(c.o.digest) ?? '?'}` : isMessage(c.o) ? `${c.x} gives the carrier a message` : `${c.x} gives the carrier ${short(c.o.type)}`
-      case 'held': return `${c.x} holds back ${short(String(c.o?.type))}`
+      case 'held': return `${c.x} holds back ${c.holders ? short(String(c.o?.type)) : '? (not what its holder handed out)'}`
       case 'redeem': return (c.gave as string[]).map((id) => `the service hands out ${k(w.admitted.get(id) ?? null) ?? '?'} to the browser of ${String(c.binding).replace('browser of ', '')}`).join('; ') || null
       default: return null
     }
   }
 
   const device = (x: Dev): Device => w[x].D
-  const wrap = (): void => { const P = w.L.D.P; P.h = pw.follow.following(P.h) }
+  /** the new device's process over what it was handed: a holder over the handed seed, reached as a following device */
+  async function over (seed: Uint8Array): Promise<Person> {
+    const store = w.L.inner
+    const h = await createHolder({ store, keys: seedKeys(seed) } as any, { modules: [], invariants: true, login: { transport: ports.transport, now: ports.now, appLink: APP_LINK } } as any)
+    return { h: pw.follow.following(h), store, seed, fill, late: LATE * 1000, read: async () => ((await store.read()) as any).state } as Person
+  }
+  /** The new device's start, as its application takes it up whenever its process runs: from what the human
+   *  confirmed and nothing else. First the holder's store, where that still holds nothing; then the device.
+   *  `breaks`: the process ends between the two. */
+  async function startL (breaks = false): Promise<string> {
+    const held = pw.L.taker.confirmed()
+    if (device('L').from !== null) return 'started'
+    if (held === null) return 'nothing'
+    const bundle = held.bundle
+    const all = { state: bundle.state, log: bundle.log as Entry[], applied: bundle.applied, app: bundle.app as Everything['app'], head: bundle.head }
+    if (!Device.admits(all.log, held.id, held.device)) return 'not-admitted'
+    if (bundle.seed !== seeds.T) throw new Error('the run does not follow a device over a stranger\'s identity')
+    const store = (await w.L.inner.read()) as any
+    // (a holder that never was a person's has no community; one that began from a phone's state has the phone's)
+    if (store.state?.register?.community === null) ok(await (w.L.inner as InMemoryStore).commit(store.version, bundle.state as any))
+    if (breaks) { w.L.end(); return '' }
+    const seed = new Uint8Array(Buffer.from(bundle.seed, 'base64url'))
+    const D = new Device('L', await over(seed), { store: w.L.inner, keys: seedKeys(seed) as any, transport: ports.transport as any, now: ports.now, appLink: APP_LINK })
+    const began = D.begin(all, held.id, held.device)
+    if (began === 'begun') w.L.D = D
+    return began === 'begun' ? 'started' : began
+  }
+
   const seenDevice = async (x: Dev): Promise<SeenDevice> => {
     const D = device(x), state = ((await w[x].inner.read()) as any).state
+    const says = (e: Entry): string => {
+      const body = e.body
+      if (body.kind === 'received') return `received ${nameOf(body.digest)}`
+      if (body.kind === 'taken') return `taken ${body.ids.map(nameOf).join('+')}`
+      if (body.kind === 'read') return `read ${whenOf(body.upTo)}`
+      if (body.kind === 'login') return `login ${k((body.hint as any)?.log?.[0]?.state?.id ?? null) ?? '?'}`
+      // whose key it admits: the new device's, where it is the key in the code of that attempt
+      const c = codes.find((x) => x.id === body.attempt)
+      return `admitted ${c !== undefined && readCodeText(c.text)?.device === body.device ? 'L' : '?'} by ${c?.name ?? '?'}`
+    }
     return {
       ident: k(heldFor(state, w.did)),
       inbox: (await D.P.h.inbox()).map((m: any) => nameOf(m.id)).sort(),
-      lines: [...D.conversation.keys()].map(nameOf).sort(),
+      // a line by its message's name, where it carries the text and the second that message was written with
+      lines: [...D.conversation].map(([id, line]) => { const name = nameOf(id); return line.text === name && line.at === pw.written.get(name) ? name : `${name}: "${line.text}" at ${whenOf(line.at)}` }).sort(),
+      mark: D.mark === -Infinity ? null : whenOf(D.mark),
       unread: D.unread(), prompts: (await D.P.h.prompts()).length,
-      entries: [...D.entries].map(([name, e]) => `${name === e.id ? name : `${name}: ${e.id}`}: ${e.body.kind}`).sort(),
+      entries: [...D.entries].map(([name, e]) => `${found(name, e.id)}: ${says(e)}`).sort(),
       open: D.open(),
     }
   }
@@ -194,7 +249,7 @@ export async function runAgainstLibrary (steps: string[], o: { fill?: number, be
     }
     return { shows, values }
   }
-  const whose = (seed: unknown): Phone | null => (seed === seeds.T ? 'T' : seed === seeds.E && seeds.E !== '' ? 'E' : null)
+  const whose = (seed: unknown): Phone => (seed === seeds.T ? 'T' : seed === seeds.E && seeds.E !== '' ? 'E' : '?' as Phone)
 
   const out: Step[] = []
   let waiting: any[] = []       // what the phone's holder handed out and the phone has not given to the carrier
@@ -219,24 +274,25 @@ export async function runAgainstLibrary (steps: string[], o: { fill?: number, be
       else if (step === 'B.invite') {
         const g = ev(ok(await B.h.foundGroup({ name: 'Garden' }, at(B))), 'group.founded')[0].groupId
         for (const doc of ok(await B.h.invite(g, pw.contactOfA, at(B))).outbound) {
-          const got = await A.h.receive(doc.envelope, clk(A, now()))
+          const P = device('T').P, got = await P.h.receive(doc.envelope, clk(P, now()))
           if (bad(got)) pw.trouble.push(`T refuses the invitation (${got.reason ?? got.disposition})`)
-          else await hands('T', got.outbound, false)
+          else await hands('T', got.outbound, true)
         }
       } else if (step.startsWith('B.issue:')) {
         const name = step.slice(8)
         // (a message's place in the conversation is a time in whole seconds: no two are written in the same one)
         w.pass(1000)
-        pw.docs.set(name, ok(await B.h.sendMessage(pw.contactOfA, name, at(B))).outbound[0])
+        const o = at(B)
+        pw.docs.set(name, ok(await B.h.sendMessage(pw.contactOfA, name, o)).outbound[0])
+        pw.written.set(name, Math.floor(o.when / 1000) * 1000)
       } else if (step[0] === 'T' || step[0] === 'E') {
         const x = step[0] as Phone, [act, arg] = step.slice(2).split(':') as [string, string]
         const G = pw[x].giver, c = arg === undefined ? undefined : code(arg)
         if (x === 'E' && pw.E.D === null) { const P = await mk(fill + 2); pw.E.D = new Device('E', P); seeds.E = b64(P.seed) }
         const D = x === 'T' ? device('T') : pw.E.D!
         if (act === 'scan') outcome = (await G.scan(c!.text, clock[x], true)).outcome
-        else if (act === 'bound') {
-          outcome = (await G.bound(answers.get(`${x}.${c!.name}`), clock[x])).outcome
-        } else if (act === 'release') outcome = G.release(c!.id, clock[x])
+        else if (act === 'bound') outcome = (await G.bound(answers.get(`${x}.${c!.name}`), clock[x])).outcome
+        else if (act === 'release') outcome = G.release(c!.id, clock[x])
         else if (act === 'admit') {
           // first the entry, then the stage; the entry only where the stage is to change
           if (pw[x].inner.shows()[c!.id] === 'released') D.noteAdmitted(readCodeText(c!.text)!.device, c!.id)
@@ -250,16 +306,14 @@ export async function runAgainstLibrary (steps: string[], o: { fill?: number, be
           const sent = G.send(c!.id, clock[x])
           if (sent.outcome === 'sent') onWire.set(`${x}.${c!.name}`, sent.sealed)
           outcome = sent.outcome
-        }
-        else if (act === 'learn') outcome = await G.learn(await pw.L.taker.report())
+        } else if (act === 'learn') outcome = await G.learn(await pw.L.taker.report())
         else if (act === 'stop') w.T.end()
-        else if (act === 'restart') { await w.T.restart(); pw.T.inner = new Giver(pw.T.disk, { main: true }) } else if (act === 'trust') waiting.push(...ok(await A.h.trust(pw.contactOfB, at(A))).outbound)
+        else if (act === 'restart') { await w.T.restart(); pw.T.inner = new Giver(pw.T.disk, { main: true }) } else if (act === 'trust') waiting.push(...ok(await D.P.h.trust(pw.contactOfB, at(D.P))).outbound)
         else if (act === 'wake') {
-          const res = await device('T').P.h.resume(clk(device('T').P, now()))
+          const res = await D.P.h.resume(clk(D.P, now()))
           const due = [...waiting, ...res.outbound]
           waiting = []
-          await hands('T', due.filter((d) => !isAck(d)), true)
-          await hands('T', due.filter(isAck), false)
+          await hands('T', due, true)
           outcome = 'awake'
         } else outcome = await deviceStep('T', act, arg)
       } else if (step[0] === 'L') {
@@ -269,26 +323,12 @@ export async function runAgainstLibrary (steps: string[], o: { fill?: number, be
         else if (act === 'confirm') outcome = pw.L.taker.confirm().outcome
         else if (act === 'decline') outcome = pw.L.taker.decline()
         else if (act === 'stop') w.L.end()
-        else if (act === 'restart') { await w.L.restart(); pw.L.inner = new Taker(pw.L.disk); if (w.L.D.from !== null) wrap() } else if (act === 'start') {
-          // the application's start: from what the human confirmed, and nothing else
-          const held = pw.L.taker.confirmed()
-          if (D.from !== null) outcome = 'started'
-          else if (held === null) outcome = 'nothing'
-          else {
-            const bundle = held.bundle, key = held.device
-            const all = { state: bundle.state, log: bundle.log as Entry[], applied: bundle.applied, app: bundle.app as Everything['app'], head: bundle.head }
-            if (!Device.admits(all.log, held.id, key)) outcome = 'not-admitted'
-            else {
-              if (bundle.seed !== seeds.T) throw new Error('L.start: the run does not follow a device over another seed')
-              // the holder's store (a device that began from nothing holds nothing there); then the process over it,
-              // and the device from the rest
-              const store = (await w.L.inner.read()) as any
-              ok(await (w.L.inner as InMemoryStore).commit(store.version, bundle.state as any))
-              await w.L.restart()
-              outcome = w.L.D.begin(all, held.id, key) === 'begun' ? 'started' : 'not-admitted'
-              wrap()
-            }
-          }
+        else if (act === 'start') outcome = await startL()
+        else if (act === 'start!') { if ((await startL(true)) !== '') w.L.end() } else if (act === 'restart') {
+          pw.L.inner = new Taker(pw.L.disk)
+          // a device that began runs over its seed again; one that did not takes its start up first
+          if (D.from !== null) w.L.D = D.again(await over(D.P.seed))
+          else { await w.L.restart(); await startL() }
         } else if (act === 'wake') {
           const res = await D.P.h.resume(clk(D.P, now()))
           if (D.from === null) {
@@ -298,8 +338,7 @@ export async function runAgainstLibrary (steps: string[], o: { fill?: number, be
             for (const [name, doc] of pw.docs) if (!bad(await D.P.h.receive(doc.envelope, clk(D.P, now())))) outcome += `: takes ${name}`
             if ((await D.P.h.inbox()).length || (await D.P.h.contacts()).length) outcome += ': holds something'
           } else {
-            await hands('L', res.outbound.filter((d: any) => !isAck(d)), true)
-            await hands('L', res.outbound.filter(isAck), false)
+            await hands('L', res.outbound, true)
             outcome = 'awake'
           }
         } else if (act === 'locked') {
@@ -346,28 +385,38 @@ export async function runAgainstLibrary (steps: string[], o: { fill?: number, be
         await hands(x, sent.outbound, true)
         return ''
       }
-      if (act === 'login') {
+      if (act === 'login' || act === 'login!') {
         const r = await logIn(w, x)
-        await D.noteLogins()
+        if (act === 'login') await D.noteLogins()
         return r.handed?.kind === 'login' ? `session as ${k(r.handed.did)}` : `no session: ${JSON.stringify(r.opened?.ok === false ? r.opened : r.decision)?.slice(0, 80)}`
+      }
+      if (act === 'note') {
+        const wrote = await D.noteLogins()
+        return wrote.length === 0 ? 'nothing to write' : wrote.length === 1 && wrote[0]!.id.startsWith(`${x}.login`) ? 'written' : `written: ${wrote.map((e) => e.id).join(' ')}`
       }
       throw new Error(`${step}: not a step`)
     }
 
-    const disk = pw.L.disk.read(), stands = pw.L.inner.stands(), value = await pw.L.inner.value()
-    // whose value the new device shows: the attempt of a phone whose code and key give this value
-    let valueOf: string | null = null
-    if (value !== null) {
-      valueOf = '?'
-      for (const P of ['T', 'E'] as const) for (const [id, at] of Object.entries(pw[P].disk.read().attempts)) if (await comparison(at.text, at.key) === value && (disk.code ?? disk.pending ?? disk.active)?.text === at.text) valueOf = `${P}.${codeOfId(id)}`
-    }
-    const heard: Dev[] = []
-    for (const msg of await B.h.inbox()) { const x = sentBy.get(msg.id); if (x !== undefined && !heard.includes(x)) heard.push(x) }
+    const disk = pw.L.disk.read(), stands = pw.L.inner.stands()
+    // the value the new device shows, as its own entry gives it: whose it is, is the attempt of the phone key the
+    // device is bound to; and it is the value of that code and that key
+    const value = await pw.L.taker.value(), held = disk.pending ?? disk.active
+    const boundTo = held?.phone ?? disk.code?.bound, shownFor = held?.text ?? disk.code?.text
+    const valueOf = value === null ? null : boundTo != null && shownFor !== undefined && value === await comparison(shownFor, boundTo) ? attemptOf(boundTo) ?? '?' : `${attemptOf(boundTo) ?? '?'}: ?`
+    // what the new device asks the human, as its own entry gives it; and whose identity the package it holds is of
+    const asks = await pw.L.taker.asks()
+    if (asks !== null && (disk.pending === null || asks.value !== value)) pw.trouble.push('the new device asks with another value than it shows')
+    // every message of the person the friend holds: the device it is from, where it carries that device's text
+    const heard: string[] = []
+    for (const msg of await B.h.inbox()) { const x = sentBy.get(msg.id); if (x !== undefined) heard.push(msg.text === `answer from ${x}` ? x : `${x}: "${msg.text}"`) }
     const delivered: string[] = []
-    for (const [name, doc] of pw.docs) if ((await B.h.deliveryStatus(doc.digest)).items[0]?.status === 'delivered') delivered.push(name)
+    for (const [name, doc] of pw.docs) { const items = (await B.h.deliveryStatus(doc.digest)).items; if (items.some((i: any) => i.status === 'delivered')) delivered.push(items.length === 1 ? name : `${name}: ${items.length} records`) }
     const sessions: Partial<Record<Dev, string>> = {}
     for (const x of ['T', 'L'] as const) if (w.app.sessions.has(x)) sessions[x] = k(w.app.sessions.get(x)!)!
     const T = await seenPhone('T'), E = await seenPhone('E')
+    // a sealed content the run sees for the first time is named by the phone that gave it and the attempt it says it is for
+    for (const c of crossed.slice(mark)) if (c.k === 'send' && !packages.has(print(c.sealed))) { const base = `${c.x}.${codeOfId(c.sealed?.to)}`, n = [...packages.values()].filter((v) => v === base || v.startsWith(`${base} (`)).length; packages.set(print(c.sealed), n === 0 ? base : `${base} (package ${n + 1})`) }
+    const contact = (await B.h.contacts()).filter((c: any) => c.id === pw.contactOfA)
     out.push({
       outcome: pw.trouble.length ? `${outcome}: ${pw.trouble.join('; ')}` : outcome,
       calls: crossed.slice(mark).map(said).filter((x): x is string => x !== null),
@@ -375,11 +424,12 @@ export async function runAgainstLibrary (steps: string[], o: { fill?: number, be
         T: { ...T, device: await seenDevice('T') }, E,
         L: {
           code: stands.code === null ? null : codeOfId(stands.code), value: valueOf,
-          asks: disk.pending === null ? null : whose(disk.pending.bundle.seed) ?? ('?' as Phone), active: disk.active === null ? null : whose(disk.active.bundle.seed) ?? ('?' as Phone),
+          asks: asks === null ? null : { as: asks.as, of: whose(disk.pending?.bundle.seed) }, active: disk.active === null ? null : whose(disk.active.bundle.seed),
           device: device('L').from === null ? null : await seenDevice('L'),
         },
-        wire: [...new Set(packages.values())].sort(),
-        B: { delivered: delivered.sort(), heard: heard.sort(), trusted: (await B.h.contacts())[0]?.trust?.received === true },
+        // every package on its way, by the attempt it was handed on for and whose its content is
+        wire: [...onWire].map(([place, sealed]) => found(place, packages.get(print(sealed)))).sort(),
+        B: { delivered: delivered.sort(), heard: heard.sort() as Dev[], trusted: contact.length === 1 && contact[0].trust?.received === true },
         S: { accounts: [...w.app.accounts].map((d) => k(d)!).sort(), sessions },
       },
     })

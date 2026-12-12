@@ -48,6 +48,7 @@ describe('own-devices pairing: what the traces say', () => {
   test('the paired device shows what the phone shows, answers and logs in under the phone\'s identifier: one account', () => {
     const t = of('paired-answers-and-logs-in'), begun = after(t, 'L.start').after, end = t.steps[t.steps.length - 1]!.after
     expect(begun.L.device).toEqual(begun.T.device)
+    expect([begun.L.device!.lines, begun.L.device!.mark, begun.L.device!.ident]).toEqual([['m1'], 'm1', 'k1'])
     expect([end.B.heard, end.S, end.L.device, end.B.delivered]).toEqual([['L'], { accounts: ['k1'], sessions: { T: 'k1', L: 'k1' } }, end.T.device, ['m1', 'm2']])
   })
   test('before the yes the new device is none: every waking and every start gives nothing: before the code, bound, with the package taken, after a restart, after the code ran out, after the no; and it refuses what is the person\'s', () => {
@@ -64,13 +65,13 @@ describe('own-devices pairing: what the traces say', () => {
     expect(after(t, 'L.wake').calls).toEqual(['L holds back anchor-mapping/0.3'])
     expect(after(t, 'T.wake').calls).toEqual(['T gives the carrier anchor-mapping/0.3'])
     expect(t.steps.filter((s) => s.step.startsWith('L.locked:')).map((s) => [s.step.slice(9), s.outcome, s.calls])).toEqual(LOCKED.map((c) => [c, 'locked', []]))
-    // nothing of the laptop ever reaches the carrier in this run
+    // nothing the rule names goes from the laptop to the carrier in this run
     expect(t.steps.flatMap((s) => s.calls).filter((c) => c.startsWith('L gives') || c.startsWith('L acknowledges'))).toEqual([])
   })
   test('a stranger heard first: the person\'s phone shows no value and nothing leaves it; a stranger heard second goes no further', () => {
     const first = of('stranger-first')
     expect(['T.bound:c1', 'T.release:c1', 'T.admit:c1', 'T.pack:c1', 'T.send:c1'].map((s) => after(first, s).outcome)).toEqual(['another-phone', 'not-bound', 'not-released', 'not-admitted', 'not-packed'])
-    expect([after(first, 'T.send:c1').after.T, after(first, 'L.take:E.c1').after.L]).toMatchObject([{ shows: { c1: 'scanned' }, values: [] }, { asks: 'E', value: 'E.c1', active: null, device: null }])
+    expect([after(first, 'T.send:c1').after.T, after(first, 'L.take:E.c1').after.L]).toMatchObject([{ shows: { c1: 'scanned' }, values: [] }, { asks: { as: 'Eve', of: 'E' }, value: 'E.c1', active: null, device: null }])
     expect(after(first, 'L.decline').after.L).toEqual({ code: null, value: null, asks: null, active: null, device: null })
     const second = of('stranger-second')
     expect(['E.bound:c1', 'E.release:c1', 'E.admit:c1', 'E.pack:c1', 'E.send:c1', 'E.learn'].map((s) => after(second, s).outcome)).toEqual(['another-phone', 'not-bound', 'not-released', 'not-admitted', 'not-packed', 'refused'])
@@ -90,6 +91,15 @@ describe('own-devices pairing: what the traces say', () => {
   test('paired before the first login: each device writes an identifier, two accounts (the named rest of LOGINS.md)', () => {
     const end = of('first-login-on-both').steps.slice(-1)[0]!
     expect([end.after.S.accounts, end.after.T.device.ident, end.after.L.device!.ident]).toEqual([['k1', 'k2'], 'k1', 'k2'])
+  })
+  test('a start that broke off is taken up by the process that runs again, and the store is not written a second time', () => {
+    const t = of('start-interrupted')
+    // between the store and the device, nothing of it is a device; the restart starts it; what it took after that stays through the next start
+    expect([after(t, 'L.start!').after.L.device, after(t, 'L.restart').after.L.device!.inbox, after(t, 'L.accept:m1').outcome, after(t, 'L.start').outcome, after(t, 'L.start').after.L.device!.inbox]).toEqual([null, [], 'unique', 'started', ['m1']])
+  })
+  test('a login noted after the package: two entries for one identifier, one account (a finding)', () => {
+    const end = of('login-noted-after-the-package').steps.slice(-1)[0]!.after
+    expect([end.S.accounts, end.T.device.entries.filter((e) => e.includes('login'))]).toEqual([['k1'], ['L.login: login k1', 'T.login: login k1']])
   })
   test('a step the rule does not take is refused: a device that does not run, a code never shown, a package not on its way, a stranger\'s identity', () => {
     const s = (steps: string[]): ReturnType<typeof start> => run(steps).slice(-1)[0]!.state
@@ -125,7 +135,7 @@ describe('own-devices pairing: the parts beside the run', () => {
     let first = true
     return { store: { read: async () => { const v = await inner.read(); if (first) { first = false; wasRead(); await gate } return v }, commit: (v: any, n: any) => inner.commit(v, n) }, read, open }
   }
-  test('everything is one moment: a message that arrives while the phone reads is in the state and in the log, or in neither; the device begun from it holds the message', async () => {
+  test('everything is one moment: where a message is taken and its entry written while the phone reads its state, the reading is taken again; the device begun from it holds the message', async () => {
     const A = await mk(0x51), B = await mk(0x52), { b } = await met(A, B)
     const gated = slow(A.store)
     const T = new Device('T', { ...A, store: gated.store } as Person)
@@ -161,7 +171,11 @@ describe('own-devices pairing: the parts beside the run', () => {
     expect(L.again(L.P).from).toBe('attempt-2')
   })
   test('the following device: every entry of the holder that is not named open is closed, and a closed one does not reach the holder', async () => {
-    const A = await mk(0x55), h = A.h, f = following(h)
+    const A = await mk(0x55), real = A.h
+    // the holder with every entry counted
+    const calls: string[] = []
+    const h: any = Object.fromEntries(Object.keys(real).map((k) => [k, typeof real[k] === 'function' ? (...args: any[]) => { calls.push(k); return real[k](...args) } : real[k]]))
+    const f = following(h)
     const entries = Object.keys(h).filter((k) => typeof h[k] === 'function').sort()
     for (const name of OPEN.filter((n) => n !== 'login')) expect([name, entries.includes(name)]).toEqual([name, true])
     const closed = entries.filter((k) => !(OPEN as readonly string[]).includes(k))
@@ -171,9 +185,9 @@ describe('own-devices pairing: the parts beside the run', () => {
       'sharedConnectReceive', 'sharedConnectShow', 'show', 'snapshot', 'syncGroups', 'tick', 'trust', 'unblock', 'untrust', 'vouchFor'].filter((n) => !(OPEN as readonly string[]).includes(n)))
     const before = JSON.stringify(await A.store.read())
     for (const name of closed) expect([name, await f[name]({ name: 'x' }, at(A))]).toEqual([name, CLOSED])
-    expect(JSON.stringify(await A.store.read())).toBe(before)
+    expect([JSON.stringify(await A.store.read()) === before, calls]).toEqual([true, []])
     // an open one is the holder's
-    expect([await f.inbox(), (await f.contacts()).length, f.closed]).toEqual([[], 0, h.closed])
+    expect([await f.inbox(), (await f.contacts()).length, f.closed, calls]).toEqual([[], 0, h.closed, ['inbox', 'contacts']])
   })
   test('the sorting: acknowledgements and messages go to the carrier, everything else is held back, whatever it is called', () => {
     const o = (type: string): any => ({ type: `https://real-life.org/trust-tasks/spec/${type}` })

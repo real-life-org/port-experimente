@@ -29,7 +29,8 @@ export type Body =
 export type Entry = { id: string, writer: string, n: number, deps: string[], body: Body }
 export type Line = { text: string, at: number }
 /** Everything a device holds, at one reading: the holder's state, the log with what was applied, and what the
- *  application keeps. All of it is JSON. */
+ *  application keeps. All of it is JSON. `head`: the newest entry it wrote itself; a device that begins from
+ *  this does not use it. */
 export type Everything = {
   state: unknown, log: Entry[], applied: string[], head: string | null
   app: { conversation: Array<[string, Line]>, mark: number | null, took: string[], other: string | null }

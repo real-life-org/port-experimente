@@ -32,15 +32,45 @@ export const CASES: Case[] = [
     wrong: (got) => got.outcome === 'unreadable' && got.calls[0] === 'L is handed the package of ?',
   },
   {
-    name: 'the report is handed to the phone twice changed', trace: 'paired-answers-and-logs-in', at: 'T.learn',
+    name: 'the report is changed on its way', trace: 'paired-answers-and-logs-in', at: 'T.learn',
     tamper: (pw) => { pw.T.giver = over(pw.T.giver, { learn: (t: Giver) => (r: any) => t.learn({ ...r, proof: 'AAAA' }) }) },
     wrong: (got, want) => got.outcome === 'refused' && want.outcome === 'confirmed',
   },
+  {
+    name: 'the caller hands the phone the answer to its earlier attempt', trace: 'the-code-runs-out', at: 'T.bound:c3',
+    tamper: (pw) => { let first: unknown; pw.T.giver = over(pw.T.giver, { bound: (t: Giver) => (a: any, c: any) => { first ??= a; return t.bound(first, c) } }) },
+    wrong: (got, want) => got.calls[0] === 'T is handed the answer to T.c2: bound to T.c2' && want.calls[0] === 'T is handed the answer to T.c3: bound to T.c3' && got.after.T.shows.c3 === 'scanned',
+  },
   // ---- a faulty part, behind the note
+  {
+    name: 'the new device asks the human under another name than the package carries', trace: 'paired-answers-and-logs-in', at: 'L.take:T.c1',
+    tamper: (pw) => { pw.L.inner = over(pw.L.inner, { asks: (t: Taker) => async () => { const a = await t.asks(); return a === null ? null : { ...a, as: 'Eve' } } }) },
+    wrong: (got, want) => got.after.L.asks?.as === 'Eve' && got.after.L.asks.of === 'T' && want.after.L.asks?.as === 'Ada',
+  },
+  {
+    name: 'the new device asks with another value than it shows', trace: 'paired-answers-and-logs-in', at: 'L.take:T.c1',
+    tamper: (pw) => { pw.L.inner = over(pw.L.inner, { asks: (t: Taker) => async () => { const a = await t.asks(); return a === null ? null : { ...a, value: '000 000' } } }) },
+    wrong: (got) => got.outcome === 'taken: the new device asks with another value than it shows',
+  },
+  {
+    name: 'the phone packs a line with another text', trace: 'paired-answers-and-logs-in', at: 'L.start',
+    tamper: (pw) => { const real = pw.everything; pw.everything = async (D) => { const all = await real(D); return { ...all, app: { ...all.app, conversation: all.app.conversation.map(([id, l]) => [id, { ...l, text: 'another text' }]) } } } },
+    wrong: (got, want) => got.after.L.device!.lines[0] === 'm1: "another text" at m1' && want.after.L.device!.lines[0] === 'm1',
+  },
+  {
+    name: 'the phone packs a read mark a little later', trace: 'paired-answers-and-logs-in', at: 'L.start',
+    tamper: (pw) => { const real = pw.everything; pw.everything = async (D) => { const all = await real(D); return { ...all, app: { ...all.app, mark: all.app.mark! + 123 } } } },
+    wrong: (got, want) => String(got.after.L.device!.mark).startsWith('? (') && want.after.L.device!.mark === 'm1',
+  },
+  {
+    name: 'the following device holds back something its holder did not hand out', trace: 'following-device', at: 'L.wake',
+    tamper: (pw) => { const real = pw.follow.sorted; pw.follow.sorted = (outbound) => { const s = real(outbound); return { give: s.give, held: s.held.map((h) => ({ ...h })) } } },
+    wrong: (got) => got.calls[0] === 'L holds back ? (not what its holder handed out)' && got.outcome.includes('is neither given nor held back'),
+  },
   {
     name: 'the new device binds itself to every first word', trace: 'stranger-first', at: 'L.hear:T.c1',
     tamper: (pw) => { pw.L.inner = over(pw.L.inner, { hear: (t: Taker) => (g: any, c: any) => { const d = pw.L.disk.read(); if (d.code !== null) { d.code.bound = null; pw.L.disk.write(d) } return t.hear(g, c) } }) },
-    wrong: (got, want) => got.calls[1] === 'L answers T.c1: bound to T' && want.calls[1] === 'L answers T.c1: bound to E',
+    wrong: (got, want) => got.calls[1] === 'L answers T.c1: bound to T.c1' && want.calls[1] === 'L answers T.c1: bound to E.c1',
   },
   {
     name: 'the phone shows a value before the device is bound to it', trace: 'stranger-first', at: 'E.scan:c1',
@@ -68,8 +98,13 @@ export const CASES: Case[] = [
     wrong: (got, want) => got.outcome === 'started' && want.outcome === 'nothing',
   },
   {
-    name: 'the phone\'s entry admits another device\'s key', trace: 'paired-answers-and-logs-in', at: 'L.start',
+    name: 'the phone\'s entry admits another device\'s key', trace: 'paired-answers-and-logs-in', at: 'T.admit:c1',
     tamper: (pw) => { const D = pw.w.T.D, real = D.noteAdmitted.bind(D); D.noteAdmitted = (_device, attempt) => real('another-key', attempt) },
+    wrong: (got, want) => got.after.T.device.entries.includes('T.admitted: admitted ? by c1') && want.after.T.device.entries.includes('T.admitted: admitted L by c1'),
+  },
+  {
+    name: 'the new device starts although the log it was handed does not admit its key', trace: 'paired-answers-and-logs-in', at: 'L.start',
+    tamper: (pw) => { const real = pw.everything; pw.everything = async (D) => { const all = await real(D); return { ...all, log: all.log.filter((e) => e.body.kind !== 'admitted'), applied: all.applied.filter((id) => id !== 'T.admitted') } } },
     wrong: (got, want) => got.outcome === 'not-admitted' && got.after.L.device === null && want.outcome === 'started',
   },
   {

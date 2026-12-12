@@ -59,7 +59,10 @@ describe('pairing, the hand-over: the whole way', () => {
     expect([(await p.L.take((sent as { sealed: Sealed }).sealed, now)).outcome, wrote()]).toEqual(['taken', [6, 3]])
     // the new device asks as whom, with the value the phone shows, and holds nothing as its own yet
     expect([await p.L.asks(), p.L.stands().active, p.L.bundle()]).toEqual([{ as: 'Ada', value: b0.value }, null, null])
+    expect(p.L.confirmed()).toBe(null)
     expect([p.L.confirm().outcome, p.L.stands().active, p.L.bundle(), wrote()]).toEqual(['confirmed', 'Ada', b, [6, 4]])
+    // what a device needs to see that the log it was handed admits it: the attempt, and its key from the code
+    expect(p.L.confirmed()).toEqual({ id, device: readCodeText(text)!.device, bundle: b })
     expect([await p.T.learn(await p.L.report()), p.T.shows()[id], wrote()]).toEqual(['confirmed', 'confirmed on the new device', [7, 4]])
     // the device's key of the code is the one the phone names
     expect(p.T.deviceKey(id)).toBe(readCodeText(text)!.device)

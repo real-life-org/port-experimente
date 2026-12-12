@@ -103,8 +103,9 @@ export type World = {
   codeIn: (body: string) => string | null,
 }
 
-/** A with phone and laptop over one seed and two stores, and the service. `late`: how far the laptop's clock is ahead. */
-export async function world (fill: number, late = LATE): Promise<World> {
+/** A with phone and laptop over one seed and two stores, and the service. `late`: how far the laptop's clock is ahead.
+ *  `apart`: the laptop is over a seed of its own (a device that is not the person's yet, PAIRING.md). */
+export async function world (fill: number, late = LATE, apart?: number): Promise<World> {
   let now = T0
   const keys = { update: (n: number) => serviceKey(`update ${n}`), auth: (n: number) => serviceKey(`auth ${n}`) }
   const first = await create({ profile: webvh(HOST), updateKey: await keys.update(0), next: [(await keys.update(1)).publicKey], authKey: (await keys.auth(0)).publicKey, time: new Date(T0 - 3_600_000).toISOString().replace('.000Z', 'Z') })
@@ -137,7 +138,7 @@ export async function world (fill: number, late = LATE): Promise<World> {
   const where = locate(did) as { origin: string, logUrl: string }
   const seed = new Uint8Array(64).fill(fill)
 
-  async function side (name: Dev, ahead: number): Promise<Side> {
+  async function side (name: Dev, ahead: number, seed: Uint8Array): Promise<Side> {
     const inner = new InMemoryStore()
     const clock = (): number => now + ahead
     const S = { inner, post: null, posted: () => {}, opened: [] } as unknown as Side
@@ -219,7 +220,7 @@ export async function world (fill: number, late = LATE): Promise<World> {
       return null
     },
   } as unknown as World
-  W.T = await side('T', 0); W.L = await side('L', late)
+  W.T = await side('T', 0, seed); W.L = await side('L', late, apart === undefined ? seed : new Uint8Array(64).fill(apart))
   return W
 }
 
