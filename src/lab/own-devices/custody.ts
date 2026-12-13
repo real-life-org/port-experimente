@@ -197,14 +197,15 @@ export class Station {
    *  envelope, also one this device could not open below the holder; a following device keeps such a one. */
   protected mayTake (kind: string | null): boolean { return this.role === 'main' || isMessage(kind) || isAck(kind) }
 
-  /** Whether an acknowledgement for the envelope `hash` may leave this device: it picked the envelope up at the
-   *  person's address itself; or it is the main device, the one that picked it up follows, and the document is
-   *  none a following device takes (so nobody acknowledged it yet). Read from the disk at every asking. */
+  /** Whether an acknowledgement for the envelope `hash` may leave this device. For a message: it picked the
+   *  envelope up at the person's address itself. For anything else: it is the main device, whichever picked it
+   *  up (a following device keeps such a document, and nobody else acknowledges it). Read from the disk at every
+   *  asking. */
   protected owes (d: StationDisk, hash: string): boolean {
     const entries = d.log.filter((e) => e.hash === hash)
-    if (entries.some((e) => e.writer === this.name)) return true
     const kind = d.done[hash]?.kind ?? null
-    return this.role === 'main' && this.sister.role === 'following' && entries.length > 0 && kind !== null && !isMessage(kind) && !isAck(kind)
+    if (isMessage(kind)) return entries.some((e) => e.writer === this.name)
+    return this.role === 'main' && entries.length > 0 && kind !== null && !isAck(kind)
   }
 
   /** Lets the library take one envelope: the first in the log that this device holds and has made nothing of.

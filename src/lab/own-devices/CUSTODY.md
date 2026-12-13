@@ -98,17 +98,17 @@ cannot open. The kind is read by opening the envelope below the holder
 (`receiveByAgreement`), which writes nothing. The phone's library is given
 every envelope.
 
-C-4. **Who acknowledges.** An acknowledgement that reaches the friend is
-from a device that picked the document up at the person's address itself;
-or from the main device, for a document the following device picked up and
-only kept. The run opens everything that reaches the friend with the
+C-4. **Who acknowledges.** An acknowledgement for a message that reaches
+the friend is from a device that picked the message up at the person's
+address itself. An acknowledgement for any other document is from the main
+device and no other, whichever device picked it up: a following device
+only keeps such a document. The run opens everything that reaches the friend with the
 friend's keys: whether it is an acknowledgement and which document it
 refers to is read there, not from what the device called it. Where both
 devices are handed a copy of a message before it is released, both may
 acknowledge and at least one does: both, where neither knew the other's
 entry; the one that picked up first alone, where the other had taken its
-entry already. For a document that is no message the phone acknowledges,
-whichever picked it up.
+entry already.
 
 C-5. **At rest both hold everything.** When nothing breaks or is lost any
 more and every step was taken until none changes anything: every envelope

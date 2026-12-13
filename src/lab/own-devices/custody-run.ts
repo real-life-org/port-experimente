@@ -229,15 +229,16 @@ export async function problems (w: World): Promise<string[]> {
     const kind = doc?.kind ?? null
     if (ROLE[c.dev] === 'following' && (kind === null || (!kind.startsWith('message/') && !kind.startsWith('delivery-ack/')))) out.push(`C-3: ${c.dev}'s library was asked for ${kind === null ? `${doc?.name ?? 'an envelope'}, which is no document it can open` : `a ${kind}`}`)
   }
-  // C-4: an acknowledgement that reaches the friend is from a device that picked the document up itself; or from
-  // the main device, for a document the following device picked up and none a following device takes
+  // C-4: an acknowledgement for a message that reaches the friend is from a device that picked the message up
+  // itself; one for any other document is from the main device
   for (const t of w.taken) {
     if (t.doc === null) { out.push(`C-4: something reached the friend from ${t.from} that is an acknowledgement of no document of this run, or does not open (${t.disposition})`); continue }
     const doc = w.docs.get(t.doc)!
     const pickers = [...new Set(w.picked.filter((p) => p.hash === doc.hash).map((p) => p.dev))]
-    const itself = pickers.includes(t.from)
-    const forKept = ROLE[t.from] === 'main' && pickers.some((p) => ROLE[p] === 'following') && doc.kind !== null && !doc.kind.startsWith('message/')
-    if (!itself && !forKept) out.push(`C-4: an acknowledgement for ${t.doc} reached the friend from ${t.from}, which did not pick it up (picked up by: ${pickers.join(', ') || 'nobody'})`)
+    // a message: from a device that picked it up. Anything else: from the main device and no other, whichever
+    // picked it up (a following device keeps it and takes nothing, so it has nothing to acknowledge)
+    const may = doc.kind !== null && doc.kind.startsWith('message/') ? pickers.includes(t.from) : ROLE[t.from] === 'main' && pickers.length > 0
+    if (!may) out.push(`C-4: an acknowledgement for ${t.doc} (${doc.kind}) reached the friend from ${t.from}, which ${pickers.includes(t.from) ? 'picked it up and follows: the main device acknowledges what is no message' : 'did not pick it up'} (picked up by: ${pickers.join(', ') || 'nobody'})`)
   }
   // C-7: what a disk says its library took, the holder was given and took
   for (const x of DEVS) {

@@ -270,7 +270,7 @@ const FAULTS: Array<{ name: string, classes: Partial<Record<Dev, StationClass>>,
   { name: 'deposits in its own postbox', classes: { L: OwnPostbox }, trace: 0, at: '6 L.post', says: /^C-2: L deposited in its own postbox/ },
   { name: 'holds the envelope before and after the release, not at the release', classes: { L: HidesWhileReleasing }, trace: 0, at: '3 L.release', says: /^C-1: L released m1/ },
   { name: 'a following device gives its holder what it keeps and notes nothing', classes: { L: AsksQuietly }, trace: 1, at: '4 L.process', says: /^C-3: L's library was asked for a/ },
-  { name: 'gives an acknowledgement it does not owe under another name', classes: { T: Relabels }, trace: 0, at: '11 T.deliver', says: /^C-4: an acknowledgement for m1 reached the friend from T/ },
+  { name: 'gives an acknowledgement it does not owe under another name', classes: { T: Relabels }, trace: 0, at: '11 T.deliver', says: /^C-4: an acknowledgement for m1 \(message\/0\.1\) reached the friend from T/ },
   { name: 'writes an entry of its own for what the sister picked up', classes: { T: ClaimsItPicked }, trace: 0, at: '9 T.process', says: /^crossed .*T gives delivery-ack/ },
   { name: 'writes that its library took an envelope, and the holder was not given it', classes: { T: ClaimsItTook }, trace: 0, at: '9 T.process', says: /^C-7: T's disk says its library took m1, and its holder did not/ },
   { name: 'drops the sister\'s word without having taken it in', classes: { L: DropsTheWord }, trace: 0, at: '14 L.drop', says: /^C-2: L dropped have:T and does not have it/ },
@@ -298,6 +298,24 @@ describe('custody: a faulty device fails at the first step that is wrong', () =>
     }, 60_000)
   }
 
+  test('what is no message the phone acknowledges: an acknowledgement for the trust document that reaches the friend from the laptop, which picked it up, is seen when the friend takes it', async () => {
+    /** a following device whose library takes anything, and which acknowledges what it picked up */
+    class TakesAndAcknowledges extends Station {
+      protected mayTake (kind: string | null): boolean { return kind !== null }
+      protected owes (d: StationDisk, hash: string): boolean { return d.log.some((e) => e.hash === hash && e.writer === this.name) }
+    }
+    const w = await world(0x73, { L: TakesAndAcknowledges })
+    let at = ''
+    const found: string[] = []
+    for (const s of ['B.offer:s1', 'L.pick', 'L.release', 'L.process', 'L.deliver']) {
+      await step(w, s)
+      const c4 = (await problems(w)).filter((p) => p.startsWith('C-4'))
+      if (c4.length && !found.length) { at = s; found.push(...c4) }
+    }
+    expect(w.taken.map((t) => [t.from, t.doc, t.disposition])).toEqual([['L', 's1', 'unique']])
+    expect([at, /^C-4: an acknowledgement for s1 \(anchor-mapping\/0\.3\) reached the friend from L, which picked it up and follows/.test(found[0] ?? '')]).toEqual(['L.deliver', true])
+  }, 60_000)
+
   test('where no trace says what has to cross, the statements alone catch them: the acknowledgement of a device that did not pick up is seen when the friend takes it', async () => {
     for (const [classes, steps] of [
       [{ T: AcknowledgesAnything }, ['B.offer:m1', 'L.pick', 'L.release', 'L.post', 'T.fetch', 'T.process', 'T.deliver']],
@@ -310,7 +328,7 @@ describe('custody: a faulty device fails at the first step that is wrong', () =>
       const w = await world(0x63, classes)
       const found: string[] = []
       for (const s of steps) { const p = (await step(w, s), await problems(w)); if (p.length && !found.length) found.push(s, ...p) }
-      expect([found[0], /^C-4: an acknowledgement for m\d reached the friend from T, which did not pick it up/.test(found[1] ?? '')]).toEqual(['T.deliver', true])
+      expect([found[0], /^C-4: an acknowledgement for m\d \(message\/0\.1\) reached the friend from T, which did not pick it up/.test(found[1] ?? '')]).toEqual(['T.deliver', true])
     }
   }, 60_000)
 })
