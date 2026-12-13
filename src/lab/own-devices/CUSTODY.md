@@ -1,0 +1,213 @@
+# What a friend sends, kept on both devices
+
+Status: a test bench, not a specification. A device written for this bench
+(`custody.ts`) runs over the published library
+(`@real-life/trust-protocol` 0.42.0) and a stand-in for the carrier; runs
+written by hand, faulty devices and runs chosen at random check it
+(`custody-run.ts`, `tests/own-devices-custody.test.ts`). Nothing here is in
+the library or in an application. The rules are this bench's rules over
+the library as it is, not a contract for it; the entries are helpers and
+can be replaced.
+
+It follows [what the library does with a message the person
+writes](WRITTEN.md) and [what the mediator keeps for a device that is
+off](https://github.com/real-life-org/trust-protocol/blob/main/binding/README.md).
+The next cuts add what the person writes and the conversation.
+
+## What it is for
+
+A person has a phone and a laptop. The laptop follows: it reads and
+answers messages, and everything else stays on the phone. A friend sends
+something to the person's address, and the carrier gives it out once.
+Whichever device picks it up, both have to end up holding it, the phone has
+to be the one that acts on what is no message, the friend has to get its
+acknowledgement, and none of that may depend on a process not ending in
+the wrong moment or on the carrier keeping what was deposited.
+
+## Who does what
+
+The phone (T) is the main device, the laptop (L) follows: a holder over
+the same seed and a copy of the phone's store. B is a friend with one
+device.
+
+The **carrier** here keeps, at the person's address, a copy of every
+deposit and hands it to every device that asks until one releases it. Per
+device it keeps a postbox, once that device opened it: at most 49 items.
+What is deposited beyond that, or for a device that never opened, is gone,
+and the depositor is told nothing. That is what was measured at the
+mediator; a rule may not rest on "deposited".
+
+A **device** is its holder's store and a disk of its own, and nothing
+else: every step reads the disk anew, and a device that runs again is a new
+holder over the same store with the same disk. Its steps, each with at
+most one write to the disk (in `process` the library writes its store
+first; the break between the two is one of the runs):
+
+| Step | Effect |
+|---|---|
+| `pick` | every envelope at the person's address that no entry of its log names is written to the disk: the bytes and an entry `picked` |
+| `release` | the copies whose envelope the disk holds, with an entry, are released at the carrier |
+| `process` | one held envelope is opened below the holder to read its kind; if the device's role allows the kind, its library takes it; what came of it is written to the disk |
+| `resume` | the holder resumes; what it hands out goes the same way out as after `process` |
+| `post` | first, where it owes that word, what it holds of the sister's; then its own entries, each followed by the envelope it names, unless she said she holds them |
+| `fetch` | what lies in its postbox is written to the disk |
+| `drop` | what the disk has is dropped from the postbox |
+
+An entry `picked` says who picked an envelope up, and names it by a hash
+over its four fields. It says nothing of what a library made of it: that
+is each device's own and does not travel. The envelope travels apart from
+the entry, unchanged.
+
+## What holds
+
+The run keeps a record of its own and judges from it. What a device's disk
+says of the device (who picked up, what its library took, what the sister
+holds) is the device's word and decides nothing:
+
+- who was handed which envelope at the person's address is noted at the
+  carrier when it happens. A device that is handed one before the run saw
+  it fetch the sister's entry for it picked it up. Looking at the address
+  to release, and looking into the postbox to drop, hand nothing over: the
+  carrier has an entry of its own for each;
+- what a device fetched from its postbox is noted there, item by item;
+- a release and a drop are judged at the carrier when they happen, on the
+  thing released or dropped and on the bytes the disk holds at that
+  moment (bytes under a hash count only if they give that hash);
+- what a holder is given is noted at the holder's own entry, where the
+  run stands between device and holder, with the holder's answer;
+- what reaches the friend is opened with the friend's keys: its kind, and
+  for an acknowledgement the document its `payload.ref` is the digest of.
+
+C-1. **Written before released.** A device releases a copy at the person's
+address only when its disk holds the envelope and an entry for it.
+
+C-2. **Written before dropped; deposited for the sister.** A device drops
+from its postbox only what its disk has (an entry as it was deposited, an
+envelope under its hash, a word of the sister it has taken in), and
+deposits in the sister's postbox and no other. What it cannot take at
+all (an entry of another writer, bytes under another hash, anything else)
+it may drop.
+
+C-8. **A device says it holds only what it holds.** The word it deposits
+for the sister names her entries without a gap only as far as the run saw
+it fetch them, and only envelopes its disk holds under their own hash.
+
+C-3. **A following device's library takes messages and acknowledgements
+only.** What else the laptop picks up it keeps and hands on, also what it
+cannot open. The kind is read by opening the envelope below the holder
+(`receiveByAgreement`), which writes nothing. The phone's library is given
+every envelope.
+
+C-4. **Who acknowledges.** An acknowledgement for a message that reaches
+the friend is from a device that picked the message up at the person's
+address itself. An acknowledgement for any other document is from the main
+device and no other, whichever device picked it up: a following device
+only keeps such a document. The run opens everything that reaches the friend with the
+friend's keys: whether it is an acknowledgement and which document it
+refers to is read there, not from what the device called it. Where both
+devices are handed a copy of a message before it is released, both may
+acknowledge and at least one does: both, where neither knew the other's
+entry; the one that picked up first alone, where the other had taken its
+entry already.
+
+C-5. **At rest both hold everything.** When nothing breaks or is lost any
+more and every step was taken until none changes anything: every envelope
+the friend offered is on both disks with an entry, the phone's holder took
+it (an envelope that does not open it was given, and refused), the
+laptop's holder took it where it is a message, the carrier holds nothing,
+and in the last round nothing crossed at the carrier. Asking for C-5
+changes nothing.
+
+C-7. **What a disk says its library took, the holder took.** (The disk is
+the device's word; the holder's taking is the run's note.)
+
+C-6. **At rest the friend holds every document as delivered**, where the
+device that owes the acknowledgement passes it on within seven days of
+taking the document. The holder hands an acknowledgement out for seven
+days and no longer; a laptop that took a message, ran again before the
+acknowledgement was passed on and resumes on the eighth day never
+acknowledges (a test pins that).
+
+The rule behind C-4 stands at one place, the device's way out to the
+friend, and is asked there for everything the holder hands out, also when
+it resumes: the holder hands a held-back acknowledgement out again for
+seven days. An acknowledgement of whose envelope the disk knows nothing is
+held back. After a break between the library's taking and the disk's
+record that is the case until the device makes up for it (the library
+answers that it knows the envelope and hands the acknowledgement out
+again).
+
+Depositing is repeated under a stable name until the sister says she holds
+the thing; it takes effect once. So a postbox that loses items changes
+when the sister has a thing, not whether, provided that after finitely
+many losses the sister fetches again and her word comes back. The devices
+must not cause the losses themselves: a postbox keeps 49 items, and a
+device that deposited its own entries before its word for the sister would,
+with 49 envelopes to hand on at each side, fill her postbox for ever and
+never hear that anything arrived (a test runs both orders).
+
+## How it was checked
+
+- Eleven runs written by hand, each with what has to cross at every step (at
+  the carrier, at a holder, at a device's way out, at the friend); after
+  each, the run is brought to rest and C-5 and C-6 asked. Among them: the
+  laptop picks up a message; the laptop picks up what is no message; the
+  phone picks up; a break after the library took and before the disk says
+  so; a restart between picking up and releasing; the postbox loses the
+  entry; it loses the envelope; both pick up before either releases; both
+  are handed the copy, the phone after it took the laptop's entry; an
+  envelope that does not open; the friend offers again after the release.
+- Fifteen faulty devices, each of which has to fail at a named step.
+  About custody: one that releases before it wrote; one that holds the
+  envelope before and after the release and not at it; one that drops
+  before it wrote; one that drops the sister's word without taking it in;
+  one that deposits in its own postbox; one that deposits a copy in a
+  third; one that says it holds more of the sister's than it was handed.
+  About the library: a following device whose library takes anything; one
+  that gives its holder what it keeps and notes nothing; one that writes
+  that its library took an envelope the holder was never given. About
+  acknowledgements: one that acknowledges whatever its library took; one
+  that decides at `process` and not when its holder resumes; one that
+  files an acknowledgement under another envelope; one that gives the
+  friend an acknowledgement it does not owe under another name; one that
+  writes an entry of its own for what the sister picked up. Five runs are
+  caught without a trace, by C-4 alone, at the step where the friend takes
+  the acknowledgement; among them a phone that only looked at the address
+  before the laptop picked up.
+- Coming to rest: an acknowledgement handed out five times and never
+  passed on falls due later and later; the run moves the clock on until it
+  is due and does not take a quiet round for the end. Two devices with 49
+  envelopes each to hand on end up holding all 98.
+- 40 runs of 45 steps chosen at random (`OWN_DEVICES_RUNS` sets another
+  number): three documents and an envelope that does not open, offered
+  also a second time, steps of both
+  devices in any order, breaks, restarts, losses. C-1 to C-4, C-7 and C-8
+  after every step, then C-5 and C-6. The test fails unless the runs met a break, a
+  loss, a held-back acknowledgement, an envelope the library already knew,
+  something kept on the laptop, a copy picked up by both and an item
+  fetched twice.
+- What a device takes from its postbox: an entry that names another writer
+  than the sister, an envelope under another hash and things that are
+  neither change nothing.
+
+## What this does not show
+
+- **What the person writes**, the friend's acknowledgement for it, and the
+  conversation on both devices: the next cuts.
+- **A device that is lost.** A laptop that picked up, released and is gone
+  before it deposited has the only copy. Where a copy still lies when a
+  device goes is not counted here.
+- **The holder of a following device still acts inside.** It resumes over
+  the phone's copied store and believes it sent what this bench holds
+  back. A role that works before a duty is prepared has to be in the
+  library.
+- **Acknowledgements from before the laptop was copied.** The bench starts
+  eight days after the two met, so none is handed out any more; a phone
+  that owes one at the moment of pairing is not run.
+- **A full disk**, a document at the size bound, a device that catches up
+  after 180 days, every order of steps within bounds: a later cut.
+- **Signatures, sealing, who may write an entry.** The log here is
+  unsigned and unsealed; a device believes an entry that names its sister
+  as writer.
+- A real carrier, groups, more than two devices, a friend with two
+  devices.

@@ -90,6 +90,7 @@ canonical JSON writes as six characters. Both are taken by the friend.
 - A real carrier: [what the mediator keeps for a device that is
   off](https://github.com/real-life-org/trust-protocol/pull/294) is
   measured there.
-- Any rule for two devices, and whether one conversation shows the same on
-  both: the next cut of this bench.
+- Any rule for two devices. The first one, for what a friend sends, is in
+  [kept on both devices](CUSTODY.md); whether one conversation shows the
+  same on both is a later cut.
 - Groups, more than two devices, a friend with two devices.
