@@ -60,18 +60,30 @@ the entry, unchanged.
 
 ## What holds
 
-Judged by the run, never from what a device says of itself: a release and
-a drop at the moment the carrier is told, from the device's disk as it
-then is; a call of a library at the holder's own entry, where the run
-stands between device and holder; what reaches the friend by opening it
-with the friend's keys.
+The run keeps a record of its own and judges from it. What a device's disk
+says of the device (who picked up, what its library took, what the sister
+holds) is the device's word and decides nothing:
+
+- who was handed which envelope at the person's address, while its disk
+  named no entry for it, is noted at the carrier when it happens: that
+  device picked it up;
+- a release and a drop are judged at the carrier when they happen, on the
+  thing released or dropped and on the bytes the disk holds at that
+  moment (bytes under a hash count only if they give that hash);
+- what a holder is given is noted at the holder's own entry, where the
+  run stands between device and holder, with the holder's answer;
+- what reaches the friend is opened with the friend's keys: its kind, and
+  for an acknowledgement the document its `payload.ref` is the digest of.
 
 C-1. **Written before released.** A device releases a copy at the person's
 address only when its disk holds the envelope and an entry for it.
 
 C-2. **Written before dropped; deposited for the sister.** A device drops
-from its postbox only what its disk has, and deposits in the sister's
-postbox, never in its own.
+from its postbox only what its disk has (an entry as it was deposited, an
+envelope under its hash, a word of the sister it has taken in), and
+deposits in the sister's postbox, never in its own. What it cannot take at
+all (an entry of another writer, bytes under another hash, anything else)
+it may drop.
 
 C-3. **A following device's library takes messages and acknowledgements
 only.** What else the laptop picks up it keeps and hands on, also what it
@@ -84,14 +96,21 @@ from a device that picked the document up at the person's address itself;
 or from the main device, for a document the following device picked up and
 only kept. The run opens everything that reaches the friend with the
 friend's keys: whether it is an acknowledgement and which document it
-names is read there, not from what the device called it. Two devices that
-both picked a copy up before either released it both acknowledge.
+refers to is read there, not from what the device called it. Where both
+devices are handed a copy before it is released, both may acknowledge and
+at least one does: both, where neither knew the other's entry; the one
+that picked up first alone, where the other had taken its entry already.
 
 C-5. **At rest both hold everything.** When nothing breaks or is lost any
-more and every step was taken until none changes anything: every document
-the friend offered is on both disks with an entry, each device made
-something of it, the phone's library took it, the carrier holds nothing,
-and neither device deposits anything more.
+more and every step was taken until none changes anything: every envelope
+the friend offered is on both disks with an entry, the phone's holder took
+it (an envelope that does not open it was given, and refused), the
+laptop's holder took it where it is a message, the carrier holds nothing,
+and in the last round nothing crossed at the carrier. Asking for C-5
+changes nothing.
+
+C-7. **What a disk says its library took, the holder took.** (The disk is
+the device's word; the holder's taking is the run's note.)
 
 C-6. **At rest the friend holds every document as delivered**, where the
 device that owes the acknowledgement passes it on within seven days of
@@ -110,33 +129,42 @@ answers that it knows the envelope and hands the acknowledgement out
 again).
 
 Depositing is repeated under a stable name until the sister says she holds
-the thing; it takes effect once. So a postbox that loses an item, keeps
-nothing, or is never emptied changes when the sister has it, not whether.
+the thing; it takes effect once. So a postbox that loses items changes
+when the sister has a thing, not whether, provided that after finitely
+many losses the sister fetches again and her word comes back.
 
 ## How it was checked
 
-- Nine runs written by hand, each with what has to cross at every step (at
+- Eleven runs written by hand, each with what has to cross at every step (at
   the carrier, at a holder, at a device's way out, at the friend); after
   each, the run is brought to rest and C-5 and C-6 asked. Among them: the
   laptop picks up a message; the laptop picks up what is no message; the
   phone picks up; a break after the library took and before the disk says
   so; a restart between picking up and releasing; the postbox loses the
-  entry; it loses the envelope; both pick up before either releases; the
-  friend offers again after the release.
-- Ten faulty devices, each of which has to fail at a named step: one that
-  releases before it wrote, one that holds the envelope before and after
-  the release and not at it, one that drops before it wrote, a following
-  device whose library takes anything, one that gives its holder what it
-  keeps and notes nothing, one that acknowledges whatever its library
-  took, one that decides about an acknowledgement at `process` and not
-  when its holder resumes, one that files an acknowledgement under another
-  envelope, one that gives the friend an acknowledgement it does not owe
-  under another name, one that deposits in its own postbox. Three of them
-  are also caught without a trace, by C-4 alone, at the step where the
-  friend takes the acknowledgement.
+  entry; it loses the envelope; both pick up before either releases; both
+  are handed the copy, the phone after it took the laptop's entry; an
+  envelope that does not open; the friend offers again after the release.
+- Thirteen faulty devices, each of which has to fail at a named step.
+  About custody: one that releases before it wrote; one that holds the
+  envelope before and after the release and not at it; one that drops
+  before it wrote; one that drops the sister's word without taking it in;
+  one that deposits in its own postbox. About the library: a following
+  device whose library takes anything; one that gives its holder what it
+  keeps and notes nothing; one that writes that its library took an
+  envelope the holder was never given. About acknowledgements: one that
+  acknowledges whatever its library took; one that decides at `process`
+  and not when its holder resumes; one that files an acknowledgement under
+  another envelope; one that gives the friend an acknowledgement it does
+  not owe under another name; one that writes an entry of its own for what
+  the sister picked up. Four of them are also caught without a trace, by
+  C-4 alone, at the step where the friend takes the acknowledgement.
+- Coming to rest: an acknowledgement handed out five times and never
+  passed on falls due later and later; the run moves the clock on until it
+  is due and does not take a quiet round for the end.
 - 40 runs of 45 steps chosen at random (`OWN_DEVICES_RUNS` sets another
-  number): three documents, offered also a second time, steps of both
-  devices in any order, breaks, restarts, losses. C-1 to C-4 after every
+  number): three documents and an envelope that does not open, offered
+  also a second time, steps of both
+  devices in any order, breaks, restarts, losses. C-1 to C-4 and C-7 after every
   step, then C-5 and C-6. The test fails unless the runs met a break, a
   loss, a held-back acknowledgement, an envelope the library already knew,
   something kept on the laptop, a copy picked up by both and an item

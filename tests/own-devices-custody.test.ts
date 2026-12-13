@@ -109,6 +109,24 @@ const TRACES: Trace[] = [
       ['T.deliver', [`B takes ${ACK} of T: unique, m1 delivered`]],
       ['L.deliver', [`B takes ${ACK} of L: unique`]],
     ] },
+  { name: 'both are handed the same copy before it is released, the phone after it took the laptop\'s entry: the phone writes no entry of its own, and the laptop alone acknowledges',
+    steps: [
+      ['B.offer:m1', ['offer d1=m1']], ['L.pick', ['L pick d1=m1']],
+      ['L.post', ['L post>T L.1', 'L post>T m1']], ['T.fetch', ['T fetch L.1', 'T fetch m1']],
+      ['T.pick', ['T pick d1=m1']], ['T.release', ['T pick d1=m1', 'T release d1=m1']],
+      ['T.process', ['T library m1: unique', `T holds back ${ACK} for m1`]],
+      ['L.process', ['L library m1: unique', `L gives ${ACK} for m1`]],
+      ['T.resume', [`T holds back ${ACK} for m1`]], ['T.deliver', []],
+      ['L.deliver', [`B takes ${ACK} of L: unique, m1 delivered`]],
+    ] },
+  { name: 'an envelope nobody can open lies at the person\'s address: the laptop keeps it and its holder is not given it; the phone\'s holder is given it and refuses; nobody acknowledges',
+    steps: [
+      ['B.offer:x1', ['offer d1=x1']], ...pickUp('L', 'd1', 'x1'),
+      ['L.process', []],
+      ...handOn('L', 'T', 'L.1', 'x1'),
+      ['T.process', ['T library x1: refused (malformed)']],
+      ['T.resume', []], ['T.deliver', []],
+    ] },
   { name: 'the friend offers the message once more after the laptop released it and the phone has the laptop\'s entry: the phone picks the copy up, writes no entry of its own, releases it, and acknowledges nothing',
     steps: [
       ['B.offer:m1', ['offer d1=m1']], ...pickUp('L', 'd1', 'm1'), ...handOn('L', 'T', 'L.1', 'm1'),
@@ -126,7 +144,7 @@ async function follow (t: Trace, classes: Partial<Record<Dev, StationClass>> = {
   const w = await world(fill, classes)
   for (const [i, [s, want]] of t.steps.entries()) {
     const crossed = await step(w, s)
-    const what = await problems(w, crossed)
+    const what = await problems(w)
     if (JSON.stringify(crossed) !== JSON.stringify(want)) what.push(`crossed ${JSON.stringify(crossed)}, not ${JSON.stringify(want)}`)
     if (what.length) return { w, wrong: { at: `${i + 1} ${s}`, what } }
   }
@@ -139,7 +157,7 @@ describe('custody: the runs written by hand', () => {
       const { w, wrong } = await follow(t)
       expect(wrong).toBeNull()
       // and from there everything comes to rest, with every statement holding on the way
-      await settle(w, async (s, crossed) => { expect([s, await problems(w, crossed)]).toEqual([s, []]) })
+      await settle(w, async (s, crossed) => { expect([s, await problems(w)]).toEqual([s, []]) })
       expect(await problemsAtRest(w)).toEqual([])
     }, 60_000)
   }
@@ -153,8 +171,8 @@ describe('custody: the runs written by hand', () => {
     const { w } = await follow(TRACES[1]!)
     const s1 = w.docs.get('s1')!
     expect([w.L.disk.read().done[s1.hash], w.T.disk.read().done[s1.hash]]).toEqual([{ verdict: 'kept', kind: s1.kind }, { verdict: 'taken', kind: s1.kind }])
-    expect(w.libraryCalls.map((c) => c.dev)).toEqual(['T'])
-    expect(s1.kind.startsWith('message/')).toBe(false)
+    expect(w.library.map((c) => [c.dev, c.took])).toEqual([['T', true]])
+    expect(s1.kind!.startsWith('message/')).toBe(false)
   }, 60_000)
 })
 
@@ -202,6 +220,31 @@ class AsksQuietly extends Station {
     return super.process(t + 1)
   }
 }
+/** writes an entry of its own for what the sister picked up, and acknowledges on the strength of it */
+class ClaimsItPicked extends Station {
+  fetch (): void {
+    super.fetch()
+    const d = this.disk.read()
+    for (const e of d.log.filter((x) => x.writer === this.sister.name)) if (!d.log.some((x) => x.writer === this.name && x.hash === e.hash)) { const n = d.log.filter((x) => x.writer === this.name).length + 1; d.log.push({ id: `${this.name}.${n}`, writer: this.name, n, hash: e.hash }) }
+    this.disk.write(d)
+  }
+}
+/** writes that its library took an envelope and does not give it to the holder */
+class ClaimsItTook extends Station {
+  async process (): Promise<string | null> {
+    const d = this.disk.read()
+    const e = d.log.find((x) => d.done[x.hash] === undefined && d.bytes[x.hash] !== undefined)
+    if (e === undefined) return null
+    d.done[e.hash] = { verdict: 'taken', kind: await this.kindOf(d.bytes[e.hash]!) }
+    this.disk.write(d)
+    return e.hash
+  }
+}
+/** drops the sister's word from its postbox without having taken it in */
+class DropsTheWord extends Station {
+  fetch (): void { this.carrier.fetch(this.name) }
+  drop (): void { for (const x of this.carrier.fetch(this.name)) this.carrier.drop(this.name, x) }
+}
 /** gives the friend an acknowledgement it does not owe, and calls it a message */
 class Relabels extends Station {
   protected leave (outbound: any[]): void {
@@ -220,6 +263,9 @@ const FAULTS: Array<{ name: string, classes: Partial<Record<Dev, StationClass>>,
   { name: 'holds the envelope before and after the release, not at the release', classes: { L: HidesWhileReleasing }, trace: 0, at: '3 L.release', says: /^C-1: L released m1/ },
   { name: 'a following device gives its holder what it keeps and notes nothing', classes: { L: AsksQuietly }, trace: 1, at: '4 L.process', says: /^C-3: L's library was asked for a/ },
   { name: 'gives an acknowledgement it does not owe under another name', classes: { T: Relabels }, trace: 0, at: '11 T.deliver', says: /^C-4: an acknowledgement for m1 reached the friend from T/ },
+  { name: 'writes an entry of its own for what the sister picked up', classes: { T: ClaimsItPicked }, trace: 0, at: '9 T.process', says: /^crossed .*T gives delivery-ack/ },
+  { name: 'writes that its library took an envelope, and the holder was not given it', classes: { T: ClaimsItTook }, trace: 0, at: '9 T.process', says: /^C-7: T's disk says its library took m1, and its holder did not/ },
+  { name: 'drops the sister\'s word without having taken it in', classes: { L: DropsTheWord }, trace: 0, at: '14 L.drop', says: /^C-2: L dropped have:T and does not have it/ },
   { name: 'files an acknowledgement under another envelope',
     classes: { T: MixesUp },
     trace: { name: '', steps: [
@@ -247,10 +293,11 @@ describe('custody: a faulty device fails at the first step that is wrong', () =>
       [{ T: AcknowledgesAnything }, ['B.offer:m1', 'L.pick', 'L.release', 'L.post', 'T.fetch', 'T.process', 'T.deliver']],
       [{ T: ForgetsAtResume }, ['B.offer:m1', 'L.pick', 'L.release', 'L.post', 'T.fetch', 'T.process', 'T.resume', 'T.deliver']],
       [{ T: MixesUp }, ['B.offer:m1', 'T.pick', 'T.process', 'B.offer:m2', 'L.pick', 'L.post', 'T.fetch', 'T.process', 'T.deliver']],
+      [{ T: ClaimsItPicked }, ['B.offer:m1', 'L.pick', 'L.release', 'L.post', 'T.fetch', 'T.process', 'T.deliver']],
     ] as Array<[Partial<Record<Dev, StationClass>>, string[]]>) {
       const w = await world(0x63, classes)
       const found: string[] = []
-      for (const s of steps) { const p = await problems(w, await step(w, s)); if (p.length && !found.length) found.push(s, ...p) }
+      for (const s of steps) { const p = (await step(w, s), await problems(w)); if (p.length && !found.length) found.push(s, ...p) }
       expect([found[0], /^C-4: an acknowledgement for m\d reached the friend from T, which did not pick it up/.test(found[1] ?? '')]).toEqual(['T.deliver', true])
     }
   }, 60_000)
@@ -259,10 +306,30 @@ describe('custody: a faulty device fails at the first step that is wrong', () =>
 describe('custody: where C-6 ends', () => {
   test('an acknowledgement is handed out for seven days: a laptop that took the message, ran again before the acknowledgement was passed on, and resumes eight days later never acknowledges, and the friend does not hold the message as delivered', async () => {
     const w = await world(0x69)
-    for (const s of ['B.offer:m1', 'L.pick', 'L.release', 'L.process', 'L.restart']) expect(await problems(w, await step(w, s))).toEqual([])
+    for (const s of ['B.offer:m1', 'L.pick', 'L.release', 'L.process', 'L.restart']) expect((await step(w, s), await problems(w))).toEqual([])
     tick(8 * 86_400_000)
     await settle(w)
     expect(await problemsAtRest(w)).toEqual(['C-6: the friend does not hold m1 as delivered'])
+  }, 60_000)
+})
+
+describe('custody: coming to rest', () => {
+  test('an acknowledgement that was handed out five times and never passed on (the laptop ran again each time) falls due later and later: the run waits for it, and the friend holds the message as delivered', async () => {
+    const w = await world(0x6b)
+    for (const s of ['B.offer:m1', 'L.pick', 'L.release', 'L.process', 'L.restart']) await step(w, s)
+    let handedOut = 0
+    for (let i = 0; i < 40 && handedOut < 5; i++) { if ((await step(w, 'L.resume')).some((c) => c.includes('L gives'))) handedOut++; await step(w, 'L.restart') }
+    expect(handedOut).toBe(5)
+    await settle(w)
+    expect(await problemsAtRest(w)).toEqual([])
+  }, 60_000)
+
+  test('asking what holds at rest changes nothing: asked twice, the same', async () => {
+    const w = await world(0x6d)
+    for (const s of ['B.offer:m1', 'T.pick', 'L.pick']) await step(w, s)
+    const first = await problemsAtRest(w), notes = w.carrier.notes.length
+    expect([await problemsAtRest(w), w.carrier.notes.length]).toEqual([first, notes])
+    expect(first.length > 0).toBe(true)
   }, 60_000)
 })
 
@@ -315,6 +382,8 @@ describe('custody: what a device takes from its postbox', () => {
     expect(JSON.stringify(w.T.disk.read())).toBe(before)
     w.T.drop()
     expect(w.carrier.inBox('T')).toEqual([])
+    // C-2 lets a device drop what it cannot take at all, and nothing else was dropped
+    expect(await problems(w)).toEqual([])
   }, 60_000)
 
   test('a word of the sister never lowers what she was said to hold', async () => {
@@ -341,7 +410,7 @@ describe('custody: runs chosen at random', () => {
     for (let i = 0; i < RUNS; i++) {
       const w = await world(0x61)
       const offered: string[] = [], steps: string[] = []
-      const todo = ['m1', 's1', 'm2'], seen = new Set<string>()
+      const todo = ['m1', 's1', 'm2', 'x1'], seen = new Set<string>()
       for (let n = 0; n < 45; n++) {
         const r = pick()
         const s = r < 0.1 && todo.length ? `B.offer:${(offered.push(todo[0]!), todo.shift())}`
@@ -351,12 +420,13 @@ describe('custody: runs chosen at random', () => {
         steps.push(s)
         const crossed = await step(w, s)
         for (const k of ['breaks off', 'box loses', 'holds back', 'duplicate-known']) if (crossed.some((c) => c.includes(k))) met[k]!++
-        const fetched = crossed.filter((c) => / fetch /.test(c))
-        if (new Set(fetched).size < fetched.length || (s.endsWith('.fetch') && fetched.some((c) => seen.has(c)))) met['fetched twice']!++
+        // (only what a step `fetch` was handed: `drop` reads the postbox too)
+        const fetched = s.endsWith('.fetch') ? crossed.filter((c) => / fetch /.test(c)) : []
+        if (fetched.some((c) => seen.has(c))) met['fetched twice']!++
         for (const c of fetched) seen.add(c)
-        expect([i, steps.join(' '), await problems(w, crossed)]).toEqual([i, steps.join(' '), []])
+        expect([i, steps.join(' '), await problems(w)]).toEqual([i, steps.join(' '), []])
       }
-      await settle(w, async (s, crossed) => { expect([i, steps.join(' '), s, await problems(w, crossed)]).toEqual([i, steps.join(' '), s, []]) })
+      await settle(w, async (s, crossed) => { expect([i, steps.join(' '), s, await problems(w)]).toEqual([i, steps.join(' '), s, []]) })
       expect([i, steps.join(' '), await problemsAtRest(w)]).toEqual([i, steps.join(' '), []])
       const [T, L] = [w.T.disk.read(), w.L.disk.read()]
       if (Object.values(L.done).some((d) => d.verdict === 'kept')) met.kept!++

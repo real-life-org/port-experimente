@@ -19,7 +19,7 @@ import { Disk } from './pairing'
 export type Envelope = { rkid: string, epk: string, nonce: string, ciphertext: string }
 /** The name of an envelope: over its four fields, whatever their order (a copied store hands them out in another). */
 export const hashOf = (e: Envelope): string => 'h' + createHash('sha256').update(JSON.stringify([e.rkid, e.epk, e.nonce, e.ciphertext])).digest('base64url').slice(0, 20)
-const isEnvelope = (x: any): x is Envelope => x !== null && typeof x === 'object' && ['rkid', 'epk', 'nonce', 'ciphertext'].every((k) => typeof x[k] === 'string') && Object.keys(x).length === 4
+export const isEnvelope = (x: any): x is Envelope => x !== null && typeof x === 'object' && ['rkid', 'epk', 'nonce', 'ciphertext'].every((k) => typeof x[k] === 'string') && Object.keys(x).length === 4
 
 /** `picked`: its writer picked this envelope up at the person's address. Nothing is said of what a library made of it. */
 export type Entry = { id: string, writer: string, n: number, hash: string }
@@ -29,6 +29,9 @@ export type Item =
   | { id: string, kind: 'bytes', body: Envelope }
   | { id: string, kind: 'have', body: { n: number, bytes: string[] } }
 
+/** What crosses at the carrier: where, for which device, and the thing itself. */
+export type Crossing = { note: string, at: 'offer' | 'pick' | 'release' | 'post' | 'fetch' | 'drop' | 'lose', device?: string, deposit?: string, envelope?: Envelope, item?: Item }
+
 /** The carrier, as far as this bench needs it. At the person's address it keeps a copy of every deposit and hands
  *  it to every device that asks, until one releases it. Per device it keeps a postbox, once that device has opened
  *  it: at most `BOX` items; what is deposited beyond that, or for a device that never opened, is gone, and the
@@ -37,10 +40,10 @@ export type Item =
 export class Carrier {
   static readonly BOX = 49
   readonly notes: string[] = []
-  /** told of every note at the moment it is made, before the thing noted takes effect: a run judges there what
-   *  holds at a release or a drop, not afterwards */
-  watch: ((note: string) => void) | null = null
-  private note (text: string): void { this.notes.push(text); this.watch?.(text) }
+  /** told of every crossing at the moment it happens, before it takes effect, with the thing that crosses: a run
+   *  judges there what holds at a release or a drop, and keeps its own record of who was handed what */
+  watch: ((crossing: Crossing) => void) | null = null
+  private note (text: string, c: Omit<Crossing, 'note'>): void { this.notes.push(text); this.watch?.({ note: text, ...structuredClone(c) }) }
   private readonly address: Array<{ deposit: string, envelope: Envelope }> = []
   private deposits = 0
   private readonly boxes = new Map<string, Item[]>()
@@ -48,19 +51,19 @@ export class Carrier {
   offer (envelope: Envelope): string {
     const deposit = `d${++this.deposits}`
     this.address.push({ deposit, envelope: structuredClone(envelope) })
-    this.note(`offer ${deposit}=${hashOf(envelope)}`)
+    this.note(`offer ${deposit}=${hashOf(envelope)}`, { at: 'offer', deposit, envelope })
     return deposit
   }
 
   pick (device: string): Array<{ deposit: string, envelope: Envelope }> {
-    for (const c of this.address) this.note(`${device} pick ${c.deposit}=${hashOf(c.envelope)}`)
+    for (const c of this.address) this.note(`${device} pick ${c.deposit}=${hashOf(c.envelope)}`, { at: 'pick', device, deposit: c.deposit, envelope: c.envelope })
     return structuredClone(this.address)
   }
 
   release (device: string, deposit: string): void {
     const i = this.address.findIndex((c) => c.deposit === deposit)
     if (i < 0) return
-    this.note(`${device} release ${deposit}=${hashOf(this.address[i]!.envelope)}`)
+    this.note(`${device} release ${deposit}=${hashOf(this.address[i]!.envelope)}`, { at: 'release', device, deposit, envelope: this.address[i]!.envelope })
     this.address.splice(i, 1)
   }
 
@@ -70,14 +73,14 @@ export class Carrier {
   post (from: string, to: string, item: Item): void {
     const box = this.boxes.get(to)
     const text = JSON.stringify(item), id = String((item as any)?.id)
-    if (box === undefined || box.length >= Carrier.BOX) { this.note(`${from} post>${to} ${id} (gone)`); return }
-    this.note(`${from} post>${to} ${id}`)
+    if (box === undefined || box.length >= Carrier.BOX) { this.note(`${from} post>${to} ${id} (gone)`, { at: 'post', device: from, item }); return }
+    this.note(`${from} post>${to} ${id}`, { at: 'post', device: from, item })
     if (!box.some((x) => JSON.stringify(x) === text)) box.push(JSON.parse(text))
   }
 
   fetch (device: string): Item[] {
     const box = this.boxes.get(device) ?? []
-    for (const x of box) this.note(`${device} fetch ${String((x as any)?.id)}`)
+    for (const x of box) this.note(`${device} fetch ${String((x as any)?.id)}`, { at: 'fetch', device, item: x })
     return structuredClone(box)
   }
 
@@ -86,7 +89,7 @@ export class Carrier {
     const text = JSON.stringify(item)
     const i = box.findIndex((x) => JSON.stringify(x) === text)
     if (i < 0) return
-    this.note(`${device} drop ${String((item as any)?.id)}`)
+    this.note(`${device} drop ${String((item as any)?.id)}`, { at: 'drop', device, item: box[i]! })
     box.splice(i, 1)
   }
 
@@ -95,7 +98,7 @@ export class Carrier {
     const box = this.boxes.get(device) ?? []
     const i = id === undefined ? 0 : box.findIndex((x) => x.id === id)
     if (i < 0 || i >= box.length) return
-    this.note(`${device}'s box loses ${box[i]!.id}`)
+    this.note(`${device}'s box loses ${box[i]!.id}`, { at: 'lose', device, item: box[i]! })
     box.splice(i, 1)
   }
 
