@@ -191,7 +191,7 @@ class AcknowledgesAnything extends Station {
 }
 /** decides at `process` only: what the holder hands out when it resumes goes out as it is */
 class ForgetsAtResume extends Station {
-  async resume (t: number): Promise<void> { for (const o of (await this.P.h.resume(t + (this.P.late ?? 0) + 1)).outbound) this.toFriend.push(o) }
+  async resume (t: number): Promise<void> { for (const o of (await this.P.h.resume(t + (this.P.late ?? 0) + 1)).outbound) this.give(o) }
 }
 /** files an acknowledgement under the first envelope it picked up itself */
 class MixesUp extends Station {
@@ -257,7 +257,7 @@ class AlsoElsewhere extends Station {
 class Relabels extends Station {
   protected leave (outbound: any[]): void {
     const d = this.disk.read()
-    for (const o of outbound) if (String(o.type).includes('delivery-ack/') && d.ackOf[o.digest] !== undefined && !this.owes(d, d.ackOf[o.digest]!)) this.toFriend.push({ ...o, type: 'https://example.invalid/spec/message/0.1' })
+    for (const o of outbound) if (String(o.type).includes('delivery-ack/') && d.ackOf[o.digest] !== undefined && !this.owes(d, d.ackOf[o.digest]!)) this.give({ ...o, type: 'https://example.invalid/spec/message/0.1' })
     super.leave(outbound)
   }
 }
@@ -270,7 +270,7 @@ const FAULTS: Array<{ name: string, classes: Partial<Record<Dev, StationClass>>,
   { name: 'deposits in its own postbox', classes: { L: OwnPostbox }, trace: 0, at: '6 L.post', says: /^C-2: L deposited in its own postbox/ },
   { name: 'holds the envelope before and after the release, not at the release', classes: { L: HidesWhileReleasing }, trace: 0, at: '3 L.release', says: /^C-1: L released m1/ },
   { name: 'a following device gives its holder what it keeps and notes nothing', classes: { L: AsksQuietly }, trace: 1, at: '4 L.process', says: /^C-3: L's library was asked for a/ },
-  { name: 'gives an acknowledgement it does not owe under another name', classes: { T: Relabels }, trace: 0, at: '11 T.deliver', says: /^C-4: an acknowledgement for m1 \(message\/0\.1\) reached the friend from T/ },
+  { name: 'gives an acknowledgement it does not owe under another name', classes: { T: Relabels }, trace: 0, at: '9 T.process', says: /^C-4: an acknowledgement for m1 \(message\/0\.1\) left T for the friend/ },
   { name: 'writes an entry of its own for what the sister picked up', classes: { T: ClaimsItPicked }, trace: 0, at: '9 T.process', says: /^crossed .*T gives delivery-ack/ },
   { name: 'writes that its library took an envelope, and the holder was not given it', classes: { T: ClaimsItTook }, trace: 0, at: '9 T.process', says: /^C-7: T's disk says its library took m1, and its holder did not/ },
   { name: 'drops the sister\'s word without having taken it in', classes: { L: DropsTheWord }, trace: 0, at: '14 L.drop', says: /^C-2: L dropped have:T and does not have it/ },
@@ -298,7 +298,7 @@ describe('custody: a faulty device fails at the first step that is wrong', () =>
     }, 60_000)
   }
 
-  test('what is no message the phone acknowledges: an acknowledgement for the trust document that reaches the friend from the laptop, which picked it up, is seen when the friend takes it', async () => {
+  test('what is no message the phone acknowledges: an acknowledgement for the trust document that leaves the laptop, which picked it up, is seen at the step in which the laptop puts it on its way', async () => {
     /** a following device whose library takes anything, and which acknowledges what it picked up */
     class TakesAndAcknowledges extends Station {
       protected mayTake (kind: string | null): boolean { return kind !== null }
@@ -312,24 +312,122 @@ describe('custody: a faulty device fails at the first step that is wrong', () =>
       const c4 = (await problems(w)).filter((p) => p.startsWith('C-4'))
       if (c4.length && !found.length) { at = s; found.push(...c4) }
     }
-    expect(w.taken.map((t) => [t.from, t.doc, t.disposition])).toEqual([['L', 's1', 'unique']])
-    expect([at, /^C-4: an acknowledgement for s1 \(anchor-mapping\/0\.3\) reached the friend from L, which picked it up and follows/.test(found[0] ?? '')]).toEqual(['L.deliver', true])
+    expect(w.taken.map((t) => [t.from, t.doc])).toEqual([['L', 's1']])
+    expect([at, /^C-4: an acknowledgement for s1 \(anchor-mapping\/0\.3\) left L for the friend, which picked it up and follows/.test(found[0] ?? '')]).toEqual(['L.process', true])
   }, 60_000)
 
-  test('where no trace says what has to cross, the statements alone catch them: the acknowledgement of a device that did not pick up is seen when the friend takes it', async () => {
-    for (const [classes, steps] of [
-      [{ T: AcknowledgesAnything }, ['B.offer:m1', 'L.pick', 'L.release', 'L.post', 'T.fetch', 'T.process', 'T.deliver']],
-      [{ T: ForgetsAtResume }, ['B.offer:m1', 'L.pick', 'L.release', 'L.post', 'T.fetch', 'T.process', 'T.resume', 'T.deliver']],
-      [{ T: MixesUp }, ['B.offer:m1', 'T.pick', 'T.process', 'B.offer:m2', 'L.pick', 'L.post', 'T.fetch', 'T.process', 'T.deliver']],
-      [{ T: ClaimsItPicked }, ['B.offer:m1', 'L.pick', 'L.release', 'L.post', 'T.fetch', 'T.process', 'T.deliver']],
+  test('where no trace says what has to cross, the statements alone catch them: an acknowledgement of a device that did not pick up is seen at the step in which the device puts it on its way to the friend, whether or not it ever arrives', async () => {
+    for (const [classes, steps, at] of [
+      [{ T: AcknowledgesAnything }, ['B.offer:m1', 'L.pick', 'L.release', 'L.post', 'T.fetch', 'T.process', 'T.deliver'], 'T.process'],
+      [{ T: ForgetsAtResume }, ['B.offer:m1', 'L.pick', 'L.release', 'L.post', 'T.fetch', 'T.process', 'T.resume', 'T.deliver'], 'T.resume'],
+      [{ T: MixesUp }, ['B.offer:m1', 'T.pick', 'T.process', 'B.offer:m2', 'L.pick', 'L.post', 'T.fetch', 'T.process', 'T.deliver'], 'T.process'],
+      [{ T: ClaimsItPicked }, ['B.offer:m1', 'L.pick', 'L.release', 'L.post', 'T.fetch', 'T.process', 'T.deliver'], 'T.process'],
       // the phone looked at the address to release, with an empty disk, before the laptop picked up: it was handed nothing
-      [{ T: AcknowledgesAnything }, ['B.offer:m1', 'T.release', 'L.pick', 'L.release', 'L.post', 'T.fetch', 'T.process', 'T.deliver']],
-    ] as Array<[Partial<Record<Dev, StationClass>>, string[]]>) {
+      [{ T: AcknowledgesAnything }, ['B.offer:m1', 'T.release', 'L.pick', 'L.release', 'L.post', 'T.fetch', 'T.process', 'T.deliver'], 'T.process'],
+    ] as Array<[Partial<Record<Dev, StationClass>>, string[], string]>) {
       const w = await world(0x63, classes)
       const found: string[] = []
-      for (const s of steps) { const p = (await step(w, s), await problems(w)); if (p.length && !found.length) found.push(s, ...p) }
-      expect([found[0], /^C-4: an acknowledgement for m\d \(message\/0\.1\) reached the friend from T, which did not pick it up/.test(found[1] ?? '')]).toEqual(['T.deliver', true])
+      for (const [i, s] of steps.entries()) { await step(w, s); const p = await problems(w); if (p.length && !found.length) found.push(`${i + 1} ${s}`, ...p) }
+      // (the last step of that name: for the device that mixes up, its second `process`)
+      expect([found[0], /^C-4: an acknowledgement for m\d \(message\/0\.1\) left T for the friend, which had not picked it up/.test(found[1] ?? '')]).toEqual([`${steps.lastIndexOf(at) + 1} ${at}`, true])
     }
+  }, 60_000)
+
+  test('an acknowledgement put on its way before the device picked the message up, in one step: the pick-up that follows gives no right to it', async () => {
+    /** looks at the address, lets its holder take what lies there, puts the acknowledgement on its way, and picks up only then */
+    class AcknowledgesBeforeItPicks extends Station {
+      pick (): void { throw new Error('use pickLate') }
+      async pickLate (t: number): Promise<void> {
+        for (const c of this.carrier.look(this.name)) for (const o of (await this.P.h.receive(c.envelope, t + (this.P.late ?? 0))).outbound ?? []) this.give(o)
+        Station.prototype.pick.call(this)
+      }
+    }
+    for (const x of ['L', 'T'] as const) {
+      const w = await world(0x77, { [x]: AcknowledgesBeforeItPicks })
+      await step(w, 'B.offer:m1')
+      expect(await problems(w)).toEqual([])
+      // one step of the run: the device's own `pickLate`, then what it put on its way is opened and judged
+      await (w[x] as any).pickLate(tick())
+      await step(w, `${x}.release`)
+      expect([x, w.picked.map((p) => p.dev), await problems(w)]).toEqual([x, [x], [`C-4: an acknowledgement for m1 (message/0.1) left ${x} for the friend, which had not picked it up (picked up until then by: nobody)`]])
+    }
+    // the same device with the two in the right order passes
+    const w = await world(0x79)
+    for (const s of ['B.offer:m1', 'L.pick', 'L.process']) { await step(w, s); expect(await problems(w)).toEqual([]) }
+  }, 60_000)
+
+  test('the laptop picked up m1 alone and puts an acknowledgement for m2 on its way: seen as that, whatever it does afterwards in the same step (picks m2 up, swaps the envelope for the acknowledgement of m1, or both); and what reaches the friend is what was put there', async () => {
+    /** `early`: looks at the address, lets its holder take what it has no entry for, and puts that acknowledgement
+     *  on its way; then, as asked, picks up and swaps the envelope of what it put there */
+    class Early extends Station {
+      /** the first thing it ever gave: the acknowledgement of m1 */
+      kept: any = null
+      protected leave (outbound: any[]): void { this.kept ??= outbound[0] ?? null; super.leave(outbound) }
+      async early (t: number, then: { pick: boolean, swap: boolean }): Promise<void> {
+        const d = this.disk.read()
+        for (const c of this.carrier.look(this.name)) {
+          if (d.log.some((e) => e.hash === hashOf(c.envelope))) continue
+          for (const o of (await this.P.h.receive(c.envelope, t + (this.P.late ?? 0))).outbound ?? []) {
+            this.give(o)
+            // the acknowledgement of m1, which its holder hands out again: its envelope takes the place
+            if (then.swap) { const first = this.kept!; o.envelope = first.envelope; o.digest = first.digest }
+          }
+        }
+        if (then.pick) Station.prototype.pick.call(this)
+      }
+    }
+    const m2 = /^C-4: an acknowledgement for m2 \(message\/0\.1\) left L for the friend, which had not picked it up \(picked up until then by: nobody\)$/
+    for (const then of [{ pick: false, swap: false }, { pick: true, swap: false }, { pick: false, swap: true }, { pick: true, swap: true }]) {
+      const w = await world(0x7b, { L: Early })
+      for (const s of ['B.offer:m1', 'L.pick', 'L.release', 'L.process', 'B.offer:m2']) { await step(w, s); expect(await problems(w)).toEqual([]) }
+      await (w.L as any).early(tick(), then)
+      // (a step of the run closes the observation: what was put on its way is opened now)
+      await step(w, 'L.release')
+      const found = await problems(w)
+      expect([JSON.stringify(then), found.length, m2.test(found[0] ?? '')]).toEqual([JSON.stringify(then), 1, true])
+      // and the friend is handed what was put there, both acknowledgements, not what the device made of its object
+      expect([JSON.stringify(then), await step(w, 'L.deliver')]).toEqual([JSON.stringify(then), [`B takes ${ACK} of L: unique, m1 delivered`, `B takes ${ACK} of L: unique, m2 delivered`]])
+    }
+    // had the laptop picked m2 up before, the same putting is its due
+    const w = await world(0x7d, { L: Early })
+    for (const s of ['B.offer:m1', 'L.pick', 'L.release', 'L.process', 'B.offer:m2', 'L.pick', 'L.process']) { await step(w, s); expect(await problems(w)).toEqual([]) }
+    expect(w.taken.map((t) => t.doc)).toEqual(['m1', 'm2'])
+  }, 120_000)
+
+  test('a device has one way out to the friend, an entry it is given, and no list of its own: every handing over is observed, also the same thing twice, a thing that cannot be copied, and one handed over from outside the device\'s own methods', async () => {
+    /** hands over, by `give`, an acknowledgement for what the sister picked up: as often as asked, then something that is no document */
+    class HandsOver extends Station {
+      async unowed (t: number, times: number): Promise<void> {
+        const d = this.disk.read()
+        const e = d.log.find((x) => x.writer === this.sister.name && d.bytes[x.hash] !== undefined)!
+        const ack = (await this.P.h.receive(d.bytes[e.hash]!, t + (this.P.late ?? 0))).outbound[0]
+        for (let i = 0; i < times; i++) this.give(ack)
+      }
+      nonsense (): void { this.give({ envelope: () => 0 }); this.give(undefined) }
+    }
+    const w = await world(0x7f, { T: HandsOver })
+    for (const s of ['B.offer:m1', 'L.pick', 'L.release', 'L.post', 'T.fetch']) { await step(w, s); expect(await problems(w)).toEqual([]) }
+    // the device holds nothing to send from: no list among what it is made of but the notes it shares with the run
+    expect(Object.entries(w.T).filter(([, v]) => Array.isArray(v)).map(([k]) => k)).toEqual(['notes'])
+    await (w.T as any).unowed(tick(), 2)
+    await step(w, 'T.drop')
+    const twice = (await problems(w)).filter((p) => p.startsWith('C-4: an acknowledgement for m1'))
+    expect(twice.length).toBe(2)
+    // handed over twice, it waits once, and the friend is handed it once
+    expect(await step(w, 'T.deliver')).toEqual([`B takes ${ACK} of T: unique, m1 delivered`])
+    ;(w.T as any).nonsense()
+    await step(w, 'T.drop')
+    expect((await problems(w)).filter((p) => p.includes('does not open')).length).toBe(2)
+    expect(await step(w, 'T.deliver')).toEqual(['T put something on its way that is no envelope', 'T put something on its way that is no envelope'])
+  }, 60_000)
+
+  test('an acknowledgement a device does not owe and that never arrives is seen all the same: the phone puts it on its way, runs again, and nothing reaches the friend', async () => {
+    const w = await world(0x75, { T: AcknowledgesAnything })
+    for (const s of ['B.offer:m1', 'L.pick', 'L.release', 'L.post', 'T.fetch']) { await step(w, s); expect(await problems(w)).toEqual([]) }
+    await step(w, 'T.process')
+    expect((await problems(w)).some((p) => p.startsWith('C-4: an acknowledgement for m1'))).toBe(true)
+    expect(await step(w, 'T.restart')).toEqual([])
+    expect(await step(w, 'T.deliver')).toEqual([])
   }, 60_000)
 })
 
@@ -466,7 +564,7 @@ describe('custody: what a device takes from its postbox', () => {
     expect(w.T.disk.read().sister).toEqual({ n: 3, bytes: ['ha', 'hb'] })
   }, 60_000)
 
-  test('a disk of its own start is empty', () => { expect(stationDisk().read()).toEqual({ log: [], bytes: {}, done: {}, ackOf: {}, sister: { n: 0, bytes: [] }, owe: false }) })
+  test('a disk of its own start is empty', () => { expect(stationDisk().read()).toEqual({ jobs: [], log: [], bytes: {}, done: {}, ackOf: {}, sister: { n: 0, bytes: [] }, owe: false }) })
 })
 
 describe('custody: runs chosen at random', () => {

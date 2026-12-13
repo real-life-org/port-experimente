@@ -12,7 +12,8 @@ can be replaced.
 It follows [what the library does with a message the person
 writes](WRITTEN.md) and [what the mediator keeps for a device that is
 off](https://github.com/real-life-org/trust-protocol/blob/main/binding/README.md).
-The next cuts add what the person writes and the conversation.
+[What the person writes](SENDING.md) is the next cut, on the same device
+and run; the conversation follows.
 
 ## What it is for
 
@@ -75,8 +76,16 @@ holds) is the device's word and decides nothing:
   moment (bytes under a hash count only if they give that hash);
 - what a holder is given is noted at the holder's own entry, where the
   run stands between device and holder, with the holder's answer;
-- what reaches the friend is opened with the friend's keys: its kind, and
-  for an acknowledgement the document its `payload.ref` is the digest of.
+- a device has one way out to the friend: an entry it is given when it is
+  made, and no list of its own to send from. What it hands over there is
+  one observation: the device, a copy of the thing made at that moment,
+  and how far the run's records of pick-ups and of sealings stood. The copy is what the friend is handed and what
+  the run opens with the friend's keys: its kind,
+  and for an acknowledgement the document its `payload.ref` is the digest
+  of. It is judged with that step, not when, or whether, it arrives, and
+  by what stood when it was put there: a pick-up that follows, also later
+  in the same step, gives no right to an acknowledgement put on its way
+  before.
 
 C-1. **Written before released.** A device releases a copy at the person's
 address only when its disk holds the envelope and an entry for it.
@@ -98,9 +107,9 @@ cannot open. The kind is read by opening the envelope below the holder
 (`receiveByAgreement`), which writes nothing. The phone's library is given
 every envelope.
 
-C-4. **Who acknowledges.** An acknowledgement for a message that reaches
-the friend is from a device that picked the message up at the person's
-address itself. An acknowledgement for any other document is from the main
+C-4. **Who acknowledges.** An acknowledgement for a message that a device
+puts on its way to the friend is from a device that picked the message up
+at the person's address itself. An acknowledgement for any other document is from the main
 device and no other, whichever device picked it up: a following device
 only keeps such a document. The run opens everything that reaches the friend with the
 friend's keys: whether it is an acknowledgement and which document it
