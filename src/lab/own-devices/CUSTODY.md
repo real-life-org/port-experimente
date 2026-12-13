@@ -49,7 +49,7 @@ first; the break between the two is one of the runs):
 | `release` | the copies whose envelope the disk holds, with an entry, are released at the carrier |
 | `process` | one held envelope is opened below the holder to read its kind; if the device's role allows the kind, its library takes it; what came of it is written to the disk |
 | `resume` | the holder resumes; what it hands out goes the same way out as after `process` |
-| `post` | its own entries and the envelopes it picked up are deposited for the sister, unless she said she holds them; and what it holds of hers, where it owes that word |
+| `post` | first, where it owes that word, what it holds of the sister's; then its own entries, each followed by the envelope it names, unless she said she holds them |
 | `fetch` | what lies in its postbox is written to the disk |
 | `drop` | what the disk has is dropped from the postbox |
 
@@ -64,9 +64,12 @@ The run keeps a record of its own and judges from it. What a device's disk
 says of the device (who picked up, what its library took, what the sister
 holds) is the device's word and decides nothing:
 
-- who was handed which envelope at the person's address, while its disk
-  named no entry for it, is noted at the carrier when it happens: that
-  device picked it up;
+- who was handed which envelope at the person's address is noted at the
+  carrier when it happens. A device that is handed one before the run saw
+  it fetch the sister's entry for it picked it up. Looking at the address
+  to release, and looking into the postbox to drop, hand nothing over: the
+  carrier has an entry of its own for each;
+- what a device fetched from its postbox is noted there, item by item;
 - a release and a drop are judged at the carrier when they happen, on the
   thing released or dropped and on the bytes the disk holds at that
   moment (bytes under a hash count only if they give that hash);
@@ -81,9 +84,13 @@ address only when its disk holds the envelope and an entry for it.
 C-2. **Written before dropped; deposited for the sister.** A device drops
 from its postbox only what its disk has (an entry as it was deposited, an
 envelope under its hash, a word of the sister it has taken in), and
-deposits in the sister's postbox, never in its own. What it cannot take at
+deposits in the sister's postbox and no other. What it cannot take at
 all (an entry of another writer, bytes under another hash, anything else)
 it may drop.
+
+C-8. **A device says it holds only what it holds.** The word it deposits
+for the sister names her entries without a gap only as far as the run saw
+it fetch them, and only envelopes its disk holds under their own hash.
 
 C-3. **A following device's library takes messages and acknowledgements
 only.** What else the laptop picks up it keeps and hands on, also what it
@@ -97,9 +104,11 @@ or from the main device, for a document the following device picked up and
 only kept. The run opens everything that reaches the friend with the
 friend's keys: whether it is an acknowledgement and which document it
 refers to is read there, not from what the device called it. Where both
-devices are handed a copy before it is released, both may acknowledge and
-at least one does: both, where neither knew the other's entry; the one
-that picked up first alone, where the other had taken its entry already.
+devices are handed a copy of a message before it is released, both may
+acknowledge and at least one does: both, where neither knew the other's
+entry; the one that picked up first alone, where the other had taken its
+entry already. For a document that is no message the phone acknowledges,
+whichever picked it up.
 
 C-5. **At rest both hold everything.** When nothing breaks or is lost any
 more and every step was taken until none changes anything: every envelope
@@ -131,7 +140,11 @@ again).
 Depositing is repeated under a stable name until the sister says she holds
 the thing; it takes effect once. So a postbox that loses items changes
 when the sister has a thing, not whether, provided that after finitely
-many losses the sister fetches again and her word comes back.
+many losses the sister fetches again and her word comes back. The devices
+must not cause the losses themselves: a postbox keeps 49 items, and a
+device that deposited its own entries before its word for the sister would,
+with 49 envelopes to hand on at each side, fill her postbox for ever and
+never hear that anything arrived (a test runs both orders).
 
 ## How it was checked
 
@@ -144,28 +157,32 @@ many losses the sister fetches again and her word comes back.
   entry; it loses the envelope; both pick up before either releases; both
   are handed the copy, the phone after it took the laptop's entry; an
   envelope that does not open; the friend offers again after the release.
-- Thirteen faulty devices, each of which has to fail at a named step.
+- Fifteen faulty devices, each of which has to fail at a named step.
   About custody: one that releases before it wrote; one that holds the
   envelope before and after the release and not at it; one that drops
   before it wrote; one that drops the sister's word without taking it in;
-  one that deposits in its own postbox. About the library: a following
-  device whose library takes anything; one that gives its holder what it
-  keeps and notes nothing; one that writes that its library took an
-  envelope the holder was never given. About acknowledgements: one that
-  acknowledges whatever its library took; one that decides at `process`
-  and not when its holder resumes; one that files an acknowledgement under
-  another envelope; one that gives the friend an acknowledgement it does
-  not owe under another name; one that writes an entry of its own for what
-  the sister picked up. Four of them are also caught without a trace, by
-  C-4 alone, at the step where the friend takes the acknowledgement.
+  one that deposits in its own postbox; one that deposits a copy in a
+  third; one that says it holds more of the sister's than it was handed.
+  About the library: a following device whose library takes anything; one
+  that gives its holder what it keeps and notes nothing; one that writes
+  that its library took an envelope the holder was never given. About
+  acknowledgements: one that acknowledges whatever its library took; one
+  that decides at `process` and not when its holder resumes; one that
+  files an acknowledgement under another envelope; one that gives the
+  friend an acknowledgement it does not owe under another name; one that
+  writes an entry of its own for what the sister picked up. Five runs are
+  caught without a trace, by C-4 alone, at the step where the friend takes
+  the acknowledgement; among them a phone that only looked at the address
+  before the laptop picked up.
 - Coming to rest: an acknowledgement handed out five times and never
   passed on falls due later and later; the run moves the clock on until it
-  is due and does not take a quiet round for the end.
+  is due and does not take a quiet round for the end. Two devices with 49
+  envelopes each to hand on end up holding all 98.
 - 40 runs of 45 steps chosen at random (`OWN_DEVICES_RUNS` sets another
   number): three documents and an envelope that does not open, offered
   also a second time, steps of both
-  devices in any order, breaks, restarts, losses. C-1 to C-4 and C-7 after every
-  step, then C-5 and C-6. The test fails unless the runs met a break, a
+  devices in any order, breaks, restarts, losses. C-1 to C-4, C-7 and C-8
+  after every step, then C-5 and C-6. The test fails unless the runs met a break, a
   loss, a held-back acknowledgement, an envelope the library already knew,
   something kept on the laptop, a copy picked up by both and an item
   fetched twice.

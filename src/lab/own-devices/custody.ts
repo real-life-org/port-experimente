@@ -30,7 +30,7 @@ export type Item =
   | { id: string, kind: 'have', body: { n: number, bytes: string[] } }
 
 /** What crosses at the carrier: where, for which device, and the thing itself. */
-export type Crossing = { note: string, at: 'offer' | 'pick' | 'release' | 'post' | 'fetch' | 'drop' | 'lose', device?: string, deposit?: string, envelope?: Envelope, item?: Item }
+export type Crossing = { note: string, at: 'offer' | 'pick' | 'look' | 'release' | 'post' | 'fetch' | 'peek' | 'drop' | 'lose', device?: string, to?: string, deposit?: string, envelope?: Envelope, item?: Item }
 
 /** The carrier, as far as this bench needs it. At the person's address it keeps a copy of every deposit and hands
  *  it to every device that asks, until one releases it. Per device it keeps a postbox, once that device has opened
@@ -60,6 +60,13 @@ export class Carrier {
     return structuredClone(this.address)
   }
 
+  /** What lies at the person's address, for a device that only looks (to release what it holds): nothing is
+   *  handed over by this. */
+  look (device: string): Array<{ deposit: string, envelope: Envelope }> {
+    for (const c of this.address) this.note(`${device} look ${c.deposit}=${hashOf(c.envelope)}`, { at: 'look', device, deposit: c.deposit, envelope: c.envelope })
+    return structuredClone(this.address)
+  }
+
   release (device: string, deposit: string): void {
     const i = this.address.findIndex((c) => c.deposit === deposit)
     if (i < 0) return
@@ -73,14 +80,21 @@ export class Carrier {
   post (from: string, to: string, item: Item): void {
     const box = this.boxes.get(to)
     const text = JSON.stringify(item), id = String((item as any)?.id)
-    if (box === undefined || box.length >= Carrier.BOX) { this.note(`${from} post>${to} ${id} (gone)`, { at: 'post', device: from, item }); return }
-    this.note(`${from} post>${to} ${id}`, { at: 'post', device: from, item })
+    if (box === undefined || box.length >= Carrier.BOX) { this.note(`${from} post>${to} ${id} (gone)`, { at: 'post', device: from, to, item }); return }
+    this.note(`${from} post>${to} ${id}`, { at: 'post', device: from, to, item })
     if (!box.some((x) => JSON.stringify(x) === text)) box.push(JSON.parse(text))
   }
 
   fetch (device: string): Item[] {
     const box = this.boxes.get(device) ?? []
     for (const x of box) this.note(`${device} fetch ${String((x as any)?.id)}`, { at: 'fetch', device, item: x })
+    return structuredClone(box)
+  }
+
+  /** What lies in a postbox, for a device that only looks (to drop what it has): nothing is handed over by this. */
+  peek (device: string): Item[] {
+    const box = this.boxes.get(device) ?? []
+    for (const x of box) this.note(`${device} peek ${String((x as any)?.id)}`, { at: 'peek', device, item: x })
     return structuredClone(box)
   }
 
@@ -164,7 +178,7 @@ export class Station {
   /** Releases at the person's address every copy whose envelope this disk holds, with an entry. */
   release (): void {
     const d = this.disk.read()
-    for (const c of this.carrier.pick(this.name)) {
+    for (const c of this.carrier.look(this.name)) {
       const hash = hashOf(c.envelope)
       if (d.bytes[hash] !== undefined && d.log.some((e) => e.hash === hash)) this.carrier.release(this.name, c.deposit)
     }
@@ -239,22 +253,26 @@ export class Station {
     }
   }
 
-  /** Deposits for the sister what she has not said she holds: this device's own entries and the envelopes it
-   *  picked up, each under its stable name, again at every call; and, where it owes it, what it holds of hers. */
+  /** Deposits for the sister: first, where it owes it, what it holds of hers (a postbox is small: if that word
+   *  came last, two devices with much to hand on would fill each other's postbox with entries for ever and never
+   *  hear that anything arrived); then what she has not said she holds, each of its own entries followed by the
+   *  envelope it names, each under its stable name, again at every call. */
   post (): void {
     const d = this.disk.read()
-    const own = d.log.filter((e) => e.writer === this.name)
-    for (const e of own) if (e.n > d.sister.n) this.deposit({ id: e.id, kind: 'entry', body: e })
-    for (const e of own) if (!d.sister.bytes.includes(e.hash)) this.deposit({ id: e.hash, kind: 'bytes', body: d.bytes[e.hash]! })
-    if (!d.owe) return
-    const hers = d.log.filter((e) => e.writer === this.sister.name)
-    let n = 0
-    while (hers.some((e) => e.n === n + 1)) n++
-    // (every envelope it holds: also one whose entry has not come yet, and one both picked up)
-    this.deposit({ id: `have:${this.name}`, kind: 'have', body: { n, bytes: Object.keys(d.bytes).sort() } })
-    const now = this.disk.read()
-    now.owe = false
-    this.disk.write(now)
+    if (d.owe) {
+      const hers = d.log.filter((e) => e.writer === this.sister.name)
+      let n = 0
+      while (hers.some((e) => e.n === n + 1)) n++
+      // (every envelope it holds: also one whose entry has not come yet, and one both picked up)
+      this.deposit({ id: `have:${this.name}`, kind: 'have', body: { n, bytes: Object.keys(d.bytes).sort() } })
+      const now = this.disk.read()
+      now.owe = false
+      this.disk.write(now)
+    }
+    for (const e of d.log.filter((x) => x.writer === this.name)) {
+      if (e.n > d.sister.n) this.deposit({ id: e.id, kind: 'entry', body: e })
+      if (!d.sister.bytes.includes(e.hash)) this.deposit({ id: e.hash, kind: 'bytes', body: d.bytes[e.hash]! })
+    }
   }
 
   /** Into which postbox. */
@@ -296,7 +314,7 @@ export class Station {
    *  and what it cannot take at all. */
   drop (): void {
     const d = this.disk.read()
-    for (const x of this.carrier.fetch(this.name)) {
+    for (const x of this.carrier.peek(this.name)) {
       const has = !this.reads(x) ? true
         : x.kind === 'entry' ? d.log.some((e) => e.id === x.id)
           : x.kind === 'bytes' ? d.bytes[x.id] !== undefined

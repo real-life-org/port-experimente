@@ -33,8 +33,12 @@ export type World = {
   contactOfA: string
   /** what the friend offered, by the name a step gave it */
   docs: Map<string, Doc>
-  /** who was handed which envelope at the person's address while its disk held no entry for it: who picked it up */
+  /** who picked which envelope up: handed it at the person's address (by `pick`; a device that only looks, to
+   *  release, is handed nothing) before the run saw it fetch a sister's entry for it */
   picked: Array<{ dev: Dev, hash: string, deposit: string }>
+  /** what the run saw each device fetch from its postbox: the sister's entries (id and the envelope each names)
+   *  and the envelopes */
+  fetched: Record<Dev, { entries: Map<string, string>, bytes: Set<string> }>
   /** every envelope a device's holder was given, noted at the holder's own entry, with whether the holder took it */
   library: Array<{ dev: Dev, hash: string, took: boolean | null }>
   /** the acknowledgements that reached the friend (and what the friend's keys do not open): from whom, the document
@@ -72,7 +76,7 @@ export async function world (fill: number, classes: Partial<Record<Dev, StationC
   const laptop = await copyOf(A)
   const T = new (classes.T ?? Station)('T', 'main', { name: 'L', role: 'following' }, A, stationDisk(), carrier, notes)
   const L = new (classes.L ?? Station)('L', 'following', { name: 'T', role: 'main' }, laptop, stationDisk(), carrier, notes)
-  const w: World = { T, L, B, carrier, contactOfA: b.id, docs: new Map(), picked: [], library: [], taken: [], notes, atCrossing: [], lastRound: [] }
+  const w: World = { T, L, B, carrier, contactOfA: b.id, docs: new Map(), picked: [], fetched: { T: { entries: new Map(), bytes: new Set() }, L: { entries: new Map(), bytes: new Set() } }, library: [], taken: [], notes, atCrossing: [], lastRound: [] }
   watchHolder(w, 'T'); watchHolder(w, 'L')
   carrier.watch = (c) => watchCarrier(w, c)
   return w
@@ -82,9 +86,14 @@ export async function world (fill: number, classes: Partial<Record<Dev, StationC
 function watchCarrier (w: World, c: Crossing): void {
   const x = c.device as Dev
   if (c.at === 'pick') {
-    // handed a copy while its disk names no entry for it: this device picks it up
+    // handed a copy before the run saw it fetch the sister's entry for that envelope: this device picks it up
     const hash = hashOf(c.envelope!)
-    if (!w[x].disk.read().log.some((e) => e.hash === hash)) w.picked.push({ dev: x, hash, deposit: c.deposit! })
+    if (![...w.fetched[x].entries.values()].includes(hash) && !w.picked.some((p) => p.dev === x && p.hash === hash)) w.picked.push({ dev: x, hash, deposit: c.deposit! })
+  } else if (c.at === 'fetch') {
+    const it = c.item as Item
+    if (!reads(it, x)) return
+    if (it.kind === 'entry') w.fetched[x].entries.set(it.body.id, it.body.hash)
+    else if (it.kind === 'bytes') w.fetched[x].bytes.add(it.id)
   } else if (c.at === 'release') {
     // C-1
     const hash = hashOf(c.envelope!)
@@ -98,9 +107,16 @@ function watchCarrier (w: World, c: Crossing): void {
         : d.sister.n >= it.body.n && it.body.bytes.every((b) => d.sister.bytes.includes(b))
     if (!has) w.atCrossing.push(`C-2: ${x} dropped ${it.id} and does not have it`)
   } else if (c.at === 'post') {
-    // C-2: deposited for the sister (the carrier notes the postbox; read from the note the carrier made)
-    const m = /^(\w) post>(\w) /.exec(c.note)
-    if (m && m[1] === m[2]) w.atCrossing.push(`C-2: ${m[1]} deposited in its own postbox`)
+    // C-2: deposited for the sister and nobody else
+    if (c.to !== SISTER[x]) w.atCrossing.push(`C-2: ${x} deposited in ${c.to === x ? 'its own postbox' : `the postbox of ${c.to}`}`)
+    // C-8: a device says it holds only what it was seen to fetch (the sister's entries without a gap, by the
+    // run's record) and bytes its disk holds under their own hash at that moment
+    const it = c.item as Item
+    if (it?.kind === 'have') {
+      const d = w[x].disk.read()
+      for (let n = 1; n <= it.body.n; n++) if (!w.fetched[x].entries.has(`${SISTER[x]}.${n}`)) { w.atCrossing.push(`C-8: ${x} says it holds the sister's entries up to ${it.body.n} and was never handed ${SISTER[x]}.${n}`); break }
+      for (const b of it.body.bytes) if (!isEnvelope(d.bytes[b]) || hashOf(d.bytes[b]!) !== b) w.atCrossing.push(`C-8: ${x} says it holds ${b} and does not`)
+    }
   }
 }
 
@@ -205,7 +221,7 @@ export async function step (w: World, text: string, resumeAfter = 60_000): Promi
 
 /** What does not hold after a step, by statement (CUSTODY.md). */
 export async function problems (w: World): Promise<string[]> {
-  // C-1, C-2: judged at the crossing (see `watchCarrier`), reported with the step they happened in
+  // C-1, C-2, C-8: judged at the crossing (see `watchCarrier`), reported with the step they happened in
   const out = w.atCrossing.splice(0).map((p) => named(w, p))
   // C-3: a following device's holder is given messages and acknowledgements only
   for (const c of w.library) {
@@ -262,7 +278,7 @@ export async function settle (w: World, check: (step: string, crossed: string[])
   const state = async (): Promise<string> => JSON.stringify([w.T.disk.read(), w.L.disk.read(), w.carrier.held(), w.carrier.inBox('T'), w.carrier.inBox('L'), await delivered(w)])
   const wanted = (): number => [...w.docs.values()].filter((d) => d.kind !== null).length
   let waited = 0
-  for (let round = 0; round < 60; round++) {
+  for (let round = 0; round < 120; round++) {
     const before = await state(), fromCarrier = w.carrier.notes.length
     for (const act of ROUND) for (const x of DEVS) { const s = `${x}.${act}`; await check(s, await step(w, s, waited > 0 && act === 'resume' && x === 'T' ? 12 * 3_600_000 : 60_000)) }
     w.lastRound = w.carrier.notes.slice(fromCarrier).map((n) => named(w, n))

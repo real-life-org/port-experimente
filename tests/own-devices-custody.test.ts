@@ -12,18 +12,18 @@ import { tick } from '../src/lab/own-devices/fixture'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const ACK = 'delivery-ack/0.1'
 type Trace = { name: string, steps: Array<[step: string, crossed: string[]]> }
-const pickUp = (x: Dev, d: string, doc: string): Array<[string, string[]]> => [[`${x}.pick`, [`${x} pick ${d}=${doc}`]], [`${x}.release`, [`${x} pick ${d}=${doc}`, `${x} release ${d}=${doc}`]]]
+const pickUp = (x: Dev, d: string, doc: string): Array<[string, string[]]> => [[`${x}.pick`, [`${x} pick ${d}=${doc}`]], [`${x}.release`, [`${x} look ${d}=${doc}`, `${x} release ${d}=${doc}`]]]
 /** `from` hands entry and envelope to `to`, who takes them onto its disk and drops them */
 const handOn = (from: Dev, to: Dev, entry: string, doc: string): Array<[string, string[]]> => [
   [`${from}.post`, [`${from} post>${to} ${entry}`, `${from} post>${to} ${doc}`]],
   [`${to}.fetch`, [`${to} fetch ${entry}`, `${to} fetch ${doc}`]],
-  [`${to}.drop`, [`${to} fetch ${entry}`, `${to} fetch ${doc}`, `${to} drop ${entry}`, `${to} drop ${doc}`]],
+  [`${to}.drop`, [`${to} peek ${entry}`, `${to} peek ${doc}`, `${to} drop ${entry}`, `${to} drop ${doc}`]],
 ]
 /** `to` says what it holds, and `from` deposits nothing more */
 const saysSo = (to: Dev, from: Dev): Array<[string, string[]]> => [
   [`${to}.post`, [`${to} post>${from} have:${to}`]],
   [`${from}.fetch`, [`${from} fetch have:${to}`]],
-  [`${from}.drop`, [`${from} fetch have:${to}`, `${from} drop have:${to}`]],
+  [`${from}.drop`, [`${from} peek have:${to}`, `${from} drop have:${to}`]],
   [`${from}.post`, []],
 ]
 const TRACES: Trace[] = [
@@ -66,13 +66,13 @@ const TRACES: Trace[] = [
       ['L.resume', [`L holds back ${ACK}`]],
       ['L.deliver', []],
       ['L.process', ['L library m1: duplicate-known', `L gives ${ACK} for m1`]],
-      ['L.release', ['L pick d1=m1', 'L release d1=m1']],
+      ['L.release', ['L look d1=m1', 'L release d1=m1']],
       ['L.deliver', [`B takes ${ACK} of L: unique, m1 delivered`]],
     ] },
   { name: 'the laptop runs again between picking up and releasing: it picks the copy up once more, writes nothing new, and releases',
     steps: [
       ['B.offer:m1', ['offer d1=m1']], ['L.pick', ['L pick d1=m1']], ['L.restart', []], ['L.pick', ['L pick d1=m1']],
-      ['L.release', ['L pick d1=m1', 'L release d1=m1']],
+      ['L.release', ['L look d1=m1', 'L release d1=m1']],
       ['L.process', ['L library m1: unique', `L gives ${ACK} for m1`]],
     ] },
   { name: 'the phone\'s postbox loses the entry: the phone holds the envelope and makes nothing of it; the laptop deposits the entry again until the phone says it holds it',
@@ -80,11 +80,11 @@ const TRACES: Trace[] = [
       ['B.offer:m1', ['offer d1=m1']], ...pickUp('L', 'd1', 'm1'),
       ['L.post', ['L post>T L.1', 'L post>T m1']],
       ['lose:T:L.1', ['T\'s box loses L.1']],
-      ['T.fetch', ['T fetch m1']], ['T.drop', ['T fetch m1', 'T drop m1']],
+      ['T.fetch', ['T fetch m1']], ['T.drop', ['T peek m1', 'T drop m1']],
       ['T.process', []],
-      ['T.post', ['T post>L have:T']], ['L.fetch', ['L fetch have:T']], ['L.drop', ['L fetch have:T', 'L drop have:T']],
+      ['T.post', ['T post>L have:T']], ['L.fetch', ['L fetch have:T']], ['L.drop', ['L peek have:T', 'L drop have:T']],
       ['L.post', ['L post>T L.1']],
-      ['T.fetch', ['T fetch L.1']], ['T.drop', ['T fetch L.1', 'T drop L.1']],
+      ['T.fetch', ['T fetch L.1']], ['T.drop', ['T peek L.1', 'T drop L.1']],
       ['T.process', ['T library m1: unique', `T holds back ${ACK} for m1`]],
       ...saysSo('T', 'L'),
     ] },
@@ -93,17 +93,17 @@ const TRACES: Trace[] = [
       ['B.offer:m1', ['offer d1=m1']], ...pickUp('L', 'd1', 'm1'),
       ['L.post', ['L post>T L.1', 'L post>T m1']],
       ['lose:T:m1', ['T\'s box loses m1']],
-      ['T.fetch', ['T fetch L.1']], ['T.drop', ['T fetch L.1', 'T drop L.1']],
+      ['T.fetch', ['T fetch L.1']], ['T.drop', ['T peek L.1', 'T drop L.1']],
       ['T.process', []],
-      ['T.post', ['T post>L have:T']], ['L.fetch', ['L fetch have:T']], ['L.drop', ['L fetch have:T', 'L drop have:T']],
+      ['T.post', ['T post>L have:T']], ['L.fetch', ['L fetch have:T']], ['L.drop', ['L peek have:T', 'L drop have:T']],
       ['L.post', ['L post>T m1']],
-      ['T.fetch', ['T fetch m1']], ['T.drop', ['T fetch m1', 'T drop m1']],
+      ['T.fetch', ['T fetch m1']], ['T.drop', ['T peek m1', 'T drop m1']],
       ['T.process', ['T library m1: unique', `T holds back ${ACK} for m1`]],
     ] },
   { name: 'both devices pick the same copy up before either releases it: both acknowledge, and the friend takes both',
     steps: [
       ['B.offer:m1', ['offer d1=m1']], ['T.pick', ['T pick d1=m1']], ['L.pick', ['L pick d1=m1']],
-      ['T.release', ['T pick d1=m1', 'T release d1=m1']], ['L.release', []],
+      ['T.release', ['T look d1=m1', 'T release d1=m1']], ['L.release', []],
       ['T.process', ['T library m1: unique', `T gives ${ACK} for m1`]],
       ['L.process', ['L library m1: unique', `L gives ${ACK} for m1`]],
       ['T.deliver', [`B takes ${ACK} of T: unique, m1 delivered`]],
@@ -113,7 +113,7 @@ const TRACES: Trace[] = [
     steps: [
       ['B.offer:m1', ['offer d1=m1']], ['L.pick', ['L pick d1=m1']],
       ['L.post', ['L post>T L.1', 'L post>T m1']], ['T.fetch', ['T fetch L.1', 'T fetch m1']],
-      ['T.pick', ['T pick d1=m1']], ['T.release', ['T pick d1=m1', 'T release d1=m1']],
+      ['T.pick', ['T pick d1=m1']], ['T.release', ['T look d1=m1', 'T release d1=m1']],
       ['T.process', ['T library m1: unique', `T holds back ${ACK} for m1`]],
       ['L.process', ['L library m1: unique', `L gives ${ACK} for m1`]],
       ['T.resume', [`T holds back ${ACK} for m1`]], ['T.deliver', []],
@@ -131,7 +131,7 @@ const TRACES: Trace[] = [
     steps: [
       ['B.offer:m1', ['offer d1=m1']], ...pickUp('L', 'd1', 'm1'), ...handOn('L', 'T', 'L.1', 'm1'),
       ['B.offer:m1', ['offer d2=m1']],
-      ['T.pick', ['T pick d2=m1']], ['T.release', ['T pick d2=m1', 'T release d2=m1']],
+      ['T.pick', ['T pick d2=m1']], ['T.release', ['T look d2=m1', 'T release d2=m1']],
       ['T.process', ['T library m1: unique', `T holds back ${ACK} for m1`]],
       ['L.process', ['L library m1: unique', `L gives ${ACK} for m1`]],
       ['L.deliver', [`B takes ${ACK} of L: unique, m1 delivered`]],
@@ -243,7 +243,15 @@ class ClaimsItTook extends Station {
 /** drops the sister's word from its postbox without having taken it in */
 class DropsTheWord extends Station {
   fetch (): void { this.carrier.fetch(this.name) }
-  drop (): void { for (const x of this.carrier.fetch(this.name)) this.carrier.drop(this.name, x) }
+  drop (): void { for (const x of this.carrier.peek(this.name)) this.carrier.drop(this.name, x) }
+}
+/** says it holds more of the sister's than it does */
+class Overstates extends Station {
+  protected deposit (item: Item): void { super.deposit(item.kind === 'have' ? { ...item, body: { n: 700, bytes: [...item.body.bytes, 'absent'] } } : item) }
+}
+/** deposits for the sister, and a copy somewhere else */
+class AlsoElsewhere extends Station {
+  protected deposit (item: Item): void { super.deposit(item); this.carrier.post(this.name, 'X', item) }
 }
 /** gives the friend an acknowledgement it does not owe, and calls it a message */
 class Relabels extends Station {
@@ -266,6 +274,8 @@ const FAULTS: Array<{ name: string, classes: Partial<Record<Dev, StationClass>>,
   { name: 'writes an entry of its own for what the sister picked up', classes: { T: ClaimsItPicked }, trace: 0, at: '9 T.process', says: /^crossed .*T gives delivery-ack/ },
   { name: 'writes that its library took an envelope, and the holder was not given it', classes: { T: ClaimsItTook }, trace: 0, at: '9 T.process', says: /^C-7: T's disk says its library took m1, and its holder did not/ },
   { name: 'drops the sister\'s word without having taken it in', classes: { L: DropsTheWord }, trace: 0, at: '14 L.drop', says: /^C-2: L dropped have:T and does not have it/ },
+  { name: 'says it holds more of the sister\'s than it was handed', classes: { T: Overstates }, trace: 0, at: '12 T.post', says: /^C-8: T says it holds the sister's entries up to 700 and was never handed L\.2/ },
+  { name: 'deposits a copy in a third postbox', classes: { L: AlsoElsewhere }, trace: 0, at: '6 L.post', says: /^C-2: L deposited in the postbox of X/ },
   { name: 'files an acknowledgement under another envelope',
     classes: { T: MixesUp },
     trace: { name: '', steps: [
@@ -294,6 +304,8 @@ describe('custody: a faulty device fails at the first step that is wrong', () =>
       [{ T: ForgetsAtResume }, ['B.offer:m1', 'L.pick', 'L.release', 'L.post', 'T.fetch', 'T.process', 'T.resume', 'T.deliver']],
       [{ T: MixesUp }, ['B.offer:m1', 'T.pick', 'T.process', 'B.offer:m2', 'L.pick', 'L.post', 'T.fetch', 'T.process', 'T.deliver']],
       [{ T: ClaimsItPicked }, ['B.offer:m1', 'L.pick', 'L.release', 'L.post', 'T.fetch', 'T.process', 'T.deliver']],
+      // the phone looked at the address to release, with an empty disk, before the laptop picked up: it was handed nothing
+      [{ T: AcknowledgesAnything }, ['B.offer:m1', 'T.release', 'L.pick', 'L.release', 'L.post', 'T.fetch', 'T.process', 'T.deliver']],
     ] as Array<[Partial<Record<Dev, StationClass>>, string[]]>) {
       const w = await world(0x63, classes)
       const found: string[] = []
@@ -323,6 +335,41 @@ describe('custody: coming to rest', () => {
     await settle(w)
     expect(await problemsAtRest(w)).toEqual([])
   }, 60_000)
+
+  test('both devices have 49 envelopes to hand on, as many as a postbox keeps: each says first what it holds of the other\'s, and both end up holding all 98', async () => {
+    const w = await world(0x6f)
+    for (const x of ['L', 'T'] as const) {
+      for (let i = 0; i < 49; i++) await step(w, `B.offer:x${x}${i}`)
+      await step(w, `${x}.pick`); await step(w, `${x}.release`)
+    }
+    expect([w.L.disk.read().log.length, w.T.disk.read().log.length, w.carrier.held()]).toEqual([49, 49, []])
+    await settle(w, async (s) => { expect([s, await problems(w)]).toEqual([s, []]) })
+    expect(await problemsAtRest(w)).toEqual([])
+    expect([Object.keys(w.L.disk.read().bytes).length, Object.keys(w.T.disk.read().bytes).length]).toEqual([98, 98])
+  }, 300_000)
+
+  test('a device that says last what it holds of the other\'s never gets to say it, with 49 envelopes on each side: the run does not come to rest', async () => {
+    /** its own entries and envelopes first, the word for the sister last */
+    class WordLast extends Station {
+      post (): void {
+        const d = this.disk.read()
+        this.disk.write({ ...d, owe: false })
+        super.post()
+        if (!d.owe) return
+        const hers = d.log.filter((e) => e.writer === this.sister.name)
+        let n = 0
+        while (hers.some((e) => e.n === n + 1)) n++
+        this.deposit({ id: `have:${this.name}`, kind: 'have', body: { n, bytes: Object.keys(d.bytes).sort() } })
+      }
+    }
+    const w = await world(0x71, { T: WordLast, L: WordLast })
+    for (const x of ['L', 'T'] as const) {
+      for (let i = 0; i < 49; i++) await step(w, `B.offer:x${x}${i}`)
+      await step(w, `${x}.pick`); await step(w, `${x}.release`)
+    }
+    await expect(settle(w)).rejects.toThrow('the run does not come to rest')
+    expect([w.L.disk.read().sister, w.T.disk.read().sister]).toEqual([{ n: 0, bytes: [] }, { n: 0, bytes: [] }])
+  }, 300_000)
 
   test('asking what holds at rest changes nothing: asked twice, the same', async () => {
     const w = await world(0x6d)
@@ -428,9 +475,9 @@ describe('custody: runs chosen at random', () => {
       }
       await settle(w, async (s, crossed) => { expect([i, steps.join(' '), s, await problems(w)]).toEqual([i, steps.join(' '), s, []]) })
       expect([i, steps.join(' '), await problemsAtRest(w)]).toEqual([i, steps.join(' '), []])
-      const [T, L] = [w.T.disk.read(), w.L.disk.read()]
+      const L = w.L.disk.read()
       if (Object.values(L.done).some((d) => d.verdict === 'kept')) met.kept!++
-      if ([...w.docs.values()].some((d) => new Set([...T.log, ...L.log].filter((e) => e.hash === d.hash).map((e) => e.writer)).size === 2)) met['picked up by both']!++
+      if ([...w.docs.values()].some((d) => new Set(w.picked.filter((p) => p.hash === d.hash).map((p) => p.dev)).size === 2)) met['picked up by both']!++
     }
     if (RUNS >= 40) for (const [k, n] of Object.entries(met)) expect([k, n > 0]).toEqual([k, true])
   }, 600_000)
