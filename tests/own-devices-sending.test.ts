@@ -275,7 +275,7 @@ class GivesBeforeItWrote extends Station {
     const job = this.disk.read().jobs[0]
     if (job === undefined) return null
     const got = await this.P.h.sendMessage(job.contact, job.text, { when: t + (this.P.late ?? 0), actId: job.act })
-    this.toFriend.push(...got.outbound)
+    for (const o of got.outbound) this.give(o)
     return super.send(t + 1)
   }
 }

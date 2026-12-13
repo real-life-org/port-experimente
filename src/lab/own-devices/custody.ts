@@ -164,8 +164,6 @@ const isMessage = (kind: string | null): boolean => kind !== null && kind.starts
 export class BrokeOff extends Error {}
 
 export class Station {
-  /** what left for the friend and was not handed to the carrier yet (a run hands it on; the holder offers it again by itself) */
-  readonly toFriend: any[] = []
   /** a test sets it: the next `process` or `send` breaks off after the library's commit, before the disk is written */
   breakAfterLibrary = false
 
@@ -174,12 +172,15 @@ export class Station {
     public P: Person, readonly disk: Disk<StationDisk>, readonly carrier: Carrier,
     /** what crossed at this device's library and at its way out to the friend */
     readonly notes: string[],
+    /** the way out to the friend: the one entry through which anything leaves this device for the friend. The
+     *  device is given it and holds nothing of its own to send from; what it hands over is the hander's from then on */
+    protected readonly give: (o: any) => void,
   ) { carrier.open(name) }
 
   /** The device after its process ended and runs again. */
   async again (): Promise<Station> {
     const h = await createHolder({ store: this.P.store, keys: seedKeys(this.P.seed) } as any, { modules: [], invariants: true } as any)
-    return new (this.constructor as typeof Station)(this.name, this.role, this.sister, { ...this.P, h }, this.disk, this.carrier, this.notes)
+    return new (this.constructor as typeof Station)(this.name, this.role, this.sister, { ...this.P, h }, this.disk, this.carrier, this.notes, this.give)
   }
 
   /** Picks up what lies at the person's address: every envelope no entry of its log names yet is written to the
@@ -358,7 +359,7 @@ export class Station {
       const hash = isAck(kind) ? d.ackOf[o.digest] : undefined
       const may = isAck(kind) ? hash !== undefined && this.owes(d, hash) : this.sends(d, o, kind)
       this.notes.push(`${this.name} ${may ? 'gives' : 'holds back'} ${kind}${hash === undefined ? '' : ` for ${hash}`}`)
-      if (may && !this.toFriend.some((x) => x.digest === o.digest)) this.toFriend.push(o)
+      if (may) this.give(o)
     }
   }
 

@@ -49,9 +49,10 @@ export type World = {
    *  the run's record of pick-ups and of sealings stood at that very moment: what came later, also later in the
    *  same step, gives no right to what was put there before */
   leaving: Array<{ from: Dev, o: any, picked: number, sealed: number }>
-  /** the way out to the friend, as the run holds it: a copy of everything a device put on its way, made at that
-   *  moment. This, and not the device's own list, is what a step `deliver` hands to the friend, and what the run
-   *  opens and judges: what a device does to its own object afterwards changes neither */
+  /** the way out to the friend. A device has one entry to it (`give`, handed to it when it is made) and no list
+   *  of its own. The run holds, per device, a copy of everything handed over, made at that moment: that is what
+   *  a step `deliver` hands to the friend, and what the run opens and judges. What waits here when the device's
+   *  process ends is gone (it stands for the device's memory); the same thing waiting twice waits once */
   out: Record<Dev, any[]>
   /** every writing of the person (SENDING.md), noted by the run when the step `write` is taken: on which device,
    *  under which act, the text, and the name the notes give it (the text; `OK#2` for the second writing of the
@@ -125,8 +126,9 @@ export async function world (fill: number, classes: Partial<Record<Dev, StationC
   for (const P of [A, B]) await P.h.resume(clk(P, later))
   const before = opts.phoneWrote === undefined ? null : ok(await A.h.sendMessage(a.id, opts.phoneWrote, at(A)))
   const laptop = await copyOf(A)
-  const T = new (classes.T ?? Station)('T', 'main', { name: 'L', role: 'following' }, A, stationDisk(), carrier, notes)
-  const L = new (classes.L ?? Station)('L', 'following', { name: 'T', role: 'main' }, laptop, stationDisk(), carrier, notes)
+  const ref: { w?: World } = {}
+  const T = new (classes.T ?? Station)('T', 'main', { name: 'L', role: 'following' }, A, stationDisk(), carrier, notes, wayOut(ref, 'T'))
+  const L = new (classes.L ?? Station)('L', 'following', { name: 'T', role: 'main' }, laptop, stationDisk(), carrier, notes, wayOut(ref, 'L'))
   const w: World = { T, L, B, carrier, contactOfA: b.id, docs: new Map(), picked: [], fetched: { T: { entries: new Map(), bytes: new Set() }, L: { entries: new Map(), bytes: new Set() } }, library: [], taken: [], leaving: [], out: { T: [], L: [] }, writes: [], sealed: [], reached: [], names: new Map(), fromFriend: [], contactOfB: a.id, notes, atCrossing: [], lastRound: [] }
   if (before !== null) {
     const o = before.outbound[0]
@@ -134,8 +136,8 @@ export async function world (fill: number, classes: Partial<Record<Dev, StationC
     w.sealed.push({ dev: 'T', act: 'before', contact: a.id, text: opts.phoneWrote!, digest: o.digest, mid: before.events.find((e: any) => e.type === 'message.sent').mid, hash: hashOf(o.envelope) })
     w.names.set(hashOf(o.envelope), opts.phoneWrote!)
   }
+  ref.w = w
   watchHolder(w, 'T'); watchHolder(w, 'L')
-  watchWayOut(w, 'T'); watchWayOut(w, 'L')
   carrier.watch = (c) => watchCarrier(w, c)
   return w
 }
@@ -208,26 +210,15 @@ function watchHolder (w: World, x: Dev): void {
   w[x].P = { ...w[x].P, h: new Proxy({}, { get: (_own, name) => (typeof name === 'string' && Object.hasOwn(own, name) ? own[name] : typeof h[name] === 'function' ? h[name].bind(h) : h[name]) }) }
 }
 
-/** Puts the run where a device puts things on their way to the friend: the list itself notes every insertion, by
- *  whatever method of the device it happens. Done again after every restart (the list is the device's memory). */
-function watchWayOut (w: World, x: Dev): void {
-  class Watched extends Array<any> {
-    push (...items: any[]): number {
-      for (const item of items) {
-        // one observation, complete, at the moment of the insertion: who, a copy of the thing, and how far the
-        // run's records of pick-ups and of sealings stood
-        let o: any
-        try { o = structuredClone(item) } catch { o = null }
-        w.out[x].push(o)
-        w.leaving.push({ from: x, o, picked: w.picked.length, sealed: w.sealed.length })
-      }
-      return super.push(...items)
-    }
-    static get [Symbol.species] (): ArrayConstructor { return Array }
-  }
-  Object.defineProperty(w[x], 'toFriend', { value: new Watched(), writable: false })
-  // (what was on its way and not handed on is gone with the process, as the device's own list is)
-  w.out[x] = []
+/** The way out to the friend of one device: the entry the device is given. One observation, complete, at the
+ *  moment of the handing over: who, a copy of the thing, and how far the run's records of pick-ups and of sealings
+ *  stood. `ref`: the world is made after the devices. */
+const wayOut = (ref: { w?: World }, x: Dev) => (item: any): void => {
+  const w = ref.w!
+  let o: any
+  try { o = structuredClone(item) } catch { o = null }
+  w.leaving.push({ from: x, o, picked: w.picked.length, sealed: w.sealed.length })
+  if (!w.out[x].some((y) => same(y, o))) w.out[x].push(o)
 }
 
 /** The friend writes: `m…` a message, `s…` its trust in the person (a document that is no message); `x…` is an
@@ -338,9 +329,8 @@ export async function step (w: World, text: string, resumeAfter = 60_000): Promi
     else if (act === 'post') w[x].post()
     else if (act === 'fetch') w[x].fetch()
     else if (act === 'drop') w[x].drop()
-    else if (act === 'restart') { w[x] = await w[x].again(); watchHolder(w, x); watchWayOut(w, x) } else if (act === 'deliver') {
+    else if (act === 'restart') { w[x] = await w[x].again(); watchHolder(w, x); w.out[x] = [] } else if (act === 'deliver') {
       // what the device put on its way to the friend reaches the friend
-      w[x].toFriend.splice(0)
       for (const o of w.out[x].splice(0)) {
         if (!isEnvelope(o?.envelope)) { mine.push(`${x} put something on its way that is no envelope`); continue }
         const was = await delivered(w)

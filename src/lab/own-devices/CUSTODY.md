@@ -76,10 +76,10 @@ holds) is the device's word and decides nothing:
   moment (bytes under a hash count only if they give that hash);
 - what a holder is given is noted at the holder's own entry, where the
   run stands between device and holder, with the holder's answer;
-- what a device puts on its way to the friend is noted where it puts it,
-  whatever method does it, as one observation: the device, a copy of the
-  thing made at that moment, and how far the run's records of pick-ups
-  and of sealings stood. The copy is what the friend is handed and what
+- a device has one way out to the friend: an entry it is given when it is
+  made, and no list of its own to send from. What it hands over there is
+  one observation: the device, a copy of the thing made at that moment,
+  and how far the run's records of pick-ups and of sealings stood. The copy is what the friend is handed and what
   the run opens with the friend's keys: its kind,
   and for an acknowledgement the document its `payload.ref` is the digest
   of. It is judged with that step, not when, or whether, it arrives, and
