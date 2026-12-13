@@ -441,8 +441,14 @@ describe('custody: what a device takes from its postbox', () => {
       { id: 'h' + 'x'.repeat(20), kind: 'bytes', body: e },
       { id: hashOf(e), kind: 'bytes', body: { ...e, more: 1 } },
       { id: 'have:L', kind: 'have', body: { n: 'many', bytes: [] } },
+      { id: 'have:L', kind: 'have', body: null },
+      { id: 'have:L', kind: 'have', body: { n: 1 } },                                          // no list of bytes
+      { id: 'have:L', kind: 'have', body: { n: 1, bytes: [7] } },
+      { id: 'have:L', kind: 'have' },
       { id: 'q', kind: 'what', body: null }, null, 7,
     ] as any[]) w.carrier.post('L', 'T', x)
+    // every one of them got there: the run's watching at the carrier threw at none
+    expect(w.carrier.inBox('T').length).toBe(13)
     w.T.fetch()
     expect(JSON.stringify(w.T.disk.read())).toBe(before)
     w.T.drop()

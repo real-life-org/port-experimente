@@ -111,8 +111,9 @@ function watchCarrier (w: World, c: Crossing): void {
     if (c.to !== SISTER[x]) w.atCrossing.push(`C-2: ${x} deposited in ${c.to === x ? 'its own postbox' : `the postbox of ${c.to}`}`)
     // C-8: a device says it holds only what it was seen to fetch (the sister's entries without a gap, by the
     // run's record) and bytes its disk holds under their own hash at that moment
+    // (only of a word that reads as one: a malformed one is the receiver's to throw away, and has to get there)
     const it = c.item as Item
-    if (it?.kind === 'have') {
+    if (it?.kind === 'have' && reads(it, SISTER[x])) {
       const d = w[x].disk.read()
       for (let n = 1; n <= it.body.n; n++) if (!w.fetched[x].entries.has(`${SISTER[x]}.${n}`)) { w.atCrossing.push(`C-8: ${x} says it holds the sister's entries up to ${it.body.n} and was never handed ${SISTER[x]}.${n}`); break }
       for (const b of it.body.bytes) if (!isEnvelope(d.bytes[b]) || hashOf(d.bytes[b]!) !== b) w.atCrossing.push(`C-8: ${x} says it holds ${b} and does not`)
