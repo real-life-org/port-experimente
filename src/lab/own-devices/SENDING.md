@@ -79,8 +79,11 @@ message id. The friend holds no message id twice, and under a message id
 the text the person wrote.
 
 S-3. **A device shows what was written, and "delivered" only where it
-is.** Every line with a message id is one a holder sealed, with the text
-the person wrote, by its writer. A line shows as delivered only where the
+is.** Every line stands under the act of a writing of the person, with its
+text and its writer, at most once on a device; the device a writing was
+made on shows it from that moment, in every state, also when it failed. A
+line with a message id has the one a holder answered with for that act. A
+line shows as delivered only where the
 writer's holder took an acknowledgement of the friend that refers to that
 very document (by the run's note at the holder).
 
@@ -119,6 +122,9 @@ check it. With a library that can, `delivered` goes.
 - What each device shows on the way, step by step. The same act after a
   break gave one document. The acknowledgement ends the repetition at the
   laptop's holder, also when the phone picked it up.
+- Two writings of the same text that both fail: the laptop shows both,
+  each under its act; a device that hides the first is told that the
+  first is missing.
 - A job taken up again on the eighth day after its holder sealed it: the
   holder has given the message up; the text stays, shows as failed,
   nothing leaves for the friend, and at rest that is all.
@@ -126,7 +132,8 @@ check it. With a library that can, `delivered` goes.
   repetition brings the message to the friend, and the acknowledgement
   comes back before the job is taken up again: the entry is still made,
   and both devices show the message as delivered.
-- Seven faulty devices. Failing at a named step: a following device that
+- Eight faulty devices (one in the test just named). Failing at a named
+  step: a following device that
   sends a message of the copied store (also caught without a trace, by
   S-1, at the step in which it puts the message on its way); one that
   seals under an act of its own making; one that puts another text on the

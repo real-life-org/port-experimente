@@ -182,6 +182,27 @@ describe('sending: the runs written by hand', () => {
     expect([await problemsAtRest(w), lines(w, 'L'), lines(w, 'T')]).toEqual([[], ['w1 by L: failed'], []])
   }, 120_000)
 
+  test('two writings of the same text that both fail: the laptop shows both, each under its own act; a device that shows only one of them is told which one is missing', async () => {
+    const run = async (cls?: StationClass): Promise<{ w: World, at: string, what: string[] }> => {
+      const w = await world(0x97, cls === undefined ? {} : { L: cls })
+      let at = '', what: string[] = []
+      const steps = ['L.write:OK', 'L.write:OK', 'L.send!', 'L.restart']
+      for (const s of steps) await step(w, s)
+      tick(8 * DAY)
+      // the first has been given up by the holder; the second is sealed now, never acknowledged, and given up eight days on
+      for (const s of ['L.send', 'L.send', 'L.restart']) { await step(w, s); const p = await problems(w); if (p.length && !at) { at = s; what = p } }
+      return { w, at, what }
+    }
+    const { w, at } = await run()
+    expect([at, w.L.shows().map((l) => [l.act, l.text, l.status])]).toEqual(['', [['writing-2', 'OK', 'sent'], ['writing-1', 'OK', 'failed']]])
+    /** shows no line for the oldest job that failed */
+    class HidesTheFirstFailure extends Station {
+      shows (): ReturnType<Station['shows']> { const all = super.shows(); const i = all.findIndex((l) => l.status === 'failed'); return all.filter((_l, n) => n !== i) }
+    }
+    const faulty = await run(HidesTheFirstFailure)
+    expect([faulty.at, faulty.what]).toEqual(['L.send', ['S-3: L does not show OK, which was written on it']])
+  }, 60_000)
+
   test('the phone\'s process ends after its holder sealed; the holder hands the message out when it resumes, the friend acknowledges, and the phone\'s holder takes that: the open job is still made into the entry, from the holder\'s answer and the envelope in its outbox, and both devices show the message as delivered', async () => {
     const w = await world(0x93)
     const steps: Array<[string, string[]]> = [
@@ -275,8 +296,8 @@ const FAULTS: Array<{ name: string, classes: Partial<Record<Dev, StationClass>>,
       ['L.record', []],
     ] },
     at: '10 L.record', says: /^S-3: L shows OK#2 as delivered, and L's holder took no acknowledgement for it/ },
-  { name: 'puts another text on the disk than the person wrote', classes: { L: WritesSomethingElse }, trace: 0, at: '2 L.send', says: /^S-2: under the act of w1 a holder was asked to seal another text/ },
-  { name: 'shows the sister\'s line as its own', classes: { T: ClaimsTheLine }, trace: 0, at: '10 T.fetch', says: /^S-3: T shows a line \(w1, by T\) that no holder sealed so/ },
+  { name: 'puts another text on the disk than the person wrote', classes: { L: WritesSomethingElse }, trace: 0, at: '1 L.write:w1', says: /^S-3: L shows a line \(w1, or so, by L\) that is no writing of the person so/ },
+  { name: 'shows the sister\'s line as its own', classes: { T: ClaimsTheLine }, trace: 0, at: '10 T.fetch', says: /^S-3: T shows a line \(w1, by T\) that is no writing of the person so/ },
 ]
 
 describe('sending: a faulty device fails at the first step that is wrong', () => {

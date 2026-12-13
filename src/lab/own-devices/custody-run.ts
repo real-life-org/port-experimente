@@ -382,17 +382,22 @@ export async function problems (w: World): Promise<string[]> {
   for (const mid of new Set(mids)) if (mids.filter((m: string) => m === mid).length > 1) out.push(`S-2: the friend holds ${labelOf(w, w.sealed.find((c) => c.mid === mid)?.act ?? '') ?? mid} more than once`)
   // and under a message id the friend holds the text the person wrote
   for (const m of await w.B.h.inbox()) { const k = w.writes.find((y) => y.act === w.sealed.find((c) => c.mid === m.mid)?.act); if (k !== undefined && m.text !== k.text) out.push(`S-2: the friend holds another text than the person wrote as ${k.label}`) }
-  // S-3: a device shows only what the person wrote, under its writer; and "delivered" only where the writer's
-  // holder took the friend's acknowledgement for that very document (the acknowledgement's `ref` is its digest)
+  // S-3: a device shows only what the person wrote, each writing under its own act and its writer, at most once;
+  // the device it was written on shows it from the moment it was written, in every state; and "delivered" only
+  // where the writer's holder took the friend's acknowledgement for that very document (its `ref` is the digest)
   for (const x of DEVS) {
-    for (const line of w[x].shows()) {
-      if (line.mid === null) continue
-      const c = w.sealed.find((k) => k.mid === line.mid && k.digest !== null && k.act !== 'before')
-      const k = w.writes.find((y) => y.act === c?.act)
-      if (c === undefined || k === undefined || k.text !== line.text || k.dev !== line.by) { out.push(`S-3: ${x} shows a line (${line.text}, by ${line.by}) that no holder sealed so`); continue }
+    const shown = w[x].shows()
+    for (const line of shown) {
+      const k = w.writes.find((y) => y.act === line.act && y.act !== 'before')
+      if (k === undefined || k.text !== line.text || k.dev !== line.by) { out.push(`S-3: ${x} shows a line (${line.text}, by ${line.by}) that is no writing of the person so`); continue }
+      if (shown.filter((l) => l.act === k.act).length > 1) { out.push(`S-3: ${x} shows ${k.label} more than once`); continue }
+      if (line.mid === null) { if (line.status === 'sent' || line.status === 'delivered') out.push(`S-3: ${x} shows ${k.label} as ${line.status} without a message id`); continue }
+      const c = w.sealed.find((y) => y.act === k.act && y.mid === line.mid && y.digest !== null)
+      if (c === undefined) { out.push(`S-3: ${x} shows ${k.label} under a message id no holder answered with for its act`); continue }
       const acked = [...w.docs.values()].some((d) => d.ref === c.digest && w.library.some((y) => y.dev === k.dev && y.hash === d.hash && y.took === true))
       if (line.status === 'delivered' && !acked) out.push(`S-3: ${x} shows ${k.label} as delivered, and ${k.dev}'s holder took no acknowledgement for it`)
     }
+    for (const k of w.writes) if (k.dev === x && k.act !== 'before' && !shown.some((l) => l.act === k.act)) out.push(`S-3: ${x} does not show ${k.label}, which was written on it`)
   }
   // C-7: what a disk says its library took, the holder was given and took
   for (const x of DEVS) {
@@ -435,8 +440,8 @@ export async function problemsAtRest (w: World): Promise<string[]> {
     // a message the writer's holder gave up (seven days without an acknowledgement): the writer shows the text
     // as failed or as sent, never as delivered; nothing else is asked of it
     if ((await w[k.dev].P.h.deliveryStatus(c.digest)).items.some((i: any) => i.status === 'failed')) {
-      for (const x of DEVS) if (w[x].shows().some((l) => l.text === k.text && l.status === 'delivered' && (l.mid === c.mid || l.mid === null))) out.push(`S-4: ${x} shows ${k.label} as delivered, and the holder of ${k.dev} gave it up`)
-      if (!w[k.dev].shows().some((l) => l.text === k.text && (l.mid === c.mid || l.mid === null))) out.push(`S-4: ${k.dev} does not show ${k.label}, which its holder gave up`)
+      for (const x of DEVS) if (w[x].shows().some((l) => l.act === k.act && l.status === 'delivered')) out.push(`S-4: ${x} shows ${k.label} as delivered, and the holder of ${k.dev} gave it up`)
+      if (w[k.dev].shows().filter((l) => l.act === k.act).length !== 1) out.push(`S-4: ${k.dev} does not show ${k.label} once, which its holder gave up`)
       continue
     }
     if (mids.filter((m: string) => m === c.mid).length !== 1) out.push(`S-4: the friend does not hold ${k.label} once`)
@@ -449,11 +454,11 @@ export async function problemsAtRest (w: World): Promise<string[]> {
     }
     if (!(await w[k.dev].P.h.deliveryStatus(c.digest)).items.some((i: any) => i.status === 'delivered')) out.push(`S-4: the holder of ${k.dev} does not hold ${k.label} as delivered`)
     for (const x of DEVS) {
-      const lines = w[x].shows().filter((l) => l.mid === c.mid)
-      if (lines.length !== 1 || lines[0]!.status !== 'delivered' || lines[0]!.text !== k.text || lines[0]!.by !== k.dev) out.push(`S-4: ${x} does not show ${k.label} once, by ${k.dev}, delivered (${JSON.stringify(lines)})`)
+      const lines = w[x].shows().filter((l) => l.act === k.act)
+      if (lines.length !== 1 || lines[0]!.mid !== c.mid || lines[0]!.status !== 'delivered' || lines[0]!.text !== k.text || lines[0]!.by !== k.dev) out.push(`S-4: ${x} does not show ${k.label} once, by ${k.dev}, delivered (${JSON.stringify(lines)})`)
     }
   }
-  for (const x of DEVS) for (const l of w[x].shows()) if (l.status === 'waiting') out.push(`S-4: ${x} still holds a writing unsealed (${l.text})`)
+  for (const x of DEVS) for (const l of w[x].shows()) if (l.status === 'waiting') out.push(`S-4: ${x} still holds ${labelOf(w, l.act) ?? l.text} unsealed`)
   // and nobody deposits any more: in the last round of `settle` nothing crossed at the carrier
   if (w.lastRound.length) out.push(`C-5: in the last round something still crossed at the carrier (${w.lastRound.join(', ')})`)
   return out
@@ -469,7 +474,7 @@ export async function settle (w: World, check: (step: string, crossed: string[])
   const wanted = (): number => [...w.docs.values()].filter((d) => d.kind !== null && !d.kind.startsWith('delivery-ack/')).length
   const shown = (): string => JSON.stringify([w.T.shows(), w.L.shows()])
   /** every message a holder sealed is shown as delivered on both devices */
-  const allShown = (): boolean => w.sealed.filter((c) => c.digest !== null && c.act !== 'before').every((c) => DEVS.every((x) => w[x].shows().some((l) => l.mid === c.mid && l.status === 'delivered')))
+  const allShown = (): boolean => w.sealed.filter((c) => c.digest !== null && c.act !== 'before').every((c) => DEVS.every((x) => w[x].shows().some((l) => l.act === c.act && l.status === 'delivered')))
   let waited = 0
   for (let round = 0; round < 120; round++) {
     const before = await state(), fromCarrier = w.carrier.notes.length

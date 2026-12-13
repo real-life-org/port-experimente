@@ -155,8 +155,9 @@ export type StationDisk = {
 export const stationDisk = (): Disk<StationDisk> => new Disk<StationDisk>({ jobs: [], log: [], bytes: {}, done: {}, ackOf: {}, sister: { n: 0, bytes: [] }, owe: false })
 
 export type Role = 'main' | 'following'
-/** A line a device shows of what the person wrote: `mid` null while the holder has not sealed it. */
-export type Line = { mid: string | null, by: string, text: string, status: 'waiting' | 'failed' | 'sent' | 'delivered' }
+/** A line a device shows of what the person wrote: under the act of the writing, in every state; `mid` null
+ *  while the holder has not sealed it. */
+export type Line = { act: string, mid: string | null, by: string, text: string, status: 'waiting' | 'failed' | 'sent' | 'delivered' }
 const isAck = (kind: string | null): boolean => kind !== null && kind.startsWith('delivery-ack/')
 const isMessage = (kind: string | null): boolean => kind !== null && kind.startsWith('message/')
 /** A break a test asks for. */
@@ -341,10 +342,10 @@ export class Station {
   shows (): Line[] {
     const d = this.disk.read()
     const lines: Line[] = d.log.filter((e) => e.sent !== undefined).map((e) => ({
-      mid: e.sent!.mid, by: e.writer, text: e.sent!.text,
+      act: e.sent!.act, mid: e.sent!.mid, by: e.writer, text: e.sent!.text,
       status: d.log.some((x) => x.delivered === true && x.hash === e.hash && x.writer === e.writer) ? 'delivered' : 'sent',
     }))
-    return [...lines, ...d.jobs.map((j): Line => ({ mid: null, by: this.name, text: j.text, status: j.failed === undefined ? 'waiting' : 'failed' }))]
+    return [...lines, ...d.jobs.map((j): Line => ({ act: j.act, mid: null, by: this.name, text: j.text, status: j.failed === undefined ? 'waiting' : 'failed' }))]
   }
 
   /** The one way out to the friend. An acknowledgement leaves only where this device owes it; a message a
