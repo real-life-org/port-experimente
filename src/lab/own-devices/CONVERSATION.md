@@ -158,7 +158,8 @@ the name that entry gives, the envelope whose document has that digest.
   writes a second entry `read` for a line already read; one that marks a
   job as failed on a retry although its holder holds the envelope; one
   that keeps an envelope it only looked at; one that seals the second
-  writing first (S-2); one that writes an entry `read` for what it takes over, on
+  writing first (S-2); one that writes an entry `read` for what it takes
+  over, on
   the laptop and on a phone that fetched nothing while the human read on
   the laptop; one that writes down another text than the friend wrote; one
   that marks a writing as failed without asking its holder. About what is
