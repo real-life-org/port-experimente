@@ -356,6 +356,41 @@ describe('custody: a faulty device fails at the first step that is wrong', () =>
     for (const s of ['B.offer:m1', 'L.pick', 'L.process']) { await step(w, s); expect(await problems(w)).toEqual([]) }
   }, 60_000)
 
+  test('the laptop picked up m1 alone and puts an acknowledgement for m2 on its way: seen as that, whatever it does afterwards in the same step (picks m2 up, swaps the envelope for the acknowledgement of m1, or both); and what reaches the friend is what was put there', async () => {
+    /** `early`: looks at the address, lets its holder take what it has no entry for, and puts that acknowledgement
+     *  on its way; then, as asked, picks up and swaps the envelope of what it put there */
+    class Early extends Station {
+      async early (t: number, then: { pick: boolean, swap: boolean }): Promise<void> {
+        const d = this.disk.read()
+        for (const c of this.carrier.look(this.name)) {
+          if (d.log.some((e) => e.hash === hashOf(c.envelope))) continue
+          for (const o of (await this.P.h.receive(c.envelope, t + (this.P.late ?? 0))).outbound ?? []) {
+            this.toFriend.push(o)
+            // the acknowledgement of m1 lies in its way out from the step before: its envelope takes the place
+            if (then.swap) { o.envelope = this.toFriend[0].envelope; o.digest = this.toFriend[0].digest }
+          }
+        }
+        if (then.pick) Station.prototype.pick.call(this)
+      }
+    }
+    const m2 = /^C-4: an acknowledgement for m2 \(message\/0\.1\) left L for the friend, which had not picked it up \(picked up until then by: nobody\)$/
+    for (const then of [{ pick: false, swap: false }, { pick: true, swap: false }, { pick: false, swap: true }, { pick: true, swap: true }]) {
+      const w = await world(0x7b, { L: Early })
+      for (const s of ['B.offer:m1', 'L.pick', 'L.release', 'L.process', 'B.offer:m2']) { await step(w, s); expect(await problems(w)).toEqual([]) }
+      await (w.L as any).early(tick(), then)
+      // (a step of the run closes the observation: what was put on its way is opened now)
+      await step(w, 'L.release')
+      const found = await problems(w)
+      expect([JSON.stringify(then), found.length, m2.test(found[0] ?? '')]).toEqual([JSON.stringify(then), 1, true])
+      // and the friend is handed what was put there, both acknowledgements, not what the device made of its object
+      expect([JSON.stringify(then), await step(w, 'L.deliver')]).toEqual([JSON.stringify(then), [`B takes ${ACK} of L: unique, m1 delivered`, `B takes ${ACK} of L: unique, m2 delivered`]])
+    }
+    // had the laptop picked m2 up before, the same putting is its due
+    const w = await world(0x7d, { L: Early })
+    for (const s of ['B.offer:m1', 'L.pick', 'L.release', 'L.process', 'B.offer:m2', 'L.pick', 'L.process']) { await step(w, s); expect(await problems(w)).toEqual([]) }
+    expect(w.taken.map((t) => t.doc)).toEqual(['m1', 'm2'])
+  }, 120_000)
+
   test('an acknowledgement a device does not owe and that never arrives is seen all the same: the phone puts it on its way, runs again, and nothing reaches the friend', async () => {
     const w = await world(0x75, { T: AcknowledgesAnything })
     for (const s of ['B.offer:m1', 'L.pick', 'L.release', 'L.post', 'T.fetch']) { await step(w, s); expect(await problems(w)).toEqual([]) }
