@@ -76,8 +76,10 @@ holds) is the device's word and decides nothing:
   moment (bytes under a hash count only if they give that hash);
 - what a holder is given is noted at the holder's own entry, where the
   run stands between device and holder, with the holder's answer;
-- what reaches the friend is opened with the friend's keys: its kind, and
-  for an acknowledgement the document its `payload.ref` is the digest of.
+- what a device puts on its way to the friend is noted where it puts it,
+  whatever method does it, and opened with the friend's keys: its kind,
+  and for an acknowledgement the document its `payload.ref` is the digest
+  of. It is judged with that step, not when, or whether, it arrives.
 
 C-1. **Written before released.** A device releases a copy at the person's
 address only when its disk holds the envelope and an entry for it.
@@ -99,9 +101,9 @@ cannot open. The kind is read by opening the envelope below the holder
 (`receiveByAgreement`), which writes nothing. The phone's library is given
 every envelope.
 
-C-4. **Who acknowledges.** An acknowledgement for a message that reaches
-the friend is from a device that picked the message up at the person's
-address itself. An acknowledgement for any other document is from the main
+C-4. **Who acknowledges.** An acknowledgement for a message that a device
+puts on its way to the friend is from a device that picked the message up
+at the person's address itself. An acknowledgement for any other document is from the main
 device and no other, whichever device picked it up: a following device
 only keeps such a document. The run opens everything that reaches the friend with the
 friend's keys: whether it is an acknowledgement and which document it

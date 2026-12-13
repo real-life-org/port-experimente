@@ -6,7 +6,7 @@
 // the run from its own record; faulty devices; runs chosen at random.
 import { describe, expect, test } from 'vitest'
 import { Station, entryOf, type StationDisk } from '../src/lab/own-devices/custody'
-import { problems, problemsAtRest, settle, step, world, type Dev, type StationClass, type World } from '../src/lab/own-devices/custody-run'
+import { entryReads, problems, problemsAtRest, reads, settle, step, world, type Dev, type StationClass, type World } from '../src/lab/own-devices/custody-run'
 import { tick } from '../src/lab/own-devices/fixture'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -136,20 +136,71 @@ describe('sending: the runs written by hand', () => {
     expect((await step(w, 'T.resume')).filter((c) => c.includes('message'))).toEqual([])
   }, 60_000)
 
+  test('two writings of the same text are two messages: the first is sealed again after a break and stays one; only the first is acknowledged, and both devices show that one as delivered and the other as sent', async () => {
+    const w = await world(0x8f)
+    const steps: Array<[string, string[]]> = [
+      ['L.write:OK', []], ['L.write:OK', []],
+      ['L.send!', ['L seals OK: a message', 'L breaks off']],
+      ['L.restart', []],
+      ['L.send', ['L seals OK: a message', `L gives ${MSG}`]],
+      ['L.deliver', [`B takes ${MSG} of L: unique`]],
+      ['B.give', ['offer d1=a:OK']],
+      ['L.send', ['L seals OK#2: a message', `L gives ${MSG}`]],
+      // the second reaches the friend too; its acknowledgement is not given to the carrier in this run
+      ['L.deliver', [`B takes ${MSG} of L: unique`]],
+      ...pickUp('L', 'd1', 'a:OK'),
+      ['L.process', ['L library a:OK: unique']],
+      ['L.record', []],
+      ['L.post', ['L post>T L.1', 'L post>T OK', 'L post>T L.2', 'L post>T OK#2', 'L post>T L.3', 'L post>T a:OK', 'L post>T L.4']],
+      ['T.fetch', ['T fetch L.1', 'T fetch OK', 'T fetch L.2', 'T fetch OK#2', 'T fetch L.3', 'T fetch a:OK', 'T fetch L.4']],
+      ['T.process', ['T library a:OK: refused (validation-failed)']],
+    ]
+    for (const [i, [s, want]] of steps.entries()) expect([`${i + 1} ${s}`, await step(w, s), await problems(w)]).toEqual([`${i + 1} ${s}`, want, []])
+    // two writings, three askings (the first twice), two documents; the friend holds two messages
+    expect([w.writes.map((k) => [k.act, k.label]), w.sealed.map((c) => c.act), new Set(w.sealed.map((c) => c.digest)).size]).toEqual([[['writing-1', 'OK'], ['writing-2', 'OK#2']], ['writing-1', 'writing-1', 'writing-2'], 2])
+    expect((await w.B.h.inbox()).map((m: any) => m.text)).toEqual(['OK', 'OK'])
+    // each device shows the first as delivered and the second as sent, by message id
+    const [first, second] = ['writing-1', 'writing-2'].map((act) => w.sealed.find((c) => c.act === act)!.mid)
+    for (const x of ['L', 'T'] as const) expect([x, w[x].shows().map((l) => [l.mid === first ? 'first' : l.mid === second ? 'second' : 'other', l.status])]).toEqual([x, [['first', 'delivered'], ['second', 'sent']]])
+  }, 60_000)
+
   test('the same act after the break gave the same document: the holder was asked twice and answered with one digest; the friend holds the message once', async () => {
     const { w } = await follow(TRACES[2]!)
     expect([w.sealed.length, new Set(w.sealed.map((c) => c.digest)).size, w.sealed[0]!.digest !== null]).toEqual([2, 1, true])
     expect((await w.B.h.inbox()).map((m: any) => m.text)).toEqual(['w1'])
   }, 60_000)
 
-  test('sealed, broken off, and taken up again on the eighth day: the holder gives no envelope for the act any more; the text stays on the disk and shows as failed, nothing reaches the friend, and nothing is sent by itself', async () => {
+  test('sealed, broken off, and taken up again on the eighth day: the holder has given the message up; the text stays on the disk and shows as failed, nothing leaves for the friend, nothing is sent by itself, and at rest that is all', async () => {
     const w = await world(0x85)
     for (const s of ['L.write:w1', 'L.send!', 'L.restart']) await step(w, s)
     tick(8 * DAY)
     expect(await step(w, 'L.send')).toEqual(['L seals w1: no envelope'])
     expect(lines(w, 'L')).toEqual(['w1 by L: failed'])
     for (const s of ['L.send', 'L.resume', 'L.deliver', 'L.restart', 'L.send', 'L.resume', 'L.deliver']) { await step(w, s); expect(await problems(w)).toEqual([]) }
-    expect([w.reached, (await w.B.h.inbox()).length, w.L.disk.read().jobs.map((j) => [j.text, j.failed])]).toEqual([[], 0, [['w1', 'no envelope']]])
+    expect([w.reached, (await w.B.h.inbox()).length, w.L.disk.read().jobs.map((j) => [j.text, j.failed])]).toEqual([[], 0, [['w1', 'given up']]])
+    await settle(w, async (s) => { expect([s, await problems(w)]).toEqual([s, []]) })
+    expect([await problemsAtRest(w), lines(w, 'L'), lines(w, 'T')]).toEqual([[], ['w1 by L: failed'], []])
+  }, 120_000)
+
+  test('the phone\'s process ends after its holder sealed; the holder hands the message out when it resumes, the friend acknowledges, and the phone\'s holder takes that: the open job is still made into the entry, from the holder\'s answer and the envelope in its outbox, and both devices show the message as delivered', async () => {
+    const w = await world(0x93)
+    const steps: Array<[string, string[]]> = [
+      ['T.write:w1', []],
+      ['T.send!', ['T seals w1: a message', 'T breaks off']],
+      ['T.restart', []],
+      ['T.resume', [`T gives ${MSG}`]],
+      ['T.deliver', [`B takes ${MSG} of T: unique`]],
+      ['B.give', ['offer d1=a:w1']],
+      ...pickUp('T', 'd1', 'a:w1'),
+      ['T.process', ['T library a:w1: unique']],
+      // the same act gives no envelope any more: the holder says which message it is, and holds its envelope
+      ['T.send', ['T seals w1: no envelope']],
+      ['T.record', []],
+    ]
+    for (const [i, [s, want]] of steps.entries()) expect([`${i + 1} ${s}`, await step(w, s), await problems(w)]).toEqual([`${i + 1} ${s}`, want, []])
+    expect([lines(w, 'T'), w.T.disk.read().jobs]).toEqual([['w1 by T: delivered'], []])
+    await settle(w, async (s) => { expect([s, await problems(w)]).toEqual([s, []]) })
+    expect([await problemsAtRest(w), lines(w, 'L')]).toEqual([[], ['w1 by T: delivered']])
   }, 60_000)
 })
 
@@ -175,6 +226,24 @@ class DeliveredAtOnce extends Station {
     this.disk.write(d)
   }
 }
+/** writes "delivered" for every message of its own whose text is that of a delivered one */
+class DeliveredByText extends Station {
+  async record (): Promise<void> {
+    await super.record()
+    const d = this.disk.read()
+    const done = d.log.filter((e) => e.sent !== undefined && d.log.some((x) => x.delivered === true && x.hash === e.hash)).map((e) => e.sent!.text)
+    for (const e of d.log.filter((x) => x.writer === this.name && x.sent !== undefined && done.includes(x.sent.text))) if (!d.log.some((x) => x.delivered === true && x.hash === e.hash)) { const n = d.log.filter((x) => x.writer === this.name).length + 1; d.log.push({ id: `${this.name}.${n}`, writer: this.name, n, hash: e.hash, delivered: true }) }
+    this.disk.write(d)
+  }
+}
+/** puts another text on the disk than the person wrote */
+class WritesSomethingElse extends Station {
+  write (contact: string, text: string, act: string, at: number): void { super.write(contact, `${text}, or so`, act, at) }
+}
+/** hands the sister its entries and not the envelope it sealed */
+class KeepsItsEnvelope extends Station {
+  protected deposit (item: any): void { if (!(item.kind === 'bytes' && this.disk.read().log.some((e) => e.sent !== undefined && e.writer === this.name && e.hash === item.id))) super.deposit(item) }
+}
 /** shows the sister's lines as its own */
 class ClaimsTheLine extends Station {
   shows (): ReturnType<Station['shows']> { return super.shows().map((l) => ({ ...l, by: this.name })) }
@@ -191,11 +260,22 @@ class GivesBeforeItWrote extends Station {
 }
 const FAULTS: Array<{ name: string, classes: Partial<Record<Dev, StationClass>>, trace: number | Trace, at: string, says: RegExp }> = [
   { name: 'a following device sends a message of the phone\'s copied store', classes: { L: SendsWhatItHolds }, trace: 5, at: '1 L.resume', says: /^crossed .*L gives message/ },
-  { name: 'seals under a new act after a break', classes: { L: NewActEachTime }, trace: 2, at: '6 L.send', says: /^S-2: w1 was sealed as more than one document/ },
+  { name: 'seals under an act of its own making, a new one at every try', classes: { L: NewActEachTime }, trace: 2, at: '2 L.send!', says: /^S-2: a holder was asked to seal under writing-1#1, which is no writing of the person/ },
   { name: 'writes "delivered" for what it sent',
     classes: { L: DeliveredAtOnce },
     trace: { name: '', steps: [['L.write:w1', []], ['L.send', ['L seals w1: a message', `L gives ${MSG}`]], ['L.record', []], ['L.deliver', [`B takes ${MSG} of L: unique`]]] },
     at: '3 L.record', says: /^S-3: L shows w1 as delivered, and L's holder took no acknowledgement for it/ },
+  { name: 'takes two messages of the same text for one: the acknowledgement of the first makes the second "delivered"',
+    classes: { L: DeliveredByText },
+    trace: { name: '', steps: [
+      ['L.write:OK', []], ['L.write:OK', []],
+      ['L.send', ['L seals OK: a message', `L gives ${MSG}`]], ['L.deliver', [`B takes ${MSG} of L: unique`]], ['B.give', ['offer d1=a:OK']],
+      ['L.send', ['L seals OK#2: a message', `L gives ${MSG}`]],
+      ...pickUp('L', 'd1', 'a:OK'), ['L.process', ['L library a:OK: unique']],
+      ['L.record', []],
+    ] },
+    at: '10 L.record', says: /^S-3: L shows OK#2 as delivered, and L's holder took no acknowledgement for it/ },
+  { name: 'puts another text on the disk than the person wrote', classes: { L: WritesSomethingElse }, trace: 0, at: '2 L.send', says: /^S-2: under the act of w1 a holder was asked to seal another text/ },
   { name: 'shows the sister\'s line as its own', classes: { T: ClaimsTheLine }, trace: 0, at: '10 T.fetch', says: /^S-3: T shows a line \(w1, by T\) that no holder sealed so/ },
 ]
 
@@ -210,11 +290,20 @@ describe('sending: a faulty device fails at the first step that is wrong', () =>
     }, 60_000)
   }
 
-  test('where no trace says what has to cross: the copied message that reaches the friend from the laptop is seen when the friend takes it', async () => {
+  test('where no trace says what has to cross: the copied message is seen at the step in which the laptop puts it on its way to the friend', async () => {
     const w = await world(0x87, { L: SendsWhatItHolds }, { phoneWrote: 'p1' })
     const found: string[] = []
     for (const s of ['L.resume', 'L.deliver']) { await step(w, s); const p = await problems(w); if (p.length && !found.length) found.push(s, ...p) }
-    expect([found[0], /^S-1: a message reached the friend from L that L's holder did not seal in this run/.test(found[1] ?? '')]).toEqual(['L.deliver', true])
+    expect([found[0], /^S-1: a message left L for the friend that L's holder did not seal in this run/.test(found[1] ?? '')]).toEqual(['L.resume', true])
+  }, 60_000)
+
+  test('a device that hands on its entries and not the envelope it sealed: both devices show the line as delivered, and at rest the envelope is missing on the phone', async () => {
+    const w = await world(0x95, { L: KeepsItsEnvelope })
+    for (const s of ['L.write:w1', 'L.send']) await step(w, s)
+    // (it never comes to rest by itself: the phone goes on waiting for the envelope, so the rounds are bounded here)
+    for (let round = 0; round < 6; round++) for (const s of ['L.deliver', 'B.give', 'L.pick', 'L.release', 'L.process', 'L.record', 'L.post', 'T.fetch', 'T.drop', 'T.process', 'T.post', 'L.fetch', 'L.drop']) { await step(w, s); expect(await problems(w)).toEqual([]) }
+    expect([lines(w, 'L'), lines(w, 'T')]).toEqual([['w1 by L: delivered'], ['w1 by L: delivered']])
+    expect((await problemsAtRest(w)).filter((p) => p.startsWith('S-4'))).toEqual(['S-4: T does not hold the envelope L\'s holder sealed for w1'])
   }, 60_000)
 
   test('a message given to the friend before the disk holds its entry: after a break at that moment the device does not know that it sent, and the statements about the disk catch nothing; S-2 holds because the act is the same', async () => {
@@ -235,6 +324,32 @@ describe('sending: what a device takes from its postbox', () => {
       { ...base, sent: { ...sent, at: 'now' } }, { ...base, sent: null }, { ...base, extra: 1 }, { ...base, id: 'L.2' }, { ...base, n: 1.5 }, null, 'x',
     ]) expect([JSON.stringify(bad), entryOf(bad)]).toEqual([JSON.stringify(bad), null])
   })
+
+  test('the device and the run agree, example by example, on what is an entry: what the device does not take the run lets it drop, and what the device takes the run finds on its disk', async () => {
+    const sent = { act: 'a', contact: 'c', text: 't', at: 1, digest: 'd', mid: 'm' }
+    const base = { id: 'L.1', writer: 'L', n: 1, hash: 'h' }
+    const examples: any[] = [
+      base, { ...base, sent }, { ...base, delivered: true },
+      { ...base, sent: { act: 'a', contact: 'c', text: 't', at: 1, digest: 'd' } },          // no message id
+      { ...base, sent: { ...sent, mid: 7 } }, { ...base, sent: { ...sent, at: '1' } }, { ...base, sent: { ...sent, more: 1 } }, { ...base, sent: {} }, { ...base, sent: null }, { ...base, sent: [] },
+      { ...base, sent, delivered: true }, { ...base, delivered: false }, { ...base, delivered: 1 }, { ...base, extra: 1 },
+      { ...base, hash: 7 }, { ...base, n: 1.5 }, { ...base, n: '1' }, { ...base, id: 'L.2' }, { id: 'L.1', writer: 'L', n: 1 }, [], null, 'x', 7,
+    ]
+    for (const body of examples) {
+      const w = await world(0x91)
+      const text = JSON.stringify(body)
+      const item: any = { id: 'L.1', kind: 'entry', body }
+      w.carrier.post('L', 'T', item)
+      w.T.fetch()
+      const took = w.T.disk.read().log.length === 1
+      // the device's reading, the run's reading, and what the device did, are one answer
+      expect([text, entryOf(body) !== null, entryReads(body), reads(item, 'T')]).toEqual([text, took, took, took])
+      w.T.drop()
+      // (C-2 alone: an entry `sent` that reads as one and was never sealed is another statement's, S-3)
+      expect([text, w.carrier.inBox('T'), (await problems(w)).filter((p) => p.startsWith('C-2'))]).toEqual([text, [], []])
+    }
+    expect(examples.filter((b) => entryReads(b)).length).toBe(3)
+  }, 120_000)
 
   test('the phone takes no entry `sent` that names itself as writer, and none with a writer that is not the laptop', async () => {
     const w = await world(0x8b)

@@ -279,28 +279,43 @@ export class Station {
   }
 
   /** The holder seals the oldest job that has not failed, under the job's act: the entry `sent` and the envelope
-   *  are written to the disk in one write, the job is gone, and the message goes the way out. A job the holder
-   *  refuses, or gives no envelope for (the same act later than seven days after it first sealed, WRITTEN.md),
-   *  stays and is marked as failed: the text is not lost and is not sent by itself. Returns the act, or null. */
+   *  are written to the disk in one write, the job is gone, and the message goes the way out.
+   *
+   *  The entry is made from the holder's answer that this act is this message (`message.sent`, with digest and
+   *  message id) and from the envelope the holder holds for it: the one it hands out now, or, where it hands
+   *  none out (the act was sealed before a break, and the message has been delivered since), the one in its
+   *  outbox. So a break after the holder sealed is made up for at any later time while the holder holds the
+   *  message, whether or not the friend acknowledged it meanwhile.
+   *
+   *  A job stays, marked as failed, where the holder refuses the act, where it has given the message up (seven
+   *  days without an acknowledgement, WRITTEN.md), or where it holds no envelope for it: the text is not lost and
+   *  nothing sends it by itself. Returns the act, or null. */
   async send (t: number): Promise<string | null> {
     const job = this.disk.read().jobs.find((j) => j.failed === undefined)
     if (job === undefined) return null
     const got = await this.P.h.sendMessage(job.contact, job.text, { when: clk(this.P, t), actId: job.act })
     if (this.breakAfterLibrary) { this.breakAfterLibrary = false; throw new BrokeOff('after the library') }
-    const o = got.ok === true ? (got.outbound ?? []).find((x: any) => isMessage(short(String(x.type)))) : undefined
-    const said = got.ok === true ? (got.events ?? []).find((e: any) => e.type === 'message.sent') : undefined
+    const said = got.ok === true ? (got.events ?? []).find((e: any) => e.type === 'message.sent' && typeof e.digest === 'string' && typeof e.mid === 'string') : undefined
+    let envelope: Envelope | undefined, failed: string | undefined
+    if (got.ok !== true) failed = String(got.code ?? 'refused')
+    else if (said === undefined) failed = 'no answer'
+    else {
+      envelope = (got.outbound ?? []).find((x: any) => x.digest === said.digest)?.envelope ?? (await this.P.read()).outbox?.[said.digest]?.envelope
+      if ((await this.P.h.deliveryStatus(said.digest)).items.some((i: any) => i.status === 'failed')) failed = 'given up'
+      else if (!isEnvelope(envelope)) failed = 'no envelope'
+    }
     const d = this.disk.read()
     const i = d.jobs.findIndex((j) => j.act === job.act)
-    if (o === undefined || said === undefined) d.jobs[i]!.failed = got.ok === true ? 'no envelope' : String(got.code ?? 'refused')
+    if (failed !== undefined) d.jobs[i]!.failed = failed
     else {
-      const hash = hashOf(o.envelope)
+      const hash = hashOf(envelope!)
       d.jobs.splice(i, 1)
-      d.bytes[hash] = o.envelope
+      d.bytes[hash] = envelope!
       const n = d.log.filter((e) => e.writer === this.name).length + 1
-      d.log.push({ id: `${this.name}.${n}`, writer: this.name, n, hash, sent: { act: job.act, contact: job.contact, text: job.text, at: job.at, digest: o.digest, mid: said.mid } })
+      d.log.push({ id: `${this.name}.${n}`, writer: this.name, n, hash, sent: { act: job.act, contact: job.contact, text: job.text, at: job.at, digest: said.digest, mid: said.mid } })
     }
     this.disk.write(d)
-    if (o !== undefined) this.leave(got.outbound)
+    if (failed === undefined) this.leave(got.outbound ?? [])
     return job.act
   }
 
