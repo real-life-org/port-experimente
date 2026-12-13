@@ -6,7 +6,7 @@
 // while the phone is off, the friend answers, the laptop picks the answer
 // up and runs again, the phone catches up.
 import { describe, expect, test } from 'vitest'
-import { Station, entryOf } from '../src/lab/own-devices/custody'
+import { READ_MAX, Station, entryOf, hashOf, type Envelope } from '../src/lab/own-devices/custody'
 import { entryReads, problems, problemsAtRest, reads, settle, step, world, type Dev, type StationClass, type World } from '../src/lab/own-devices/custody-run'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -45,9 +45,11 @@ const WHOLE: Steps = [
   ['L.take', ['L takes over m1']],
   ['L.record', []],
   ['L.read', []],
+  // (and ends and runs again once more, after the human read)
+  ['L.restart', []],
   ['L.resume', [`L gives ${ACK} for m1`]],
   ['L.deliver', [`B takes ${ACK} of L: unique, m1 delivered`]],
-  // 4. the phone comes later
+  // 4. the phone, which took no step until here, comes later
   ['L.post', ['L post>T L.1', 'L post>T w1', 'L post>T L.2', 'L post>T a:w1', 'L post>T L.3', 'L post>T m1', 'L post>T L.4', 'L post>T L.5', 'L post>T L.6']],
   ['T.fetch', ['T fetch L.1', 'T fetch w1', 'T fetch L.2', 'T fetch a:w1', 'T fetch L.3', 'T fetch m1', 'T fetch L.4', 'T fetch L.5', 'T fetch L.6']],
   ['T.process', ['T library a:w1: refused (validation-failed)']],
@@ -58,7 +60,7 @@ const WHOLE: Steps = [
 ]
 
 describe('conversation: the whole exchange', () => {
-  test('the laptop writes while the phone is off; the friend answers; the laptop picks the answer up, runs again, and the human reads there; the phone comes later and shows the laptop\'s message once, delivered, and the answer once, read; nothing was sent or acknowledged twice', async () => {
+  test('the laptop writes while the phone takes no step; the friend answers; the laptop picks the answer up, runs again, the human reads there, and it runs again; the phone comes later and shows the laptop\'s message once, delivered, and the answer once, read; one message left the laptop, and the acknowledgement of the answer left the laptop alone (twice: the first was lost with the process, the second reached the friend)', async () => {
     const { w, wrong } = await follow(WHOLE)
     expect(wrong).toBeNull()
     // 4. what the phone shows is what the laptop shows
@@ -80,7 +82,7 @@ describe('conversation: the whole exchange', () => {
     expect(await upTo(11, 9)).toEqual([['out w1 sent', 'in m1 unread'], []])                   // taken over, after the restart
     expect(await upTo(12, 11)).toEqual([['out w1 delivered', 'in m1 unread'], []])
     expect(await upTo(13, 12)).toEqual([['out w1 delivered', 'in m1 read'], []])
-    expect(await upTo(17, 13)).toEqual([['out w1 delivered', 'in m1 read'], ['out w1 delivered', 'in m1 read']])   // the phone shows both from the laptop's entries, before its own holder took anything
+    expect(await upTo(18, 13)).toEqual([['out w1 delivered', 'in m1 read'], ['out w1 delivered', 'in m1 read']])   // the phone shows both from the laptop's entries, before its own holder took anything
   }, 60_000)
 })
 
@@ -145,9 +147,9 @@ describe('conversation: runs written by hand', () => {
         ['L.post', ['L post>T L.1', 'L post>T m1', 'L post>T L.2']],
         ['T.fetch', ['T fetch L.1', 'T fetch m1', 'T fetch L.2']],
         ['T.read', []],
-        // (the entry `read` names the message's envelope, and the laptop has not said yet that it holds it)
-        ['T.post', ['T post>L have:T', 'T post>L T.1', 'T post>L m1']],
-        ['L.fetch', ['L fetch have:T', 'L fetch T.1', 'L fetch m1']],
+        // (an entry `read` brings no envelope with it)
+        ['T.post', ['T post>L have:T', 'T post>L T.1']],
+        ['L.fetch', ['L fetch have:T', 'L fetch T.1']],
       ],
       shows: [['in m1 read'], ['in m1 read']] },
   ]
@@ -166,11 +168,18 @@ describe('conversation: runs written by hand', () => {
     expect([w.L.disk.read().log.filter((e) => e.got !== undefined).length, (await w.L.P.h.inbox()).length]).toEqual([1, 0])
   }, 60_000)
 
-  test('where both wrote an entry `got`, both show the line at the same time of the two: the earlier, then the writer\'s name', async () => {
+  test('where both wrote an entry `got`, both show the line at the earlier of the two times; at the same time, the entry of the writer whose name comes first counts', async () => {
     const { w } = await follow(RUNS[2]!.steps)
-    const got = (x: Dev): any[] => w[x].disk.read().log.filter((e) => e.got !== undefined).map((e) => [e.writer, e.got!.at]).sort()
-    expect([got('T').length, JSON.stringify(got('T')) === JSON.stringify(got('L'))]).toEqual([2, true])
-    expect(w.T.talks().map((l) => l.at)).toEqual(w.L.talks().map((l) => l.at))
+    const got = (x: Dev): Array<[string, number]> => w[x].disk.read().log.filter((e) => e.got !== undefined).map((e): [string, number] => [e.writer, e.got!.at])
+    expect([got('T').length, got('L').length]).toEqual([2, 2])
+    const earlier = Math.min(...got('T').map(([, at]) => at))
+    expect([w.T.talks().map((l) => l.at), w.L.talks().map((l) => l.at)]).toEqual([[earlier], [earlier]])
+    // the tie, on a disk made for it: two entries for one message at one time, with different texts
+    const tie = await world(0xb7)
+    const d = tie.L.disk.read()
+    d.log.push({ id: 'T.1', writer: 'T', n: 1, hash: 'h', got: { mid: 'm', digest: 'd', contact: 'c', text: 'of T', at: 5 } }, { id: 'L.1', writer: 'L', n: 1, hash: 'h', got: { mid: 'm', digest: 'd', contact: 'c', text: 'of L', at: 5 } })
+    tie.L.disk.write(d)
+    expect(tie.L.talks().map((l) => [l.text, l.at])).toEqual([['of L', 5]])
   }, 60_000)
 })
 
@@ -184,7 +193,7 @@ class TakesOutFirst extends Station {
 }
 /** counts as read whatever it takes over */
 class ReadsWhatItTakes extends Station {
-  async takeOver (t: number): Promise<void> { await super.takeOver(t); this.read() }
+  async takeOver (t: number): Promise<void> { await super.takeOver(t); this.read(this.talks().filter((l) => l.mid !== null).map((l) => l.mid!)) }
 }
 /** takes what the human read for a place: every line before the last one read is read */
 class ReadByPlace extends Station {
@@ -232,39 +241,144 @@ describe('conversation: a faulty device fails at the first step that is wrong', 
     }, 60_000)
   }
 
-  test('a phone that counts only what was read on itself: nothing is wrong step by step, and at rest the two devices show different conversations', async () => {
-    const { w, wrong } = await follow([...one, ['L.read', []]], { T: OwnReadsOnly })
-    expect(wrong).toBeNull()
-    await settle(w, async (s) => { expect([s, await problems(w)]).toEqual([s, []]) })
-    expect((await problemsAtRest(w)).filter((p) => p.startsWith('T-3')).length).toBe(1)
-    expect([talk(w, 'L'), talk(w, 'T')]).toEqual([['in m1 read'], ['in m1 unread']])
+  test('a phone that counts only what was read on itself fails at the step in which it fetched the laptop\'s entry `read`; so does one that shows the line read, runs again, and shows it unread', async () => {
+    const steps: Steps = [...one, ['L.read', []], ['L.post', ['L post>T L.1', 'L post>T m1', 'L post>T L.2', 'L post>T L.3']], ['T.fetch', ['T fetch L.1', 'T fetch m1', 'T fetch L.2', 'T fetch L.3']]]
+    expect((await follow(steps)).wrong).toBeNull()
+    const { wrong } = await follow(steps, { T: OwnReadsOnly })
+    expect([wrong?.at, wrong?.what]).toEqual(['8 T.fetch', ['T-2: T shows m1 as unread, and it fetched the sister\'s entry that the human read it']])
+    /** keeps what the sister read in memory: after it ran again it is unread until the next fetching */
+    class ForgetsHerReads extends Station {
+      static mem = new WeakMap<object, Set<string>>()
+      fetch (): void { super.fetch(); ForgetsHerReads.mem.set(this, new Set(this.disk.read().log.filter((e) => e.writer === this.sister.name).flatMap((e) => e.read?.mids ?? []))) }
+      talks (): ReturnType<Station['talks']> {
+        const hers = ForgetsHerReads.mem.get(this) ?? new Set<string>(), mine = new Set(this.disk.read().log.filter((e) => e.writer === this.name).flatMap((e) => e.read?.mids ?? []))
+        return super.talks().map((l) => (l.dir === 'in' ? { ...l, unread: !mine.has(l.mid!) && !hers.has(l.mid!) } : l))
+      }
+    }
+    const again = await follow([...steps, ['T.restart', []]], { T: ForgetsHerReads })
+    expect([again.wrong?.at, again.wrong?.what]).toEqual(['9 T.restart', ['T-2: T shows m1 as unread, and it fetched the sister\'s entry that the human read it']])
+  }, 60_000)
+
+  test('two devices that are wrong in the same way do not make each other right: both hide what the person wrote and turn the friend\'s lines round', async () => {
+    class SameWrongView extends Station {
+      talks (): ReturnType<Station['talks']> { return super.talks().filter((l) => l.dir === 'in').reverse() }
+    }
+    const w = await world(0xa7, { T: SameWrongView, L: SameWrongView })
+    const found: string[][] = []
+    for (const s of ['L.write:w1', 'L.send', 'B.offer:m1~OK', 'B.offer:m2~OK', 'L.pick', 'L.process', 'L.process', 'L.take']) { await step(w, s); found.push(await problems(w)) }
+    // from the first step on the person's line is missing; once two lines of the friend's stand there, the order is wrong too
+    expect(found[0]).toEqual(['T-5: the person\'s lines in L\'s conversation are not the lines L shows of what the person wrote'])
+    expect(found[7]!.some((p) => p === 'T-5: L shows the conversation out of order')).toBe(true)
+  }, 60_000)
+
+  test('a device that swaps, while its holder empties the inbox, which entry belongs to which of two messages that say the same, and puts it back afterwards', async () => {
+    class SwapsWhileTaking extends Station {
+      async takeOver (t: number): Promise<void> {
+        const h = this.P.h
+        const swap = (): void => { const d = this.disk.read(); const g = d.log.filter((e) => e.got !== undefined); if (g.length === 2) { [g[0]!.got!.digest, g[1]!.got!.digest] = [g[1]!.got!.digest, g[0]!.got!.digest]; this.disk.write(d) } }
+        this.P = { ...this.P, h: new Proxy({}, { get: (_o, name) => (name === 'takeMessages' ? async (ids: string[], opts: any) => { swap(); const r = await h.takeMessages(ids, opts); swap(); return r } : typeof h[name] === 'function' ? h[name].bind(h) : h[name]) }) }
+        await super.takeOver(t)
+        this.P = { ...this.P, h }
+      }
+    }
+    const steps = ['B.offer:m1~OK', 'B.offer:m2~OK', 'L.pick', 'L.process', 'L.process', 'L.take']
+    const w = await world(0xa9, { L: SwapsWhileTaking })
+    let last: string[] = []
+    for (const s of steps) { await step(w, s); last = await problems(w) }
+    expect(last.filter((p) => p.startsWith('T-4')).sort()).toEqual(['T-4: L has its holder take m1 out of the inbox, and its disk does not carry it', 'T-4: L has its holder take m2 out of the inbox, and its disk does not carry it'])
+    // and afterwards the disk looks right again
+    expect(w.L.talks().map((l) => [l.text, [...w.docs.values()].find((d) => d.mid === l.mid)?.name])).toEqual([['OK', 'm1'], ['OK', 'm2']])
   }, 60_000)
 })
 
 describe('conversation: what a device takes from its postbox', () => {
-  test('the device and the run agree, example by example, on an entry `got` and an entry `read`', async () => {
+  test('an entry `got` and an entry `read`, example by example: what is expected of each, what the device\'s reading says, what the run\'s own reading says, and what the device does with it', async () => {
     const got = { mid: 'm', digest: 'd', contact: 'c', text: 't', at: 1 }
     const base = { id: 'L.1', writer: 'L', n: 1, hash: 'h' }
-    const examples: any[] = [
-      { ...base, got }, { ...base, read: { mids: ['m'] } }, { ...base, read: { mids: ['m', 'n'] } },
-      { ...base, got: { mid: 'm', digest: 'd', contact: 'c', text: 't' } }, { ...base, got: { ...got, at: '1' } }, { ...base, got: { ...got, more: 1 } }, { ...base, got: { ...got, text: 7 } }, { ...base, got: null }, { ...base, got: [] },
-      { ...base, read: { mids: [] } }, { ...base, read: { mids: [7] } }, { ...base, read: { mids: 'm' } }, { ...base, read: { mids: ['m'], at: 1 } }, { ...base, read: {} }, { ...base, read: null },
-      { ...base, got, read: { mids: ['m'] } }, { ...base, got, delivered: true }, { ...base, read: { mids: ['m'] }, sent: { act: 'a', contact: 'c', text: 't', at: 1, digest: 'd', mid: 'm' } },
-      { ...base, read: { mids: Array.from({ length: 1001 }, (_, i) => `m${i}`) } },
+    const examples: Array<[body: any, taken: boolean]> = [
+      [{ ...base, got }, true], [{ ...base, hash: '', read: { mids: ['m'] } }, true], [{ ...base, read: { mids: ['m', 'n'] } }, true],
+      [{ ...base, read: { mids: Array.from({ length: READ_MAX }, (_, i) => `m${i}`) } }, true],
+      [{ ...base, read: { mids: Array.from({ length: READ_MAX + 1 }, (_, i) => `m${i}`) } }, false],
+      [{ ...base, got: { mid: 'm', digest: 'd', contact: 'c', text: 't' } }, false], [{ ...base, got: { ...got, at: '1' } }, false], [{ ...base, got: { ...got, more: 1 } }, false], [{ ...base, got: { ...got, text: 7 } }, false], [{ ...base, got: null }, false], [{ ...base, got: [] }, false],
+      [{ ...base, read: { mids: [] } }, false], [{ ...base, read: { mids: [7] } }, false], [{ ...base, read: { mids: 'm' } }, false], [{ ...base, read: { mids: ['m'], at: 1 } }, false], [{ ...base, read: {} }, false], [{ ...base, read: null }, false],
+      [{ ...base, got, read: { mids: ['m'] } }, false], [{ ...base, got, delivered: true }, false], [{ ...base, read: { mids: ['m'] }, sent: { act: 'a', contact: 'c', text: 't', at: 1, digest: 'd', mid: 'm' } }, false],
     ]
-    for (const body of examples) {
+    for (const [body, expected] of examples) {
       const w = await world(0xa5)
-      const text = JSON.stringify(body).slice(0, 200)
+      const text = JSON.stringify(body).slice(0, 160)
       const item: any = { id: 'L.1', kind: 'entry', body }
       w.carrier.post('L', 'T', item)
       w.T.fetch()
       const took = w.T.disk.read().log.length === 1
-      expect([text, entryOf(body) !== null, entryReads(body), reads(item, 'T')]).toEqual([text, took, took, took])
+      expect([text, entryOf(body) !== null, entryReads(body), reads(item, 'T'), took]).toEqual([text, expected, expected, expected, expected])
       w.T.drop()
       expect([text, w.carrier.inBox('T'), (await problems(w)).filter((p) => p.startsWith('C-2'))]).toEqual([text, [], []])
     }
-    expect(examples.filter((b) => entryReads(b)).length).toBe(3)
   }, 120_000)
+
+  test('the human reads more lines than one entry may name: the device writes as many entries as that takes, each one the sister takes, and all the lines are read', async () => {
+    const w = await world(0xab)
+    const d = w.L.disk.read()
+    const mids = Array.from({ length: 2 * READ_MAX + 1 }, (_, i) => `mid-${String(i).padStart(5, '0')}`)
+    for (const [i, mid] of mids.entries()) d.log.push({ id: `T.${i + 1}`, writer: 'T', n: i + 1, hash: 'h', got: { mid, digest: `d${i}`, contact: w.contactOfB, text: 't', at: i } })
+    w.L.disk.write(d)
+    w.L.read(mids)
+    const written = w.L.disk.read().log.filter((e) => e.read !== undefined)
+    expect([written.map((e) => e.read!.mids.length), written.every((e) => entryOf(e) !== null && entryReads(e)), w.L.talks().filter((l) => l.unread).length]).toEqual([[READ_MAX, READ_MAX, 1], true, 0])
+    // and a second look writes nothing more
+    w.L.read(mids)
+    expect(w.L.disk.read().log.filter((e) => e.read !== undefined).length).toBe(3)
+  }, 60_000)
+})
+
+describe('conversation: after a loss in a postbox', () => {
+  test('the phone\'s postbox loses the laptop\'s entry `picked`; the phone holds the envelope and the laptop\'s entry `got`, and is then handed the copy at the address: it picked the message up, and its acknowledgement is its due', async () => {
+    const w = await world(0xad)
+    for (const s of ['B.offer:m1', 'L.pick', 'L.process', 'L.take', 'L.post', 'lose:T:L.1', 'T.fetch', 'T.pick', 'T.process', 'T.deliver']) { await step(w, s); expect([s, await problems(w)]).toEqual([s, []]) }
+    expect([w.picked.map((p) => p.dev), w.taken.map((t) => [t.from, t.doc])]).toEqual([['L', 'T'], [['L', 'm1'], ['T', 'm1']]])
+    await settle(w, async (s) => { expect([s, await problems(w)]).toEqual([s, []]) })
+    expect(await problemsAtRest(w)).toEqual([])
+  }, 60_000)
+
+  test('the phone\'s postbox loses the envelope; the phone shows the friend\'s line from the laptop\'s entry, the human reads it there, and the phone deposits its entry `read` and no envelope: it has none', async () => {
+    const w = await world(0xaf)
+    for (const s of ['B.offer:m1', 'L.pick', 'L.release', 'L.process', 'L.take', 'L.post', 'lose:T:m1', 'T.fetch', 'T.read']) { await step(w, s); expect([s, await problems(w)]).toEqual([s, []]) }
+    expect([talk(w, 'T'), Object.keys(w.T.disk.read().bytes)]).toEqual([['in m1 read'], []])
+    expect(await step(w, 'T.post')).toEqual(['T post>L have:T', 'T post>L T.1'])
+    expect(await problems(w)).toEqual([])
+    await settle(w, async (s) => { expect([s, await problems(w)]).toEqual([s, []]) })
+    expect([await problemsAtRest(w), talk(w, 'L')]).toEqual([[], ['in m1 read']])
+  }, 60_000)
+
+  test('a device that deposits as an envelope something that is none is seen at that step', async () => {
+    class EmptyEnvelope extends Station {
+      post (): void { super.post(); this.carrier.post(this.name, this.sister.name, { id: hashOf({ rkid: 'r', epk: 'e', nonce: 'n', ciphertext: 'c' } as Envelope), kind: 'bytes' } as any) }
+    }
+    const w = await world(0xb1, { T: EmptyEnvelope })
+    await step(w, 'T.post')
+    expect(await problems(w)).toEqual(['C-2: T deposited as an envelope something that is none, or under another name'])
+  }, 60_000)
+})
+
+describe('conversation: what the friend gave to the carrier', () => {
+  test('a message the friend wrote and its holder hands out by itself is offered like any other: a device that hides the friend\'s lines is told that it does not show it', async () => {
+    class HidesTheFriend extends Station {
+      talks (): ReturnType<Station['talks']> { return super.talks().filter((l) => l.dir !== 'in') }
+    }
+    const w = await world(0xb3, { T: HidesTheFriend, L: HidesTheFriend })
+    await step(w, 'B.write:m1')
+    expect(await step(w, 'B.resume')).toEqual(['offer d1=m1'])
+    expect(w.docs.get('m1')!.offered).toBe(true)
+    const found: string[] = []
+    for (const s of ['T.pick', 'T.release', 'T.process', 'T.take']) { await step(w, s); found.push(...await problems(w)) }
+    expect(found).toEqual(['T-1: T does not show m1, which it was handed'])
+  }, 60_000)
+
+  test('a name stands for one message: a second writing under it is refused by the run', async () => {
+    const w = await world(0xb5)
+    await step(w, 'B.write:m1')
+    await expect(step(w, 'B.write:m1')).rejects.toThrow('m1 is written already')
+  }, 60_000)
 })
 
 describe('conversation: runs chosen at random', () => {

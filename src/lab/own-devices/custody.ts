@@ -28,18 +28,20 @@ export type Sent = { act: string, contact: string, text: string, at: number, dig
  *  contact, the text, and the time the holder shows it at. */
 export type Got = { mid: string, digest: string, contact: string, text: string, at: number }
 /** What the human read on a device: the message ids of the friend's lines that stood there unread. (Not a place
- *  in the conversation: a message that arrives later and sorts before such a place was never seen.) */
+ *  in the conversation: a message that arrives later and sorts before such a place was never seen.) At most
+ *  `READ_MAX` in one entry; what the human read beyond that goes into further entries. */
 export type Read = { mids: string[] }
+export const READ_MAX = 500
 /** An entry of the log of the person's devices, five kinds:
  *  - `picked` (neither `sent` nor `delivered`): its writer picked the envelope `hash` up at the person's address.
  *    Nothing is said of what a library made of it.
  *  - `sent`: the person wrote this on the writer; `hash` names the envelope the writer's holder sealed for the friend.
  *  - `delivered`: the writer's holder took the friend's acknowledgement for the message whose envelope is `hash`.
  *  - `got`: the writer's holder took the friend's message whose envelope is `hash`; the entry carries what it says.
- *  - `read`: the human read, on the writer, the friend's lines of these message ids (`hash`: the envelope of the first). */
+ *  - `read`: the human read, on the writer, the friend's lines of these message ids (`hash` is empty: it names no envelope). */
 export type Entry = { id: string, writer: string, n: number, hash: string, sent?: Sent, delivered?: true, got?: Got, read?: Read }
 const isGot = (x: any): x is Got => x !== null && typeof x === 'object' && ['mid', 'digest', 'contact', 'text'].every((k) => typeof x[k] === 'string') && Number.isFinite(x.at) && Object.keys(x).length === 5
-const isRead = (x: any): x is Read => x !== null && typeof x === 'object' && Array.isArray(x.mids) && x.mids.length > 0 && x.mids.length <= 1000 && x.mids.every((m: unknown) => typeof m === 'string') && Object.keys(x).length === 1
+const isRead = (x: any): x is Read => x !== null && typeof x === 'object' && Array.isArray(x.mids) && x.mids.length > 0 && x.mids.length <= READ_MAX && x.mids.every((m: unknown) => typeof m === 'string') && Object.keys(x).length === 1
 const isSent = (x: any): x is Sent => x !== null && typeof x === 'object' && ['act', 'contact', 'text', 'digest', 'mid'].every((k) => typeof x[k] === 'string') && Number.isFinite(x.at) && Object.keys(x).length === 6
 /** An entry as it may be taken from outside: of a known kind, with nothing else in it. Returns a copy, or null. */
 export function entryOf (e: any): Entry | null {
@@ -267,15 +269,19 @@ export class Station {
     if (carried.length) await this.P.h.takeMessages(carried, { when: clk(this.P, t), actId: `take-${this.name}-${carried.join('-').slice(0, 40)}-${t}` })
   }
 
-  /** The human reads the conversation on this device: an entry `read` names the friend's lines that stood there
-   *  unread. Nothing is written where none is unread. One write. */
-  read (): void {
-    const unread = this.talks().filter((l) => l.dir === 'in' && l.unread).map((l) => l.mid!)
-    if (!unread.length) return
+  /** The human reads the conversation on this device. `shown`: the message ids of the lines that stood on the
+   *  screen (the caller's one look at `talks()`; the device does not look again). Entries `read` name those of
+   *  them that are lines of the friend's and unread by the disk, at most `READ_MAX` in an entry, as many entries
+   *  as that takes, in one write. Nothing is written where none is unread. */
+  read (shown: string[]): void {
     const d = this.disk.read()
-    const hash = d.log.find((e) => e.got?.mid === unread[0])!.hash
-    const n = d.log.filter((e) => e.writer === this.name).length + 1
-    d.log.push({ id: `${this.name}.${n}`, writer: this.name, n, hash, read: { mids: unread } })
+    const seen = new Set(d.log.flatMap((e) => e.read?.mids ?? []))
+    const unread = [...new Set(shown)].filter((mid) => !seen.has(mid) && d.log.some((e) => e.got?.mid === mid))
+    if (!unread.length) return
+    for (let i = 0; i < unread.length; i += READ_MAX) {
+      const n = d.log.filter((e) => e.writer === this.name).length + 1
+      d.log.push({ id: `${this.name}.${n}`, writer: this.name, n, hash: '', read: { mids: unread.slice(i, i + READ_MAX) } })
+    }
     this.disk.write(d)
   }
 
@@ -458,11 +464,13 @@ export class Station {
       now.owe = false
       this.disk.write(now)
     }
-    const deposited = new Set<string>()
     for (const e of d.log.filter((x) => x.writer === this.name)) {
       if (e.n > d.sister.n) this.deposit({ id: e.id, kind: 'entry', body: e })
-      // (an entry `delivered` names the envelope its entry `sent` named: once per call)
-      if (!d.sister.bytes.includes(e.hash) && !deposited.has(e.hash)) { deposited.add(e.hash); this.deposit({ id: e.hash, kind: 'bytes', body: d.bytes[e.hash]! }) }
+      // The envelope goes with the entry that brought it onto this disk: one this device picked up, or one its
+      // holder sealed. An entry `got`, `delivered` or `read` brings none (the envelope it names came with another
+      // entry, the sister's where this device has it from her, and may not be here at all); and nothing is
+      // deposited as an envelope that is not on the disk.
+      if ((isPicked(e) || e.sent !== undefined) && !d.sister.bytes.includes(e.hash) && d.bytes[e.hash] !== undefined) this.deposit({ id: e.hash, kind: 'bytes', body: d.bytes[e.hash]! })
     }
   }
 
