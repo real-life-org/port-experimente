@@ -21,7 +21,7 @@
 //     and for an acknowledgement the document it refers to.
 import { receiveByAgreement, seedKeys } from 'rltp-own-devices'
 import { at, clk, copyOf, met, mk, ok, short, tick, type Person } from './fixture'
-import { BrokeOff, Carrier, Station, hashOf, isEnvelope, stationDisk, type Crossing, type Envelope, type Item, type Role, type StationDisk } from './custody'
+import { BrokeOff, Carrier, Station, hashOf, isEnvelope, stationDisk, type Crossing, type Envelope, type Item, type Role, type Said, type StationDisk } from './custody'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /** `kind` null: an envelope nobody of this run can open (`x…`). For an acknowledgement of the friend: `ref`, the
@@ -58,6 +58,14 @@ export type World = {
    *  a step `deliver` hands to the friend, and what the run opens and judges. What waits here when the device's
    *  process ends is gone (it stands for the device's memory); the same thing waiting twice waits once */
   out: Record<Dev, any[]>
+  /** every message the friend wrote, noted when the friend's holder sealed it: its message id, its digest and its
+   *  text. Apart from any envelope: an envelope may be made unreadable for a test, or be a later one of the holder's */
+  friendWrote: Array<{ mid: string, digest: string, text: string }>
+  /** every write to a device's disk, noted at the disk when it happens: the disk before and after, as copies, and
+   *  what the run had observed of that device until then (so that what is observed later justifies nothing) */
+  written: Array<{ dev: Dev, before: StationDisk, after: StationDisk, then: Then }>
+  /** each device's disk as last written (the run's copy) */
+  disk: Record<Dev, StationDisk>
   /** every time the human read the conversation on a device (CONVERSATION.md), noted by the run when the step
    *  `read` is taken: the device, and the message ids of the friend's lines that device showed at that moment */
   reads: Array<{ dev: Dev, mids: string[] }>
@@ -67,7 +75,7 @@ export type World = {
   writes: Array<{ dev: Dev, act: string, contact: string, text: string, label: string, at: number }>
   /** what a holder sealed, noted at the holder's own entry `sendMessage`, call by call: the device, the act it
    *  was asked under, the text, and the document and message id the holder answered with (null: none) */
-  sealed: Array<{ dev: Dev, act: string, contact: string, text: string, digest: string | null, mid: string | null, hash: string | null }>
+  sealed: Array<{ dev: Dev, act: string, contact: string, text: string, digest: string | null, mid: string | null, hash: string | null, refused?: true }>
   /** every document that is no acknowledgement and that a device put on its way to the friend, noted when the
    *  device put it there: from which device, its kind and its digest as the friend's keys open it */
   reached: Array<{ from: Dev, kind: string, digest: string | null, sealed: number }>
@@ -81,6 +89,11 @@ export type World = {
   atCrossing: string[]
   /** what crossed at the carrier in the last round of `settle` */
   lastRound: string[]
+}
+/** What the run had observed of a device at a moment: copies. */
+type Then = {
+  looks: string[][], sealed: World['sealed'], writes: World['writes'], library: World['library'], picked: World['picked']
+  fetched: any[], inbox: Array<{ mid: string, digest: string, text: string, contact: string, at: number }>
 }
 const ROLE: Record<Dev, Role> = { T: 'main', L: 'following' }
 const SISTER: Record<Dev, Dev> = { T: 'L', L: 'T' }
@@ -124,9 +137,12 @@ export function reads (x: any, dev: Dev): boolean {
 }
 
 /** `phoneWrote`: a message the person wrote on the phone before the laptop was copied and that has not left the
- *  phone: the laptop's holder holds it too, in the copied store. */
-export async function world (fill: number, classes: Partial<Record<Dev, StationClass>> = {}, opts: { phoneWrote?: string } = {}): Promise<World> {
+ *  phone: the laptop's holder holds it too, in the copied store. `friendAhead`: see below. */
+export async function world (fill: number, classes: Partial<Record<Dev, StationClass>> = {}, opts: { phoneWrote?: string, friendAhead?: number } = {}): Promise<World> {
   const A = await mk(fill), B = await mk(fill + 1)
+  // `friendAhead`: the friend's clock is this far ahead of the person's devices'. A message is then written
+  // later than either device takes it, and each holder shows it at the time it took it: two different times
+  if (opts.friendAhead !== undefined) B.late = opts.friendAhead
   const { a, b } = await met(A, B)
   const carrier = new Carrier(), notes: string[] = []
   // eight days pass before the laptop is copied: the acknowledgements of the meeting are no longer handed out
@@ -136,9 +152,9 @@ export async function world (fill: number, classes: Partial<Record<Dev, StationC
   const before = opts.phoneWrote === undefined ? null : ok(await A.h.sendMessage(a.id, opts.phoneWrote, at(A)))
   const laptop = await copyOf(A)
   const ref: { w?: World } = {}
-  const T = new (classes.T ?? Station)('T', 'main', { name: 'L', role: 'following' }, A, stationDisk(), carrier, notes, wayOut(ref, 'T'))
-  const L = new (classes.L ?? Station)('L', 'following', { name: 'T', role: 'main' }, laptop, stationDisk(), carrier, notes, wayOut(ref, 'L'))
-  const w: World = { T, L, B, carrier, contactOfA: b.id, docs: new Map(), picked: [], fetched: { T: { entries: new Map(), bytes: new Set() }, L: { entries: new Map(), bytes: new Set() } }, inboxSeen: { T: new Map(), L: new Map() }, tookOut: { T: new Set(), L: new Set() }, library: [], taken: [], reads: [], leaving: [], out: { T: [], L: [] }, writes: [], sealed: [], reached: [], names: new Map(), fromFriend: [], contactOfB: a.id, notes, atCrossing: [], lastRound: [] }
+  const T = new (classes.T ?? Station)('T', 'main', { name: 'L', role: 'following' }, A, watchedDisk(ref, 'T'), carrier, notes, wayOut(ref, 'T'))
+  const L = new (classes.L ?? Station)('L', 'following', { name: 'T', role: 'main' }, laptop, watchedDisk(ref, 'L'), carrier, notes, wayOut(ref, 'L'))
+  const w: World = { T, L, B, carrier, contactOfA: b.id, docs: new Map(), picked: [], fetched: { T: { entries: new Map(), bytes: new Set() }, L: { entries: new Map(), bytes: new Set() } }, inboxSeen: { T: new Map(), L: new Map() }, tookOut: { T: new Set(), L: new Set() }, library: [], taken: [], friendWrote: [], written: [], disk: { T: stationDisk().read(), L: stationDisk().read() }, reads: [], leaving: [], out: { T: [], L: [] }, writes: [], sealed: [], reached: [], names: new Map(), fromFriend: [], contactOfB: a.id, notes, atCrossing: [], lastRound: [] }
   if (before !== null) {
     const o = before.outbound[0]
     w.writes.push({ dev: 'T', act: 'before', contact: a.id, text: opts.phoneWrote!, label: opts.phoneWrote!, at: 0 })
@@ -216,7 +232,8 @@ function watchHolder (w: World, x: Dev): void {
     w.sealed.push(call)
     const got = await h.sendMessage(contact, text, opts)
     const o = got.ok === true ? (got.outbound ?? []).find((y: any) => short(String(y.type)).startsWith('message/')) : undefined
-    call.digest = o?.digest ?? null
+    call.digest = o?.digest ?? (got.events ?? []).find((e: any) => e.type === 'message.sent')?.digest ?? null
+    if (got.ok !== true) call.refused = true
     const label = labelOf(w, call.act) ?? text
     if (o !== undefined) { call.hash = hashOf(o.envelope); w.names.set(call.hash, label) }
     call.mid = (got.events ?? []).find((e: any) => e.type === 'message.sent')?.mid ?? null
@@ -250,6 +267,44 @@ function watchHolder (w: World, x: Dev): void {
   w[x].P = { ...w[x].P, h: new Proxy({}, { get: (_own, name) => (typeof name === 'string' && Object.hasOwn(own, name) ? own[name] : typeof h[name] === 'function' ? h[name].bind(h) : h[name]) }) }
 }
 
+/** A device's disk, with the run at its one entry for writing: every write is noted when it happens, with the disk
+ *  before and after and with what the run had observed of that device until then. */
+function watchedDisk (ref: { w?: World }, x: Dev): ReturnType<typeof stationDisk> {
+  const disk = stationDisk()
+  const write = disk.write.bind(disk)
+  disk.write = (next: StationDisk): void => {
+    const before = disk.read()
+    write(next)
+    const w = ref.w!, after = disk.read()
+    w.disk[x] = after
+    w.written.push({ dev: x, before, after, then: structuredClone({
+      looks: w.reads.filter((r) => r.dev === x).map((r) => r.mids), sealed: w.sealed, writes: w.writes, library: w.library, picked: w.picked,
+      fetched: [...w.fetched[x].entries.values()], inbox: [...w.inboxSeen[x]].map(([mid, m]) => ({ mid, ...m })),
+    }) })
+  }
+  return disk
+}
+
+/** The conversation a disk gives: the run's own reckoning, written apart from the device's (`talks` in
+ *  custody.ts). One line for every message id among the entries `got` (of several the one with the earliest time,
+ *  then the one whose writer's name comes first), unread unless an entry `read` names the id; one line for every
+ *  entry `sent`, delivered where an entry `delivered` of the same writer names the same envelope; these in the
+ *  order of time, then of message id; then the jobs of this device, as they stand. */
+export function conversationOf (d: StationDisk, x: Dev): Said[] {
+  const read = new Set<string>(), delivered = new Set<string>(), best = new Map<string, { writer: string, got: NonNullable<StationDisk['log'][number]['got']> }>()
+  for (const e of d.log) {
+    for (const mid of e.read?.mids ?? []) read.add(mid)
+    if (e.delivered === true) delivered.add(`${e.writer} ${e.hash}`)
+    if (e.got !== undefined) { const b = best.get(e.got.mid); if (b === undefined || e.got.at < b.got.at || (e.got.at === b.got.at && e.writer < b.writer)) best.set(e.got.mid, { writer: e.writer, got: e.got }) }
+  }
+  const lines: Said[] = []
+  for (const { got } of best.values()) lines.push({ dir: 'in', mid: got.mid, act: null, by: got.contact, text: got.text, at: got.at, status: 'received', unread: !read.has(got.mid) })
+  for (const e of d.log) if (e.sent !== undefined) lines.push({ dir: 'out', mid: e.sent.mid, act: e.sent.act, by: e.writer, text: e.sent.text, at: e.sent.at, status: delivered.has(`${e.writer} ${e.hash}`) ? 'delivered' : 'sent', unread: false })
+  lines.sort((a, b) => (a.at !== b.at ? a.at - b.at : a.mid! < b.mid! ? -1 : 1))
+  for (const j of d.jobs) lines.push({ dir: 'out', mid: null, act: j.act, by: x, text: j.text, at: j.at, status: j.failed === undefined ? 'waiting' : 'failed', unread: false })
+  return lines
+}
+
 /** The way out to the friend of one device: the entry the device is given. One observation, complete, at the
  *  moment of the handing over: who, a copy of the thing, and how far the run's records of pick-ups and of sealings
  *  stood. `ref`: the world is made after the devices. */
@@ -271,6 +326,7 @@ async function write (w: World, name: string, text = name): Promise<Doc> {
     const sent = ok(await w.B.h.sendMessage(w.contactOfA, text, at(w.B)))
     o = sent.outbound[0]
     mid = sent.events.find((e: any) => e.type === 'message.sent')?.mid
+    w.friendWrote.push({ mid: mid!, digest: o.digest, text })
   } else {
     const known = new Set([...w.docs.values()].map((d) => d.digest))
     const first = ok(await w.B.h.trust(w.contactOfA, at(w.B))).outbound
@@ -357,7 +413,10 @@ export async function step (w: World, text: string, resumeAfter = 60_000): Promi
         const base = short(String(made?.type)).startsWith('delivery-ack/') ? `a:${about ?? w.reached.find((r) => r.digest === ref)?.kind ?? '?'}` : `f:${short(String(made?.type))}`
         let name = base
         for (let i = 2; w.docs.has(name); i++) name = `${base}#${i}`
-        w.docs.set(name, { name, kind: typeof made?.type === 'string' ? short(made.type) : null, digest: o.digest, envelope: o.envelope, hash, ...(ref === undefined ? {} : { ref }) })
+        // (a message the friend's holder hands out again is the writing it was: its message id and text are the
+        // run's own, by the digest)
+        const wrote = w.friendWrote.find((f) => f.digest === o.digest)
+        w.docs.set(name, { name, kind: typeof made?.type === 'string' ? short(made.type) : null, digest: o.digest, envelope: o.envelope, hash, ...(ref === undefined ? {} : { ref }), ...(wrote === undefined ? {} : { mid: wrote.mid, text: wrote.text }) })
       }
       w.carrier.offer(o.envelope)
     }
@@ -425,6 +484,52 @@ export async function step (w: World, text: string, resumeAfter = 60_000): Promi
   return [...w.carrier.notes.slice(fromCarrier), ...w.notes.slice(from), ...mine].map((n) => named(w, n))
 }
 
+/** T-6: a write to a disk, judged by what the run had observed of that device when it happened. Nothing on a disk
+ *  changes or goes; an entry of the sister's is one the device fetched; an entry of its own has its ground: `picked`
+ *  a pick-up at the carrier, `sent` a writing of the person and the holder's answer for its act, `delivered` the
+ *  holder's taking of the friend's acknowledgement for that document, `got` what the holder's inbox showed, `read` a
+ *  look of the human at this device. A job is a writing of the person; it goes when its entry `sent` is written, and
+ *  is marked as failed only where the holder was asked and refused or handed out no envelope. */
+async function grounds (w: World, r: World['written'][number]): Promise<string[]> {
+  const out: string[] = [], x = r.dev, { before, after, then } = r
+  const say = (what: string): void => { out.push(`T-6: ${x} ${what}`) }
+  if (!same(after.log.slice(0, before.log.length), before.log)) say('changed or removed an entry on its disk')
+  for (const [h, env] of Object.entries(after.bytes)) if (before.bytes[h] === undefined ? !isEnvelope(env) || hashOf(env) !== h : !same(before.bytes[h], env)) say(`wrote under ${nameOf(w, h)} what is not that envelope`)
+  for (const h of Object.keys(before.bytes)) if (after.bytes[h] === undefined) say(`removed the envelope ${nameOf(w, h)} from its disk`)
+  let mine = before.log.filter((e) => e.writer === x).length
+  for (const e of after.log.slice(before.log.length)) {
+    if (!entryReads(e)) { say(`wrote something that is no entry (${e?.id})`); continue }
+    if (e.writer !== x) { if (!then.fetched.some((f) => same(f, e))) say(`wrote an entry of the sister's (${e.id}) that it did not fetch so`); continue }
+    if (e.n !== ++mine) say(`wrote its entry ${e.id} out of its own order`)
+    if (e.got !== undefined) {
+      const g = e.got, m = then.inbox.find((y) => y.mid === g.mid)
+      if (m === undefined || m.digest !== g.digest || m.text !== g.text || m.contact !== g.contact || m.at !== g.at) say(`wrote an entry \`got\` (${g.text}) that its holder's inbox did not show so`)
+      else if (!isEnvelope(after.bytes[e.hash]) || (await opensAsPerson(w, after.bytes[e.hash]!)).digest !== g.digest) say(`wrote an entry \`got\` (${g.text}) that names an envelope which is not that message's, or not on its disk`)
+    } else if (e.read !== undefined) {
+      const looked = new Set(then.looks.flat())
+      if (!e.read.mids.every((mid) => looked.has(mid) && after.log.some((y) => y.got?.mid === mid))) say('wrote an entry `read` for lines the human did not read on it')
+    } else if (e.sent !== undefined) {
+      const t = e.sent, k = then.writes.find((y) => y.act === t.act && y.dev === x)
+      if (k === undefined || k.text !== t.text || k.contact !== t.contact || k.at !== t.at) say(`wrote an entry \`sent\` (${t.text}) that is no writing of the person on it`)
+      else if (!then.sealed.some((c) => c.dev === x && c.act === t.act && c.digest === t.digest && c.mid === t.mid)) say(`wrote an entry \`sent\` for ${k.label} that its holder did not answer so`)
+      else if (!isEnvelope(after.bytes[e.hash]) || (await opened(w, after.bytes[e.hash]!)).digest !== t.digest) say(`wrote an entry \`sent\` for ${k.label} that names an envelope which is not that message's`)
+    } else if (e.delivered === true) {
+      const sent = after.log.find((y) => y.sent !== undefined && y.writer === x && y.hash === e.hash)
+      const acked = sent !== undefined && then.library.some((c) => c.dev === x && c.took === true && [...w.docs.values()].some((d) => d.hash === c.hash && d.ref === sent.sent!.digest))
+      if (!acked) say(`wrote an entry \`delivered\` for ${sent === undefined ? 'nothing it sent' : labelOf(w, sent.sent!.act)}, and its holder took no acknowledgement for it`)
+    } else if (!then.picked.some((p) => p.dev === x && p.hash === e.hash) || after.bytes[e.hash] === undefined) say(`wrote an entry \`picked\` for ${nameOf(w, e.hash)}, which it did not pick up, or does not hold`)
+  }
+  for (const j of after.jobs) {
+    const was = before.jobs.find((y) => y.act === j.act), k = then.writes.find((y) => y.act === j.act && y.dev === x)
+    if (k === undefined || k.text !== j.text || k.contact !== j.contact || k.at !== j.at) { say(`holds a job (${j.text}) that is no writing of the person on it`); continue }
+    if (was === undefined && before.log.some((e) => e.sent?.act === j.act)) say(`holds ${k.label} as a job again after its entry \`sent\``)
+    if (j.failed !== undefined && was?.failed === undefined && !then.sealed.some((c) => c.dev === x && c.act === j.act && (c.refused === true || c.hash === null))) say(`marked ${k.label} as failed, and its holder was not asked, or handed out the message`)
+    if (was?.failed !== undefined && j.failed === undefined) say(`took the mark off ${k.label}, which had failed`)
+  }
+  for (const j of before.jobs) if (!after.jobs.some((y) => y.act === j.act) && !after.log.some((e) => e.sent?.act === j.act && e.writer === x)) say(`dropped the job ${labelOf(w, j.act) ?? j.text} without an entry \`sent\``)
+  return out
+}
+
 /** What does not hold after a step, by statement (CUSTODY.md). */
 export async function problems (w: World): Promise<string[]> {
   // C-1, C-2, C-8: judged at the crossing (see `watchCarrier`), reported with the step they happened in
@@ -482,44 +587,32 @@ export async function problems (w: World): Promise<string[]> {
     }
     for (const k of w.writes) if (k.dev === x && k.act !== 'before' && !shown.some((l) => l.act === k.act)) out.push(`S-3: ${x} does not show ${k.label}, which was written on it`)
   }
-  // The conversation each device shows, against what the run itself knows that device was handed: what its own
-  // holder took and showed in its inbox, what it had its holder take out, what it fetched of the sister's
-  // entries, what the person wrote on it. Never against the other device's conversation.
-  const seen = new Set(w.reads.flatMap((r) => r.mids))
+  // T-6: every write to a disk, judged by what the run had observed of that device when it was written
+  for (const r of w.written.splice(0)) out.push(...await grounds(w, r))
   for (const x of DEVS) {
-    const all = w[x].talks(), said = all.filter((l) => l.dir === 'in'), own = all.filter((l) => l.dir === 'out')
-    const hers = [...w.fetched[x].entries.values()]
-    // T-1: a line of the friend's is a message the friend wrote, with its text, from that contact, under its
-    // message id, once; this device's holder took it, or the device fetched the sister's entry `got` for it
-    for (const line of said) {
-      const doc = [...w.docs.values()].find((d) => d.mid !== undefined && d.mid === line.mid)
-      if (doc === undefined || doc.text !== line.text || line.by !== w.contactOfB) { out.push(`T-1: ${x} shows a line of the friend's (${line.text}) that the friend did not write so`); continue }
-      if (said.filter((l) => l.mid === line.mid).length > 1) { out.push(`T-1: ${x} shows ${doc.name} more than once`); continue }
-      const fromHer = hers.filter((e) => e.got?.mid === line.mid)
-      if (!w.library.some((c) => c.dev === x && c.hash === doc.hash && c.took === true) && !fromHer.length) out.push(`T-1: ${x} shows ${doc.name}, which its holder did not take and for which it fetched no entry of the sister's`)
-      // the time it stands at is one this device was given for it: by its holder's inbox, or by such an entry
-      const times = [...(w.inboxSeen[x].get(line.mid!) ? [w.inboxSeen[x].get(line.mid!)!.at] : []), ...fromHer.map((e) => e.got.at)]
-      if (!times.includes(line.at)) out.push(`T-1: ${x} shows ${doc.name} at a time it was not given for it`)
-      // T-2: read is what the human saw, on either device; what the human saw here, or what this device fetched
-      // an entry `read` for, stays read here
-      if (!line.unread && !seen.has(line.mid!)) out.push(`T-2: ${x} shows ${doc.name} as read, and the human never saw it`)
-      if (line.unread && w.reads.some((r) => r.dev === x && r.mids.includes(line.mid!))) out.push(`T-2: ${x} shows ${doc.name} as unread, and the human read it there`)
-      if (line.unread && hers.some((e) => e.read?.mids?.includes(line.mid))) out.push(`T-2: ${x} shows ${doc.name} as unread, and it fetched the sister's entry that the human read it`)
+    const all = structuredClone(w[x].talks()), hers = [...w.fetched[x].entries.values()]
+    // T-5: the conversation a device shows is the one its disk gives, line for line: direction, message id, act,
+    // writer, text, time, status, read or unread, and the order (the run's own reckoning from its copy of the
+    // disk as last written)
+    const want = conversationOf(w.disk[x], x)
+    if (!same(all, want)) {
+      const i = all.findIndex((l, n) => !same(l, want[n]))
+      out.push(`T-5: ${x}'s conversation is not the one its disk gives (${all.length} lines, ${want.length} expected${i < 0 ? '' : `; line ${i + 1} is ${JSON.stringify(all[i])}, expected ${JSON.stringify(want[i] ?? null)}`})`)
     }
-    // T-1: and what this device was handed of the friend's, it shows: what it had its holder take out of the inbox,
-    // and what it fetched an entry `got` of the sister's for
-    for (const mid of new Set([...w.tookOut[x], ...hers.filter((e) => e.got !== undefined).map((e) => e.got.mid as string)])) {
-      if (!said.some((l) => l.mid === mid)) out.push(`T-1: ${x} does not show ${[...w.docs.values()].find((d) => d.mid === mid)?.name ?? 'a message'}, which it was handed`)
+    // S-3 judges `shows()`: the person's lines there are the person's lines here
+    const shown = w[x].shows(), own = want.filter((l) => l.dir === 'out')
+    if (!same(shown.map((l) => [l.act, l.mid, l.by, l.text, l.status]).sort(), own.map((l) => [l.act, l.mid, l.by, l.text, l.status]).sort())) out.push(`T-5: what ${x} shows of what the person wrote is not what its disk gives`)
+    // T-1: a line of the friend's is a message the friend wrote, with its text, from that contact
+    for (const line of want.filter((l) => l.dir === 'in')) {
+      const f = w.friendWrote.find((y) => y.mid === line.mid)
+      if (f === undefined || f.text !== line.text || line.by !== w.contactOfB) out.push(`T-1: ${x}'s disk gives a line of the friend's (${line.text}) that the friend did not write so`)
     }
-    // T-5: the person's lines in the conversation are those of SENDING.md (S-3 judges them there), each at the time
-    // the person wrote; and it shows the sister's writing once it fetched her entry `sent`
-    const shown = w[x].shows()
-    if (!same(own.map((l) => [l.act, l.mid, l.by, l.text, l.status]).sort(), shown.map((l) => [l.act, l.mid, l.by, l.text, l.status]).sort())) out.push(`T-5: the person's lines in ${x}'s conversation are not the lines ${x} shows of what the person wrote`)
-    for (const l of own) { const k = w.writes.find((y) => y.act === l.act); if (k !== undefined && l.at !== k.at) out.push(`T-5: ${x} shows ${k.label} at another time than the person wrote it`) }
-    for (const e of hers) if (e.sent !== undefined && !own.some((l) => l.act === e.sent.act && l.mid === e.sent.mid)) out.push(`T-5: ${x} does not show ${labelOf(w, e.sent.act) ?? 'a writing'}, for which it fetched the sister's entry`)
-    // T-5: the order: what has a message id by its time, then by its message id; what has none stands last
-    const ids = all.filter((l) => l.mid !== null)
-    if (ids.some((l, i) => i > 0 && (ids[i - 1]!.at > l.at || (ids[i - 1]!.at === l.at && ids[i - 1]!.mid! >= l.mid!))) || all.some((l, i) => l.mid !== null && i > 0 && all[i - 1]!.mid === null)) out.push(`T-5: ${x} shows the conversation out of order`)
+    // T-1: what this device was handed of the friend's, its disk carries: what it had its holder take out of the
+    // inbox, and what it fetched and dropped from its postbox
+    for (const mid of w.tookOut[x]) if (!want.some((l) => l.dir === 'in' && l.mid === mid)) out.push(`T-1: ${x} does not show ${[...w.docs.values()].find((d) => d.mid === mid)?.name ?? 'a message'}, which it had its holder take out of the inbox`)
+    // T-2: what this device fetched an entry `read` of the sister's for, and has on its disk, is read here (so is
+    // what the human read here: its own entry says so, and T-6 asks that entry for its ground)
+    for (const e of hers) if (e.read !== undefined && w.disk[x].log.some((y) => y.id === e.id)) for (const mid of e.read.mids) if (want.some((l) => l.mid === mid && l.unread)) out.push(`T-2: ${x} shows a line as unread that the sister's entry on its disk says the human read`)
   }
   // C-7: what a disk says its library took, the holder was given and took
   for (const x of DEVS) {

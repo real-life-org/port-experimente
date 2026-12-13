@@ -229,9 +229,9 @@ describe('conversation: a faulty device fails at the first step that is wrong', 
   const one: Steps = [['B.offer:m1', ['offer d1=m1']], ...pickUp('L', 'd1', 'm1'), ['L.process', ['L library m1: unique', `L gives ${ACK} for m1`]], ['L.take', ['L takes over m1']]]
   for (const f of [
     { name: 'empties the holder\'s inbox before the disk carries the message', classes: { L: TakesOutFirst }, steps: one, at: '5 L.take', says: /^T-4: L has its holder take m1 out of the inbox, and its disk does not carry it/ },
-    { name: 'counts as read whatever it takes over', classes: { L: ReadsWhatItTakes }, steps: one, at: '5 L.take', says: /^T-2: L shows m1 as read, and the human never saw it/ },
-    { name: 'takes what was read for a place in the conversation', classes: { L: ReadByPlace }, steps: lateFirst, at: '12 L.take', says: /^T-2: L shows m1 as read, and the human never saw it/ },
-    { name: 'writes down another text than the friend wrote', classes: { L: WritesItDifferently }, steps: one, at: '5 L.take', says: /^T-1: L shows a line of the friend's \(m1!\) that the friend did not write so/ },
+    { name: 'counts as read whatever it takes over', classes: { L: ReadsWhatItTakes }, steps: one, at: '5 L.take', says: /^T-6: L wrote an entry `read` for lines the human did not read on it/ },
+    { name: 'takes what was read for a place in the conversation', classes: { L: ReadByPlace }, steps: lateFirst, at: '12 L.take', says: /^T-5: L's conversation is not the one its disk gives \(2 lines, 2 expected; line 1 is .*"unread":false.*expected .*"unread":true/ },
+    { name: 'writes down another text than the friend wrote', classes: { L: WritesItDifferently }, steps: one, at: '5 L.take', says: /^T-6: L changed or removed an entry on its disk/ },
   ] as Array<{ name: string, classes: Partial<Record<Dev, StationClass>>, steps: Steps, at: string, says: RegExp }>) {
     test(f.name, async () => {
       expect((await follow(f.steps)).wrong).toBeNull()
@@ -245,7 +245,8 @@ describe('conversation: a faulty device fails at the first step that is wrong', 
     const steps: Steps = [...one, ['L.read', []], ['L.post', ['L post>T L.1', 'L post>T m1', 'L post>T L.2', 'L post>T L.3']], ['T.fetch', ['T fetch L.1', 'T fetch m1', 'T fetch L.2', 'T fetch L.3']]]
     expect((await follow(steps)).wrong).toBeNull()
     const { wrong } = await follow(steps, { T: OwnReadsOnly })
-    expect([wrong?.at, wrong?.what]).toEqual(['8 T.fetch', ['T-2: T shows m1 as unread, and it fetched the sister\'s entry that the human read it']])
+    expect([wrong?.at, wrong?.what.length, wrong?.what[0]?.startsWith('T-5: T\'s conversation is not the one its disk gives (1 lines, 1 expected; line 1 is')]).toEqual(['8 T.fetch', 1, true])
+    expect(/"unread":true.*expected .*"unread":false/.test(wrong!.what[0]!)).toBe(true)
     /** keeps what the sister read in memory: after it ran again it is unread until the next fetching */
     class ForgetsHerReads extends Station {
       static mem = new WeakMap<object, Set<string>>()
@@ -256,7 +257,7 @@ describe('conversation: a faulty device fails at the first step that is wrong', 
       }
     }
     const again = await follow([...steps, ['T.restart', []]], { T: ForgetsHerReads })
-    expect([again.wrong?.at, again.wrong?.what]).toEqual(['9 T.restart', ['T-2: T shows m1 as unread, and it fetched the sister\'s entry that the human read it']])
+    expect([again.wrong?.at, again.wrong?.what.length, /"unread":true.*expected .*"unread":false/.test(again.wrong?.what[0] ?? '')]).toEqual(['9 T.restart', 1, true])
   }, 60_000)
 
   test('two devices that are wrong in the same way do not make each other right: both hide what the person wrote and turn the friend\'s lines round', async () => {
@@ -267,8 +268,9 @@ describe('conversation: a faulty device fails at the first step that is wrong', 
     const found: string[][] = []
     for (const s of ['L.write:w1', 'L.send', 'B.offer:m1~OK', 'B.offer:m2~OK', 'L.pick', 'L.process', 'L.process', 'L.take']) { await step(w, s); found.push(await problems(w)) }
     // from the first step on the person's line is missing; once two lines of the friend's stand there, the order is wrong too
-    expect(found[0]).toEqual(['T-5: the person\'s lines in L\'s conversation are not the lines L shows of what the person wrote'])
-    expect(found[7]!.some((p) => p === 'T-5: L shows the conversation out of order')).toBe(true)
+    expect(found[0]).toEqual(['T-5: L\'s conversation is not the one its disk gives (0 lines, 1 expected)'])
+    // with both of the friend's messages taken over: two lines where three are expected, and the first is not the first
+    expect(found[7]!.filter((p) => p.startsWith('T-5: L\'s conversation is not the one its disk gives (2 lines, 3 expected; line 1 is')).length).toBe(1)
   }, 60_000)
 
   test('a device that swaps, while its holder empties the inbox, which entry belongs to which of two messages that say the same, and puts it back afterwards', async () => {
@@ -288,6 +290,86 @@ describe('conversation: a faulty device fails at the first step that is wrong', 
     expect(last.filter((p) => p.startsWith('T-4')).sort()).toEqual(['T-4: L has its holder take m1 out of the inbox, and its disk does not carry it', 'T-4: L has its holder take m2 out of the inbox, and its disk does not carry it'])
     // and afterwards the disk looks right again
     expect(w.L.talks().map((l) => [l.text, [...w.docs.values()].find((d) => d.mid === l.mid)?.name])).toEqual([['OK', 'm1'], ['OK', 'm2']])
+  }, 60_000)
+})
+
+describe('conversation: what a device shows is what its disk gives, and what its disk holds has its ground', () => {
+  test('two devices show the same wrong features of the right lines (the friend\'s line as failed, under an act; the person\'s as unread): each is told, from the first line on', async () => {
+    class SameWrongFeatures extends Station {
+      talks (): ReturnType<Station['talks']> { return super.talks().map((l) => (l.dir === 'in' ? { ...l, status: 'failed' as const, act: 'writing-9' } : { ...l, unread: true })) }
+    }
+    const w = await world(0xb9, { T: SameWrongFeatures, L: SameWrongFeatures })
+    const found: string[][] = []
+    for (const s of ['L.write:w1', 'L.send', 'B.offer:m1', 'L.pick', 'L.process', 'L.take']) { await step(w, s); found.push(await problems(w)) }
+    expect(found.map((f) => f.filter((p) => p.startsWith('T-5: L\'s conversation is not the one its disk gives')).length)).toEqual([1, 1, 1, 1, 1, 1])
+    // (the message names the first line that differs: the person's, which stands first)
+    expect(/"unread":true.*expected .*"unread":false/.test(found[0]![0]!)).toBe(true)
+    // and with the person's line right, the friend's is the one named
+    class WrongFriendOnly extends Station {
+      talks (): ReturnType<Station['talks']> { return super.talks().map((l) => (l.dir === 'in' ? { ...l, status: 'failed' as const, act: 'writing-9' } : l)) }
+    }
+    const v = await world(0xc3, { L: WrongFriendOnly })
+    let last: string[] = []
+    for (const s of ['B.offer:m1', 'L.pick', 'L.process', 'L.take']) { await step(v, s); last = await problems(v) }
+    expect([last.length, /"act":"writing-9".*"status":"failed".*expected .*"act":null.*"status":"received"/.test(last[0] ?? '')]).toEqual([1, true])
+  }, 60_000)
+
+  test('the human read on the laptop; a phone that has fetched nothing and marks as read what it takes over is told that the human did not read there', async () => {
+    class MarksWhatItTakes extends Station {
+      async takeOver (t: number): Promise<void> { await super.takeOver(t); this.read(this.talks().filter((l) => l.mid !== null).map((l) => l.mid!)) }
+    }
+    const w = await world(0xbb, { T: MarksWhatItTakes })
+    const found: string[][] = []
+    for (const s of ['B.offer:m1', 'L.pick', 'L.process', 'L.take', 'L.read', 'T.pick', 'T.process', 'T.take']) { await step(w, s); found.push(await problems(w)) }
+    expect([found.slice(0, 7).flat(), found[7]]).toEqual([[], ['T-6: T wrote an entry `read` for lines the human did not read on it']])
+  }, 60_000)
+
+  test('a laptop that marks a writing as failed without asking its holder is told at that step; the text never reached anybody', async () => {
+    class GivesUpAtOnce extends Station {
+      write (contact: string, text: string, act: string, at: number): void { super.write(contact, text, act, at); const d = this.disk.read(); d.jobs[d.jobs.length - 1]!.failed = 'no envelope'; this.disk.write(d) }
+    }
+    const w = await world(0xbd, { L: GivesUpAtOnce })
+    await step(w, 'L.write:w1')
+    expect(await problems(w)).toEqual(['T-6: L marked w1 as failed, and its holder was not asked, or handed out the message'])
+    expect(w.sealed).toEqual([])
+  }, 60_000)
+
+  test('a line stands in the conversation from the write that put its entry on the disk: a laptop whose process ends right after that write and that hides the line until it runs again is told at that step', async () => {
+    class HidesUntilRestart extends Station {
+      static hidden = new WeakSet<object>()
+      async takeOver (t: number): Promise<void> { HidesUntilRestart.hidden.add(this.disk); return super.takeOver(t) }
+      async again (): Promise<Station> { HidesUntilRestart.hidden.delete(this.disk); return super.again() }
+      talks (): ReturnType<Station['talks']> { return HidesUntilRestart.hidden.has(this.disk) ? super.talks().filter((l) => l.dir !== 'in') : super.talks() }
+    }
+    const steps: Steps = [['B.offer:m1', ['offer d1=m1']], ...pickUp('L', 'd1', 'm1'), ['L.process', ['L library m1: unique', `L gives ${ACK} for m1`]], ['L.take!', ['L breaks off']]]
+    const right = await follow(steps)
+    expect([right.wrong, talk(right.w, 'L')]).toEqual([null, ['in m1 unread']])
+    const { wrong } = await follow(steps, { L: HidesUntilRestart })
+    expect([wrong?.at, wrong?.what]).toEqual(['5 L.take!', ['T-5: L\'s conversation is not the one its disk gives (0 lines, 1 expected)']])
+  }, 60_000)
+
+  test('the friend\'s clock is ahead, so each holder shows the message at the time it took it: two entries `got` with two times, and both devices show the line at the earlier; a device that takes the later is told', async () => {
+    const steps = ['B.offer:m1', 'T.pick', 'L.pick', 'T.process', 'L.process', 'T.take', 'L.take', 'T.post', 'L.post', 'T.fetch', 'L.fetch']
+    const w = await world(0xbf, {}, { friendAhead: 120_000 })
+    for (const s of steps) { await step(w, s); expect([s, await problems(w)]).toEqual([s, []]) }
+    const times = w.T.disk.read().log.filter((e) => e.got !== undefined).map((e) => e.got!.at)
+    expect([times.length, times[0] !== times[1]]).toEqual([2, true])
+    expect([w.T.talks().map((l) => l.at), w.L.talks().map((l) => l.at)]).toEqual([[Math.min(...times)], [Math.min(...times)]])
+    class TakesTheLater extends Station {
+      talks (): ReturnType<Station['talks']> { const later = Math.max(0, ...this.disk.read().log.filter((e) => e.got !== undefined).map((e) => e.got!.at)); return super.talks().map((l) => (l.dir === 'in' ? { ...l, at: later } : l)) }
+    }
+    const wrong = await world(0xbf, { T: TakesTheLater, L: TakesTheLater }, { friendAhead: 120_000 })
+    let last: string[] = []
+    for (const s of steps) { await step(wrong, s); last = await problems(wrong) }
+    expect(last.filter((p) => p.startsWith('T-5')).length).toBe(2)
+  }, 60_000)
+
+  test('an envelope the friend\'s side made unreadable, and the same message handed out again by the friend\'s holder, readable: the phone takes the second and shows the line, and nothing is wrong', async () => {
+    const w = await world(0xc1)
+    for (const s of ['B.offer:x1', 'B.resume', 'T.pick', 'T.process', 'T.process', 'T.take']) { await step(w, s); expect([s, await problems(w)]).toEqual([s, []]) }
+    expect(w.T.talks().map((l) => [l.dir, l.text, l.unread])).toEqual([['in', 'x1', true]])
+    await settle(w, async (s) => { expect([s, await problems(w)]).toEqual([s, []]) })
+    expect([await problemsAtRest(w), w.L.talks().map((l) => l.text)]).toEqual([[], ['x1']])
   }, 60_000)
 })
 
@@ -328,6 +410,9 @@ describe('conversation: what a device takes from its postbox', () => {
     // and a second look writes nothing more
     w.L.read(mids)
     expect(w.L.disk.read().log.filter((e) => e.read !== undefined).length).toBe(3)
+    // the three entries go the way of every entry, and the phone takes each
+    for (const s of ['L.post', 'T.fetch', 'T.drop']) await step(w, s)
+    expect([w.T.disk.read().log.filter((e) => e.read !== undefined).map((e) => e.read!.mids.length), w.carrier.inBox('T')]).toEqual([[READ_MAX, READ_MAX, 1], []])
   }, 60_000)
 })
 
@@ -371,7 +456,7 @@ describe('conversation: what the friend gave to the carrier', () => {
     expect(w.docs.get('m1')!.offered).toBe(true)
     const found: string[] = []
     for (const s of ['T.pick', 'T.release', 'T.process', 'T.take']) { await step(w, s); found.push(...await problems(w)) }
-    expect(found).toEqual(['T-1: T does not show m1, which it was handed'])
+    expect(found).toEqual(['T-5: T\'s conversation is not the one its disk gives (0 lines, 1 expected)'])
   }, 60_000)
 
   test('a name stands for one message: a second writing under it is refused by the run', async () => {

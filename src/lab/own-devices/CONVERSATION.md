@@ -54,44 +54,62 @@ is noted at the holder's own entry (`takeMessages`), with the disk as it
 is at that moment; that the human reads is noted by the run when the step
 is taken, with the lines the device showed then.
 
-The conversation a device shows is judged against what the run knows that
-device was handed: what its own holder took and showed in its inbox, what
-it had its holder take out, what it fetched of the sister's entries, what
-the person wrote on it. Never against the other device's conversation:
-two devices that are wrong in the same way do not make each other right.
+Two things are judged, and neither against the other device: two devices
+that are wrong in the same way do not make each other right.
 
-T-1. **The friend's lines are what the device was handed of the friend's.**
-A line of the friend's is a message the friend wrote, with its text, from
-that contact, under its message id, once on a device; this device's holder
-took it, or the device fetched the sister's entry `got` for it; and it
-stands at a time the device was given for it (by its holder's inbox, or by
-such an entry). What a device had its holder take out of the inbox, and
-what it fetched an entry `got` for, it shows.
+**What a disk holds has its ground.** The run stands at each device's one
+entry for writing its disk, and notes every write when it happens, with
+the disk before and after and with what it had observed of that device
+until then (what is observed later justifies nothing).
 
-T-2. **Read is what the human saw.** A line of the friend's shows as read
-on a device only if the human read the conversation, on either device,
-while that line stood there. What the human read on a device stays read
-there; so does what the device fetched the sister's entry `read` for, also
-after it ran again.
+**What a device shows is what its disk gives.** The run reckons the
+conversation from its own copy of the disk as last written, by a reckoning
+of its own, written apart from the device's, and compares it with what the
+device shows, line for line, after every step.
+
+T-6. **Every entry has its ground.** Nothing on a disk changes or goes. An
+entry of the sister's is one the device fetched. An entry of its own:
+`picked`, a pick-up at the carrier; `sent`, a writing of the person on
+this device and the holder's answer for its act; `delivered`, the holder's
+taking of the friend's acknowledgement for that very document; `got`, what
+the holder's inbox showed (message id, digest, contact, text, time), and
+the envelope it names is that message's; `read`, a look of the human at
+the conversation on this device with those lines standing there. A job is
+a writing of the person; it goes when its entry `sent` is written, and is
+marked as failed only where the holder was asked and refused, or handed
+out no envelope.
+
+T-5. **The conversation is the disk's.** Line for line what the run
+reckons: direction, message id, act, writer, text, time, status, read or
+unread, and the order (what has a message id by its time, then by its
+message id; what has none last). A line stands there from the write that
+put its entry on the disk. Where two entries `got` give two times for one
+message, the earlier counts; at one time, the entry of the writer whose
+name comes first.
+
+T-1. **The friend's lines are the friend's.** A line of the friend's that
+a disk gives is a message the friend wrote, with its text, from that
+contact. What a device had its holder take out of the inbox, it shows.
+
+T-2. **Read is what the human saw, where the device knows it.** By T-6 an
+entry `read` of a device rests on a look of the human at that device; by
+T-5 a line is read on a device exactly where an entry `read` on its disk
+names it, its own or the sister's it fetched. So a device that has neither
+shows the line unread, though the human read it on the other; and what it
+fetched the sister's entry for stays read, also after it ran again.
 
 T-3. **At rest both devices show one conversation.** The same lines in the
 same order, each read or unread on both, every message the friend's side
 gave to the carrier once (by whichever step; the run notes the offer at
-the carrier); and no holder's inbox holds anything. What was written on a
-device and has no message id (not sealed, or given up before it was) is
-that device's alone.
+the carrier, and a message by the friend's own record of what it wrote,
+apart from any envelope); and no holder's inbox holds anything. What was
+written on a device and has no message id (not sealed, or given up before
+it was) is that device's alone.
 
 T-4. **On the disk before out of the inbox.** For every message a device
 has its holder take out of the inbox, its disk carries at that moment an
 entry `got` with that message's id, digest, contact and text, and under
 the name that entry gives, the envelope whose document has that digest.
-
-T-5. **The person's lines, and the order.** The person's lines in the
-conversation are those the device shows of what the person wrote
-(SENDING.md judges them there), each at the time the person wrote; a
-device shows the sister's writing once it fetched her entry `sent`. What
-has a message id stands in the order of its time, then of its message id;
-what has none stands last.
 
 ## How it was checked
 
@@ -116,21 +134,34 @@ what has none stands last.
   the envelope is lost, the phone shows the line from the laptop's entry,
   the human reads it there, and the phone deposits its entry and no
   envelope.
-- Ten faulty devices. Failing at a named step: one that empties the inbox
-  before the disk carries the message; one that swaps, while the inbox is
-  emptied, which entry belongs to which of two messages that say the same;
-  one that counts as read whatever it takes over; one that takes what was
-  read for a place in the conversation; one that writes down another text
-  than the friend wrote; a phone that counts only what was read on itself;
-  one that forgets what the sister read when it runs again; two devices
-  that hide the person's lines and turn the friend's round, both in the
-  same way; devices that hide the friend's lines; one that deposits as an
-  envelope something that is none.
+- Faulty devices, each failing at a named step. About what a disk may
+  hold (T-6): one that writes an entry `read` for what it takes over, on
+  the laptop and on a phone that fetched nothing while the human read on
+  the laptop; one that writes down another text than the friend wrote; one
+  that marks a writing as failed without asking its holder. About what is
+  shown (T-5): one that takes what was read for a place in the
+  conversation; a phone that counts only what was read on itself; one that
+  forgets what the sister read when it runs again; one that hides a line
+  from the write of its entry until it runs again; one that shows a line
+  at the later of two times; two devices that hide the person's lines and
+  turn the friend's round, both in the same way; two that show the right
+  lines with the same wrong features (status, act, read); devices that
+  hide the friend's lines. About the inbox (T-4): one that empties it
+  before the disk carries the message; one that swaps, while it is
+  emptied, which entry belongs to which of two messages that say the same.
+  About the postbox: one that deposits as an envelope something that is
+  none.
+- With the friend's clock ahead of the devices', the two holders show one
+  message at two times; both devices show the line at the earlier.
+- An envelope made unreadable and the same message handed out again by the
+  friend's holder, readable: the phone shows the line, and nothing is
+  wrong.
 - An entry `got` and an entry `read` as a device takes them from its
   postbox: 20 examples, each with what is expected of it, and the device's
   reading, the run's own reading and what the device does all give that.
   A reading of more lines than an entry may name is written as several
-  entries, each of which the sister takes.
+  entries; they go through the postbox, and the phone takes each (ids of
+  17 characters; a bound in bytes is the next cut's).
 - 40 runs of 70 steps chosen at random: the friend writes up to four
   messages (two say the same; one is written first and given to the
   carrier last, where the run comes to it), both devices write, the human
@@ -157,10 +188,9 @@ what has none stands last.
   came in. Both are this bench's, over a library whose holder keeps no
   conversation; in the library the conversation belongs to the holder's
   state.
-- **What the run knows of a conversation is what the device was handed**,
-  not what an application would have to show: a status is judged by the
-  statements of SENDING.md, and nothing here says how fast a line has to
-  appear after its entry is on the disk.
+- **The run's reckoning of a conversation is this bench's rule**, as the
+  device's is: both are written from the page, apart from each other, and
+  a rule that is wrong on the page is wrong in both.
 - **A device that goes round its holder.** The run stands at the holder's
   entries the device is given; a device that makes a holder of its own
   over the store is not what is tested.

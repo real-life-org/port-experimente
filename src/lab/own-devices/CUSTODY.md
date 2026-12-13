@@ -76,6 +76,9 @@ holds) is the device's word and decides nothing:
   moment (bytes under a hash count only if they give that hash);
 - what a holder is given is noted at the holder's own entry, where the
   run stands between device and holder, with the holder's answer;
+- every write to a device's disk is noted at the disk when it happens,
+  with the disk before and after ([one conversation on both
+  devices](CONVERSATION.md) judges every entry written by its ground);
 - a device has one way out to the friend: an entry it is given when it is
   made, and no list of its own to send from. What it hands over there is
   one observation: the device, a copy of the thing made at that moment,

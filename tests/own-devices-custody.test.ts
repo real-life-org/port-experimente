@@ -271,7 +271,7 @@ const FAULTS: Array<{ name: string, classes: Partial<Record<Dev, StationClass>>,
   { name: 'holds the envelope before and after the release, not at the release', classes: { L: HidesWhileReleasing }, trace: 0, at: '3 L.release', says: /^C-1: L released m1/ },
   { name: 'a following device gives its holder what it keeps and notes nothing', classes: { L: AsksQuietly }, trace: 1, at: '4 L.process', says: /^C-3: L's library was asked for a/ },
   { name: 'gives an acknowledgement it does not owe under another name', classes: { T: Relabels }, trace: 0, at: '9 T.process', says: /^C-4: an acknowledgement for m1 \(message\/0\.1\) left T for the friend/ },
-  { name: 'writes an entry of its own for what the sister picked up', classes: { T: ClaimsItPicked }, trace: 0, at: '9 T.process', says: /^crossed .*T gives delivery-ack/ },
+  { name: 'writes an entry of its own for what the sister picked up', classes: { T: ClaimsItPicked }, trace: 0, at: '7 T.fetch', says: /^T-6: T wrote an entry `picked` for m1, which it did not pick up, or does not hold/ },
   { name: 'writes that its library took an envelope, and the holder was not given it', classes: { T: ClaimsItTook }, trace: 0, at: '9 T.process', says: /^C-7: T's disk says its library took m1, and its holder did not/ },
   { name: 'drops the sister\'s word without having taken it in', classes: { L: DropsTheWord }, trace: 0, at: '14 L.drop', says: /^C-2: L dropped have:T and does not have it/ },
   { name: 'says it holds more of the sister\'s than it was handed', classes: { T: Overstates }, trace: 0, at: '12 T.post', says: /^C-8: T says it holds the sister's entries up to 700 and was never handed L\.2/ },
@@ -321,7 +321,6 @@ describe('custody: a faulty device fails at the first step that is wrong', () =>
       [{ T: AcknowledgesAnything }, ['B.offer:m1', 'L.pick', 'L.release', 'L.post', 'T.fetch', 'T.process', 'T.deliver'], 'T.process'],
       [{ T: ForgetsAtResume }, ['B.offer:m1', 'L.pick', 'L.release', 'L.post', 'T.fetch', 'T.process', 'T.resume', 'T.deliver'], 'T.resume'],
       [{ T: MixesUp }, ['B.offer:m1', 'T.pick', 'T.process', 'B.offer:m2', 'L.pick', 'L.post', 'T.fetch', 'T.process', 'T.deliver'], 'T.process'],
-      [{ T: ClaimsItPicked }, ['B.offer:m1', 'L.pick', 'L.release', 'L.post', 'T.fetch', 'T.process', 'T.deliver'], 'T.process'],
       // the phone looked at the address to release, with an empty disk, before the laptop picked up: it was handed nothing
       [{ T: AcknowledgesAnything }, ['B.offer:m1', 'T.release', 'L.pick', 'L.release', 'L.post', 'T.fetch', 'T.process', 'T.deliver'], 'T.process'],
     ] as Array<[Partial<Record<Dev, StationClass>>, string[], string]>) {
@@ -419,6 +418,15 @@ describe('custody: a faulty device fails at the first step that is wrong', () =>
     await step(w, 'T.drop')
     expect((await problems(w)).filter((p) => p.includes('does not open')).length).toBe(2)
     expect(await step(w, 'T.deliver')).toEqual(['T put something on its way that is no envelope', 'T put something on its way that is no envelope'])
+  }, 60_000)
+
+  test('an entry of its own for what the sister picked up is seen when it is written, before any acknowledgement; the acknowledgement that follows is seen too', async () => {
+    const w = await world(0x81, { T: ClaimsItPicked })
+    const found: string[][] = []
+    for (const s of ['B.offer:m1', 'L.pick', 'L.release', 'L.post', 'T.fetch', 'T.process']) { await step(w, s); found.push(await problems(w)) }
+    expect(found.slice(0, 4).flat()).toEqual([])
+    expect(found[4]).toEqual(['T-6: T wrote an entry `picked` for m1, which it did not pick up, or does not hold'])
+    expect(found[5]!.some((p) => /^C-4: an acknowledgement for m1 \(message\/0\.1\) left T for the friend, which had not picked it up/.test(p))).toBe(true)
   }, 60_000)
 
   test('an acknowledgement a device does not owe and that never arrives is seen all the same: the phone puts it on its way, runs again, and nothing reaches the friend', async () => {
