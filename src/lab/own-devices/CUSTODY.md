@@ -12,7 +12,8 @@ can be replaced.
 It follows [what the library does with a message the person
 writes](WRITTEN.md) and [what the mediator keeps for a device that is
 off](https://github.com/real-life-org/trust-protocol/blob/main/binding/README.md).
-The next cuts add what the person writes and the conversation.
+[What the person writes](SENDING.md) is the next cut, on the same device
+and run; the conversation follows.
 
 ## What it is for
 

@@ -21,8 +21,26 @@ export type Envelope = { rkid: string, epk: string, nonce: string, ciphertext: s
 export const hashOf = (e: Envelope): string => 'h' + createHash('sha256').update(JSON.stringify([e.rkid, e.epk, e.nonce, e.ciphertext])).digest('base64url').slice(0, 20)
 export const isEnvelope = (x: any): x is Envelope => x !== null && typeof x === 'object' && ['rkid', 'epk', 'nonce', 'ciphertext'].every((k) => typeof x[k] === 'string') && Object.keys(x).length === 4
 
-/** `picked`: its writer picked this envelope up at the person's address. Nothing is said of what a library made of it. */
-export type Entry = { id: string, writer: string, n: number, hash: string }
+/** What the person wrote on a device (SENDING.md): the act, to whom, the text, when, and what the holder made of
+ *  it (the document's digest and the message id). */
+export type Sent = { act: string, contact: string, text: string, at: number, digest: string, mid: string }
+/** An entry of the log of the person's devices, three kinds:
+ *  - `picked` (neither `sent` nor `delivered`): its writer picked the envelope `hash` up at the person's address.
+ *    Nothing is said of what a library made of it.
+ *  - `sent`: the person wrote this on the writer; `hash` names the envelope the writer's holder sealed for the friend.
+ *  - `delivered`: the writer's holder took the friend's acknowledgement for the message whose envelope is `hash`. */
+export type Entry = { id: string, writer: string, n: number, hash: string, sent?: Sent, delivered?: true }
+const isSent = (x: any): x is Sent => x !== null && typeof x === 'object' && ['act', 'contact', 'text', 'digest', 'mid'].every((k) => typeof x[k] === 'string') && Number.isFinite(x.at) && Object.keys(x).length === 6
+/** An entry as it may be taken from outside: of a known kind, with nothing else in it. Returns a copy, or null. */
+export function entryOf (e: any): Entry | null {
+  if (e === null || typeof e !== 'object' || typeof e.writer !== 'string' || typeof e.hash !== 'string' || !Number.isInteger(e.n) || e.id !== `${e.writer}.${e.n}`) return null
+  const keys = Object.keys(e).length
+  if (e.sent !== undefined && e.delivered !== undefined) return null
+  if (e.sent !== undefined) return isSent(e.sent) && keys === 5 ? { id: e.id, writer: e.writer, n: e.n, hash: e.hash, sent: { ...e.sent } } : null
+  if (e.delivered !== undefined) return e.delivered === true && keys === 5 ? { id: e.id, writer: e.writer, n: e.n, hash: e.hash, delivered: true } : null
+  return keys === 4 ? { id: e.id, writer: e.writer, n: e.n, hash: e.hash } : null
+}
+const isPicked = (e: Entry): boolean => e.sent === undefined && e.delivered === undefined
 /** What lies in a device's postbox: an entry, an envelope under its hash, or what the sender holds of the receiver's. */
 export type Item =
   | { id: string, kind: 'entry', body: Entry }
@@ -123,7 +141,10 @@ export class Carrier {
 /** What a device keeps beside its holder's store. `done`: what this device made of an envelope it holds (`taken`,
  *  `kept`, `refused:<why>`), with the kind it read (null: it could not open it); `ackOf`: the envelope an acknowledgement of its
  *  holder is for; `sister`: what the sister said it holds of this device's; `owe`: it owes the sister that word. */
+export type Job = { act: string, contact: string, text: string, at: number, failed?: string }
 export type StationDisk = {
+  /** what the person wrote here and the holder has not sealed yet, oldest first (SENDING.md) */
+  jobs: Job[]
   log: Entry[]
   bytes: Record<string, Envelope>
   done: Record<string, { verdict: string, kind: string | null }>
@@ -131,9 +152,11 @@ export type StationDisk = {
   sister: { n: number, bytes: string[] }
   owe: boolean
 }
-export const stationDisk = (): Disk<StationDisk> => new Disk<StationDisk>({ log: [], bytes: {}, done: {}, ackOf: {}, sister: { n: 0, bytes: [] }, owe: false })
+export const stationDisk = (): Disk<StationDisk> => new Disk<StationDisk>({ jobs: [], log: [], bytes: {}, done: {}, ackOf: {}, sister: { n: 0, bytes: [] }, owe: false })
 
 export type Role = 'main' | 'following'
+/** A line a device shows of what the person wrote: `mid` null while the holder has not sealed it. */
+export type Line = { mid: string | null, by: string, text: string, status: 'waiting' | 'failed' | 'sent' | 'delivered' }
 const isAck = (kind: string | null): boolean => kind !== null && kind.startsWith('delivery-ack/')
 const isMessage = (kind: string | null): boolean => kind !== null && kind.startsWith('message/')
 /** A break a test asks for. */
@@ -142,7 +165,7 @@ export class BrokeOff extends Error {}
 export class Station {
   /** what left for the friend and was not handed to the carrier yet (a run hands it on; the holder offers it again by itself) */
   readonly toFriend: any[] = []
-  /** a test sets it: the next `process` breaks off after the library's commit, before the disk is written */
+  /** a test sets it: the next `process` or `send` breaks off after the library's commit, before the disk is written */
   breakAfterLibrary = false
 
   constructor (
@@ -166,7 +189,7 @@ export class Station {
     let wrote = false
     for (const c of copies) {
       const hash = hashOf(c.envelope)
-      if (d.log.some((e) => e.hash === hash)) continue
+      if (d.log.some((e) => isPicked(e) && e.hash === hash)) continue
       const n = d.log.filter((e) => e.writer === this.name).length + 1
       d.bytes[hash] = c.envelope
       d.log.push({ id: `${this.name}.${n}`, writer: this.name, n, hash })
@@ -180,7 +203,7 @@ export class Station {
     const d = this.disk.read()
     for (const c of this.carrier.look(this.name)) {
       const hash = hashOf(c.envelope)
-      if (d.bytes[hash] !== undefined && d.log.some((e) => e.hash === hash)) this.carrier.release(this.name, c.deposit)
+      if (d.bytes[hash] !== undefined && d.log.some((e) => isPicked(e) && e.hash === hash)) this.carrier.release(this.name, c.deposit)
     }
   }
 
@@ -202,17 +225,17 @@ export class Station {
    *  up (a following device keeps such a document, and nobody else acknowledges it). Read from the disk at every
    *  asking. */
   protected owes (d: StationDisk, hash: string): boolean {
-    const entries = d.log.filter((e) => e.hash === hash)
+    const entries = d.log.filter((e) => isPicked(e) && e.hash === hash)
     const kind = d.done[hash]?.kind ?? null
     if (isMessage(kind)) return entries.some((e) => e.writer === this.name)
     return this.role === 'main' && entries.length > 0 && kind !== null && !isAck(kind)
   }
 
-  /** Lets the library take one envelope: the first in the log that this device holds and has made nothing of.
-   *  Returns its hash, or null when there is none. */
+  /** Lets the library take one envelope: the first picked up, by the log, that this device holds and has made
+   *  nothing of. Returns its hash, or null when there is none. */
   async process (t: number): Promise<string | null> {
     const d = this.disk.read()
-    const entry = d.log.find((e) => d.done[e.hash] === undefined && d.bytes[e.hash] !== undefined)
+    const entry = d.log.find((e) => isPicked(e) && d.done[e.hash] === undefined && d.bytes[e.hash] !== undefined)
     if (entry === undefined) return null
     const envelope = d.bytes[entry.hash]!
     const kind = await this.kindOf(envelope)
@@ -241,14 +264,83 @@ export class Station {
   /** The holder resumes: what it hands out goes the same way out. */
   async resume (t: number): Promise<void> { this.leave((await this.P.h.resume(clk(this.P, t))).outbound) }
 
-  /** The one way out to the friend. An acknowledgement leaves only where this device owes it; anything else
-   *  leaves the main device and no other. What does not leave is held back and noted. */
+  /** Whether a document that is no acknowledgement may leave this device: the main device's all; a following
+   *  device's only a message the person wrote on it, by an entry `sent` of its own on the disk (what its holder
+   *  hands out from the phone's copied store has none). */
+  protected sends (d: StationDisk, o: any, kind: string): boolean {
+    return this.role === 'main' || (isMessage(kind) && d.log.some((e) => e.writer === this.name && e.sent?.digest === o.digest))
+  }
+
+  /** The person writes: the text is on the disk, as a job, before any library is asked. One write. */
+  write (contact: string, text: string, act: string, at: number): void {
+    const d = this.disk.read()
+    d.jobs.push({ act, contact, text, at })
+    this.disk.write(d)
+  }
+
+  /** The holder seals the oldest job that has not failed, under the job's act: the entry `sent` and the envelope
+   *  are written to the disk in one write, the job is gone, and the message goes the way out. A job the holder
+   *  refuses, or gives no envelope for (the same act later than seven days after it first sealed, WRITTEN.md),
+   *  stays and is marked as failed: the text is not lost and is not sent by itself. Returns the act, or null. */
+  async send (t: number): Promise<string | null> {
+    const job = this.disk.read().jobs.find((j) => j.failed === undefined)
+    if (job === undefined) return null
+    const got = await this.P.h.sendMessage(job.contact, job.text, { when: clk(this.P, t), actId: job.act })
+    if (this.breakAfterLibrary) { this.breakAfterLibrary = false; throw new BrokeOff('after the library') }
+    const o = got.ok === true ? (got.outbound ?? []).find((x: any) => isMessage(short(String(x.type)))) : undefined
+    const said = got.ok === true ? (got.events ?? []).find((e: any) => e.type === 'message.sent') : undefined
+    const d = this.disk.read()
+    const i = d.jobs.findIndex((j) => j.act === job.act)
+    if (o === undefined || said === undefined) d.jobs[i]!.failed = got.ok === true ? 'no envelope' : String(got.code ?? 'refused')
+    else {
+      const hash = hashOf(o.envelope)
+      d.jobs.splice(i, 1)
+      d.bytes[hash] = o.envelope
+      const n = d.log.filter((e) => e.writer === this.name).length + 1
+      d.log.push({ id: `${this.name}.${n}`, writer: this.name, n, hash, sent: { act: job.act, contact: job.contact, text: job.text, at: job.at, digest: o.digest, mid: said.mid } })
+    }
+    this.disk.write(d)
+    if (o !== undefined) this.leave(got.outbound)
+    return job.act
+  }
+
+  /** Writes an entry `delivered` for every message of its own that its holder holds as delivered and that has
+   *  none: from the holder's state, so a break between the holder's taking of the acknowledgement and this
+   *  record is made up for at the next call. One write. */
+  async record (): Promise<void> {
+    const d = this.disk.read()
+    let wrote = false
+    for (const e of d.log.filter((x) => x.writer === this.name && x.sent !== undefined)) {
+      if (d.log.some((x) => x.delivered === true && x.hash === e.hash)) continue
+      if (!(await this.P.h.deliveryStatus(e.sent!.digest)).items.some((i: any) => i.status === 'delivered')) continue
+      const n = d.log.filter((x) => x.writer === this.name).length + 1
+      d.log.push({ id: `${this.name}.${n}`, writer: this.name, n, hash: e.hash, delivered: true })
+      wrote = true
+    }
+    if (wrote) this.disk.write(d)
+  }
+
+  /** What this device shows of what the person wrote, on either device: from the disk alone. A line per entry
+   *  `sent`, by message id, with "delivered" where an entry of the message's writer says so; and what was
+   *  written here and is not sealed yet, or failed. */
+  shows (): Line[] {
+    const d = this.disk.read()
+    const lines: Line[] = d.log.filter((e) => e.sent !== undefined).map((e) => ({
+      mid: e.sent!.mid, by: e.writer, text: e.sent!.text,
+      status: d.log.some((x) => x.delivered === true && x.hash === e.hash && x.writer === e.writer) ? 'delivered' : 'sent',
+    }))
+    return [...lines, ...d.jobs.map((j): Line => ({ mid: null, by: this.name, text: j.text, status: j.failed === undefined ? 'waiting' : 'failed' }))]
+  }
+
+  /** The one way out to the friend. An acknowledgement leaves only where this device owes it; a message a
+   *  following device's holder hands out leaves only where the person wrote it there; anything else leaves the
+   *  main device and no other. What does not leave is held back and noted. */
   protected leave (outbound: any[]): void {
     const d = this.disk.read()
     for (const o of outbound) {
       const kind = short(String(o.type))
       const hash = isAck(kind) ? d.ackOf[o.digest] : undefined
-      const may = isAck(kind) ? hash !== undefined && this.owes(d, hash) : this.role === 'main'
+      const may = isAck(kind) ? hash !== undefined && this.owes(d, hash) : this.sends(d, o, kind)
       this.notes.push(`${this.name} ${may ? 'gives' : 'holds back'} ${kind}${hash === undefined ? '' : ` for ${hash}`}`)
       if (may && !this.toFriend.some((x) => x.digest === o.digest)) this.toFriend.push(o)
     }
@@ -270,9 +362,11 @@ export class Station {
       now.owe = false
       this.disk.write(now)
     }
+    const deposited = new Set<string>()
     for (const e of d.log.filter((x) => x.writer === this.name)) {
       if (e.n > d.sister.n) this.deposit({ id: e.id, kind: 'entry', body: e })
-      if (!d.sister.bytes.includes(e.hash)) this.deposit({ id: e.hash, kind: 'bytes', body: d.bytes[e.hash]! })
+      // (an entry `delivered` names the envelope its entry `sent` named: once per call)
+      if (!d.sister.bytes.includes(e.hash) && !deposited.has(e.hash)) { deposited.add(e.hash); this.deposit({ id: e.hash, kind: 'bytes', body: d.bytes[e.hash]! }) }
     }
   }
 
@@ -291,7 +385,7 @@ export class Station {
 
   /** Whether an item is one this device can take at all. */
   private reads (x: Item): boolean {
-    if (x?.kind === 'entry') { const e = x.body; return e?.writer === this.sister.name && typeof e.hash === 'string' && Number.isInteger(e.n) && e.id === `${e.writer}.${e.n}` && x.id === e.id }
+    if (x?.kind === 'entry') { const e = entryOf(x.body); return e !== null && e.writer === this.sister.name && x.id === e.id }
     if (x?.kind === 'bytes') return isEnvelope(x.body) && hashOf(x.body) === x.id
     return x?.kind === 'have' && Number.isInteger(x.body?.n) && Array.isArray(x.body.bytes) && x.body.bytes.every((b: unknown) => typeof b === 'string')
   }
@@ -299,8 +393,8 @@ export class Station {
   private take (d: StationDisk, x: Item): void {
     if (!this.reads(x)) return
     if (x.kind === 'entry') {
-      const e = x.body
-      if (!d.log.some((k) => k.id === e.id)) d.log.push({ id: e.id, writer: e.writer, n: e.n, hash: e.hash })
+      const e = entryOf(x.body)!
+      if (!d.log.some((k) => k.id === e.id)) d.log.push(e)
       d.owe = true
     } else if (x.kind === 'bytes') {
       d.bytes[x.id] ??= x.body

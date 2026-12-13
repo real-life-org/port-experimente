@@ -466,7 +466,7 @@ describe('custody: what a device takes from its postbox', () => {
     expect(w.T.disk.read().sister).toEqual({ n: 3, bytes: ['ha', 'hb'] })
   }, 60_000)
 
-  test('a disk of its own start is empty', () => { expect(stationDisk().read()).toEqual({ log: [], bytes: {}, done: {}, ackOf: {}, sister: { n: 0, bytes: [] }, owe: false }) })
+  test('a disk of its own start is empty', () => { expect(stationDisk().read()).toEqual({ jobs: [], log: [], bytes: {}, done: {}, ackOf: {}, sister: { n: 0, bytes: [] }, owe: false }) })
 })
 
 describe('custody: runs chosen at random', () => {

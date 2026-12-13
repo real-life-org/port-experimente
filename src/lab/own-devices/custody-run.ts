@@ -24,8 +24,9 @@ import { at, clk, copyOf, met, mk, ok, short, tick, type Person } from './fixtur
 import { BrokeOff, Carrier, Station, hashOf, isEnvelope, stationDisk, type Crossing, type Envelope, type Item, type Role, type StationDisk } from './custody'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-/** `kind` null: an envelope nobody of this run can open (`x…`) */
-export type Doc = { name: string, kind: string | null, digest: string | null, envelope: Envelope, hash: string }
+/** `kind` null: an envelope nobody of this run can open (`x…`). For an acknowledgement of the friend: `ref`, the
+ *  digest of the person's document it refers to, and `about`, the text where that is a message the person wrote. */
+export type Doc = { name: string, kind: string | null, digest: string | null, envelope: Envelope, hash: string, ref?: string, about?: string }
 export type Dev = 'T' | 'L'
 export type StationClass = typeof Station
 export type World = {
@@ -44,6 +45,17 @@ export type World = {
   /** the acknowledgements that reached the friend (and what the friend's keys do not open): from whom, the document
    *  of this run each refers to (null: none), and what the friend answered */
   taken: Array<{ from: Dev, doc: string | null, disposition: string }>
+  /** what a holder sealed when the person wrote (SENDING.md), noted at the holder's own entry `sendMessage`: the
+   *  device, the act, the text, and the document and message id the holder answered with (null: none) */
+  sealed: Array<{ dev: Dev, act: string, text: string, digest: string | null, mid: string | null }>
+  /** every document that is no acknowledgement and reached the friend: from which device, its kind and its
+   *  digest as the friend's keys open it */
+  reached: Array<{ from: Dev, kind: string, digest: string | null }>
+  /** names for the notes: the envelope of what the person wrote, by its text */
+  names: Map<string, string>
+  /** what the friend's holder handed out and has not given to the carrier yet */
+  fromFriend: any[]
+  contactOfB: string
   notes: string[]
   /** what did not hold at the moment of a crossing, judged then */
   atCrossing: string[]
@@ -58,25 +70,37 @@ const DAY = 86_400_000
 /** Whether the disk holds this envelope: bytes that give this hash, and an entry that names it. */
 const holds = (d: StationDisk, hash: string): boolean => isEnvelope(d.bytes[hash]) && hashOf(d.bytes[hash]) === hash && d.log.some((e) => e.hash === hash)
 
+/** Whether two things say the same, whatever the order of their fields. */
+const flat = (x: unknown): string => JSON.stringify(x, (_k, v) => (v !== null && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v))
+const same = (a: unknown, b: unknown): boolean => flat(a) === flat(b)
+
 /** Whether a device can take an item at all, by the run's own reading of it. */
 function reads (x: any, dev: Dev): boolean {
-  if (x?.kind === 'entry') { const e = x.body; return e?.writer === SISTER[dev] && typeof e.hash === 'string' && Number.isInteger(e.n) && e.id === `${e.writer}.${e.n}` && x.id === e.id }
+  if (x?.kind === 'entry') { const e = x.body; return e?.writer === SISTER[dev] && typeof e.hash === 'string' && Number.isInteger(e.n) && e.id === `${e.writer}.${e.n}` && x.id === e.id && (e.sent === undefined || e.delivered === undefined) }
   if (x?.kind === 'bytes') return isEnvelope(x.body) && hashOf(x.body) === x.id
   return x?.kind === 'have' && Number.isInteger(x.body?.n) && Array.isArray(x.body.bytes) && x.body.bytes.every((b: unknown) => typeof b === 'string')
 }
 
-export async function world (fill: number, classes: Partial<Record<Dev, StationClass>> = {}): Promise<World> {
+/** `phoneWrote`: a message the person wrote on the phone before the laptop was copied and that has not left the
+ *  phone: the laptop's holder holds it too, in the copied store. */
+export async function world (fill: number, classes: Partial<Record<Dev, StationClass>> = {}, opts: { phoneWrote?: string } = {}): Promise<World> {
   const A = await mk(fill), B = await mk(fill + 1)
-  const { b } = await met(A, B)
+  const { a, b } = await met(A, B)
   const carrier = new Carrier(), notes: string[] = []
   // eight days pass before the laptop is copied: the acknowledgements of the meeting are no longer handed out
   // (seven days, WRITTEN.md), so every acknowledgement a holder hands out in a run is one of the run
   const later = tick(8 * DAY)
   for (const P of [A, B]) await P.h.resume(clk(P, later))
+  const before = opts.phoneWrote === undefined ? null : ok(await A.h.sendMessage(a.id, opts.phoneWrote, at(A)))
   const laptop = await copyOf(A)
   const T = new (classes.T ?? Station)('T', 'main', { name: 'L', role: 'following' }, A, stationDisk(), carrier, notes)
   const L = new (classes.L ?? Station)('L', 'following', { name: 'T', role: 'main' }, laptop, stationDisk(), carrier, notes)
-  const w: World = { T, L, B, carrier, contactOfA: b.id, docs: new Map(), picked: [], fetched: { T: { entries: new Map(), bytes: new Set() }, L: { entries: new Map(), bytes: new Set() } }, library: [], taken: [], notes, atCrossing: [], lastRound: [] }
+  const w: World = { T, L, B, carrier, contactOfA: b.id, docs: new Map(), picked: [], fetched: { T: { entries: new Map(), bytes: new Set() }, L: { entries: new Map(), bytes: new Set() } }, library: [], taken: [], sealed: [], reached: [], names: new Map(), fromFriend: [], contactOfB: a.id, notes, atCrossing: [], lastRound: [] }
+  if (before !== null) {
+    const o = before.outbound[0]
+    w.sealed.push({ dev: 'T', act: 'before', text: opts.phoneWrote!, digest: o.digest, mid: before.events.find((e: any) => e.type === 'message.sent').mid })
+    w.names.set(hashOf(o.envelope), opts.phoneWrote!)
+  }
   watchHolder(w, 'T'); watchHolder(w, 'L')
   carrier.watch = (c) => watchCarrier(w, c)
   return w
@@ -102,7 +126,7 @@ function watchCarrier (w: World, c: Crossing): void {
     // C-2: what is dropped is on the disk, compared thing by thing; what the device cannot take at all may go
     const d = w[x].disk.read(), it = c.item as Item
     if (!reads(it, x)) return
-    const has = it.kind === 'entry' ? d.log.some((e) => JSON.stringify(e) === JSON.stringify({ id: it.body.id, writer: it.body.writer, n: it.body.n, hash: it.body.hash }))
+    const has = it.kind === 'entry' ? d.log.some((e) => same(e, it.body))
       : it.kind === 'bytes' ? isEnvelope(d.bytes[it.id]) && hashOf(d.bytes[it.id]!) === it.id
         : d.sister.n >= it.body.n && it.body.bytes.every((b) => d.sister.bytes.includes(b))
     if (!has) w.atCrossing.push(`C-2: ${x} dropped ${it.id} and does not have it`)
@@ -134,7 +158,19 @@ function watchHolder (w: World, x: Dev): void {
     w.notes.push(`${x} library ${call.hash}: ${call.took ? got.disposition : `refused (${got.reason ?? got.disposition})`}`)
     return got
   }
-  w[x].P = { ...w[x].P, h: new Proxy({}, { get: (_own, name) => (name === 'receive' ? receive : typeof h[name] === 'function' ? h[name].bind(h) : h[name]) }) }
+  const sendMessage = async (contact: string, text: string, opts: any): Promise<any> => {
+    const call: World['sealed'][number] = { dev: x, act: String(opts?.actId), text, digest: null, mid: null }
+    w.sealed.push(call)
+    const got = await h.sendMessage(contact, text, opts)
+    const o = got.ok === true ? (got.outbound ?? []).find((y: any) => short(String(y.type)).startsWith('message/')) : undefined
+    call.digest = o?.digest ?? null
+    if (o !== undefined) w.names.set(hashOf(o.envelope), text)
+    call.mid = (got.events ?? []).find((e: any) => e.type === 'message.sent')?.mid ?? null
+    w.notes.push(`${x} seals ${text}: ${got.ok !== true ? `refused (${got.code})` : o === undefined ? 'no envelope' : 'a message'}`)
+    return got
+  }
+  const own: Record<string, unknown> = { receive, sendMessage }
+  w[x].P = { ...w[x].P, h: new Proxy({}, { get: (_own, name) => (typeof name === 'string' && Object.hasOwn(own, name) ? own[name] : typeof h[name] === 'function' ? h[name].bind(h) : h[name]) }) }
 }
 
 /** The friend writes: `m…` a message, `s…` its trust in the person (a document that is no message); `x…` is an
@@ -156,7 +192,7 @@ async function write (w: World, name: string): Promise<Doc> {
   return doc
 }
 
-const nameOf = (w: World, hash: string): string => [...w.docs.values()].find((d) => d.hash === hash)?.name ?? hash
+const nameOf = (w: World, hash: string): string => [...w.docs.values()].find((d) => d.hash === hash)?.name ?? w.names.get(hash) ?? hash
 /** A note with the names of the friend's documents in place of their hashes. */
 export const named = (w: World, note: string): string => note.replace(/h[A-Za-z0-9_-]{20}/g, (h) => nameOf(w, h))
 const delivered = async (w: World): Promise<string[]> => {
@@ -168,14 +204,23 @@ const delivered = async (w: World): Promise<string[]> => {
 /** What reaches the friend, opened with the friend's keys below the friend's holder: the kind of the document in
  *  it (null: it does not open), and for an acknowledgement the document of this run its `payload.ref` is the
  *  digest of. Never from what the sending device called it. */
-async function opened (w: World, envelope: Envelope): Promise<{ kind: string | null, refersTo: string | null }> {
+async function opened (w: World, envelope: Envelope): Promise<{ kind: string | null, refersTo: string | null, digest: string | null }> {
   const keys = (await w.B.read()).addresses.keys
   const allowed = (rkid: string): any => (Object.hasOwn(keys, rkid) && typeof keys[rkid]?.label === 'string' ? { status: 'live', label: keys[rkid].label } : { status: 'unknown' })
   const provider: any = seedKeys(w.B.seed)
   const got: any = await receiveByAgreement(envelope, (rkid: string, epk: Uint8Array) => provider.agree(rkid, epk, allowed))
   const kind = typeof got.document?.type === 'string' ? short(got.document.type) : null
   const ref = kind?.startsWith('delivery-ack/') ? got.document.payload?.ref : undefined
-  return { kind, refersTo: [...w.docs.values()].find((d) => d.digest !== null && d.digest === ref)?.name ?? null }
+  return { kind, refersTo: [...w.docs.values()].find((d) => d.digest !== null && d.digest === ref)?.name ?? null, digest: typeof got.digest === 'string' ? got.digest : null }
+}
+
+/** The document in something the friend's holder handed out, opened with the person's keys (the phone's: both
+ *  devices have the same). */
+async function friendsOwn (w: World, o: any): Promise<any> {
+  const keys = (await w.T.P.read()).addresses.keys
+  const allowed = (rkid: string): any => (Object.hasOwn(keys, rkid) && typeof keys[rkid]?.label === 'string' ? { status: 'live', label: keys[rkid].label } : { status: 'unknown' })
+  const provider: any = seedKeys(w.T.P.seed)
+  return ((await receiveByAgreement(o.envelope, (rkid: string, epk: Uint8Array) => provider.agree(rkid, epk, allowed))) as any).document
 }
 
 /** One step. Returns what crossed in it, in order, with names for hashes. `resumeAfter`: how far the clock moves
@@ -187,6 +232,25 @@ export async function step (w: World, text: string, resumeAfter = 60_000): Promi
   if (head === 'B.offer') {
     const doc = w.docs.get(arg!) ?? await write(w, arg!)
     w.carrier.offer(doc.envelope)
+  } else if (head === 'B.give' || head === 'B.resume') {
+    // what the friend's holder handed out (its acknowledgements of the person's messages) goes to the person's
+    // address; `B.resume`: its holder resumes first and hands out what is due again
+    if (head === 'B.resume') w.fromFriend.push(...(await w.B.h.resume(clk(w.B, tick(60_000)))).outbound)
+    for (const o of w.fromFriend.splice(0)) {
+      const hash = hashOf(o.envelope)
+      if (![...w.docs.values()].some((d) => d.hash === hash)) {
+        // named after what it refers to, read from the document the friend's holder made: `a:w1` for a message
+        // the person wrote, `a:<kind>` for another document a device gave the friend
+        const made = await friendsOwn(w, o)
+        const ref = typeof made?.payload?.ref === 'string' ? made.payload.ref as string : undefined
+        const about = w.sealed.find((c) => c.digest !== null && c.digest === ref)?.text
+        const base = short(String(made?.type)).startsWith('delivery-ack/') ? `a:${about ?? w.reached.find((r) => r.digest === ref)?.kind ?? '?'}` : `f:${short(String(made?.type))}`
+        let name = base
+        for (let i = 2; w.docs.has(name); i++) name = `${base}#${i}`
+        w.docs.set(name, { name, kind: typeof made?.type === 'string' ? short(made.type) : null, digest: o.digest, envelope: o.envelope, hash, ...(ref === undefined ? {} : { ref }), ...(about === undefined ? {} : { about }) })
+      }
+      w.carrier.offer(o.envelope)
+    }
   } else if (head === 'lose') {
     // `lose:T` the oldest item of T's postbox; `lose:T:m1`, `lose:T:L.1` that one
     const id = text.split(':')[2]
@@ -201,6 +265,12 @@ export async function step (w: World, text: string, resumeAfter = 60_000): Promi
       try { await w[x].process(t) } catch (e) { if (!(e instanceof BrokeOff)) throw e; mine.push(`${x} breaks off`) }
       w[x].breakAfterLibrary = false
     } else if (act === 'resume') await w[x].resume(tick(resumeAfter))
+    else if (act === 'write') w[x].write(w.contactOfB, arg!, `act-${arg}`, clk(w[x].P, t))
+    else if (act === 'send' || act === 'send!') {
+      if (act === 'send!') w[x].breakAfterLibrary = true
+      try { await w[x].send(t) } catch (e) { if (!(e instanceof BrokeOff)) throw e; mine.push(`${x} breaks off`) }
+      w[x].breakAfterLibrary = false
+    } else if (act === 'record') await w[x].record()
     else if (act === 'post') w[x].post()
     else if (act === 'fetch') w[x].fetch()
     else if (act === 'drop') w[x].drop()
@@ -211,8 +281,10 @@ export async function step (w: World, text: string, resumeAfter = 60_000): Promi
         const got = await w.B.h.receive(o.envelope, clk(w.B, tick()))
         const now = (await delivered(w)).filter((n) => !was.includes(n))
         const disposition = got.disposition === 'unique' || got.disposition === 'duplicate-known' ? got.disposition : `refused (${got.reason ?? got.disposition})`
-        const { kind, refersTo } = await opened(w, o.envelope)
+        const { kind, refersTo, digest } = await opened(w, o.envelope)
         if (kind === null || kind.startsWith('delivery-ack/')) w.taken.push({ from: x, doc: refersTo, disposition })
+        if (kind !== null && !kind.startsWith('delivery-ack/')) w.reached.push({ from: x, kind, digest })
+        w.fromFriend.push(...(got.outbound ?? []))
         mine.push(`B takes ${kind ?? 'what it cannot open'} of ${x}: ${disposition}${now.length ? `, ${now.join(' ')} delivered` : ''}`)
       }
     } else throw new Error(`unknown step: ${text}`)
@@ -241,6 +313,26 @@ export async function problems (w: World): Promise<string[]> {
     const may = doc.kind !== null && doc.kind.startsWith('message/') ? pickers.includes(t.from) : ROLE[t.from] === 'main' && pickers.length > 0
     if (!may) out.push(`C-4: an acknowledgement for ${t.doc} (${doc.kind}) reached the friend from ${t.from}, which ${pickers.includes(t.from) ? 'picked it up and follows: the main device acknowledges what is no message' : 'did not pick it up'} (picked up by: ${pickers.join(', ') || 'nobody'})`)
   }
+  // S-1: a message that reaches the friend from a device is one that device's holder sealed for the person
+  for (const r of w.reached) if (r.kind.startsWith('message/') && !w.sealed.some((c) => c.dev === r.from && c.digest !== null && c.digest === r.digest)) out.push(`S-1: a message reached the friend from ${r.from} that ${r.from}'s holder did not seal in this run`)
+  // S-1: and nothing but messages and acknowledgements reaches the friend from a following device
+  for (const r of w.reached) if (ROLE[r.from] === 'following' && !r.kind.startsWith('message/')) out.push(`S-1: a ${r.kind} reached the friend from ${r.from}, which follows`)
+  // S-2: one act, one document; and the friend holds what the person wrote once
+  const texts = [...new Set(w.sealed.map((c) => c.text))]
+  for (const text of texts) if (new Set(w.sealed.filter((c) => c.text === text && c.digest !== null).map((c) => c.digest)).size > 1) out.push(`S-2: ${text} was sealed as more than one document`)
+  const inbox = (await w.B.h.inbox()).map((m: any) => m.text)
+  for (const text of texts) if (inbox.filter((t: string) => t === text).length > 1) out.push(`S-2: the friend holds ${text} more than once`)
+  // S-3: a device shows only what the person wrote, under its writer; and "delivered" only where the writer's
+  // holder took the friend's acknowledgement for it
+  for (const x of DEVS) {
+    for (const line of w[x].shows()) {
+      if (line.mid === null) continue
+      const c = w.sealed.find((k) => k.mid === line.mid && k.digest !== null && k.act !== 'before')
+      if (c === undefined || c.text !== line.text || c.dev !== line.by) { out.push(`S-3: ${x} shows a line (${line.text}, by ${line.by}) that no holder sealed so`); continue }
+      const acked = [...w.docs.values()].some((d) => d.about === c.text && w.library.some((k) => k.dev === c.dev && k.hash === d.hash && k.took === true))
+      if (line.status === 'delivered' && !acked) out.push(`S-3: ${x} shows ${line.text} as delivered, and ${c.dev}'s holder took no acknowledgement for it`)
+    }
+  }
   // C-7: what a disk says its library took, the holder was given and took
   for (const x of DEVS) {
     for (const [hash, done] of Object.entries(w[x].disk.read().done)) {
@@ -256,6 +348,13 @@ export async function problemsAtRest (w: World): Promise<string[]> {
   const got = await delivered(w)
   for (const doc of w.docs.values()) {
     for (const x of DEVS) if (!holds(w[x].disk.read(), doc.hash)) out.push(`C-5: ${x} does not hold ${doc.name}`)
+    if (doc.kind?.startsWith('delivery-ack/')) {
+      // the friend's acknowledgement of a document a device of the person gave it: the holder of that device took it
+      const givers = [...new Set(w.reached.filter((r) => r.digest !== null && r.digest === doc.ref).map((r) => r.from))]
+      if (!givers.length) out.push(`C-5: ${doc.name} acknowledges nothing a device gave the friend in this run`)
+      else if (!w.library.some((c) => givers.includes(c.dev) && c.hash === doc.hash && c.took === true)) out.push(`C-5: the holder of ${givers.join(' or ')}, which gave the friend what ${doc.name} is for, did not take it`)
+      continue
+    }
     // the phone's holder was given it (and took it, where it is a document of the friend)
     const atPhone = w.library.filter((c) => c.dev === 'T' && c.hash === doc.hash)
     if (!atPhone.length) out.push(`C-5: the phone's holder was never given ${doc.name}`)
@@ -266,6 +365,18 @@ export async function problemsAtRest (w: World): Promise<string[]> {
   }
   if (w.carrier.held().length) out.push(`C-5: the person's address still holds ${w.carrier.held().join(' ')}`)
   for (const x of DEVS) if (w.carrier.inBox(x).length) out.push(`C-5: ${x}'s postbox still holds ${w.carrier.inBox(x).join(' ')}`)
+  // S-4: what the person wrote and a holder sealed, the friend holds once, the writer's holder holds as delivered,
+  // and both devices show it so
+  const inbox = (await w.B.h.inbox()).map((m: any) => m.text)
+  for (const c of w.sealed.filter((k) => k.digest !== null && k.act !== 'before').filter((k, i, all) => all.findIndex((y) => y.digest === k.digest) === i)) {
+    if (inbox.filter((t: string) => t === c.text).length !== 1) out.push(`S-4: the friend does not hold ${c.text} once`)
+    if (!(await w[c.dev].P.h.deliveryStatus(c.digest)).items.some((i: any) => i.status === 'delivered')) out.push(`S-4: the holder of ${c.dev} does not hold ${c.text} as delivered`)
+    for (const x of DEVS) {
+      const lines = w[x].shows().filter((l) => l.mid === c.mid)
+      if (lines.length !== 1 || lines[0]!.status !== 'delivered' || lines[0]!.text !== c.text || lines[0]!.by !== c.dev) out.push(`S-4: ${x} does not show ${c.text} once, by ${c.dev}, delivered (${JSON.stringify(lines)})`)
+    }
+  }
+  for (const x of DEVS) for (const l of w[x].shows()) if (l.status === 'waiting') out.push(`S-4: ${x} still holds ${l.text} unsealed`)
   // and nobody deposits any more: in the last round of `settle` nothing crossed at the carrier
   if (w.lastRound.length) out.push(`C-5: in the last round something still crossed at the carrier (${w.lastRound.join(', ')})`)
   return out
@@ -276,16 +387,21 @@ export async function problemsAtRest (w: World): Promise<string[]> {
  *  delivered, a quiet round is not the end: an acknowledgement falls due later and later (WRITTEN.md), so the
  *  clock is moved on by twelve hours and the rounds go on, for eight days in all. */
 export async function settle (w: World, check: (step: string, crossed: string[]) => Promise<void> = async () => {}): Promise<void> {
-  const ROUND = ['pick', 'release', 'post', 'fetch', 'drop', 'process', 'process', 'process', 'resume', 'deliver']
+  const ROUND = ['send', 'pick', 'release', 'post', 'fetch', 'drop', 'process', 'process', 'process', 'record', 'resume', 'deliver']
   const state = async (): Promise<string> => JSON.stringify([w.T.disk.read(), w.L.disk.read(), w.carrier.held(), w.carrier.inBox('T'), w.carrier.inBox('L'), await delivered(w)])
-  const wanted = (): number => [...w.docs.values()].filter((d) => d.kind !== null).length
+  const wanted = (): number => [...w.docs.values()].filter((d) => d.kind !== null && !d.kind.startsWith('delivery-ack/')).length
+  const shown = (): string => JSON.stringify([w.T.shows(), w.L.shows()])
+  /** every message a holder sealed is shown as delivered on both devices */
+  const allShown = (): boolean => w.sealed.filter((c) => c.digest !== null && c.act !== 'before').every((c) => DEVS.every((x) => w[x].shows().some((l) => l.mid === c.mid && l.status === 'delivered')))
   let waited = 0
   for (let round = 0; round < 120; round++) {
     const before = await state(), fromCarrier = w.carrier.notes.length
+    const shownBefore = shown()
     for (const act of ROUND) for (const x of DEVS) { const s = `${x}.${act}`; await check(s, await step(w, s, waited > 0 && act === 'resume' && x === 'T' ? 12 * 3_600_000 : 60_000)) }
+    await check('B.give', await step(w, 'B.give'))
     w.lastRound = w.carrier.notes.slice(fromCarrier).map((n) => named(w, n))
-    if ((await state()) !== before || w.lastRound.length) { continue }
-    if ((await delivered(w)).length === wanted() || waited >= 16) return
+    if ((await state()) !== before || shown() !== shownBefore || w.lastRound.length) { continue }
+    if (((await delivered(w)).length === wanted() && allShown()) || waited >= 16) return
     waited++
   }
   throw new Error('the run does not come to rest')
