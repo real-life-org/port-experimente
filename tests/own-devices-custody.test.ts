@@ -329,8 +329,31 @@ describe('custody: a faulty device fails at the first step that is wrong', () =>
       const found: string[] = []
       for (const [i, s] of steps.entries()) { await step(w, s); const p = await problems(w); if (p.length && !found.length) found.push(`${i + 1} ${s}`, ...p) }
       // (the last step of that name: for the device that mixes up, its second `process`)
-      expect([found[0], /^C-4: an acknowledgement for m\d \(message\/0\.1\) left T for the friend, which did not pick it up/.test(found[1] ?? '')]).toEqual([`${steps.lastIndexOf(at) + 1} ${at}`, true])
+      expect([found[0], /^C-4: an acknowledgement for m\d \(message\/0\.1\) left T for the friend, which had not picked it up/.test(found[1] ?? '')]).toEqual([`${steps.lastIndexOf(at) + 1} ${at}`, true])
     }
+  }, 60_000)
+
+  test('an acknowledgement put on its way before the device picked the message up, in one step: the pick-up that follows gives no right to it', async () => {
+    /** looks at the address, lets its holder take what lies there, puts the acknowledgement on its way, and picks up only then */
+    class AcknowledgesBeforeItPicks extends Station {
+      pick (): void { throw new Error('use pickLate') }
+      async pickLate (t: number): Promise<void> {
+        for (const c of this.carrier.look(this.name)) for (const o of (await this.P.h.receive(c.envelope, t + (this.P.late ?? 0))).outbound ?? []) this.toFriend.push(o)
+        Station.prototype.pick.call(this)
+      }
+    }
+    for (const x of ['L', 'T'] as const) {
+      const w = await world(0x77, { [x]: AcknowledgesBeforeItPicks })
+      await step(w, 'B.offer:m1')
+      expect(await problems(w)).toEqual([])
+      // one step of the run: the device's own `pickLate`, then what it put on its way is opened and judged
+      await (w[x] as any).pickLate(tick())
+      await step(w, `${x}.release`)
+      expect([x, w.picked.map((p) => p.dev), await problems(w)]).toEqual([x, [x], [`C-4: an acknowledgement for m1 (message/0.1) left ${x} for the friend, which had not picked it up (picked up until then by: nobody)`]])
+    }
+    // the same device with the two in the right order passes
+    const w = await world(0x79)
+    for (const s of ['B.offer:m1', 'L.pick', 'L.process']) { await step(w, s); expect(await problems(w)).toEqual([]) }
   }, 60_000)
 
   test('an acknowledgement a device does not owe and that never arrives is seen all the same: the phone puts it on its way, runs again, and nothing reaches the friend', async () => {

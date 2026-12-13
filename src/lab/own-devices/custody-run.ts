@@ -44,9 +44,11 @@ export type World = {
   library: Array<{ dev: Dev, hash: string, took: boolean | null }>
   /** the acknowledgements a device put on its way to the friend (and what the friend's keys do not open), noted
    *  when the device put it there: from whom, and the document of this run each refers to (null: none) */
-  taken: Array<{ from: Dev, doc: string | null }>
-  /** what a device put on its way to the friend and the run has not opened yet */
-  leaving: Array<{ from: Dev, o: any }>
+  taken: Array<{ from: Dev, doc: string | null, picked: number }>
+  /** what a device put on its way to the friend and the run has not opened yet. `picked`, `sealed`: how much of
+   *  the run's record of pick-ups and of sealings stood at that very moment: what came later, also later in the
+   *  same step, gives no right to what was put there before */
+  leaving: Array<{ from: Dev, o: any, picked: number, sealed: number }>
   /** every writing of the person (SENDING.md), noted by the run when the step `write` is taken: on which device,
    *  under which act, the text, and the name the notes give it (the text; `OK#2` for the second writing of the
    *  same text). A writing is known by its act, never by its text: two writings may say the same. */
@@ -56,7 +58,7 @@ export type World = {
   sealed: Array<{ dev: Dev, act: string, contact: string, text: string, digest: string | null, mid: string | null, hash: string | null }>
   /** every document that is no acknowledgement and that a device put on its way to the friend, noted when the
    *  device put it there: from which device, its kind and its digest as the friend's keys open it */
-  reached: Array<{ from: Dev, kind: string, digest: string | null }>
+  reached: Array<{ from: Dev, kind: string, digest: string | null, sealed: number }>
   /** names for the notes: the envelope of what the person wrote, by its text */
   names: Map<string, string>
   /** what the friend's holder handed out and has not given to the carrier yet */
@@ -206,7 +208,7 @@ function watchHolder (w: World, x: Dev): void {
  *  whatever method of the device it happens. Done again after every restart (the list is the device's memory). */
 function watchWayOut (w: World, x: Dev): void {
   class Watched extends Array<any> {
-    push (...items: any[]): number { for (const o of items) w.leaving.push({ from: x, o }); return super.push(...items) }
+    push (...items: any[]): number { for (const o of items) w.leaving.push({ from: x, o, picked: w.picked.length, sealed: w.sealed.length }); return super.push(...items) }
     static get [Symbol.species] (): ArrayConstructor { return Array }
   }
   Object.defineProperty(w[x], 'toFriend', { value: new Watched(), writable: false })
@@ -335,10 +337,10 @@ export async function step (w: World, text: string, resumeAfter = 60_000): Promi
   }
   // what the device put on its way to the friend in this step is opened now, with the friend's keys, and judged
   // with this step: not when (or whether) it arrives
-  for (const { from: dev, o } of w.leaving.splice(0)) {
+  for (const { from: dev, o, picked, sealed } of w.leaving.splice(0)) {
     const { kind, refersTo, digest } = isEnvelope(o?.envelope) ? await opened(w, o.envelope) : { kind: null, refersTo: null, digest: null }
-    if (kind === null || kind.startsWith('delivery-ack/')) w.taken.push({ from: dev, doc: refersTo })
-    else w.reached.push({ from: dev, kind, digest })
+    if (kind === null || kind.startsWith('delivery-ack/')) w.taken.push({ from: dev, doc: refersTo, picked })
+    else w.reached.push({ from: dev, kind, digest, sealed })
   }
   return [...w.carrier.notes.slice(fromCarrier), ...w.notes.slice(from), ...mine].map((n) => named(w, n))
 }
@@ -358,14 +360,15 @@ export async function problems (w: World): Promise<string[]> {
   for (const t of w.taken) {
     if (t.doc === null) { out.push(`C-4: ${t.from} put something on its way to the friend that is an acknowledgement of no document of this run, or does not open`); continue }
     const doc = w.docs.get(t.doc)!
-    const pickers = [...new Set(w.picked.filter((p) => p.hash === doc.hash).map((p) => p.dev))]
+    // (who had picked it up when the acknowledgement was put on its way: not who did afterwards)
+    const pickers = [...new Set(w.picked.slice(0, t.picked).filter((p) => p.hash === doc.hash).map((p) => p.dev))]
     // a message: from a device that picked it up. Anything else: from the main device and no other, whichever
     // picked it up (a following device keeps it and takes nothing, so it has nothing to acknowledge)
     const may = doc.kind !== null && doc.kind.startsWith('message/') ? pickers.includes(t.from) : ROLE[t.from] === 'main' && pickers.length > 0
-    if (!may) out.push(`C-4: an acknowledgement for ${t.doc} (${doc.kind}) left ${t.from} for the friend, which ${pickers.includes(t.from) ? 'picked it up and follows: the main device acknowledges what is no message' : 'did not pick it up'} (picked up by: ${pickers.join(', ') || 'nobody'})`)
+    if (!may) out.push(`C-4: an acknowledgement for ${t.doc} (${doc.kind}) left ${t.from} for the friend, which ${pickers.includes(t.from) ? 'picked it up and follows: the main device acknowledges what is no message' : 'had not picked it up'} (picked up until then by: ${pickers.join(', ') || 'nobody'})`)
   }
   // S-1: a message that reaches the friend from a device is one that device's holder sealed for the person
-  for (const r of w.reached) if (r.kind.startsWith('message/') && !w.sealed.some((c) => c.dev === r.from && c.digest !== null && c.digest === r.digest)) out.push(`S-1: a message left ${r.from} for the friend that ${r.from}'s holder did not seal in this run`)
+  for (const r of w.reached) if (r.kind.startsWith('message/') && !w.sealed.slice(0, r.sealed).some((c) => c.dev === r.from && c.digest !== null && c.digest === r.digest)) out.push(`S-1: a message left ${r.from} for the friend that ${r.from}'s holder did not seal in this run`)
   // S-1: and nothing but messages and acknowledgements reaches the friend from a following device
   for (const r of w.reached) if (ROLE[r.from] === 'following' && !r.kind.startsWith('message/')) out.push(`S-1: a ${r.kind} left ${r.from} for the friend, and ${r.from} follows`)
   // S-2: one writing, one document: however often a holder was asked under an act, it answered with one digest

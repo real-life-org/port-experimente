@@ -79,7 +79,10 @@ holds) is the device's word and decides nothing:
 - what a device puts on its way to the friend is noted where it puts it,
   whatever method does it, and opened with the friend's keys: its kind,
   and for an acknowledgement the document its `payload.ref` is the digest
-  of. It is judged with that step, not when, or whether, it arrives.
+  of. It is judged with that step, not when, or whether, it arrives, and
+  by what stood when it was put there: a pick-up that follows, also later
+  in the same step, gives no right to an acknowledgement put on its way
+  before.
 
 C-1. **Written before released.** A device releases a copy at the person's
 address only when its disk holds the envelope and an entry for it.
