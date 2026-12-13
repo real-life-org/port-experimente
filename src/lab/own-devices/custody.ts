@@ -24,23 +24,35 @@ export const isEnvelope = (x: any): x is Envelope => x !== null && typeof x === 
 /** What the person wrote on a device (SENDING.md): the act, to whom, the text, when, and what the holder made of
  *  it (the document's digest and the message id). */
 export type Sent = { act: string, contact: string, text: string, at: number, digest: string, mid: string }
-/** An entry of the log of the person's devices, three kinds:
+/** What the friend wrote and a device's holder took (CONVERSATION.md): the message id, the document's digest, the
+ *  contact, the text, and the time the holder shows it at. */
+export type Got = { mid: string, digest: string, contact: string, text: string, at: number }
+/** What the human read on a device: the message ids of the friend's lines that stood there unread. (Not a place
+ *  in the conversation: a message that arrives later and sorts before such a place was never seen.) */
+export type Read = { mids: string[] }
+/** An entry of the log of the person's devices, five kinds:
  *  - `picked` (neither `sent` nor `delivered`): its writer picked the envelope `hash` up at the person's address.
  *    Nothing is said of what a library made of it.
  *  - `sent`: the person wrote this on the writer; `hash` names the envelope the writer's holder sealed for the friend.
- *  - `delivered`: the writer's holder took the friend's acknowledgement for the message whose envelope is `hash`. */
-export type Entry = { id: string, writer: string, n: number, hash: string, sent?: Sent, delivered?: true }
+ *  - `delivered`: the writer's holder took the friend's acknowledgement for the message whose envelope is `hash`.
+ *  - `got`: the writer's holder took the friend's message whose envelope is `hash`; the entry carries what it says.
+ *  - `read`: the human read, on the writer, the friend's lines of these message ids (`hash`: the envelope of the first). */
+export type Entry = { id: string, writer: string, n: number, hash: string, sent?: Sent, delivered?: true, got?: Got, read?: Read }
+const isGot = (x: any): x is Got => x !== null && typeof x === 'object' && ['mid', 'digest', 'contact', 'text'].every((k) => typeof x[k] === 'string') && Number.isFinite(x.at) && Object.keys(x).length === 5
+const isRead = (x: any): x is Read => x !== null && typeof x === 'object' && Array.isArray(x.mids) && x.mids.length > 0 && x.mids.length <= 1000 && x.mids.every((m: unknown) => typeof m === 'string') && Object.keys(x).length === 1
 const isSent = (x: any): x is Sent => x !== null && typeof x === 'object' && ['act', 'contact', 'text', 'digest', 'mid'].every((k) => typeof x[k] === 'string') && Number.isFinite(x.at) && Object.keys(x).length === 6
 /** An entry as it may be taken from outside: of a known kind, with nothing else in it. Returns a copy, or null. */
 export function entryOf (e: any): Entry | null {
   if (e === null || typeof e !== 'object' || typeof e.writer !== 'string' || typeof e.hash !== 'string' || !Number.isInteger(e.n) || e.id !== `${e.writer}.${e.n}`) return null
   const keys = Object.keys(e).length
-  if (e.sent !== undefined && e.delivered !== undefined) return null
+  if (['sent', 'delivered', 'got', 'read'].filter((k) => e[k] !== undefined).length > 1) return null
+  if (e.got !== undefined) return isGot(e.got) && keys === 5 ? { id: e.id, writer: e.writer, n: e.n, hash: e.hash, got: { ...e.got } } : null
+  if (e.read !== undefined) return isRead(e.read) && keys === 5 ? { id: e.id, writer: e.writer, n: e.n, hash: e.hash, read: { mids: [...e.read.mids] } } : null
   if (e.sent !== undefined) return isSent(e.sent) && keys === 5 ? { id: e.id, writer: e.writer, n: e.n, hash: e.hash, sent: { ...e.sent } } : null
   if (e.delivered !== undefined) return e.delivered === true && keys === 5 ? { id: e.id, writer: e.writer, n: e.n, hash: e.hash, delivered: true } : null
   return keys === 4 ? { id: e.id, writer: e.writer, n: e.n, hash: e.hash } : null
 }
-const isPicked = (e: Entry): boolean => e.sent === undefined && e.delivered === undefined
+const isPicked = (e: Entry): boolean => e.sent === undefined && e.delivered === undefined && e.got === undefined && e.read === undefined
 /** What lies in a device's postbox: an entry, an envelope under its hash, or what the sender holds of the receiver's. */
 export type Item =
   | { id: string, kind: 'entry', body: Entry }
@@ -154,6 +166,10 @@ export type StationDisk = {
 }
 export const stationDisk = (): Disk<StationDisk> => new Disk<StationDisk>({ jobs: [], log: [], bytes: {}, done: {}, ackOf: {}, sister: { n: 0, bytes: [] }, owe: false })
 
+/** A line of the conversation as a device shows it: what the friend wrote (`in`) and what the person wrote (`out`),
+ *  in the order of their time, then of their message id; what is not sealed yet stands last. `unread`: no entry
+ *  `read` of either device names the friend's line. */
+export type Said = { dir: 'in' | 'out', mid: string | null, act: string | null, by: string, text: string, at: number, status: 'received' | Line['status'], unread: boolean }
 export type Role = 'main' | 'following'
 /** A line a device shows of what the person wrote: under the act of the writing, in every state; `mid` null
  *  while the holder has not sealed it. */
@@ -166,6 +182,8 @@ export class BrokeOff extends Error {}
 export class Station {
   /** a test sets it: the next `process` or `send` breaks off after the library's commit, before the disk is written */
   breakAfterLibrary = false
+  /** a test sets it: the next `takeOver` breaks off after the disk is written, before the holder's inbox is emptied */
+  breakAfterDisk = false
 
   constructor (
     readonly name: string, readonly role: Role, readonly sister: { name: string, role: Role },
@@ -209,13 +227,74 @@ export class Station {
     }
   }
 
-  /** Opens an envelope below the holder: the kind of the document in it, or null. Writes nothing anywhere. */
-  async kindOf (envelope: Envelope): Promise<string | null> {
+  /** Opens an envelope below the holder: the kind of the document in it and its digest, or nulls. Writes nothing
+   *  anywhere. */
+  protected async opens (envelope: Envelope): Promise<{ kind: string | null, digest: string | null }> {
     const keys = (await this.P.read()).addresses.keys
     const allowed = (rkid: string): any => (Object.hasOwn(keys, rkid) && typeof keys[rkid]?.label === 'string' ? { status: 'live', label: keys[rkid].label } : { status: 'unknown' })
     const provider: any = seedKeys(this.P.seed)
     const got: any = await receiveByAgreement(envelope, (rkid: string, epk: Uint8Array) => provider.agree(rkid, epk, allowed))
-    return typeof got.document?.type === 'string' ? short(got.document.type) : null
+    return typeof got.document?.type === 'string' ? { kind: short(got.document.type), digest: typeof got.digest === 'string' ? got.digest : null } : { kind: null, digest: null }
+  }
+
+  /** The kind of the document in an envelope, or null. */
+  async kindOf (envelope: Envelope): Promise<string | null> { return (await this.opens(envelope)).kind }
+
+  /** Takes what the friend wrote out of the holder's inbox into the conversation (CONVERSATION.md). For every
+   *  message in the inbox that no entry `got` on the disk carries yet, an entry `got` of this device is written,
+   *  with what the holder shows of it and the name of the envelope it came in; all in one write. Then the holder
+   *  is told to take out of its inbox what the disk carries, and nothing else. A break between the two is made
+   *  up for at the next call: the disk carries the message, and the inbox is emptied then. A message whose
+   *  envelope this disk does not hold stays in the inbox. */
+  async takeOver (t: number): Promise<void> {
+    const inbox: any[] = await this.P.h.inbox()
+    if (!inbox.length) return
+    const d = this.disk.read()
+    // the envelope each message came in: of those this device's holder took, the one whose document has that digest
+    const hashOf_: Record<string, string> = {}
+    for (const e of d.log.filter((x) => isPicked(x) && d.done[x.hash]?.verdict === 'taken' && isMessage(d.done[x.hash]!.kind))) { const { digest } = await this.opens(d.bytes[e.hash]!); if (digest !== null) hashOf_[digest] = e.hash }
+    let wrote = false
+    for (const m of inbox) {
+      const hash = hashOf_[m.id]
+      if (hash === undefined || d.log.some((e) => e.got?.mid === m.mid)) continue
+      const n = d.log.filter((e) => e.writer === this.name).length + 1
+      d.log.push({ id: `${this.name}.${n}`, writer: this.name, n, hash, got: { mid: m.mid, digest: m.id, contact: String(m.contactId), text: m.text, at: m.displayAt } })
+      wrote = true
+    }
+    if (wrote) this.disk.write(d)
+    if (this.breakAfterDisk) { this.breakAfterDisk = false; throw new BrokeOff('after the disk') }
+    const carried = inbox.filter((m) => d.log.some((e) => e.got !== undefined && e.got.mid === m.mid && e.got.digest === m.id)).map((m) => m.id)
+    if (carried.length) await this.P.h.takeMessages(carried, { when: clk(this.P, t), actId: `take-${this.name}-${carried.join('-').slice(0, 40)}-${t}` })
+  }
+
+  /** The human reads the conversation on this device: an entry `read` names the friend's lines that stood there
+   *  unread. Nothing is written where none is unread. One write. */
+  read (): void {
+    const unread = this.talks().filter((l) => l.dir === 'in' && l.unread).map((l) => l.mid!)
+    if (!unread.length) return
+    const d = this.disk.read()
+    const hash = d.log.find((e) => e.got?.mid === unread[0])!.hash
+    const n = d.log.filter((e) => e.writer === this.name).length + 1
+    d.log.push({ id: `${this.name}.${n}`, writer: this.name, n, hash, read: { mids: unread } })
+    this.disk.write(d)
+  }
+
+  /** The conversation as this device shows it: from the disk alone. One line for every message id among the
+   *  entries `got` (where both devices wrote one, the earlier time counts, then the writer's name) and for every
+   *  entry `sent`; then what was written here and is not sealed. A line of the friend is unread until an entry
+   *  `read` of either device names its message id. */
+  talks (): Said[] {
+    const d = this.disk.read()
+    const before = (a: { at: number, mid: string }, b: { at: number, mid: string }): boolean => a.at < b.at || (a.at === b.at && a.mid < b.mid)
+    const seen = new Set(d.log.flatMap((e) => e.read?.mids ?? []))
+    const got = new Map<string, Entry>()
+    for (const e of d.log.filter((x) => x.got !== undefined)) { const k = got.get(e.got!.mid); if (k === undefined || e.got!.at < k.got!.at || (e.got!.at === k.got!.at && e.writer < k.writer)) got.set(e.got!.mid, e) }
+    const mine = this.shows()
+    const lines: Said[] = [
+      ...[...got.values()].map((e): Said => ({ dir: 'in', mid: e.got!.mid, act: null, by: e.got!.contact, text: e.got!.text, at: e.got!.at, status: 'received', unread: !seen.has(e.got!.mid) })),
+      ...d.log.filter((e) => e.sent !== undefined).map((e): Said => ({ dir: 'out', mid: e.sent!.mid, act: e.sent!.act, by: e.writer, text: e.sent!.text, at: e.sent!.at, status: mine.find((l) => l.act === e.sent!.act)!.status, unread: false })),
+    ].sort((a, b) => (before({ at: a.at, mid: a.mid! }, { at: b.at, mid: b.mid! }) ? -1 : 1))
+    return [...lines, ...d.jobs.map((j): Said => ({ dir: 'out', mid: null, act: j.act, by: this.name, text: j.text, at: j.at, status: j.failed === undefined ? 'waiting' : 'failed', unread: false }))]
   }
 
   /** Whether this device's library may take a document of this kind. The main device's library is given every

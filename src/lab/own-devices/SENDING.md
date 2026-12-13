@@ -162,9 +162,8 @@ check it. With a library that can, `delivered` goes.
 - **A device believes a sister's entry `sent`.** An entry that reads as
   one and that no holder sealed shows as a line; the run sees it (S-3),
   the device cannot.
-- **What the friend writes in the conversation**, taking it over, the read
-  mark: the next cut. A device here shows what the person wrote and
-  nothing else.
+- **What the friend writes in the conversation**, taking it over and what
+  was read: in [one conversation on both devices](CONVERSATION.md).
 - **What was written before the laptop was copied** is in the phone's
   holder and shows on neither device here; with a pairing the history
   comes with the copy.
