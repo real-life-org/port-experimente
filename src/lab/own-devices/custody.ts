@@ -37,6 +37,10 @@ export type Item =
 export class Carrier {
   static readonly BOX = 49
   readonly notes: string[] = []
+  /** told of every note at the moment it is made, before the thing noted takes effect: a run judges there what
+   *  holds at a release or a drop, not afterwards */
+  watch: ((note: string) => void) | null = null
+  private note (text: string): void { this.notes.push(text); this.watch?.(text) }
   private readonly address: Array<{ deposit: string, envelope: Envelope }> = []
   private deposits = 0
   private readonly boxes = new Map<string, Item[]>()
@@ -44,19 +48,19 @@ export class Carrier {
   offer (envelope: Envelope): string {
     const deposit = `d${++this.deposits}`
     this.address.push({ deposit, envelope: structuredClone(envelope) })
-    this.notes.push(`offer ${deposit}=${hashOf(envelope)}`)
+    this.note(`offer ${deposit}=${hashOf(envelope)}`)
     return deposit
   }
 
   pick (device: string): Array<{ deposit: string, envelope: Envelope }> {
-    for (const c of this.address) this.notes.push(`${device} pick ${c.deposit}=${hashOf(c.envelope)}`)
+    for (const c of this.address) this.note(`${device} pick ${c.deposit}=${hashOf(c.envelope)}`)
     return structuredClone(this.address)
   }
 
   release (device: string, deposit: string): void {
     const i = this.address.findIndex((c) => c.deposit === deposit)
     if (i < 0) return
-    this.notes.push(`${device} release ${deposit}=${hashOf(this.address[i]!.envelope)}`)
+    this.note(`${device} release ${deposit}=${hashOf(this.address[i]!.envelope)}`)
     this.address.splice(i, 1)
   }
 
@@ -66,14 +70,14 @@ export class Carrier {
   post (from: string, to: string, item: Item): void {
     const box = this.boxes.get(to)
     const text = JSON.stringify(item), id = String((item as any)?.id)
-    if (box === undefined || box.length >= Carrier.BOX) { this.notes.push(`${from} post>${to} ${id} (gone)`); return }
-    this.notes.push(`${from} post>${to} ${id}`)
+    if (box === undefined || box.length >= Carrier.BOX) { this.note(`${from} post>${to} ${id} (gone)`); return }
+    this.note(`${from} post>${to} ${id}`)
     if (!box.some((x) => JSON.stringify(x) === text)) box.push(JSON.parse(text))
   }
 
   fetch (device: string): Item[] {
     const box = this.boxes.get(device) ?? []
-    for (const x of box) this.notes.push(`${device} fetch ${String((x as any)?.id)}`)
+    for (const x of box) this.note(`${device} fetch ${String((x as any)?.id)}`)
     return structuredClone(box)
   }
 
@@ -82,7 +86,7 @@ export class Carrier {
     const text = JSON.stringify(item)
     const i = box.findIndex((x) => JSON.stringify(x) === text)
     if (i < 0) return
-    this.notes.push(`${device} drop ${String((item as any)?.id)}`)
+    this.note(`${device} drop ${String((item as any)?.id)}`)
     box.splice(i, 1)
   }
 
@@ -91,7 +95,7 @@ export class Carrier {
     const box = this.boxes.get(device) ?? []
     const i = id === undefined ? 0 : box.findIndex((x) => x.id === id)
     if (i < 0 || i >= box.length) return
-    this.notes.push(`${device}'s box loses ${box[i]!.id}`)
+    this.note(`${device}'s box loses ${box[i]!.id}`)
     box.splice(i, 1)
   }
 
@@ -100,7 +104,7 @@ export class Carrier {
 }
 
 /** What a device keeps beside its holder's store. `done`: what this device made of an envelope it holds (`taken`,
- *  `kept`, `refused:<why>`, `unreadable`), with the kind it read; `ackOf`: the envelope an acknowledgement of its
+ *  `kept`, `refused:<why>`), with the kind it read (null: it could not open it); `ackOf`: the envelope an acknowledgement of its
  *  holder is for; `sister`: what the sister said it holds of this device's; `owe`: it owes the sister that word. */
 export type StationDisk = {
   log: Entry[]
@@ -172,8 +176,9 @@ export class Station {
     return typeof got.document?.type === 'string' ? short(got.document.type) : null
   }
 
-  /** Whether this device's library may take a document of this kind. */
-  protected mayTake (kind: string | null): boolean { return kind !== null && (this.role === 'main' || isMessage(kind) || isAck(kind)) }
+  /** Whether this device's library may take a document of this kind. The main device's library is given every
+   *  envelope, also one this device could not open below the holder; a following device keeps such a one. */
+  protected mayTake (kind: string | null): boolean { return this.role === 'main' || isMessage(kind) || isAck(kind) }
 
   /** Whether an acknowledgement for the envelope `hash` may leave this device: it picked the envelope up at the
    *  person's address itself; or it is the main device, the one that picked it up follows, and the document is
@@ -195,12 +200,10 @@ export class Station {
     const kind = await this.kindOf(envelope)
     let verdict: string, outbound: any[] = []
     const ackOf: Record<string, string> = {}
-    if (kind === null) verdict = 'unreadable'
-    else if (!this.mayTake(kind)) verdict = 'kept'
+    if (!this.mayTake(kind)) verdict = 'kept'
     else {
       const got = await this.P.h.receive(envelope, clk(this.P, t))
       const took = got.disposition === 'unique' || got.disposition === 'duplicate-known'
-      this.notes.push(`${this.name} library ${entry.hash}: ${took ? got.disposition : `refused (${got.reason ?? got.disposition})`}`)
       verdict = took ? 'taken' : `refused:${got.reason ?? got.disposition}`
       outbound = got.outbound ?? []
       for (const o of outbound) if (isAck(short(String(o.type)))) ackOf[o.digest] = this.ackFor(entry.hash, d)
@@ -244,9 +247,8 @@ export class Station {
     const hers = d.log.filter((e) => e.writer === this.sister.name)
     let n = 0
     while (hers.some((e) => e.n === n + 1)) n++
-    // (every envelope it holds and did not pick up itself: also one whose entry has not come yet)
-    const mine = new Set(d.log.filter((e) => e.writer === this.name).map((e) => e.hash))
-    this.deposit({ id: `have:${this.name}`, kind: 'have', body: { n, bytes: Object.keys(d.bytes).filter((h) => !mine.has(h)).sort() } })
+    // (every envelope it holds: also one whose entry has not come yet, and one both picked up)
+    this.deposit({ id: `have:${this.name}`, kind: 'have', body: { n, bytes: Object.keys(d.bytes).sort() } })
     const now = this.disk.read()
     now.owe = false
     this.disk.write(now)

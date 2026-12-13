@@ -60,8 +60,11 @@ the entry, unchanged.
 
 ## What holds
 
-Judged by the run after every step, from the disks, the carrier's notes
-and the friend's holder, never from what a device says of itself.
+Judged by the run, never from what a device says of itself: a release and
+a drop at the moment the carrier is told, from the device's disk as it
+then is; a call of a library at the holder's own entry, where the run
+stands between device and holder; what reaches the friend by opening it
+with the friend's keys.
 
 C-1. **Written before released.** A device releases a copy at the person's
 address only when its disk holds the envelope and an entry for it.
@@ -71,24 +74,31 @@ from its postbox only what its disk has, and deposits in the sister's
 postbox, never in its own.
 
 C-3. **A following device's library takes messages and acknowledgements
-only.** What else the laptop picks up it keeps and hands on. The kind is
-read by opening the envelope below the holder (`receiveByAgreement`), which
-writes nothing.
+only.** What else the laptop picks up it keeps and hands on, also what it
+cannot open. The kind is read by opening the envelope below the holder
+(`receiveByAgreement`), which writes nothing. The phone's library is given
+every envelope.
 
 C-4. **Who acknowledges.** An acknowledgement that reaches the friend is
 from a device that picked the document up at the person's address itself;
 or from the main device, for a document the following device picked up and
-only kept. The run reads which document an acknowledgement names from the
-acknowledgement, opened with the friend's keys. Two devices that both
-picked a copy up before either released it both acknowledge.
+only kept. The run opens everything that reaches the friend with the
+friend's keys: whether it is an acknowledgement and which document it
+names is read there, not from what the device called it. Two devices that
+both picked a copy up before either released it both acknowledge.
 
 C-5. **At rest both hold everything.** When nothing breaks or is lost any
 more and every step was taken until none changes anything: every document
 the friend offered is on both disks with an entry, each device made
-something of it, the phone's library took it, and the carrier holds
-nothing.
+something of it, the phone's library took it, the carrier holds nothing,
+and neither device deposits anything more.
 
-C-6. **At rest the friend holds every document as delivered.**
+C-6. **At rest the friend holds every document as delivered**, where the
+device that owes the acknowledgement passes it on within seven days of
+taking the document. The holder hands an acknowledgement out for seven
+days and no longer; a laptop that took a message, ran again before the
+acknowledgement was passed on and resumes on the eighth day never
+acknowledges (a test pins that).
 
 The rule behind C-4 stands at one place, the device's way out to the
 friend, and is asked there for everything the holder hands out, also when
@@ -106,21 +116,24 @@ nothing, or is never emptied changes when the sister has it, not whether.
 ## How it was checked
 
 - Nine runs written by hand, each with what has to cross at every step (at
-  the carrier, at a library, at a device's way out, at the friend); after
+  the carrier, at a holder, at a device's way out, at the friend); after
   each, the run is brought to rest and C-5 and C-6 asked. Among them: the
   laptop picks up a message; the laptop picks up what is no message; the
   phone picks up; a break after the library took and before the disk says
   so; a restart between picking up and releasing; the postbox loses the
   entry; it loses the envelope; both pick up before either releases; the
   friend offers again after the release.
-- Seven faulty devices, each of which has to fail at a named step: one
-  that releases before it wrote, one that drops before it wrote, a
-  following device whose library takes anything, one that acknowledges
-  whatever its library took, one that decides about an acknowledgement at
-  `process` and not when its holder resumes, one that files an
-  acknowledgement under another envelope, one that deposits in its own
-  postbox. Three of them are also caught without a trace, by C-4 alone, at
-  the step where the friend takes the acknowledgement.
+- Ten faulty devices, each of which has to fail at a named step: one that
+  releases before it wrote, one that holds the envelope before and after
+  the release and not at it, one that drops before it wrote, a following
+  device whose library takes anything, one that gives its holder what it
+  keeps and notes nothing, one that acknowledges whatever its library
+  took, one that decides about an acknowledgement at `process` and not
+  when its holder resumes, one that files an acknowledgement under another
+  envelope, one that gives the friend an acknowledgement it does not owe
+  under another name, one that deposits in its own postbox. Three of them
+  are also caught without a trace, by C-4 alone, at the step where the
+  friend takes the acknowledgement.
 - 40 runs of 45 steps chosen at random (`OWN_DEVICES_RUNS` sets another
   number): three documents, offered also a second time, steps of both
   devices in any order, breaks, restarts, losses. C-1 to C-4 after every

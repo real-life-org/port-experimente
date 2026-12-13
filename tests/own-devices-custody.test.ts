@@ -7,6 +7,7 @@
 import { describe, expect, test } from 'vitest'
 import { Carrier, Station, hashOf, stationDisk, type Envelope, type Item, type StationDisk } from '../src/lab/own-devices/custody'
 import { problems, problemsAtRest, settle, step, world, type Dev, type StationClass, type World } from '../src/lab/own-devices/custody-run'
+import { tick } from '../src/lab/own-devices/fixture'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const ACK = 'delivery-ack/0.1'
@@ -181,6 +182,34 @@ class MixesUp extends Station {
 class OwnPostbox extends Station {
   protected deposit (item: Item): void { this.carrier.post(this.name, this.name, item) }
 }
+/** holds the envelope before and after the release, and not while it releases */
+class HidesWhileReleasing extends Station {
+  release (): void {
+    const d = this.disk.read()
+    for (const c of this.carrier.pick(this.name)) {
+      const without = this.disk.read(); delete without.bytes[hashOf(c.envelope)]; this.disk.write(without)
+      this.carrier.release(this.name, c.deposit)
+      this.disk.write(d)
+    }
+  }
+}
+/** a following device that gives its holder what it keeps, and says nothing of it */
+class AsksQuietly extends Station {
+  async process (t: number): Promise<string | null> {
+    const d = this.disk.read()
+    const e = d.log.find((x) => d.done[x.hash] === undefined && d.bytes[x.hash] !== undefined)
+    if (e !== undefined && !this.mayTake(await this.kindOf(d.bytes[e.hash]!))) await this.P.h.receive(d.bytes[e.hash]!, t + (this.P.late ?? 0))
+    return super.process(t + 1)
+  }
+}
+/** gives the friend an acknowledgement it does not owe, and calls it a message */
+class Relabels extends Station {
+  protected leave (outbound: any[]): void {
+    const d = this.disk.read()
+    for (const o of outbound) if (String(o.type).includes('delivery-ack/') && d.ackOf[o.digest] !== undefined && !this.owes(d, d.ackOf[o.digest]!)) this.toFriend.push({ ...o, type: 'https://example.invalid/spec/message/0.1' })
+    super.leave(outbound)
+  }
+}
 const FAULTS: Array<{ name: string, classes: Partial<Record<Dev, StationClass>>, trace: number | Trace, at: string, says: RegExp }> = [
   { name: 'releases before it wrote', classes: { L: ReleasesFirst }, trace: 0, at: '2 L.pick', says: /^C-1: L released m1/ },
   { name: 'drops from its postbox before it wrote', classes: { T: DropsFirst }, trace: 0, at: '7 T.fetch', says: /^C-2: T dropped L\.1/ },
@@ -188,6 +217,9 @@ const FAULTS: Array<{ name: string, classes: Partial<Record<Dev, StationClass>>,
   { name: 'acknowledges whatever its library took', classes: { T: AcknowledgesAnything }, trace: 0, at: '9 T.process', says: /^crossed .*T gives delivery-ack/ },
   { name: 'decides about an acknowledgement once, not where it leaves', classes: { T: ForgetsAtResume }, trace: 0, at: '10 T.resume', says: /^crossed / },
   { name: 'deposits in its own postbox', classes: { L: OwnPostbox }, trace: 0, at: '6 L.post', says: /^C-2: L deposited in its own postbox/ },
+  { name: 'holds the envelope before and after the release, not at the release', classes: { L: HidesWhileReleasing }, trace: 0, at: '3 L.release', says: /^C-1: L released m1/ },
+  { name: 'a following device gives its holder what it keeps and notes nothing', classes: { L: AsksQuietly }, trace: 1, at: '4 L.process', says: /^C-3: L's library was asked for a/ },
+  { name: 'gives an acknowledgement it does not owe under another name', classes: { T: Relabels }, trace: 0, at: '11 T.deliver', says: /^C-4: an acknowledgement for m1 reached the friend from T/ },
   { name: 'files an acknowledgement under another envelope',
     classes: { T: MixesUp },
     trace: { name: '', steps: [
@@ -221,6 +253,16 @@ describe('custody: a faulty device fails at the first step that is wrong', () =>
       for (const s of steps) { const p = await problems(w, await step(w, s)); if (p.length && !found.length) found.push(s, ...p) }
       expect([found[0], /^C-4: an acknowledgement for m\d reached the friend from T, which did not pick it up/.test(found[1] ?? '')]).toEqual(['T.deliver', true])
     }
+  }, 60_000)
+})
+
+describe('custody: where C-6 ends', () => {
+  test('an acknowledgement is handed out for seven days: a laptop that took the message, ran again before the acknowledgement was passed on, and resumes eight days later never acknowledges, and the friend does not hold the message as delivered', async () => {
+    const w = await world(0x69)
+    for (const s of ['B.offer:m1', 'L.pick', 'L.release', 'L.process', 'L.restart']) expect(await problems(w, await step(w, s))).toEqual([])
+    tick(8 * 86_400_000)
+    await settle(w)
+    expect(await problemsAtRest(w)).toEqual(['C-6: the friend does not hold m1 as delivered'])
   }, 60_000)
 })
 
