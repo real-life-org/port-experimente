@@ -330,7 +330,7 @@ describe('conversation: what a device shows is what its disk gives, and what its
     }
     const w = await world(0xbd, { L: GivesUpAtOnce })
     await step(w, 'L.write:w1')
-    expect(await problems(w)).toEqual(['T-6: L marked w1 as failed, and its holder was not asked, or handed out the message'])
+    expect(await problems(w)).toEqual(['T-6: L marked w1 as failed, and its holder was not asked'])
     expect(w.sealed).toEqual([])
   }, 60_000)
 
@@ -362,6 +362,100 @@ describe('conversation: what a device shows is what its disk gives, and what its
     let last: string[] = []
     for (const s of steps) { await step(wrong, s); last = await problems(wrong) }
     expect(last.filter((p) => p.startsWith('T-5')).length).toBe(2)
+  }, 60_000)
+
+  test('what a step owes: a laptop that does nothing when the human reads, and one that does not take over what is in its holder\'s inbox, are told at that step', async () => {
+    class IgnoresReading extends Station { read (): void { /* nothing */ } }
+    class SkipsTakingOver extends Station { async takeOver (): Promise<void> { /* nothing */ } }
+    const steps = ['B.offer:m1', 'L.pick', 'L.process', 'L.take', 'L.read']
+    for (const [cls, at, says] of [
+      [IgnoresReading, 'L.read', 'T-2: the human read 1 unread line(s) on L, and L wrote down 0'],
+      [SkipsTakingOver, 'L.take', 'T-4: after L took over, its disk does not carry m1, which was in its holder\'s inbox'],
+    ] as Array<[StationClass, string, string]>) {
+      const w = await world(0xc5, { L: cls })
+      const found: string[] = []
+      for (const s of steps) { await step(w, s); const p = await problems(w); if (p.length && !found.length) found.push(s, ...p) }
+      expect(found).toEqual([at, says])
+    }
+    // one that writes down fewer lines than were read, or others
+    class ReadsHalf extends Station { read (shown: string[]): void { super.read(shown.slice(0, 1)) } }
+    const w = await world(0xc7, { L: ReadsHalf })
+    for (const s of ['B.offer:m1', 'B.offer:m2', 'L.pick', 'L.process', 'L.process', 'L.take']) await step(w, s)
+    expect(await problems(w)).toEqual([])
+    await step(w, 'L.read')
+    expect(await problems(w)).toEqual(['T-2: the human read 2 unread line(s) on L, and L wrote down 1'])
+  }, 60_000)
+
+  test('an entry `read` the sister made up: a laptop that deposits an entry of its own that is not on its disk is told when it deposits it, and the phone that fetches it is told nothing', async () => {
+    class MakesUpAReading extends Station {
+      post (): void {
+        super.post()
+        const d = this.disk.read(), got = d.log.find((e) => e.got !== undefined)
+        if (got !== undefined) { const n = d.log.filter((e) => e.writer === this.name).length + 1; this.deposit({ id: `${this.name}.${n}`, kind: 'entry', body: { id: `${this.name}.${n}`, writer: this.name, n, hash: '', read: { mids: [got.got!.mid] } } }) }
+      }
+    }
+    const w = await world(0xc9, { L: MakesUpAReading })
+    const found: string[][] = []
+    for (const s of ['B.offer:m1', 'L.pick', 'L.process', 'L.take', 'L.post', 'T.fetch']) { await step(w, s); found.push(await problems(w)) }
+    expect([found.slice(0, 4).flat(), found[4], found[5], w.reads]).toEqual([[], ['T-6: L deposited as its entry L.3 something that is not on its disk so'], [], []])
+  }, 60_000)
+
+  test('two different entries under one id in the phone\'s postbox: the phone, unchanged, keeps the first; the run says that the postbox holds two, and nothing of the phone', async () => {
+    const w = await world(0xcb)
+    const entry = (hash: string): any => ({ id: 'L.1', kind: 'entry', body: { id: 'L.1', writer: 'L', n: 1, hash } })
+    w.carrier.post('X', 'T', entry('ha')); w.carrier.post('X', 'T', entry('hb'))
+    await step(w, 'T.fetch')
+    expect([w.T.disk.read().log.map((e) => e.hash), (await problems(w)).filter((p) => !p.startsWith('C-2: X deposited'))]).toEqual([['ha'], ['C-2: two different entries lie in T\'s postbox under L.1']])
+  }, 60_000)
+
+  test('a ground grounds one entry: a second entry `read` for a line already read, and one that names an envelope, are told', async () => {
+    class ReadsAgain extends Station {
+      read (shown: string[]): void { super.read(shown); const d = this.disk.read(); const r = d.log.find((e) => e.read !== undefined && e.writer === this.name); if (r !== undefined) { const n = d.log.filter((e) => e.writer === this.name).length + 1; d.log.push({ id: `${this.name}.${n}`, writer: this.name, n, hash: '', read: { mids: [...r.read!.mids] } }); this.disk.write(d) } }
+    }
+    class ReadNamesAnEnvelope extends Station {
+      read (shown: string[]): void { super.read(shown); const d = this.disk.read(); const r = d.log[d.log.length - 1]!; if (r.read !== undefined) { d.log[d.log.length - 1] = { ...r, hash: d.log.find((e) => e.got !== undefined)!.hash } } this.disk.write(d) }
+    }
+    const steps = ['B.offer:m1', 'L.pick', 'L.process', 'L.take', 'L.read']
+    for (const [cls, says] of [[ReadsAgain, /T-6: L wrote an entry `read` for a line that an entry on its disk names already/], [ReadNamesAnEnvelope, /T-6: L changed or removed an entry on its disk/]] as Array<[StationClass, RegExp]>) {
+      const w = await world(0xcd, { L: cls })
+      let last: string[] = []
+      for (const s of steps) { await step(w, s); last = await problems(w) }
+      expect(last.some((p) => says.test(p))).toBe(true)
+    }
+  }, 60_000)
+
+  test('the phone\'s process ends after sealing, the message goes out and is acknowledged, and the job is taken up again: a phone that marks it as failed then, though its holder holds the envelope, is told at that step', async () => {
+    class FailsWithoutAnEnvelopeHandedOut extends Station {
+      async send (t: number): Promise<string | null> {
+        const job = this.disk.read().jobs.find((j) => j.failed === undefined)
+        if (job === undefined) return null
+        const got = await this.P.h.sendMessage(job.contact, job.text, { when: t + (this.P.late ?? 0), actId: job.act })
+        if (this.breakAfterLibrary) { this.breakAfterLibrary = false; const { BrokeOff } = await import('../src/lab/own-devices/custody'); throw new BrokeOff('after the library') }
+        if (!(got.outbound ?? []).length) { const d = this.disk.read(); d.jobs.find((j) => j.act === job.act)!.failed = 'no envelope'; this.disk.write(d); return job.act }
+        return super.send(t + 1)
+      }
+    }
+    const w = await world(0xcf, { T: FailsWithoutAnEnvelopeHandedOut })
+    const found: string[][] = []
+    for (const s of ['T.write:w1', 'T.send!', 'T.restart', 'T.resume', 'T.deliver', 'B.give', 'T.pick', 'T.process', 'T.send']) { await step(w, s); found.push(await problems(w)) }
+    expect([found.slice(0, 8).flat(), found[8]!.filter((p) => p.startsWith('T-6'))]).toEqual([[], ['T-6: T marked w1 as failed, and its holder holds the message and has not given it up']])
+  }, 60_000)
+
+  test('the oldest writing is sealed first, and an envelope comes onto a disk only by being handed over: a laptop that seals the second writing first, and one that keeps what it only looked at, are told', async () => {
+    class NewestFirst extends Station {
+      async send (t: number): Promise<string | null> { const d = this.disk.read(); d.jobs.reverse(); this.disk.write(d); const r = await super.send(t); const e = this.disk.read(); e.jobs.reverse(); this.disk.write(e); return r }
+    }
+    const w = await world(0xd1, { L: NewestFirst })
+    for (const s of ['L.write:w1', 'L.write:w2']) await step(w, s)
+    await step(w, 'L.send')
+    expect((await problems(w)).filter((p) => p.startsWith('S-2'))).toEqual(['S-2: L has its holder seal w2 while w1, written before it, waits'])
+    class KeepsWhatItLooksAt extends Station {
+      release (): void { const d = this.disk.read(); for (const c of this.carrier.look(this.name)) d.bytes[hashOf(c.envelope)] ??= c.envelope; this.disk.write(d); super.release() }
+    }
+    const v = await world(0xd3, { L: KeepsWhatItLooksAt })
+    await step(v, 'B.offer:m1')
+    await step(v, 'L.release')
+    expect(await problems(v)).toEqual(['T-6: L wrote the envelope m1 to its disk, which it was not handed'])
   }, 60_000)
 
   test('an envelope the friend\'s side made unreadable, and the same message handed out again by the friend\'s holder, readable: the phone takes the second and shows the line, and nothing is wrong', async () => {

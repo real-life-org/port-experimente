@@ -67,17 +67,23 @@ conversation from its own copy of the disk as last written, by a reckoning
 of its own, written apart from the device's, and compares it with what the
 device shows, line for line, after every step.
 
-T-6. **Every entry has its ground.** Nothing on a disk changes or goes. An
-entry of the sister's is one the device fetched. An entry of its own:
+T-6. **Every entry has its ground.** No entry of the log and no envelope on
+a disk changes or goes (a job goes when it is sealed). An envelope comes
+onto a disk by being handed to the device: picked up, fetched, or sealed
+by its own holder; looking at the address hands nothing over. An entry of
+the sister's is one the device fetched; what a device deposits as an entry
+of its own stands on its disk so. A ground grounds one entry. An entry of
+its own:
 `picked`, a pick-up at the carrier; `sent`, a writing of the person on
 this device and the holder's answer for its act; `delivered`, the holder's
 taking of the friend's acknowledgement for that very document; `got`, what
 the holder's inbox showed (message id, digest, contact, text, time), and
-the envelope it names is that message's; `read`, a look of the human at
-the conversation on this device with those lines standing there. A job is
-a writing of the person; it goes when its entry `sent` is written, and is
-marked as failed only where the holder was asked and refused, or handed
-out no envelope.
+the envelope it names is that message's; `read`, the last look of the
+human at the conversation on this device, with those lines standing there
+and no entry on the disk naming them yet. A job is a writing of the
+person; it goes when its entry `sent` is written, and is marked as failed
+only by the holder's last answer for its act: it refused, or has given the
+message up, or holds no envelope for it.
 
 T-5. **The conversation is the disk's.** Line for line what the run
 reckons: direction, message id, act, writer, text, time, status, read or
@@ -90,6 +96,14 @@ name comes first.
 T-1. **The friend's lines are the friend's.** A line of the friend's that
 a disk gives is a message the friend wrote, with its text, from that
 contact. What a device had its holder take out of the inbox, it shows.
+
+What a step owes is asked too, for the two steps of this cut: after the
+human read on a device, the lines of the friend's that stood there unread
+are named by entries `read` written in that step, those and no others
+(T-2); after a device took over, every message that was in its holder's
+inbox and whose envelope its disk has as taken is carried by the disk, and
+is in the inbox no more unless the step broke off (T-4). The run reads the
+holder itself for that, before and after.
 
 T-2. **Read is what the human saw, where the device knows it.** By T-6 an
 entry `read` of a device rests on a look of the human at that device; by
@@ -134,8 +148,17 @@ the name that entry gives, the envelope whose document has that digest.
   the envelope is lost, the phone shows the line from the laptop's entry,
   the human reads it there, and the phone deposits its entry and no
   envelope.
-- Faulty devices, each failing at a named step. About what a disk may
-  hold (T-6): one that writes an entry `read` for what it takes over, on
+- Faulty devices, each failing at a named step. About what a step owes:
+  one that does nothing when the human reads, one that writes down half of
+  what was read, one that does not take over what is in the inbox. About
+  what is deposited: one that deposits an entry `read` of its own that is
+  not on its disk (the phone that fetches it is told nothing); two
+  different entries under one id in a postbox are said of the postbox, not
+  of the device that fetches. About what a disk may hold (T-6): one that
+  writes a second entry `read` for a line already read; one that marks a
+  job as failed on a retry although its holder holds the envelope; one
+  that keeps an envelope it only looked at; one that seals the second
+  writing first (S-2); one that writes an entry `read` for what it takes over, on
   the laptop and on a phone that fetched nothing while the human read on
   the laptop; one that writes down another text than the friend wrote; one
   that marks a writing as failed without asking its holder. About what is
@@ -161,7 +184,7 @@ the name that entry gives, the envelope whose document has that digest.
   reading, the run's own reading and what the device does all give that.
   A reading of more lines than an entry may name is written as several
   entries; they go through the postbox, and the phone takes each (ids of
-  17 characters; a bound in bytes is the next cut's).
+  9 characters; a bound in bytes is the next cut's).
 - 40 runs of 70 steps chosen at random: the friend writes up to four
   messages (two say the same; one is written first and given to the
   carrier last, where the run comes to it), both devices write, the human
@@ -188,6 +211,12 @@ the name that entry gives, the envelope whose document has that digest.
   came in. Both are this bench's, over a library whose holder keeps no
   conversation; in the library the conversation belongs to the holder's
   state.
+- **What the other steps owe.** For `read` and `take` the run asks what
+  the step had to do; for the steps of the cuts before it asks only that
+  what was done had its ground, and that everything is there at rest. A
+  device that leaves out a pick-up or a sealing and makes up for it later
+  passes. The next cut needs a rule that says, step by step, what is owed,
+  to run every order within bounds.
 - **The run's reckoning of a conversation is this bench's rule**, as the
   device's is: both are written from the page, apart from each other, and
   a rule that is wrong on the page is wrong in both.

@@ -561,7 +561,8 @@ describe('custody: what a device takes from its postbox', () => {
     expect(w.carrier.inBox('T')).toEqual([])
     // C-2 lets a device drop what it cannot take at all, and nothing else was dropped: nothing is said of the
     // phone. Of the depositor the run says that two of the things it deposited as envelopes were none
-    expect(await problems(w)).toEqual(Array(2).fill('C-2: L deposited as an envelope something that is none, or under another name'))
+    // and that one of the things it deposited as an entry of its own is not on its disk
+    expect((await problems(w)).sort()).toEqual([...Array(2).fill('C-2: L deposited as an envelope something that is none, or under another name'), 'T-6: L deposited as its entry L.2 something that is not on its disk so'])
   }, 60_000)
 
   test('a word of the sister never lowers what she was said to hold', async () => {
