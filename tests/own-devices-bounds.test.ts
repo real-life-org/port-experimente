@@ -149,12 +149,22 @@ describe('sizes: what a device deposits', () => {
     expect(last.some((p) => p === 'T-6: T changed or removed an entry on its disk')).toBe(true)
   }, 60_000)
 
-  test('an envelope that is too large does not come through the carrier at all: offered at the person\'s address, it is gone', async () => {
+  test('the bound holds on the first way too: an envelope of 87 557 bytes offered at the person\'s address is picked up by the laptop, released, and handed on to the phone; one of 87 558 bytes is gone at the offer, and no device ever holds it', async () => {
+    const sized = (bytes: number): Envelope => { const e: Envelope = { rkid: 'r', epk: 'e', nonce: 'n', ciphertext: '' }; e.ciphertext = 'x'.repeat(bytes - sizeOf(e)); return e }
+    const [fits, tooLarge] = [sized(Carrier.ENVELOPE), sized(Carrier.ENVELOPE + 1)]
+    expect([sizeOf(fits), sizeOf(tooLarge)]).toEqual([87_557, 87_558])
+    // at the carrier alone
     const c = new Carrier()
-    const e: Envelope = { rkid: 'r', epk: 'e', nonce: 'n', ciphertext: '' }
-    e.ciphertext = 'x'.repeat(Carrier.ENVELOPE + 1 - sizeOf(e))
-    expect([sizeOf(e), c.offer(e), c.pick('T')]).toEqual([Carrier.ENVELOPE + 1, '', []])
-  })
+    expect([c.offer(tooLarge), c.pick('L'), c.offer(fits), c.pick('L').map((x) => sizeOf(x.envelope))]).toEqual(['', [], 'd1', [87_557]])
+    // and through the devices
+    const w = await world(0xf1)
+    expect([w.carrier.offer(tooLarge), w.carrier.offer(fits)]).toEqual(['', 'd1'])
+    const crossed: string[][] = []
+    for (const s of ['L.pick', 'L.release', 'L.post', 'T.fetch', 'T.drop']) { crossed.push(await step(w, s)); expect([s, await problems(w)]).toEqual([s, []]) }
+    const h = hashOf(fits)
+    expect(crossed).toEqual([[`L pick d1=${h}`], [`L look d1=${h}`, `L release d1=${h}`], ['L post>T L.1', `L post>T ${h}`], ['T fetch L.1', `T fetch ${h}`], ['T peek L.1', `T peek ${h}`, 'T drop L.1', `T drop ${h}`]])
+    expect([Object.keys(w.L.disk.read().bytes), Object.keys(w.T.disk.read().bytes), sizeOf(w.T.disk.read().bytes[h])]).toEqual([[h], [h], 87_557])
+  }, 60_000)
 
   test('a device that deposits what is too large is told at that step, and the item is gone', async () => {
     /** says what it holds as a list of every envelope, as the word once was */
