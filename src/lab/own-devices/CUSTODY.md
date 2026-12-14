@@ -105,8 +105,8 @@ C-8. **A device says it holds only what it holds.** The word it deposits
 for the sister has a fixed size: up to which place it holds her entries
 without a gap, and up to which place it holds the envelope of every one of
 them that brings an envelope. The first only as far as the run saw it
-fetch them; the second only where its disk holds those envelopes under
-their own hash.
+fetch them and its disk carries them at that moment; the second only
+where its disk holds those envelopes under their own hash.
 
 C-9. **Nothing is deposited that is too large to travel.** The carrier
 lets such an item fall and says nothing.
@@ -271,8 +271,8 @@ large.)
 - **Acknowledgements from before the laptop was copied.** The bench starts
   eight days after the two met, so none is handed out any more; a phone
   that owes one at the moment of pairing is not run.
-- **A full disk**, a document at the size bound, a device that catches up
-  after 180 days, every order of steps within bounds: a later cut.
+- **Every order of steps within bounds.** (A disk that refuses a write and
+  a device that catches up after 181 days: [EDGES.md](EDGES.md).)
 - **Signatures, sealing, who may write an entry.** The log here is
   unsigned and unsealed; a device believes an entry that names its sister
   as writer.

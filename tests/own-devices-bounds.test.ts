@@ -150,7 +150,7 @@ describe('sizes: what a device deposits', () => {
     const w = await world(0xef, { T: ForgetsTheEntry })
     let last: string[] = []
     for (const s of ['B.offer:m1', 'L.pick', 'L.release', 'L.post', 'lose:T:m1', 'T.fetch', 'T.drop', 'T.post']) { await step(w, s); last = await problems(w) }
-    expect(last.filter((p) => p.startsWith('C-8'))).toEqual(['C-8: T says it holds the envelopes of the sister\'s entries up to 1 and does not hold the one of L.1'])
+    expect(last.filter((p) => p.startsWith('C-8'))).toEqual(['C-8: T says it holds the sister\'s entries up to 1 and its disk does not carry L.1', 'C-8: T says it holds the envelopes of the sister\'s entries up to 1 and does not hold the one of L.1'])
     expect(last.some((p) => p === 'T-6: T changed or removed an entry on its disk')).toBe(true)
   }, 60_000)
 

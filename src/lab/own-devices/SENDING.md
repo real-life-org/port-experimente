@@ -173,6 +173,7 @@ check it. With a library that can, `delivered` goes.
 - **The writer is lost** before the other device has its entries, or
   before the acknowledgement reached it. Whether the other device may send
   the envelope again is not decided here.
-- A full disk, the size bound, a device that catches up after 180 days,
-  every order within bounds: a later cut. Signatures: the log is unsigned,
-  and a device believes an entry that names its sister as writer.
+- Every order of steps within bounds. Signatures: the log is unsigned,
+  and a device believes an entry that names its sister as writer. (A disk
+  that refuses a write and a device that catches up after 181 days:
+  [EDGES.md](EDGES.md).)

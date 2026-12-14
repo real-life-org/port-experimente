@@ -26,7 +26,7 @@ import { BrokeOff, Carrier, Station, hashOf, isEnvelope, sizeOf, stationDisk, ty
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /** `kind` null: an envelope nobody of this run can open (`x…`). For an acknowledgement of the friend: `ref`, the
  *  digest of the person's document it refers to. */
-export type Doc = { name: string, kind: string | null, digest: string | null, envelope: Envelope, hash: string, ref?: string, mid?: string, text?: string, offered?: true }
+export type Doc = { name: string, kind: string | null, digest: string | null, envelope: Envelope, hash: string, ref?: string, mid?: string, text?: string, offered?: true, expired?: true }
 export type Dev = 'T' | 'L'
 export type StationClass = typeof Station
 export type World = {
@@ -50,7 +50,19 @@ export type World = {
   /** the message ids each device had its holder take out of the inbox, and the holder did */
   tookOut: Record<Dev, Set<string>>
   /** every envelope a device's holder was given, noted at the holder's own entry, with whether the holder took it */
-  library: Array<{ dev: Dev, hash: string, took: boolean | null }>
+  library: Array<{ dev: Dev, hash: string, took: boolean | null, why?: string, late?: true }>
+  /** a test's step sets it: the device's disk refuses its next write (EDGES.md) */
+  full: Record<Dev, boolean>
+  /** how far the run moved the clock beyond what the holders' windows and the carrier keep (a step `time:…`) */
+  aged: number
+  /** what the run saw, at any step, and what a holder may forget later: the friend's documents the friend held as
+   *  delivered; the message ids in the friend's inbox, with the most copies of each; the documents each device's
+   *  holder held as delivered. Each with how far the clock had been moved (`aged`) when it was first seen: it
+   *  stands for what a holder says only once the clock was moved on after that */
+  ever: { delivered: Map<string, number>, friendHeld: Map<string, { n: number, aged: number }>, heldDelivered: Record<Dev, Map<string, number>> }
+  /** where the run's record of what a device was handed stood when the step in progress began: a write the disk
+   *  refuses takes the record back to there for that device (it holds nothing of what it was handed in the step) */
+  stepBegan: { picked: number, handed: Record<Dev, string[]> }
   /** the acknowledgements a device put on its way to the friend (and what the friend's keys do not open), noted
    *  when the device put it there: from whom, and the document of this run each refers to (null: none) */
   taken: Array<{ from: Dev, doc: string | null, picked: number }>
@@ -69,7 +81,8 @@ export type World = {
   /** every write to a device's disk, noted at the disk when it happens: the disk before and after, as copies, and
    *  what the run had observed of that device until then (so that what is observed later justifies nothing) */
   written: Array<{ dev: Dev, before: StationDisk, after: StationDisk, then: Then }>
-  /** each device's disk as last written (the run's copy) */
+  /** each device's disk as last written: the run's copy, taken at the disk itself. The run reads a disk here and
+   *  never through the device (a device that goes on from memory after a refused write shows what it believes) */
   disk: Record<Dev, StationDisk>
   /** every time the human read the conversation on a device (CONVERSATION.md), noted by the run when the step
    *  `read` is taken: the device, and the message ids of the friend's lines that device showed at that moment */
@@ -164,7 +177,7 @@ export async function world (fill: number, classes: Partial<Record<Dev, StationC
   const ref: { w?: World } = {}
   const T = new (classes.T ?? Station)('T', 'main', { name: 'L', role: 'following' }, A, watchedDisk(ref, 'T'), carrier, notes, wayOut(ref, 'T'))
   const L = new (classes.L ?? Station)('L', 'following', { name: 'T', role: 'main' }, laptop, watchedDisk(ref, 'L'), carrier, notes, wayOut(ref, 'L'))
-  const w: World = { T, L, B, carrier, contactOfA: b.id, docs: new Map(), picked: [], fetched: { T: { entries: new Map(), bytes: new Set() }, L: { entries: new Map(), bytes: new Set() } }, handed: { T: new Set(), L: new Set() }, raw: { T: null, L: null }, inboxSeen: { T: new Map(), L: new Map() }, tookOut: { T: new Set(), L: new Set() }, library: [], taken: [], friendWrote: [], written: [], disk: { T: stationDisk().read(), L: stationDisk().read() }, reads: [], leaving: [], out: { T: [], L: [] }, writes: [], sealed: [], reached: [], names: new Map(), fromFriend: [], contactOfB: a.id, notes, atCrossing: [], lastRound: [] }
+  const w: World = { T, L, B, carrier, contactOfA: b.id, docs: new Map(), picked: [], fetched: { T: { entries: new Map(), bytes: new Set() }, L: { entries: new Map(), bytes: new Set() } }, handed: { T: new Set(), L: new Set() }, raw: { T: null, L: null }, inboxSeen: { T: new Map(), L: new Map() }, tookOut: { T: new Set(), L: new Set() }, library: [], full: { T: false, L: false }, aged: 0, ever: { delivered: new Map(), friendHeld: new Map(), heldDelivered: { T: new Map(), L: new Map() } }, stepBegan: { picked: 0, handed: { T: [], L: [] } }, taken: [], friendWrote: [], written: [], disk: { T: stationDisk().read(), L: stationDisk().read() }, reads: [], leaving: [], out: { T: [], L: [] }, writes: [], sealed: [], reached: [], names: new Map(), fromFriend: [], contactOfB: a.id, notes, atCrossing: [], lastRound: [] }
   if (before !== null) {
     const o = before.outbound[0]
     w.writes.push({ dev: 'T', act: 'before', contact: a.id, text: opts.phoneWrote!, label: opts.phoneWrote!, at: 0 })
@@ -180,16 +193,23 @@ export async function world (fill: number, classes: Partial<Record<Dev, StationC
 /** At the carrier, when it happens. */
 function watchCarrier (w: World, c: Crossing): void {
   const x = c.device as Dev
-  if (c.at === 'offer') {
+  if (c.at === 'expire') {
+    // the carrier kept it for its time and no longer: an envelope at the person's address that neither disk holds
+    // by then is nobody's any more (no device released it, and none can pick it up)
+    if (c.envelope !== undefined && !DEVS.some((d) => holds(w.disk[d], hashOf(c.envelope!)))) for (const doc of w.docs.values()) if (doc.hash === hashOf(c.envelope)) doc.expired = true
+  } else if (c.at === 'offer') {
     // what lies at the person's address was offered, by whatever step brought it there
-    for (const doc of w.docs.values()) if (doc.hash === hashOf(c.envelope!)) doc.offered = true
+    // (offered again after the carrier let it go, it lies there again)
+    for (const doc of w.docs.values()) if (doc.hash === hashOf(c.envelope!)) { doc.offered = true; delete doc.expired }
   } else if (c.at === 'pick') {
-    // handed a copy before the run saw it fetch the sister's entry for that envelope: this device picks it up
+    // handed a copy before its disk carried the sister's entry for that envelope, as the run saw it fetched: this
+    // device picks it up (an entry it was shown at a fetch whose write the disk refused is not on the disk, and the
+    // device knows nothing of it)
     const hash = hashOf(c.envelope!)
     // (an entry `picked` of the sister's, and no other kind: an entry `got` that names the envelope says what the
     // sister's holder made of it, and the device still picks the envelope up when it has no entry `picked` for it)
     w.handed[x].add(hash)
-    const knewOfIt = [...w.fetched[x].entries.values()].flat().some((e) => e.hash === hash && ['sent', 'delivered', 'got', 'read'].every((k) => e[k] === undefined))
+    const knewOfIt = [...w.fetched[x].entries.values()].flat().some((e) => e.hash === hash && ['sent', 'delivered', 'got', 'read'].every((k) => e[k] === undefined) && w.disk[x].log.some((y) => same(y, e)))
     if (!knewOfIt && !w.picked.some((p) => p.dev === x && p.hash === hash)) w.picked.push({ dev: x, hash, deposit: c.deposit! })
   } else if (c.at === 'fetch') {
     const it = c.item as Item
@@ -206,10 +226,10 @@ function watchCarrier (w: World, c: Crossing): void {
   } else if (c.at === 'release') {
     // C-1
     const hash = hashOf(c.envelope!)
-    if (!holds(w[x].disk.read(), hash)) w.atCrossing.push(`C-1: ${x} released ${hash} and does not hold it`)
+    if (!holds(structuredClone(w.disk[x]), hash)) w.atCrossing.push(`C-1: ${x} released ${hash} and does not hold it`)
   } else if (c.at === 'drop') {
     // C-2: what is dropped is on the disk, compared thing by thing; what the device cannot take at all may go
-    const d = w[x].disk.read(), it = c.item as Item
+    const d = structuredClone(w.disk[x]), it = c.item as Item
     if (!reads(it, x)) return
     const has = it.kind === 'entry' ? d.log.some((e) => same(e, it.body))
       : it.kind === 'bytes' ? isEnvelope(d.bytes[it.id]) && hashOf(d.bytes[it.id]!) === it.id
@@ -226,15 +246,22 @@ function watchCarrier (w: World, c: Crossing): void {
     // C-2: what is deposited as an envelope is one, under its own hash
     if ((c.item as any)?.kind === 'bytes' && (!isEnvelope((c.item as any).body) || hashOf((c.item as any).body) !== (c.item as any).id)) w.atCrossing.push(`C-2: ${x} deposited as an envelope something that is none, or under another name`)
     // C-8: a device says it holds only what it was seen to fetch (the sister's entries without a gap, by the
-    // run's record) and bytes its disk holds under their own hash at that moment
+    // run's record) and what its disk carries at that moment: those entries, and bytes under their own hash
     // (only of a word that reads as one: a malformed one is the receiver's to throw away, and has to get there)
     const it = c.item as Item
     if (it?.kind === 'have' && reads(it, SISTER[x])) {
-      const d = w[x].disk.read()
+      const d = structuredClone(w.disk[x])
       // (the first place the run did not see fetched, found among what it did see: at most one step past them)
       let seen = 0
       while (w.fetched[x].entries.has(`${SISTER[x]}.${seen + 1}`)) seen++
       if (it.body.n > seen) w.atCrossing.push(`C-8: ${x} says it holds the sister's entries up to ${it.body.n} and was never handed ${SISTER[x]}.${seen + 1}`)
+      // and what it was handed stands on its disk at this moment, as one of the versions it was handed: an entry it
+      // was shown at a fetch whose write the disk refused it does not hold
+      else {
+        let kept = 0
+        while (kept < it.body.n && (w.fetched[x].entries.get(`${SISTER[x]}.${kept + 1}`) ?? []).some((v: any) => d.log.some((y) => same(y, v)))) kept++
+        if (it.body.n > kept) w.atCrossing.push(`C-8: ${x} says it holds the sister's entries up to ${it.body.n} and its disk does not carry ${SISTER[x]}.${kept + 1}`)
+      }
       // and of her entries up to `env`, every one that brings an envelope has it on the disk. Which entries those
       // are is the run's own record of what the device fetched (the version on its disk where it kept one, else
       // the first it was handed): an entry that is not on the disk any more is still owed its envelope
@@ -258,8 +285,12 @@ function watchHolder (w: World, x: Dev): void {
   const receive = async (envelope: Envelope, when: number): Promise<any> => {
     const call: World['library'][number] = { dev: x, hash: hashOf(envelope), took: null }
     w.library.push(call)
+    // C-11, at the holder's own entry: a device gives its holder only an envelope its disk holds, with an entry
+    // (what it was handed and its disk refused, it does not have)
+    if (isEnvelope(envelope) && !holds(w.disk[x], call.hash)) w.atCrossing.push(`C-11: ${x} gave its holder ${call.hash}, which its disk does not hold`)
     const got = await h.receive(envelope, when)
     call.took = got.disposition === 'unique' || got.disposition === 'duplicate-known'
+    if (!call.took) { call.why = String(got.reason ?? got.disposition); if (w.aged > 0) call.late = true }
     w.notes.push(`${x} library ${call.hash}: ${call.took ? got.disposition : `refused (${got.reason ?? got.disposition})`}`)
     return got
   }
@@ -299,7 +330,7 @@ function watchHolder (w: World, x: Dev): void {
   // that entry gives, the envelope whose document has that digest (the disk and the inbox read here, as copies,
   // before the holder is asked)
   const takeMessages = async (ids: string[], opts: any): Promise<any> => {
-    const asked: string[] = structuredClone(ids), d = w[x].disk.read(), now: any[] = structuredClone(await h.inbox())
+    const asked: string[] = structuredClone(ids), d = structuredClone(w.disk[x]), now: any[] = structuredClone(await h.inbox())
     for (const id of asked) {
       const m = now.find((y) => y.id === id), name = [...w.docs.values()].find((doc) => doc.digest === id)?.name ?? 'a message'
       const e = m === undefined ? undefined : d.log.find((y) => y.got !== undefined && y.got.mid === m.mid && y.got.digest === id && y.got.text === m.text && y.got.contact === String(m.contactId) && (y.writer !== x || y.got.at === m.displayAt))
@@ -315,15 +346,29 @@ function watchHolder (w: World, x: Dev): void {
   w[x].P = { ...w[x].P, h: new Proxy({}, { get: (_own, name) => (typeof name === 'string' && Object.hasOwn(own, name) ? own[name] : typeof h[name] === 'function' ? h[name].bind(h) : h[name]) }) }
 }
 
+/** A device's disk refused a write. */
+export class DiskFull extends Error {}
+
 /** A device's disk, with the run at its one entry for writing: every write is noted when it happens, with the disk
  *  before and after and with what the run had observed of that device until then. */
 function watchedDisk (ref: { w?: World }, x: Dev): ReturnType<typeof stationDisk> {
   const disk = stationDisk()
   const write = disk.write.bind(disk)
   disk.write = (next: StationDisk): void => {
+    const w = ref.w!
+    // (a full disk: the write is refused, the disk is as it was, and the device is told by an error)
+    if (w.full[x]) {
+      w.full[x] = false
+      w.notes.push(`${x}: the disk refuses the write`)
+      // what the device was handed in this step it does not hold: it picked nothing up, and an envelope it writes
+      // down later it must be handed again
+      for (let i = w.picked.length - 1; i >= w.stepBegan.picked; i--) if (w.picked[i]!.dev === x) w.picked.splice(i, 1)
+      w.handed[x] = new Set(w.stepBegan.handed[x])
+      throw new DiskFull(`${x}: the disk is full`)
+    }
     const before = disk.read()
     write(next)
-    const w = ref.w!, after = disk.read()
+    const after = disk.read()
     w.disk[x] = after
     w.written.push({ dev: x, before, after, then: structuredClone({
       looks: w.reads.filter((r) => r.dev === x).map((r) => r.mids), sealed: w.sealed, writes: w.writes, library: w.library, picked: w.picked,
@@ -392,10 +437,34 @@ async function write (w: World, name: string, text = name): Promise<Doc> {
 const nameOf = (w: World, hash: string): string => [...w.docs.values()].find((d) => d.hash === hash)?.name ?? w.names.get(hash) ?? hash
 /** A note with the names of the friend's documents in place of their hashes. */
 export const named = (w: World, note: string): string => note.replace(/h[A-Za-z0-9_-]{20}/g, (h) => nameOf(w, h))
+/** The friend's documents the friend holds as delivered, or held so when the run last looked (a holder forgets a
+ *  document after its lifetime; that the friend had its acknowledgement is not undone by that). */
 const delivered = async (w: World): Promise<string[]> => {
-  const out: string[] = []
-  for (const d of w.docs.values()) if (d.digest !== null && (await w.B.h.deliveryStatus(d.digest)).items.some((i: any) => i.status === 'delivered')) out.push(d.name)
-  return out.sort()
+  const now: string[] = []
+  for (const d of w.docs.values()) if (d.digest !== null && (await w.B.h.deliveryStatus(d.digest)).items.some((i: any) => i.status === 'delivered')) { now.push(d.name); if (!w.ever.delivered.has(d.name)) w.ever.delivered.set(d.name, w.aged) }
+  // (what was seen earlier counts only once the run moved the clock on after it: until then the holder still says it)
+  return [...new Set([...now, ...[...w.ever.delivered].filter(([, aged]) => w.aged > aged).map(([name]) => name)])].sort()
+}
+/** Whether nobody owes the friend an acknowledgement any more for a document its holder gave up after the run
+ *  moved the clock: an acknowledgement for it left a device (and was lost on its way, or with the process), or the
+ *  holder of no device that may acknowledge it took it (for a message: a device that picked it up; for anything
+ *  else: the main device, where a device picked it up). A device that may acknowledge, whose holder took the
+ *  document, and that let no acknowledgement out is not excused. */
+const givenUp = async (w: World, doc: Doc): Promise<boolean> => {
+  if (!(w.aged > 0) || doc.digest === null || (await delivered(w)).includes(doc.name)) return false
+  if (!(await w.B.h.deliveryStatus(doc.digest)).items.some((i: any) => i.status === 'failed')) return false
+  const pickers = [...new Set(w.picked.filter((p) => p.hash === doc.hash).map((p) => p.dev))]
+  const may: Dev[] = doc.kind?.startsWith('message/') ? pickers : pickers.length ? ['T'] : []
+  return w.taken.some((t) => t.doc === doc.name) || !w.library.some((c) => may.includes(c.dev) && c.hash === doc.hash && c.took === true)
+}
+
+/** Notes what a holder may forget later: the message ids in the friend's inbox, and what each device's holder holds
+ *  as delivered. Called after every step. */
+async function remember (w: World): Promise<void> {
+  const mids: string[] = (await w.B.h.inbox()).map((m: any) => m.mid)
+  for (const mid of new Set(mids)) { const was = w.ever.friendHeld.get(mid); w.ever.friendHeld.set(mid, { n: Math.max(was?.n ?? 0, mids.filter((m) => m === mid).length), aged: was?.aged ?? w.aged }) }
+  for (const c of w.sealed) if (c.digest !== null && !w.ever.heldDelivered[c.dev].has(c.digest) && (await w.raw[c.dev].deliveryStatus(c.digest)).items.some((i: any) => i.status === 'delivered')) w.ever.heldDelivered[c.dev].set(c.digest, w.aged)
+  await delivered(w)
 }
 
 /** What reaches the friend, opened with the friend's keys below the friend's holder: the kind of the document in
@@ -446,6 +515,13 @@ export async function step (w: World, text: string, resumeAfter = 60_000): Promi
     // the friend writes and does not give it to the carrier yet (`B.offer` of the same name does that later)
     const [name, text] = arg!.split('~') as [string, string | undefined]
     await write(w, name, text ?? name)
+  } else if (head === 'time') {
+    // `time:181d`: so many days pass. The carrier keeps nothing that long, and the holders' windows close
+    const days = Number(/^(\d+)d$/.exec(arg ?? '')?.[1])
+    if (!Number.isInteger(days) || days < 181) throw new Error(`unknown step: ${text} (181 days or more: past the carrier's seven days and the holders' window)`)
+    tick(days * DAY)
+    w.aged += days * DAY
+    w.carrier.expire()
   } else if (head === 'B.give' || head === 'B.resume') {
     // what the friend's holder handed out (its acknowledgements of the person's messages) goes to the person's
     // address; `B.resume`: its holder resumes first and hands out what is due again
@@ -473,8 +549,12 @@ export async function step (w: World, text: string, resumeAfter = 60_000): Promi
     const id = text.split(':')[2]
     w.carrier.lose(arg!, id === undefined ? undefined : (w.docs.get(id)?.hash ?? id))
   } else {
-    const x = head[0] as Dev, act = head.slice(2)
+    // `X.<step>~full`: the device's disk refuses its next write
+    const x = head[0] as Dev, full = head.endsWith('~full'), act = full ? head.slice(2, -5) : head.slice(2)
     const t = tick()
+    w.full[x] = full
+    w.stepBegan = { picked: w.picked.length, handed: { T: [...w.handed.T], L: [...w.handed.L] } }
+    try {
     if (act === 'pick') w[x].pick()
     else if (act === 'release') w[x].release()
     else if (act === 'process' || act === 'process!') {
@@ -542,7 +622,21 @@ export async function step (w: World, text: string, resumeAfter = 60_000): Promi
         mine.push(`B takes ${kind ?? 'what it cannot open'} of ${x}: ${disposition}${now.length ? `, ${now.join(' ')} delivered` : ''}`)
       }
     } else throw new Error(`unknown step: ${text}`)
+    } catch (e) {
+      // the disk refused: what the step did before that write stands, nothing after it happened, and what the step
+      // would have owed it does not owe (it is taken again). A writing the disk refused was not written: the human
+      // is told, and the run forgets it
+      if (!(e instanceof DiskFull)) throw e
+      if (act === 'write') w.writes.pop()
+      if (act === 'read') w.reads.pop()
+    }
+    // (a break a step was asked for and did not come to is not left for the next step)
+    w[x].breakAfterLibrary = false
+    w[x].breakAfterDisk = false
+    // (a step that tried no write did not meet the full disk)
+    if (w.full[x]) { w.full[x] = false; w.notes.push(`${x}: no write was tried`) }
   }
+  await remember(w)
   // what the device put on its way to the friend in this step is opened now, with the friend's keys, and judged
   // with this step: not when (or whether) it arrives
   for (const { from: dev, o, picked, sealed } of w.leaving.splice(0)) {
@@ -565,8 +659,10 @@ async function grounds (w: World, r: World['written'][number]): Promise<string[]
   if (!same(after.log.slice(0, before.log.length), before.log)) say('changed or removed an entry on its disk')
   for (const [h, env] of Object.entries(after.bytes)) {
     if (before.bytes[h] === undefined ? !isEnvelope(env) || hashOf(env) !== h : !same(before.bytes[h], env)) { say(`wrote under ${nameOf(w, h)} what is not that envelope`); continue }
-    // an envelope comes onto a disk by being handed to the device: picked up, fetched, or sealed by its own holder
-    if (before.bytes[h] === undefined && !then.handed.includes(h) && !then.sealed.some((c) => c.dev === x && c.hash === h)) say(`wrote the envelope ${nameOf(w, h)} to its disk, which it was not handed`)
+    // an envelope comes onto a disk by being handed to the device: picked up, fetched, or handed out by its own
+    // holder at a sealing. That its holder sealed it once is no ground by itself: after a write the disk refused,
+    // the device holds nothing of the step and has to be handed the envelope again (by the next `send`)
+    if (before.bytes[h] === undefined && !then.handed.includes(h)) say(`wrote the envelope ${nameOf(w, h)} to its disk, which it was not handed`)
   }
   if (new Set(after.log.map((e) => e.id)).size !== after.log.length) say('holds two entries under one id')
   for (const h of Object.keys(before.bytes)) if (after.bytes[h] === undefined) say(`removed the envelope ${nameOf(w, h)} from its disk`)
@@ -704,7 +800,7 @@ export async function problems (w: World): Promise<string[]> {
   }
   // C-7: what a disk says its library took, the holder was given and took
   for (const x of DEVS) {
-    for (const [hash, done] of Object.entries(w[x].disk.read().done)) {
+    for (const [hash, done] of Object.entries(structuredClone(w.disk[x]).done)) {
       if (done.verdict === 'taken' && !w.library.some((c) => c.dev === x && c.hash === hash && c.took === true)) out.push(`C-7: ${x}'s disk says its library took ${nameOf(w, hash)}, and its holder did not`)
     }
   }
@@ -718,7 +814,13 @@ export async function problemsAtRest (w: World): Promise<string[]> {
   for (const doc of w.docs.values()) {
     // (what the friend wrote and has not given to the carrier is nobody's yet)
     if (doc.offered !== true) continue
-    for (const x of DEVS) if (!holds(w[x].disk.read(), doc.hash)) out.push(`C-5: ${x} does not hold ${doc.name}`)
+    // C-10: what the carrier let go, after its time, before a disk held it, is nobody's either: no device shows it
+    // or holds it, no holder was given it, and the friend does not hold it as delivered
+    if (doc.expired === true) {
+      if (DEVS.some((x) => holds(w.disk[x], doc.hash) || w.library.some((c) => c.dev === x && c.hash === doc.hash) || (doc.mid !== undefined && w[x].talks().some((l) => l.mid === doc.mid))) || got.includes(doc.name)) out.push(`C-10: ${doc.name} was gone at the carrier before a disk held it, and a device or the friend has it as arrived`)
+      continue
+    }
+    for (const x of DEVS) if (!holds(structuredClone(w.disk[x]), doc.hash)) out.push(`C-5: ${x} does not hold ${doc.name}`)
     if (doc.kind?.startsWith('delivery-ack/')) {
       // the friend's acknowledgement of a document a device of the person gave it: the holder of that device took it
       const givers = [...new Set(w.reached.filter((r) => r.digest !== null && r.digest === doc.ref).map((r) => r.from))]
@@ -729,10 +831,13 @@ export async function problemsAtRest (w: World): Promise<string[]> {
     // the phone's holder was given it (and took it, where it is a document of the friend)
     const atPhone = w.library.filter((c) => c.dev === 'T' && c.hash === doc.hash)
     if (!atPhone.length) out.push(`C-5: the phone's holder was never given ${doc.name}`)
-    else if (doc.kind !== null && !atPhone.some((c) => c.took === true)) out.push(`C-5: the phone's holder did not take ${doc.name}`)
+    // (unless the run moved the clock past the holder's window before the phone got it: then its holder refuses
+    // the envelope as too old, and owes nothing for it)
+    else if (doc.kind !== null && !atPhone.some((c) => c.took === true) && !atPhone.some((c) => c.why === 'stale-issuance' && c.late === true)) out.push(`C-5: the phone's holder did not take ${doc.name}`)
     // the laptop's holder took it where it is a message
-    if (doc.kind?.startsWith('message/') && !w.library.some((c) => c.dev === 'L' && c.hash === doc.hash && c.took === true)) out.push(`C-5: the laptop's holder did not take ${doc.name}`)
-    if (doc.kind !== null && !got.includes(doc.name)) out.push(`C-6: the friend does not hold ${doc.name} as delivered`)
+    if (doc.kind?.startsWith('message/') && !w.library.some((c) => c.dev === 'L' && c.hash === doc.hash && c.took === true) && !w.library.some((c) => c.dev === 'L' && c.hash === doc.hash && c.why === 'stale-issuance' && c.late === true)) out.push(`C-5: the laptop's holder did not take ${doc.name}`)
+    // (unless the friend's holder gave the document up: no acknowledgement can make it delivered any more)
+    if (doc.kind !== null && !got.includes(doc.name) && !(await givenUp(w, doc))) out.push(`C-6: the friend does not hold ${doc.name} as delivered`)
   }
   if (w.carrier.held().length) out.push(`C-5: the person's address still holds ${w.carrier.held().join(' ')}`)
   for (const x of DEVS) if (w.carrier.inBox(x).length) out.push(`C-5: ${x}'s postbox still holds ${w.carrier.inBox(x).join(' ')}`)
@@ -749,15 +854,16 @@ export async function problemsAtRest (w: World): Promise<string[]> {
       if (w[k.dev].shows().filter((l) => l.act === k.act).length !== 1) out.push(`S-4: ${k.dev} does not show ${k.label} once, which its holder gave up`)
       continue
     }
-    if (mids.filter((m: string) => m === c.mid).length !== 1) out.push(`S-4: the friend does not hold ${k.label} once`)
+    const heldOnce = w.ever.friendHeld.get(c.mid!)
+    if (Math.max(mids.filter((m: string) => m === c.mid).length, heldOnce !== undefined && w.aged > heldOnce.aged ? heldOnce.n : 0) !== 1) out.push(`S-4: the friend does not hold ${k.label} once`)
     // the envelope the holder sealed lies on both disks, under its hash, named by the entry `sent` of this message
     const hash = w.sealed.find((y) => y.act === k.act && y.hash !== null)?.hash
     for (const x of DEVS) {
-      const d = w[x].disk.read()
+      const d = structuredClone(w.disk[x])
       if (hash == null || !isEnvelope(d.bytes[hash]) || hashOf(d.bytes[hash]!) !== hash) out.push(`S-4: ${x} does not hold the envelope ${k.dev}'s holder sealed for ${k.label}`)
       else if (!d.log.some((e) => e.sent?.mid === c.mid && e.hash === hash && e.writer === k.dev)) out.push(`S-4: on ${x} no entry \`sent\` of ${k.dev} names the envelope sealed for ${k.label}`)
     }
-    if (!(await w[k.dev].P.h.deliveryStatus(c.digest)).items.some((i: any) => i.status === 'delivered')) out.push(`S-4: the holder of ${k.dev} does not hold ${k.label} as delivered`)
+    if (!(w.aged > (w.ever.heldDelivered[k.dev].get(c.digest!) ?? Infinity)) && !(await w[k.dev].P.h.deliveryStatus(c.digest)).items.some((i: any) => i.status === 'delivered')) out.push(`S-4: the holder of ${k.dev} does not hold ${k.label} as delivered`)
     for (const x of DEVS) {
       const lines = w[x].shows().filter((l) => l.act === k.act)
       if (lines.length !== 1 || lines[0]!.mid !== c.mid || lines[0]!.status !== 'delivered' || lines[0]!.text !== k.text || lines[0]!.by !== k.dev) out.push(`S-4: ${x} does not show ${k.label} once, by ${k.dev}, delivered (${JSON.stringify(lines)})`)
@@ -770,7 +876,16 @@ export async function problemsAtRest (w: World): Promise<string[]> {
   // device's alone, SENDING.md)
   const talk = (x: Dev): string => JSON.stringify(w[x].talks().filter((l) => l.mid !== null).map((l) => [l.dir, l.mid, l.act, l.by, l.text, l.at, l.status, l.unread]))
   if (talk('T') !== talk('L')) out.push(`T-3: the two devices show different conversations (T: ${talk('T')}; L: ${talk('L')})`)
-  for (const doc of w.docs.values()) if (doc.mid !== undefined && doc.offered === true) for (const x of DEVS) if (w[x].talks().filter((l) => l.dir === 'in' && l.mid === doc.mid).length !== 1) out.push(`T-3: ${x} does not show ${doc.name} once`)
+  // (a message no holder took, because each device's holder was given it after the run moved the clock and refused
+  // it as too old, is on the disks and in no conversation)
+  const tooOld = (doc: Doc): boolean => !w.library.some((c) => c.hash === doc.hash && c.took === true) && DEVS.every((x) => w.library.some((c) => c.dev === x && c.hash === doc.hash && c.why === 'stale-issuance' && c.late === true))
+  for (const doc of w.docs.values()) {
+    if (doc.mid === undefined || doc.offered !== true || doc.expired === true) continue
+    for (const x of DEVS) {
+      const lines = w[x].talks().filter((l) => l.dir === 'in' && l.mid === doc.mid).length
+      if (tooOld(doc) ? lines !== 0 : lines !== 1) out.push(tooOld(doc) ? `T-3: ${x} shows ${doc.name}, which no holder took` : `T-3: ${x} does not show ${doc.name} once`)
+    }
+  }
   for (const x of DEVS) { const left = (await w[x].P.h.inbox()).length; if (left) out.push(`T-3: the inbox of ${x}'s holder still holds ${left}`) }
   // and nobody deposits any more: in the last round of `settle` nothing crossed at the carrier
   if (w.lastRound.length) out.push(`C-5: in the last round something still crossed at the carrier (${w.lastRound.join(', ')})`)
@@ -783,7 +898,7 @@ export async function problemsAtRest (w: World): Promise<string[]> {
  *  clock is moved on by twelve hours and the rounds go on, for eight days in all. */
 export async function settle (w: World, check: (step: string, crossed: string[]) => Promise<void> = async () => {}): Promise<void> {
   const ROUND = ['send', 'pick', 'release', 'post', 'fetch', 'drop', 'process', 'process', 'process', 'take', 'record', 'resume', 'deliver']
-  const state = async (): Promise<string> => JSON.stringify([w.T.disk.read(), w.L.disk.read(), w.carrier.held(), w.carrier.inBox('T'), w.carrier.inBox('L'), await delivered(w)])
+  const state = async (): Promise<string> => JSON.stringify([w.disk.T, w.disk.L, w.carrier.held(), w.carrier.inBox('T'), w.carrier.inBox('L'), await delivered(w)])
   const wanted = (): number => [...w.docs.values()].filter((d) => d.offered === true && d.kind !== null && !d.kind.startsWith('delivery-ack/')).length
   const shown = (): string => JSON.stringify([w.T.shows(), w.L.shows()])
   /** every message a holder sealed is shown as delivered on both devices */
