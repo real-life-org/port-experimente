@@ -83,8 +83,10 @@ const TRACES: Trace[] = [
       ['T.fetch', ['T fetch m1']], ['T.drop', ['T peek m1', 'T drop m1']],
       ['T.process', []],
       ['T.post', ['T post>L have:T']], ['L.fetch', ['L fetch have:T']], ['L.drop', ['L peek have:T', 'L drop have:T']],
-      ['L.post', ['L post>T L.1']],
-      ['T.fetch', ['T fetch L.1']], ['T.drop', ['T peek L.1', 'T drop L.1']],
+      // (the phone's word has a fixed size: it says up to which of the laptop's entries it holds the envelopes, and
+      // it holds no entry yet; so the envelope it does hold is deposited once more, and dropped as held)
+      ['L.post', ['L post>T L.1', 'L post>T m1']],
+      ['T.fetch', ['T fetch L.1', 'T fetch m1']], ['T.drop', ['T peek L.1', 'T peek m1', 'T drop L.1', 'T drop m1']],
       ['T.process', ['T library m1: unique', `T holds back ${ACK} for m1`]],
       ...saysSo('T', 'L'),
     ] },
@@ -247,7 +249,7 @@ class DropsTheWord extends Station {
 }
 /** says it holds more of the sister's than it does */
 class Overstates extends Station {
-  protected deposit (item: Item): void { super.deposit(item.kind === 'have' ? { ...item, body: { n: 700, bytes: [...item.body.bytes, 'absent'] } } : item) }
+  protected deposit (item: Item): void { super.deposit(item.kind === 'have' ? { ...item, body: { n: 700, env: item.body.env } } : item) }
 }
 /** deposits for the sister, and a copy somewhere else */
 class AlsoElsewhere extends Station {
@@ -480,10 +482,7 @@ describe('custody: coming to rest', () => {
         this.disk.write({ ...d, owe: false })
         super.post()
         if (!d.owe) return
-        const hers = d.log.filter((e) => e.writer === this.sister.name)
-        let n = 0
-        while (hers.some((e) => e.n === n + 1)) n++
-        this.deposit({ id: `have:${this.name}`, kind: 'have', body: { n, bytes: Object.keys(d.bytes).sort() } })
+        this.deposit({ id: `have:${this.name}`, kind: 'have', body: this.holdsOfHers(d) })
       }
     }
     const w = await world(0x71, { T: WordLast, L: WordLast })
@@ -492,7 +491,7 @@ describe('custody: coming to rest', () => {
       await step(w, `${x}.pick`); await step(w, `${x}.release`)
     }
     await expect(settle(w)).rejects.toThrow('the run does not come to rest')
-    expect([w.L.disk.read().sister, w.T.disk.read().sister]).toEqual([{ n: 0, bytes: [] }, { n: 0, bytes: [] }])
+    expect([w.L.disk.read().sister, w.T.disk.read().sister]).toEqual([{ n: 0, env: 0 }, { n: 0, env: 0 }])
   }, 300_000)
 
   test('asking what holds at rest changes nothing: asked twice, the same', async () => {
@@ -546,10 +545,10 @@ describe('custody: what a device takes from its postbox', () => {
       { id: 'L.2', kind: 'entry', body: { id: 'L.1', writer: 'L', n: 1, hash: hashOf(e) } },   // deposited under another id
       { id: 'h' + 'x'.repeat(20), kind: 'bytes', body: e },
       { id: hashOf(e), kind: 'bytes', body: { ...e, more: 1 } },
-      { id: 'have:L', kind: 'have', body: { n: 'many', bytes: [] } },
+      { id: 'have:L', kind: 'have', body: { n: 'many', env: 0 } },
       { id: 'have:L', kind: 'have', body: null },
-      { id: 'have:L', kind: 'have', body: { n: 1 } },                                          // no list of bytes
-      { id: 'have:L', kind: 'have', body: { n: 1, bytes: [7] } },
+      { id: 'have:L', kind: 'have', body: { n: 1 } },                                          // no place for the envelopes
+      { id: 'have:L', kind: 'have', body: { n: 1, env: 2 } },                                  // envelopes beyond the entries
       { id: 'have:L', kind: 'have' },
       { id: 'q', kind: 'what', body: null }, null, 7,
     ] as any[]) w.carrier.post('L', 'T', x)
@@ -567,14 +566,14 @@ describe('custody: what a device takes from its postbox', () => {
 
   test('a word of the sister never lowers what she was said to hold', async () => {
     const w = await world(0x67)
-    w.carrier.post('L', 'T', { id: 'have:L', kind: 'have', body: { n: 3, bytes: ['hb'] } })
+    w.carrier.post('L', 'T', { id: 'have:L', kind: 'have', body: { n: 3, env: 1 } })
     w.T.fetch(); w.T.drop()
-    w.carrier.post('L', 'T', { id: 'have:L', kind: 'have', body: { n: 1, bytes: ['ha'] } })
+    w.carrier.post('L', 'T', { id: 'have:L', kind: 'have', body: { n: 2, env: 2 } })
     w.T.fetch()
-    expect(w.T.disk.read().sister).toEqual({ n: 3, bytes: ['ha', 'hb'] })
+    expect(w.T.disk.read().sister).toEqual({ n: 3, env: 2 })
   }, 60_000)
 
-  test('a disk of its own start is empty', () => { expect(stationDisk().read()).toEqual({ jobs: [], log: [], bytes: {}, done: {}, ackOf: {}, sister: { n: 0, bytes: [] }, owe: false }) })
+  test('a disk of its own start is empty', () => { expect(stationDisk().read()).toEqual({ jobs: [], log: [], bytes: {}, done: {}, ackOf: {}, sister: { n: 0, env: 0 }, owe: false }) })
 })
 
 describe('custody: runs chosen at random', () => {

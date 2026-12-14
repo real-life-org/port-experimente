@@ -33,7 +33,8 @@ device.
 
 The **carrier** here keeps, at the person's address, a copy of every
 deposit and hands it to every device that asks until one releases it. Per
-device it keeps a postbox, once that device opened it: at most 49 items.
+device it keeps a postbox, once that device opened it: at most 49 items,
+an envelope of at most 87 557 bytes, any other item of at most 65 536.
 What is deposited beyond that, or for a device that never opened, is gone,
 and the depositor is told nothing. That is what was measured at the
 mediator; a rule may not rest on "deposited".
@@ -101,8 +102,14 @@ all (an entry of another writer, bytes under another hash, anything else)
 it may drop.
 
 C-8. **A device says it holds only what it holds.** The word it deposits
-for the sister names her entries without a gap only as far as the run saw
-it fetch them, and only envelopes its disk holds under their own hash.
+for the sister has a fixed size: up to which place it holds her entries
+without a gap, and up to which place it holds the envelope of every one of
+them that brings an envelope. The first only as far as the run saw it
+fetch them; the second only where its disk holds those envelopes under
+their own hash.
+
+C-9. **Nothing is deposited that is too large to travel.** The carrier
+lets such an item fall and says nothing.
 
 C-3. **A following device's library takes messages and acknowledgements
 only.** What else the laptop picks up it keeps and hands on, also what it
@@ -157,6 +164,54 @@ must not cause the losses themselves: a postbox keeps 49 items, and a
 device that deposited its own entries before its word for the sister would,
 with 49 envelopes to hand on at each side, fill her postbox for ever and
 never hear that anything arrived (a test runs both orders).
+
+## Sizes
+
+Measured on the mediator's leg between two devices: an envelope of up to
+87 557 bytes is carried, a larger one is dropped by the receiving side and
+the sender is not told. The carrier here does the same, also at the
+person's address: that an envelope a device picks up fits through the
+carrier is this bench's assumption about what comes in, kept by the
+stand-in. What a device deposits:
+
+- **An envelope**, as an item of its own, unchanged, as large as it came.
+  An entry never carries an envelope. Measured in a run through a real
+  holder: the envelope of a text of 4096 characters, each written as six
+  bytes, is 33 634 bytes.
+- **An entry.** Every name in an entry (an act, a contact, a digest, a
+  message id, an envelope's hash) is at most 64 characters, a text at most
+  4096 code points, the lines an entry `read` names at most 500, a place
+  at most the largest whole number a device counts to. A device and the
+  run read no entry beyond that. Built by hand at those bounds with names
+  of plain characters, the largest entry of each kind is, as an item:
+  `read` 33 639 bytes, `sent` 25 098, `got` 25 024, `delivered` 202,
+  `picked` 185. A character may be several bytes: with names of the
+  heaviest characters an entry with one text still fits, and an entry
+  `read` of 500 lines does not (93 594 bytes with ids of 64 characters of
+  three bytes). So a device closes an entry `read` when the next id would
+  make it too large, as it does at 500, and writes another.
+- **The word of what it holds of the sister's**: two numbers. 52 bytes
+  when both are 0, 56 at 300, 58 at 1000, 82 at the largest number there
+  is: it grows with their digits and with nothing else. It was a list of
+  every envelope held first. With the hashes of this bench such a list
+  grows by 24 bytes an envelope and names 2728 envelopes at most before it
+  is too large to travel; from then on the sister would never again have
+  heard that anything arrived, and both would have deposited for ever. The
+  price of the two numbers: an envelope that arrived before its entry is
+  deposited once more when the entry is.
+
+A device that drops from its postbox an entry or an envelope it holds
+already owes the sister its word for it. Without that a word lost once
+was lost for good wherever the device dropped before it fetched.
+
+(`tests/own-devices-bounds.test.ts`: the carrier's bounds to the byte, at
+the postbox and at the person's address; the word's size while 300
+envelopes cross; the largest entry of each kind, and one field longer;
+the longest text the whole way; a word lost once; a device that says it
+holds an envelope it does not, with its entry and without; a word that
+says the largest number there is; an entry `read` cut by its size; the
+bound on the first way, at both sizes; a device that deposits what is too
+large.)
 
 ## How it was checked
 

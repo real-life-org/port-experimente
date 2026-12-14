@@ -40,12 +40,19 @@ export const READ_MAX = 500
  *  - `got`: the writer's holder took the friend's message whose envelope is `hash`; the entry carries what it says.
  *  - `read`: the human read, on the writer, the friend's lines of these message ids (`hash` is empty: it names no envelope). */
 export type Entry = { id: string, writer: string, n: number, hash: string, sent?: Sent, delivered?: true, got?: Got, read?: Read }
-const isGot = (x: any): x is Got => x !== null && typeof x === 'object' && ['mid', 'digest', 'contact', 'text'].every((k) => typeof x[k] === 'string') && Number.isFinite(x.at) && Object.keys(x).length === 5
-const isRead = (x: any): x is Read => x !== null && typeof x === 'object' && Array.isArray(x.mids) && x.mids.length > 0 && x.mids.length <= READ_MAX && x.mids.every((m: unknown) => typeof m === 'string') && Object.keys(x).length === 1
-const isSent = (x: any): x is Sent => x !== null && typeof x === 'object' && ['act', 'contact', 'text', 'digest', 'mid'].every((k) => typeof x[k] === 'string') && Number.isFinite(x.at) && Object.keys(x).length === 6
+const isGot = (x: any): x is Got => x !== null && typeof x === 'object' && ['mid', 'digest', 'contact'].every((k) => isName(x[k])) && isText(x.text) && Number.isFinite(x.at) && Object.keys(x).length === 5
+const isRead = (x: any): x is Read => x !== null && typeof x === 'object' && Array.isArray(x.mids) && x.mids.length > 0 && x.mids.length <= READ_MAX && x.mids.every((m: unknown) => isName(m)) && Object.keys(x).length === 1
+/** The bounds of what an entry may carry, so that the largest entry there can be has a size: a name (an act, a
+ *  contact, a digest, a message id, an envelope's hash) of at most `NAME_MAX` characters, a text of at most
+ *  `TEXT_MAX` code points (the longest a message may have). */
+export const NAME_MAX = 64
+export const TEXT_MAX = 4096
+const isName = (x: unknown): x is string => typeof x === 'string' && x.length <= NAME_MAX
+const isText = (x: unknown): x is string => typeof x === 'string' && x.length <= 2 * TEXT_MAX && [...x].length <= TEXT_MAX
+const isSent = (x: any): x is Sent => x !== null && typeof x === 'object' && ['act', 'contact', 'digest', 'mid'].every((k) => isName(x[k])) && isText(x.text) && Number.isFinite(x.at) && Object.keys(x).length === 6
 /** An entry as it may be taken from outside: of a known kind, with nothing else in it. Returns a copy, or null. */
 export function entryOf (e: any): Entry | null {
-  if (e === null || typeof e !== 'object' || typeof e.writer !== 'string' || typeof e.hash !== 'string' || !Number.isInteger(e.n) || e.id !== `${e.writer}.${e.n}`) return null
+  if (e === null || typeof e !== 'object' || !isName(e.writer) || !isName(e.hash) || !Number.isSafeInteger(e.n) || e.n < 1 || e.id !== `${e.writer}.${e.n}`) return null
   const keys = Object.keys(e).length
   if (['sent', 'delivered', 'got', 'read'].filter((k) => e[k] !== undefined).length > 1) return null
   if (e.got !== undefined) return isGot(e.got) && keys === 5 ? { id: e.id, writer: e.writer, n: e.n, hash: e.hash, got: { ...e.got } } : null
@@ -55,22 +62,37 @@ export function entryOf (e: any): Entry | null {
   return keys === 4 ? { id: e.id, writer: e.writer, n: e.n, hash: e.hash } : null
 }
 const isPicked = (e: Entry): boolean => e.sent === undefined && e.delivered === undefined && e.got === undefined && e.read === undefined
+/** Whether an entry brings an envelope onto a disk: one picked up, or one sealed. */
+export const brings = (e: Entry): boolean => isPicked(e) || e.sent !== undefined
 /** What lies in a device's postbox: an entry, an envelope under its hash, or what the sender holds of the receiver's. */
 export type Item =
   | { id: string, kind: 'entry', body: Entry }
   | { id: string, kind: 'bytes', body: Envelope }
-  | { id: string, kind: 'have', body: { n: number, bytes: string[] } }
+  | { id: string, kind: 'have', body: Have }
+/** What a device holds of its sister's, as a word of fixed size: her entries 1 to `n` without a gap, and, of her
+ *  entries 1 to `env`, the envelope of every one that brings an envelope (`env` is at most `n`). Not a list of
+ *  what is held: such a list grows with every envelope, and past the size an item may have it never arrives. */
+export type Have = { n: number, env: number }
+export const isHave = (x: any): x is Have => x !== null && typeof x === 'object' && Number.isInteger(x.n) && Number.isInteger(x.env) && x.n >= 0 && x.env >= 0 && x.env <= x.n && Object.keys(x).length === 2
 
 /** What crosses at the carrier: where, for which device, and the thing itself. */
 export type Crossing = { note: string, at: 'offer' | 'pick' | 'look' | 'release' | 'post' | 'fetch' | 'peek' | 'drop' | 'lose', device?: string, to?: string, deposit?: string, envelope?: Envelope, item?: Item }
 
+/** The size of an item as it travels: the bytes of its JSON. */
+export const sizeOf = (x: unknown): number => Buffer.byteLength(JSON.stringify(x) ?? '', 'utf8')
+
 /** The carrier, as far as this bench needs it. At the person's address it keeps a copy of every deposit and hands
  *  it to every device that asks, until one releases it. Per device it keeps a postbox, once that device has opened
  *  it: at most `BOX` items; what is deposited beyond that, or for a device that never opened, is gone, and the
- *  depositor is told nothing (as measured at the mediator, trust-protocol `binding/README.md`). `notes`: what
- *  crossed here, by who asked and what was found. */
+ *  depositor is told nothing (as measured at the mediator, trust-protocol `binding/README.md`). So is an item
+ *  that is too large: an envelope over `ENVELOPE` bytes (the largest the mediator's leg carried), any other item
+ *  over `ITEM` bytes (what a sealed document may hold). `notes`: what crossed here, by who asked and what was found. */
 export class Carrier {
   static readonly BOX = 49
+  static readonly ENVELOPE = 87_557
+  static readonly ITEM = 65_536
+  /** whether an item is small enough to travel */
+  static fits (item: Item): boolean { return (item as any)?.kind === 'bytes' ? sizeOf((item as any).body) <= Carrier.ENVELOPE : sizeOf(item) <= Carrier.ITEM }
   readonly notes: string[] = []
   /** told of every crossing at the moment it happens, before it takes effect, with the thing that crosses: a run
    *  judges there what holds at a release or a drop, and keeps its own record of who was handed what */
@@ -81,6 +103,8 @@ export class Carrier {
   private readonly boxes = new Map<string, Item[]>()
 
   offer (envelope: Envelope): string {
+    // (an envelope that is too large does not come through the carrier at all: it is gone here as on the leg)
+    if (sizeOf(envelope) > Carrier.ENVELOPE) { this.notes.push(`offer of ${sizeOf(envelope)} bytes (gone)`); return '' }
     const deposit = `d${++this.deposits}`
     this.address.push({ deposit, envelope: structuredClone(envelope) })
     this.note(`offer ${deposit}=${hashOf(envelope)}`, { at: 'offer', deposit, envelope })
@@ -112,7 +136,7 @@ export class Carrier {
   post (from: string, to: string, item: Item): void {
     const box = this.boxes.get(to)
     const text = JSON.stringify(item), id = String((item as any)?.id)
-    if (box === undefined || box.length >= Carrier.BOX) { this.note(`${from} post>${to} ${id} (gone)`, { at: 'post', device: from, to, item }); return }
+    if (box === undefined || box.length >= Carrier.BOX || !Carrier.fits(item)) { this.note(`${from} post>${to} ${id} (gone)`, { at: 'post', device: from, to, item }); return }
     this.note(`${from} post>${to} ${id}`, { at: 'post', device: from, to, item })
     if (!box.some((x) => JSON.stringify(x) === text)) box.push(JSON.parse(text))
   }
@@ -163,10 +187,10 @@ export type StationDisk = {
   bytes: Record<string, Envelope>
   done: Record<string, { verdict: string, kind: string | null }>
   ackOf: Record<string, string>
-  sister: { n: number, bytes: string[] }
+  sister: Have
   owe: boolean
 }
-export const stationDisk = (): Disk<StationDisk> => new Disk<StationDisk>({ jobs: [], log: [], bytes: {}, done: {}, ackOf: {}, sister: { n: 0, bytes: [] }, owe: false })
+export const stationDisk = (): Disk<StationDisk> => new Disk<StationDisk>({ jobs: [], log: [], bytes: {}, done: {}, ackOf: {}, sister: { n: 0, env: 0 }, owe: false })
 
 /** A line of the conversation as a device shows it: what the friend wrote (`in`) and what the person wrote (`out`),
  *  in the order of their time, then of their message id; what is not sealed yet stands last. `unread`: no entry
@@ -271,17 +295,30 @@ export class Station {
 
   /** The human reads the conversation on this device. `shown`: the message ids of the lines that stood on the
    *  screen (the caller's one look at `talks()`; the device does not look again). Entries `read` name those of
-   *  them that are lines of the friend's and unread by the disk, at most `READ_MAX` in an entry, as many entries
-   *  as that takes, in one write. Nothing is written where none is unread. */
+   *  them that are lines of the friend's and unread by the disk, at most `READ_MAX` in an entry and no more than
+   *  fit into an item, as many entries as that takes, in one write. Nothing is written where none is unread. */
   read (shown: string[]): void {
     const d = this.disk.read()
     const seen = new Set(d.log.flatMap((e) => e.read?.mids ?? []))
     const unread = [...new Set(shown)].filter((mid) => !seen.has(mid) && d.log.some((e) => e.got?.mid === mid))
     if (!unread.length) return
-    for (let i = 0; i < unread.length; i += READ_MAX) {
+    // An entry names at most `READ_MAX` lines, and no more than fit: as an item it has to travel (a message id is
+    // bounded in characters, and a character may be several bytes). An entry is closed when the next id would
+    // make it too many or too large.
+    let mids: string[] = []
+    const close = (): void => {
+      if (!mids.length) return
       const n = d.log.filter((e) => e.writer === this.name).length + 1
-      d.log.push({ id: `${this.name}.${n}`, writer: this.name, n, hash: '', read: { mids: unread.slice(i, i + READ_MAX) } })
+      d.log.push({ id: `${this.name}.${n}`, writer: this.name, n, hash: '', read: { mids } })
+      mids = []
     }
+    for (const mid of unread) {
+      const n = d.log.filter((e) => e.writer === this.name).length + 1
+      const withIt: Item = { id: `${this.name}.${n}`, kind: 'entry', body: { id: `${this.name}.${n}`, writer: this.name, n, hash: '', read: { mids: [...mids, mid] } } }
+      if (mids.length === READ_MAX || !Carrier.fits(withIt)) close()
+      mids.push(mid)
+    }
+    close()
     this.disk.write(d)
   }
 
@@ -455,11 +492,7 @@ export class Station {
   post (): void {
     const d = this.disk.read()
     if (d.owe) {
-      const hers = d.log.filter((e) => e.writer === this.sister.name)
-      let n = 0
-      while (hers.some((e) => e.n === n + 1)) n++
-      // (every envelope it holds: also one whose entry has not come yet, and one both picked up)
-      this.deposit({ id: `have:${this.name}`, kind: 'have', body: { n, bytes: Object.keys(d.bytes).sort() } })
+      this.deposit({ id: `have:${this.name}`, kind: 'have', body: this.holdsOfHers(d) })
       const now = this.disk.read()
       now.owe = false
       this.disk.write(now)
@@ -469,9 +502,20 @@ export class Station {
       // The envelope goes with the entry that brought it onto this disk: one this device picked up, or one its
       // holder sealed. An entry `got`, `delivered` or `read` brings none (the envelope it names came with another
       // entry, the sister's where this device has it from her, and may not be here at all); and nothing is
-      // deposited as an envelope that is not on the disk.
-      if ((isPicked(e) || e.sent !== undefined) && !d.sister.bytes.includes(e.hash) && d.bytes[e.hash] !== undefined) this.deposit({ id: e.hash, kind: 'bytes', body: d.bytes[e.hash]! })
+      // deposited as an envelope that is not on the disk. It is deposited until the sister says she holds the
+      // envelopes up to this entry's place.
+      if (brings(e) && e.n > d.sister.env && d.bytes[e.hash] !== undefined) this.deposit({ id: e.hash, kind: 'bytes', body: d.bytes[e.hash]! })
     }
+  }
+
+  /** What this disk holds of the sister's: her entries without a gap up to `n`; and up to `env`, the envelope of
+   *  every one of them that brings one. */
+  protected holdsOfHers (d: StationDisk): Have {
+    const hers = new Map(d.log.filter((e) => e.writer === this.sister.name).map((e) => [e.n, e]))
+    let n = 0, env = 0
+    while (hers.has(n + 1)) n++
+    while (env < n && (!brings(hers.get(env + 1)!) || d.bytes[hers.get(env + 1)!.hash] !== undefined)) env++
+    return { n, env }
   }
 
   /** Into which postbox. */
@@ -491,7 +535,7 @@ export class Station {
   private reads (x: Item): boolean {
     if (x?.kind === 'entry') { const e = entryOf(x.body); return e !== null && e.writer === this.sister.name && x.id === e.id }
     if (x?.kind === 'bytes') return isEnvelope(x.body) && hashOf(x.body) === x.id
-    return x?.kind === 'have' && Number.isInteger(x.body?.n) && Array.isArray(x.body.bytes) && x.body.bytes.every((b: unknown) => typeof b === 'string')
+    return x?.kind === 'have' && isHave(x.body)
   }
 
   private take (d: StationDisk, x: Item): void {
@@ -504,21 +548,23 @@ export class Station {
       d.bytes[x.id] ??= x.body
       d.owe = true
     } else {
-      d.sister.n = Math.max(d.sister.n, x.body.n)
-      d.sister.bytes = [...new Set([...d.sister.bytes, ...x.body.bytes])].sort()
+      // (each of the two only rises: an older word that arrives late lowers nothing)
+      d.sister = { n: Math.max(d.sister.n, x.body.n), env: Math.max(d.sister.env, x.body.env) }
     }
   }
 
   /** Drops from its postbox what the disk has (an entry it knows, an envelope it holds, a word it has taken in)
-   *  and what it cannot take at all. */
+   *  and what it cannot take at all. An entry or an envelope it drops because it holds it was deposited by a
+   *  sister who has not heard so: the device owes her its word, and writes that down before it drops anything.
+   *  (Without that, a word lost once is lost for good where the device drops before it fetches: it holds
+   *  everything, fetches nothing new, and never says so again.) Dropping a word of hers owes nothing. */
   drop (): void {
     const d = this.disk.read()
-    for (const x of this.carrier.peek(this.name)) {
-      const has = !this.reads(x) ? true
-        : x.kind === 'entry' ? d.log.some((e) => e.id === x.id)
-          : x.kind === 'bytes' ? d.bytes[x.id] !== undefined
-            : d.sister.n >= x.body.n && x.body.bytes.every((b) => d.sister.bytes.includes(b))
-      if (has) this.carrier.drop(this.name, x)
-    }
+    const held = this.carrier.peek(this.name).filter((x) => !this.reads(x) ? true
+      : x.kind === 'entry' ? d.log.some((e) => e.id === x.id)
+        : x.kind === 'bytes' ? d.bytes[x.id] !== undefined
+          : d.sister.n >= x.body.n && d.sister.env >= x.body.env)
+    if (!d.owe && held.some((x) => this.reads(x) && x.kind !== 'have')) { d.owe = true; this.disk.write(d) }
+    for (const x of held) this.carrier.drop(this.name, x)
   }
 }
