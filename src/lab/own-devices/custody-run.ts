@@ -21,7 +21,7 @@
 //     and for an acknowledgement the document it refers to.
 import { receiveByAgreement, seedKeys } from 'rltp-own-devices'
 import { at, clk, copyOf, met, mk, ok, short, tick, type Person } from './fixture'
-import { BrokeOff, Carrier, Station, hashOf, isEnvelope, stationDisk, type Crossing, type Envelope, type Item, type Role, type Said, type StationDisk } from './custody'
+import { BrokeOff, Carrier, Station, hashOf, isEnvelope, sizeOf, stationDisk, type Crossing, type Envelope, type Item, type Role, type Said, type StationDisk } from './custody'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /** `kind` null: an envelope nobody of this run can open (`x…`). For an acknowledgement of the friend: `ref`, the
@@ -138,7 +138,9 @@ export function entryReads (e: any): boolean {
 export function reads (x: any, dev: Dev): boolean {
   if (x?.kind === 'entry') { const e = x.body; return entryReads(e) && e.writer === SISTER[dev] && x.id === e.id }
   if (x?.kind === 'bytes') return isEnvelope(x.body) && hashOf(x.body) === x.id
-  return x?.kind === 'have' && Number.isInteger(x.body?.n) && Array.isArray(x.body.bytes) && x.body.bytes.every((b: unknown) => typeof b === 'string')
+  // (the run's own reading of the word: two whole numbers, none below zero, the second not above the first)
+  const b = x?.kind === 'have' ? x.body : null
+  return b !== null && typeof b === 'object' && Object.keys(b).sort().join(',') === 'env,n' && [b.n, b.env].every((v) => typeof v === 'number' && Number.isInteger(v) && v >= 0) && b.env <= b.n
 }
 
 /** `phoneWrote`: a message the person wrote on the phone before the laptop was copied and that has not left the
@@ -208,11 +210,13 @@ function watchCarrier (w: World, c: Crossing): void {
     if (!reads(it, x)) return
     const has = it.kind === 'entry' ? d.log.some((e) => same(e, it.body))
       : it.kind === 'bytes' ? isEnvelope(d.bytes[it.id]) && hashOf(d.bytes[it.id]!) === it.id
-        : d.sister.n >= it.body.n && it.body.bytes.every((b) => d.sister.bytes.includes(b))
+        : d.sister.n >= it.body.n && d.sister.env >= it.body.env
     if (!has) w.atCrossing.push(`C-2: ${x} dropped ${it.id} and does not have it`)
   } else if (c.at === 'post') {
     // C-2: deposited for the sister and nobody else
     if (c.to !== SISTER[x]) w.atCrossing.push(`C-2: ${x} deposited in ${c.to === x ? 'its own postbox' : `the postbox of ${c.to}`}`)
+    // C-9: nothing is deposited that is too large to travel (the carrier lets it fall and says nothing)
+    if (!Carrier.fits(c.item as Item)) w.atCrossing.push(`C-9: ${x} deposited ${String((c.item as any)?.id)}, ${sizeOf((c.item as any)?.kind === 'bytes' ? (c.item as any).body : c.item)} bytes, which is too large to travel`)
     // T-6: what a device deposits as an entry of its own stands on its disk so, under that id, at that moment
     const dep = c.item as any
     if (dep?.kind === 'entry' && dep.body?.writer === x && !w.disk[x].log.some((e) => same(e, dep.body) && e.id === dep.id)) w.atCrossing.push(`T-6: ${x} deposited as its entry ${String(dep.id)} something that is not on its disk so`)
@@ -225,7 +229,8 @@ function watchCarrier (w: World, c: Crossing): void {
     if (it?.kind === 'have' && reads(it, SISTER[x])) {
       const d = w[x].disk.read()
       for (let n = 1; n <= it.body.n; n++) if (!w.fetched[x].entries.has(`${SISTER[x]}.${n}`)) { w.atCrossing.push(`C-8: ${x} says it holds the sister's entries up to ${it.body.n} and was never handed ${SISTER[x]}.${n}`); break }
-      for (const b of it.body.bytes) if (!isEnvelope(d.bytes[b]) || hashOf(d.bytes[b]!) !== b) w.atCrossing.push(`C-8: ${x} says it holds ${b} and does not`)
+      // and of her entries up to `env`, as they stand on its disk, every one that brings an envelope has it there
+      for (const e of d.log) if (e.writer === SISTER[x] && e.n <= it.body.env && e.got === undefined && e.delivered === undefined && e.read === undefined && (!isEnvelope(d.bytes[e.hash]) || hashOf(d.bytes[e.hash]!) !== e.hash)) w.atCrossing.push(`C-8: ${x} says it holds the envelopes of the sister's entries up to ${it.body.env} and does not hold the one of ${e.id}`)
     }
   }
 }

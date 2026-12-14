@@ -33,7 +33,8 @@ device.
 
 The **carrier** here keeps, at the person's address, a copy of every
 deposit and hands it to every device that asks until one releases it. Per
-device it keeps a postbox, once that device opened it: at most 49 items.
+device it keeps a postbox, once that device opened it: at most 49 items,
+an envelope of at most 87 557 bytes, any other item of at most 65 536.
 What is deposited beyond that, or for a device that never opened, is gone,
 and the depositor is told nothing. That is what was measured at the
 mediator; a rule may not rest on "deposited".
@@ -101,8 +102,14 @@ all (an entry of another writer, bytes under another hash, anything else)
 it may drop.
 
 C-8. **A device says it holds only what it holds.** The word it deposits
-for the sister names her entries without a gap only as far as the run saw
-it fetch them, and only envelopes its disk holds under their own hash.
+for the sister has a fixed size: up to which place it holds her entries
+without a gap, and up to which place it holds the envelope of every one of
+them that brings an envelope. The first only as far as the run saw it
+fetch them; the second only where its disk holds those envelopes under
+their own hash.
+
+C-9. **Nothing is deposited that is too large to travel.** The carrier
+lets such an item fall and says nothing.
 
 C-3. **A following device's library takes messages and acknowledgements
 only.** What else the laptop picks up it keeps and hands on, also what it
@@ -157,6 +164,31 @@ must not cause the losses themselves: a postbox keeps 49 items, and a
 device that deposited its own entries before its word for the sister would,
 with 49 envelopes to hand on at each side, fill her postbox for ever and
 never hear that anything arrived (a test runs both orders).
+
+## Sizes
+
+Measured on the mediator's leg between two devices: an envelope of up to
+87 557 bytes is carried, a larger one is dropped by the receiving side and
+the sender is not told. What a device deposits:
+
+- **An envelope**, as an item of its own, unchanged: as large as the
+  friend's envelope was, which came through the same carrier. An entry
+  never carries an envelope. The envelope of the longest text there is
+  (4096 characters, each written as six) is 33 634 bytes.
+- **An entry.** The largest are an entry `sent` or `got` for that text
+  (24 909 and 24 886 bytes as an item) and an entry `read` that names 500
+  lines by ids of 36 characters (19 606).
+- **The word of what it holds of the sister's**: 54 to 56 bytes, with 300
+  envelopes held as with none. It was a list of every envelope held
+  first; that grows by 24 bytes an envelope and, from the 2729th on, is
+  too large to travel: the sister would never again have heard that
+  anything arrived, and both would have deposited for ever. The price of
+  the fixed size: an envelope that arrived before its entry is deposited
+  once more when the entry is.
+
+(`tests/own-devices-bounds.test.ts`: the carrier's bounds to the byte;
+the word's size while 300 envelopes cross; the largest entries; the
+longest text the whole way; a device that deposits what is too large.)
 
 ## How it was checked
 
