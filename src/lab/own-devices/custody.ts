@@ -40,12 +40,19 @@ export const READ_MAX = 500
  *  - `got`: the writer's holder took the friend's message whose envelope is `hash`; the entry carries what it says.
  *  - `read`: the human read, on the writer, the friend's lines of these message ids (`hash` is empty: it names no envelope). */
 export type Entry = { id: string, writer: string, n: number, hash: string, sent?: Sent, delivered?: true, got?: Got, read?: Read }
-const isGot = (x: any): x is Got => x !== null && typeof x === 'object' && ['mid', 'digest', 'contact', 'text'].every((k) => typeof x[k] === 'string') && Number.isFinite(x.at) && Object.keys(x).length === 5
-const isRead = (x: any): x is Read => x !== null && typeof x === 'object' && Array.isArray(x.mids) && x.mids.length > 0 && x.mids.length <= READ_MAX && x.mids.every((m: unknown) => typeof m === 'string') && Object.keys(x).length === 1
-const isSent = (x: any): x is Sent => x !== null && typeof x === 'object' && ['act', 'contact', 'text', 'digest', 'mid'].every((k) => typeof x[k] === 'string') && Number.isFinite(x.at) && Object.keys(x).length === 6
+const isGot = (x: any): x is Got => x !== null && typeof x === 'object' && ['mid', 'digest', 'contact'].every((k) => isName(x[k])) && isText(x.text) && Number.isFinite(x.at) && Object.keys(x).length === 5
+const isRead = (x: any): x is Read => x !== null && typeof x === 'object' && Array.isArray(x.mids) && x.mids.length > 0 && x.mids.length <= READ_MAX && x.mids.every((m: unknown) => isName(m)) && Object.keys(x).length === 1
+/** The bounds of what an entry may carry, so that the largest entry there can be has a size: a name (an act, a
+ *  contact, a digest, a message id, an envelope's hash) of at most `NAME_MAX` characters, a text of at most
+ *  `TEXT_MAX` code points (the longest a message may have). */
+export const NAME_MAX = 64
+export const TEXT_MAX = 4096
+const isName = (x: unknown): x is string => typeof x === 'string' && x.length <= NAME_MAX
+const isText = (x: unknown): x is string => typeof x === 'string' && x.length <= 2 * TEXT_MAX && [...x].length <= TEXT_MAX
+const isSent = (x: any): x is Sent => x !== null && typeof x === 'object' && ['act', 'contact', 'digest', 'mid'].every((k) => isName(x[k])) && isText(x.text) && Number.isFinite(x.at) && Object.keys(x).length === 6
 /** An entry as it may be taken from outside: of a known kind, with nothing else in it. Returns a copy, or null. */
 export function entryOf (e: any): Entry | null {
-  if (e === null || typeof e !== 'object' || typeof e.writer !== 'string' || typeof e.hash !== 'string' || !Number.isInteger(e.n) || e.id !== `${e.writer}.${e.n}`) return null
+  if (e === null || typeof e !== 'object' || !isName(e.writer) || !isName(e.hash) || !Number.isSafeInteger(e.n) || e.n < 1 || e.id !== `${e.writer}.${e.n}`) return null
   const keys = Object.keys(e).length
   if (['sent', 'delivered', 'got', 'read'].filter((k) => e[k] !== undefined).length > 1) return null
   if (e.got !== undefined) return isGot(e.got) && keys === 5 ? { id: e.id, writer: e.writer, n: e.n, hash: e.hash, got: { ...e.got } } : null
@@ -96,6 +103,8 @@ export class Carrier {
   private readonly boxes = new Map<string, Item[]>()
 
   offer (envelope: Envelope): string {
+    // (an envelope that is too large does not come through the carrier at all: it is gone here as on the leg)
+    if (sizeOf(envelope) > Carrier.ENVELOPE) { this.notes.push(`offer of ${sizeOf(envelope)} bytes (gone)`); return '' }
     const deposit = `d${++this.deposits}`
     this.address.push({ deposit, envelope: structuredClone(envelope) })
     this.note(`offer ${deposit}=${hashOf(envelope)}`, { at: 'offer', deposit, envelope })
@@ -532,15 +541,17 @@ export class Station {
   }
 
   /** Drops from its postbox what the disk has (an entry it knows, an envelope it holds, a word it has taken in)
-   *  and what it cannot take at all. */
+   *  and what it cannot take at all. An entry or an envelope it drops because it holds it was deposited by a
+   *  sister who has not heard so: the device owes her its word, and writes that down before it drops anything.
+   *  (Without that, a word lost once is lost for good where the device drops before it fetches: it holds
+   *  everything, fetches nothing new, and never says so again.) Dropping a word of hers owes nothing. */
   drop (): void {
     const d = this.disk.read()
-    for (const x of this.carrier.peek(this.name)) {
-      const has = !this.reads(x) ? true
-        : x.kind === 'entry' ? d.log.some((e) => e.id === x.id)
-          : x.kind === 'bytes' ? d.bytes[x.id] !== undefined
-            : d.sister.n >= x.body.n && d.sister.env >= x.body.env
-      if (has) this.carrier.drop(this.name, x)
-    }
+    const held = this.carrier.peek(this.name).filter((x) => !this.reads(x) ? true
+      : x.kind === 'entry' ? d.log.some((e) => e.id === x.id)
+        : x.kind === 'bytes' ? d.bytes[x.id] !== undefined
+          : d.sister.n >= x.body.n && d.sister.env >= x.body.env)
+    if (!d.owe && held.some((x) => this.reads(x) && x.kind !== 'have')) { d.owe = true; this.disk.write(d) }
+    for (const x of held) this.carrier.drop(this.name, x)
   }
 }

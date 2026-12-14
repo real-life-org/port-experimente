@@ -4,8 +4,8 @@
 // says nothing, as the mediator's leg was measured to
 // (trust-protocol `binding/README.md`).
 import { describe, expect, test } from 'vitest'
-import { Carrier, READ_MAX, Station, hashOf, sizeOf, type Envelope, type Item } from '../src/lab/own-devices/custody'
-import { problems, problemsAtRest, settle, step, world } from '../src/lab/own-devices/custody-run'
+import { Carrier, NAME_MAX, READ_MAX, Station, TEXT_MAX, entryOf, hashOf, sizeOf, type Envelope, type Item } from '../src/lab/own-devices/custody'
+import { entryReads, problems, problemsAtRest, settle, step, world } from '../src/lab/own-devices/custody-run'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const env = (n: number): Envelope => ({ rkid: 'r', epk: 'e', nonce: 'n', ciphertext: `c${n}` })
@@ -48,6 +48,9 @@ describe('sizes: what a device deposits', () => {
     }
     expect([Object.keys(w.T.disk.read().bytes).length, w.T.disk.read().log.length, w.L.disk.read().sister]).toEqual([N, N, { n: N, env: N }])
     expect([words.length > 10, Math.min(...words), Math.max(...words)]).toEqual([true, 54, 56])
+    // two numbers: the word's size grows with their digits and with nothing else
+    const word = (n: number): number => sizeOf({ id: 'have:T', kind: 'have', body: { n, env: n } })
+    expect([word(0), word(300), word(1000), word(Number.MAX_SAFE_INTEGER)]).toEqual([52, 56, 58, 82])
     // the list this word replaces: the hashes of what the phone holds
     const list = (n: number): number => sizeOf({ id: 'have:T', kind: 'have', body: { n: N, bytes: Object.keys(w.T.disk.read().bytes).sort().slice(0, n) } })
     // each further hash adds 24 bytes; the largest list that still travels names this many envelopes
@@ -55,16 +58,33 @@ describe('sizes: what a device deposits', () => {
     expect([each, Math.floor((Carrier.ITEM - list(1)) / each) + 1]).toEqual([24, 2728])
   }, 300_000)
 
-  test('the largest entries a device writes are far below the bound: an entry `sent` and an entry `got` for the longest text there is, with every character written as six, and an entry `read` of as many lines as one may name, with ids of 36 characters', async () => {
-    const text = '\u0001'.repeat(4096), mid = '0'.repeat(36), digest = `uEi${'A'.repeat(43)}`, contact = `c-uEi${'A'.repeat(43)}`, hash = hashOf(env(1))
-    const entries: Array<[string, any]> = [
-      ['sent', { id: 'L.99999', writer: 'L', n: 99999, hash, sent: { act: 'writing-99999', contact, text, at: 1_800_000_000_000, digest, mid } }],
-      ['got', { id: 'L.99999', writer: 'L', n: 99999, hash, got: { mid, digest, contact, text, at: 1_800_000_000_000 } }],
-      ['read', { id: 'L.99999', writer: 'L', n: 99999, hash: '', read: { mids: Array.from({ length: READ_MAX }, (_, i) => String(i).padStart(36, '0')) } }],
-    ]
-    const sizes = Object.fromEntries(entries.map(([kind, body]) => [kind, sizeOf({ id: body.id, kind: 'entry', body })]))
-    expect(sizes).toEqual({ sent: 24_909, got: 24_886, read: 19_606 })
-    expect(Object.values(sizes).every((n) => n < Carrier.ITEM / 2)).toBe(true)
+  test('an entry has a largest size: every name in it is bounded and so is its text; the largest entry of each kind that a device or the run still reads is below the bound, and one field longer is read by neither', () => {
+    const name = 'x'.repeat(NAME_MAX), text = '\u0001'.repeat(TEXT_MAX), n = Number.MAX_SAFE_INTEGER
+    const base = { id: `L.${n}`, writer: 'L', n, hash: name }
+    const largest: Record<string, any> = {
+      picked: base,
+      delivered: { ...base, delivered: true },
+      sent: { ...base, sent: { act: name, contact: name, text, at: 1_800_000_000_000, digest: name, mid: name } },
+      got: { ...base, got: { mid: name, digest: name, contact: name, text, at: 1_800_000_000_000 } },
+      read: { ...base, hash: '', read: { mids: Array.from({ length: READ_MAX }, (_, i) => String(i).padStart(NAME_MAX, '0')) } },
+    }
+    for (const [kind, body] of Object.entries(largest)) expect([kind, entryOf(body) !== null, entryReads(body)]).toEqual([kind, true, true])
+    // (the text is written as six bytes a character: no text of 4096 code points is larger as JSON)
+    const sizes = Object.fromEntries(Object.entries(largest).map(([kind, body]) => [kind, sizeOf({ id: body.id, kind: 'entry', body })]))
+    expect(sizes).toEqual({ picked: 185, delivered: 202, sent: 25_098, got: 25_024, read: 33_639 })
+    expect(Math.max(...Object.values(sizes))).toBeLessThan(Carrier.ITEM)
+    // one more than the bound, field by field
+    const long = 'x'.repeat(NAME_MAX + 1)
+    for (const [what, body] of [
+      ['hash', { ...base, hash: long }],
+      ['act', { ...base, sent: { ...largest.sent.sent, act: long } }], ['contact', { ...base, sent: { ...largest.sent.sent, contact: long } }],
+      ['digest', { ...base, got: { ...largest.got.got, digest: long } }], ['mid', { ...base, got: { ...largest.got.got, mid: long } }],
+      ['text', { ...base, got: { ...largest.got.got, text: text + 'a' } }], ['text of two-unit characters', { ...base, sent: { ...largest.sent.sent, text: '😀'.repeat(TEXT_MAX + 1) } }],
+      ['an id among those read', { ...base, hash: '', read: { mids: [long] } }], ['one line too many', { ...base, hash: '', read: { mids: Array.from({ length: READ_MAX + 1 }, (_, i) => `m${i}`) } }],
+      ['a place that is no whole number a device can count to', { ...base, id: 'L.9007199254740992', n: 9007199254740992 }], ['place 0', { ...base, id: 'L.0', n: 0 }],
+    ] as Array<[string, any]>) expect([what, entryOf(body), entryReads(body)]).toEqual([what, null, false])
+    // and a text of 4096 characters of two units each is read
+    expect(entryOf({ ...base, sent: { ...largest.sent.sent, text: '😀'.repeat(TEXT_MAX) } }) !== null).toBe(true)
   })
 
   test('the longest text there is goes the whole way: the friend writes 4096 characters that are written as six each; the laptop picks the message up, takes it over and hands it on; every item fits, and both devices show the text', async () => {
@@ -96,6 +116,45 @@ describe('sizes: what a device deposits', () => {
     for (const s of steps) { await step(v, s); last = await problems(v) }
     expect(last).toEqual(['C-8: T says it holds the envelopes of the sister\'s entries up to 1 and does not hold the one of L.1'])
   }, 60_000)
+
+  test('a word lost once is said again: the phone holds everything, its word is lost, and from then on it drops what the laptop deposits before it fetches; it owes its word for what it dropped, and the laptop stops depositing', async () => {
+    const lost = ['B.offer:m1', 'L.pick', 'L.release', 'L.post', 'T.fetch', 'T.drop', 'T.post', 'lose:L', 'L.restart']
+    const round = ['L.post', 'T.drop', 'T.fetch', 'T.post', 'L.fetch', 'L.drop']
+    const w = await world(0xeb)
+    for (const s of lost) { await step(w, s); expect([s, await problems(w)]).toEqual([s, []]) }
+    expect([w.L.disk.read().sister, w.T.disk.read().owe, w.carrier.inBox('L')]).toEqual([{ n: 0, env: 0 }, false, []])
+    const crossed: string[][] = []
+    for (const s of round) { crossed.push(await step(w, s)); expect([s, await problems(w)]).toEqual([s, []]) }
+    expect(crossed).toEqual([['L post>T L.1', 'L post>T m1'], ['T peek L.1', 'T peek m1', 'T drop L.1', 'T drop m1'], [], ['T post>L have:T'], ['L fetch have:T'], ['L peek have:T', 'L drop have:T']])
+    expect([w.L.disk.read().sister, await step(w, 'L.post')]).toEqual([{ n: 1, env: 1 }, []])
+    /** drops what it holds and owes nothing for it */
+    class DropsAndSaysNothing extends Station {
+      drop (): void { const d = this.disk.read(); for (const x of this.carrier.peek(this.name)) if ((x as any).kind === 'have' || d.log.some((e) => e.id === x.id) || d.bytes[x.id] !== undefined) this.carrier.drop(this.name, x) }
+    }
+    const v = await world(0xed, { T: DropsAndSaysNothing })
+    for (const s of lost) await step(v, s)
+    for (let i = 0; i < 3; i++) for (const s of round) await step(v, s)
+    // three rounds on, the laptop still deposits both, and nothing says that anything is wrong on the way
+    expect([v.L.disk.read().sister, await step(v, 'L.post'), await problems(v)]).toEqual([{ n: 0, env: 0 }, ['L post>T L.1', 'L post>T m1'], []])
+  }, 60_000)
+
+  test('a phone that says it holds an envelope whose entry it fetched and then took off its disk is told when it deposits that word', async () => {
+    class ForgetsTheEntry extends Station {
+      protected holdsOfHers (): { n: number, env: number } { const d = this.disk.read(); d.log = d.log.filter((e) => e.writer !== this.sister.name); this.disk.write(d); return { n: 1, env: 1 } }
+    }
+    const w = await world(0xef, { T: ForgetsTheEntry })
+    let last: string[] = []
+    for (const s of ['B.offer:m1', 'L.pick', 'L.release', 'L.post', 'lose:T:m1', 'T.fetch', 'T.drop', 'T.post']) { await step(w, s); last = await problems(w) }
+    expect(last.filter((p) => p.startsWith('C-8'))).toEqual(['C-8: T says it holds the envelopes of the sister\'s entries up to 1 and does not hold the one of L.1'])
+    expect(last.some((p) => p === 'T-6: T changed or removed an entry on its disk')).toBe(true)
+  }, 60_000)
+
+  test('an envelope that is too large does not come through the carrier at all: offered at the person\'s address, it is gone', async () => {
+    const c = new Carrier()
+    const e: Envelope = { rkid: 'r', epk: 'e', nonce: 'n', ciphertext: '' }
+    e.ciphertext = 'x'.repeat(Carrier.ENVELOPE + 1 - sizeOf(e))
+    expect([sizeOf(e), c.offer(e), c.pick('T')]).toEqual([Carrier.ENVELOPE + 1, '', []])
+  })
 
   test('a device that deposits what is too large is told at that step, and the item is gone', async () => {
     /** says what it holds as a list of every envelope, as the word once was */

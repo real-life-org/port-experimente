@@ -482,9 +482,6 @@ describe('custody: coming to rest', () => {
         this.disk.write({ ...d, owe: false })
         super.post()
         if (!d.owe) return
-        const hers = d.log.filter((e) => e.writer === this.sister.name)
-        let n = 0
-        while (hers.some((e) => e.n === n + 1)) n++
         this.deposit({ id: `have:${this.name}`, kind: 'have', body: this.holdsOfHers(d) })
       }
     }

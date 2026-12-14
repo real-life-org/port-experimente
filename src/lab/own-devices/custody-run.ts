@@ -123,15 +123,18 @@ const same = (a: unknown, b: unknown): boolean => flat(a) === flat(b)
  *  apart from the device's (`entryOf` in custody.ts); a test runs the same examples through both. */
 export function entryReads (e: any): boolean {
   if (e === null || typeof e !== 'object' || Array.isArray(e)) return false
+  // (a name of at most 64 characters, a text of at most 4096 code points: the bounds, written here a second time)
+  const name = (v: unknown): boolean => typeof v === 'string' && v.length <= 64
+  const text = (v: unknown): boolean => typeof v === 'string' && Array.from(v).length <= 4096
   const fields = Object.keys(e).sort().join(',')
-  if (typeof e.id !== 'string' || typeof e.writer !== 'string' || typeof e.hash !== 'string' || !Number.isInteger(e.n) || e.id !== `${e.writer}.${e.n}`) return false
+  if (typeof e.id !== 'string' || !name(e.writer) || !name(e.hash) || typeof e.n !== 'number' || !Number.isSafeInteger(e.n) || e.n < 1 || e.id !== `${e.writer}.${e.n}`) return false
   if (fields === 'hash,id,n,writer') return true
   if (fields === 'delivered,hash,id,n,writer') return e.delivered === true
-  if (fields === 'hash,id,n,read,writer') { const r = e.read; return r !== null && typeof r === 'object' && Object.keys(r).join(',') === 'mids' && Array.isArray(r.mids) && r.mids.length >= 1 && r.mids.length <= 500 && r.mids.every((m: unknown) => typeof m === 'string') }
-  if (fields === 'got,hash,id,n,writer') { const g = e.got; return g !== null && typeof g === 'object' && Object.keys(g).sort().join(',') === 'at,contact,digest,mid,text' && ['contact', 'digest', 'mid', 'text'].every((f) => typeof g[f] === 'string') && typeof g.at === 'number' && Number.isFinite(g.at) }
+  if (fields === 'hash,id,n,read,writer') { const r = e.read; return r !== null && typeof r === 'object' && Object.keys(r).join(',') === 'mids' && Array.isArray(r.mids) && r.mids.length >= 1 && r.mids.length <= 500 && r.mids.every(name) }
+  if (fields === 'got,hash,id,n,writer') { const g = e.got; return g !== null && typeof g === 'object' && Object.keys(g).sort().join(',') === 'at,contact,digest,mid,text' && [g.contact, g.digest, g.mid].every(name) && text(g.text) && typeof g.at === 'number' && Number.isFinite(g.at) }
   if (fields !== 'hash,id,n,sent,writer') return false
   const t = e.sent
-  return t !== null && typeof t === 'object' && Object.keys(t).sort().join(',') === 'act,at,contact,digest,mid,text' && ['act', 'contact', 'digest', 'mid', 'text'].every((f) => typeof t[f] === 'string') && typeof t.at === 'number' && Number.isFinite(t.at)
+  return t !== null && typeof t === 'object' && Object.keys(t).sort().join(',') === 'act,at,contact,digest,mid,text' && [t.act, t.contact, t.digest, t.mid].every(name) && text(t.text) && typeof t.at === 'number' && Number.isFinite(t.at)
 }
 
 /** Whether a device can take an item at all, by the run's own reading of it. */
@@ -229,8 +232,14 @@ function watchCarrier (w: World, c: Crossing): void {
     if (it?.kind === 'have' && reads(it, SISTER[x])) {
       const d = w[x].disk.read()
       for (let n = 1; n <= it.body.n; n++) if (!w.fetched[x].entries.has(`${SISTER[x]}.${n}`)) { w.atCrossing.push(`C-8: ${x} says it holds the sister's entries up to ${it.body.n} and was never handed ${SISTER[x]}.${n}`); break }
-      // and of her entries up to `env`, as they stand on its disk, every one that brings an envelope has it there
-      for (const e of d.log) if (e.writer === SISTER[x] && e.n <= it.body.env && e.got === undefined && e.delivered === undefined && e.read === undefined && (!isEnvelope(d.bytes[e.hash]) || hashOf(d.bytes[e.hash]!) !== e.hash)) w.atCrossing.push(`C-8: ${x} says it holds the envelopes of the sister's entries up to ${it.body.env} and does not hold the one of ${e.id}`)
+      // and of her entries up to `env`, every one that brings an envelope has it on the disk. Which entries those
+      // are is the run's own record of what the device fetched (the version on its disk where it kept one, else
+      // the first it was handed): an entry that is not on the disk any more is still owed its envelope
+      for (let k = 1; k <= it.body.env; k++) {
+        const id = `${SISTER[x]}.${k}`, versions = w.fetched[x].entries.get(id) ?? []
+        const e = versions.find((v) => d.log.some((y) => same(y, v))) ?? versions[0]
+        if (e !== undefined && e.got === undefined && e.delivered === undefined && e.read === undefined && (!isEnvelope(d.bytes[e.hash]) || hashOf(d.bytes[e.hash]!) !== e.hash)) w.atCrossing.push(`C-8: ${x} says it holds the envelopes of the sister's entries up to ${it.body.env} and does not hold the one of ${id}`)
+      }
     }
   }
 }

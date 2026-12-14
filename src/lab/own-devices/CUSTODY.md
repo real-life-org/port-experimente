@@ -169,26 +169,42 @@ never hear that anything arrived (a test runs both orders).
 
 Measured on the mediator's leg between two devices: an envelope of up to
 87 557 bytes is carried, a larger one is dropped by the receiving side and
-the sender is not told. What a device deposits:
+the sender is not told. The carrier here does the same, also at the
+person's address: that an envelope a device picks up fits through the
+carrier is this bench's assumption about what comes in, kept by the
+stand-in. What a device deposits:
 
-- **An envelope**, as an item of its own, unchanged: as large as the
-  friend's envelope was, which came through the same carrier. An entry
-  never carries an envelope. The envelope of the longest text there is
-  (4096 characters, each written as six) is 33 634 bytes.
-- **An entry.** The largest are an entry `sent` or `got` for that text
-  (24 909 and 24 886 bytes as an item) and an entry `read` that names 500
-  lines by ids of 36 characters (19 606).
-- **The word of what it holds of the sister's**: 54 to 56 bytes, with 300
-  envelopes held as with none. It was a list of every envelope held
-  first; that grows by 24 bytes an envelope and, from the 2729th on, is
-  too large to travel: the sister would never again have heard that
-  anything arrived, and both would have deposited for ever. The price of
-  the fixed size: an envelope that arrived before its entry is deposited
-  once more when the entry is.
+- **An envelope**, as an item of its own, unchanged, as large as it came.
+  An entry never carries an envelope. Measured in a run through a real
+  holder: the envelope of a text of 4096 characters, each written as six
+  bytes, is 33 634 bytes.
+- **An entry.** Every name in an entry (an act, a contact, a digest, a
+  message id, an envelope's hash) is at most 64 characters, a text at most
+  4096 code points, the lines an entry `read` names at most 500, a place
+  at most the largest whole number a device counts to. A device and the
+  run read no entry beyond that. Built by hand at those bounds, the largest
+  entry of each kind is, as an item: `read` 33 639 bytes, `sent` 25 098,
+  `got` 25 024, `delivered` 202, `picked` 185.
+- **The word of what it holds of the sister's**: two numbers. 52 bytes
+  when both are 0, 56 at 300, 58 at 1000, 82 at the largest number there
+  is: it grows with their digits and with nothing else. It was a list of
+  every envelope held first. With the hashes of this bench such a list
+  grows by 24 bytes an envelope and names 2728 envelopes at most before it
+  is too large to travel; from then on the sister would never again have
+  heard that anything arrived, and both would have deposited for ever. The
+  price of the two numbers: an envelope that arrived before its entry is
+  deposited once more when the entry is.
 
-(`tests/own-devices-bounds.test.ts`: the carrier's bounds to the byte;
-the word's size while 300 envelopes cross; the largest entries; the
-longest text the whole way; a device that deposits what is too large.)
+A device that drops from its postbox an entry or an envelope it holds
+already owes the sister its word for it. Without that a word lost once
+was lost for good wherever the device dropped before it fetched.
+
+(`tests/own-devices-bounds.test.ts`: the carrier's bounds to the byte, at
+the postbox and at the person's address; the word's size while 300
+envelopes cross; the largest entry of each kind, and one field longer;
+the longest text the whole way; a word lost once; a device that says it
+holds an envelope it does not, with its entry and without; a device that
+deposits what is too large.)
 
 ## How it was checked
 
