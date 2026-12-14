@@ -102,6 +102,10 @@ What is asked at rest, by device and by envelope:
   down after the carrier let the envelope go. (Such a write is objected
   to when it happens, T-6, whether or not the envelope is offered again:
   the device was not handed what it writes.)
+- **C-11.** A device gives its holder only an envelope its disk holds,
+  with an entry. Asked at the holder, when the envelope is given. Breaks
+  C-11: the same device, giving its holder the envelope it kept in memory;
+  also where it breaks off before it writes anything.
 
 What a holder held as delivered, and what lay in the friend's inbox, is
 noted by the run after every step, and counts once the run moved the
@@ -113,7 +117,7 @@ message was written, and S-4 says so).
 
 ## How it was checked
 
-`tests/own-devices-edges.test.ts`, 21 tests:
+`tests/own-devices-edges.test.ts`, 22 tests:
 
 - the whole exchange of [CONVERSATION.md](CONVERSATION.md), 23 steps, once
   for each of its 21 device steps with that step's write refused: the disk
@@ -133,11 +137,14 @@ message was written, and S-4 says so).
   nothing at the four `process` steps; and the run that breaks C-10;
 - the six runs with 181 days; a device that lets no acknowledgement out
   (C-6 objects after the time passed); the device that goes on from
-  memory, with the envelope offered again before and after it writes;
+  memory, with the envelope offered again before and after it writes,
+  and breaking off between its holder and its disk (C-11);
   and S-4 without a jump and with a jump before the message.
 
-The five test files of the three pages run unchanged over the changed
-run.
+The five test files of the three pages run over the changed run. Two
+expectations in `own-devices-custody.test.ts` name C-11 in addition: the
+faulty devices there give their holder an envelope their disk does not
+hold.
 
 ## What this does not show
 

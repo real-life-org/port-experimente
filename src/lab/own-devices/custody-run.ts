@@ -278,6 +278,9 @@ function watchHolder (w: World, x: Dev): void {
   const receive = async (envelope: Envelope, when: number): Promise<any> => {
     const call: World['library'][number] = { dev: x, hash: hashOf(envelope), took: null }
     w.library.push(call)
+    // C-11, at the holder's own entry: a device gives its holder only an envelope its disk holds, with an entry
+    // (what it was handed and its disk refused, it does not have)
+    if (isEnvelope(envelope) && !holds(w.disk[x], call.hash)) w.atCrossing.push(`C-11: ${x} gave its holder ${call.hash}, which its disk does not hold`)
     const got = await h.receive(envelope, when)
     call.took = got.disposition === 'unique' || got.disposition === 'duplicate-known'
     if (!call.took) { call.why = String(got.reason ?? got.disposition); if (w.aged > 0) call.late = true }

@@ -216,7 +216,16 @@ describe('edges: 181 days', () => {
       const w = await world(0xca, { L: GoesOn })
       const said: string[] = []
       for (const s of steps) { await step(w, s); said.push(...(await problems(w)).map((p) => `${s}: ${p}`)) }
-      expect(said).toEqual(['L.process: T-6: L wrote the envelope m1 to its disk, which it was not handed', 'L.process: T-6: L wrote an entry `picked` for m1, which it did not pick up, or does not hold'])
+      expect(said).toEqual(['L.process: C-11: L gave its holder m1, which its disk does not hold', 'L.process: T-6: L wrote the envelope m1 to its disk, which it was not handed', 'L.process: T-6: L wrote an entry `picked` for m1, which it did not pick up, or does not hold'])
+    }
+  }, 60_000)
+
+  test('C-11: the same device gives the refused envelope to its holder and breaks off before it writes: the run objects at the holder, with the envelope offered again before or after', async () => {
+    for (const steps of [['B.offer:m1', 'L.pick~full', 'time:181d', 'B.resume', 'L.process!', 'L.restart', 'B.offer:m1'], ['B.offer:m1', 'L.pick~full', 'time:181d', 'B.resume', 'B.offer:m1', 'L.process!', 'L.restart']]) {
+      const w = await world(0xce, { L: GoesOn })
+      const said: string[] = []
+      for (const s of steps) { await step(w, s); said.push(...(await problems(w)).map((p) => `${s}: ${p}`)) }
+      expect(said).toEqual(['L.process!: C-11: L gave its holder m1, which its disk does not hold'])
     }
   }, 60_000)
 

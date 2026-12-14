@@ -350,7 +350,7 @@ describe('custody: a faulty device fails at the first step that is wrong', () =>
       // one step of the run: the device's own `pickLate`, then what it put on its way is opened and judged
       await (w[x] as any).pickLate(tick())
       await step(w, `${x}.release`)
-      expect([x, w.picked.map((p) => p.dev), await problems(w)]).toEqual([x, [x], [`C-4: an acknowledgement for m1 (message/0.1) left ${x} for the friend, which had not picked it up (picked up until then by: nobody)`]])
+      expect([x, w.picked.map((p) => p.dev), await problems(w)]).toEqual([x, [x], [`C-11: ${x} gave its holder m1, which its disk does not hold`, `C-4: an acknowledgement for m1 (message/0.1) left ${x} for the friend, which had not picked it up (picked up until then by: nobody)`]])
     }
     // the same device with the two in the right order passes
     const w = await world(0x79)
@@ -385,7 +385,8 @@ describe('custody: a faulty device fails at the first step that is wrong', () =>
       // (a step of the run closes the observation: what was put on its way is opened now)
       await step(w, 'L.release')
       const found = await problems(w)
-      expect([JSON.stringify(then), found.length, m2.test(found[0] ?? '')]).toEqual([JSON.stringify(then), 1, true])
+      // (and it gave its holder an envelope its disk did not hold: C-11, at the holder)
+      expect([JSON.stringify(then), found.length, found[0], m2.test(found[1] ?? '')]).toEqual([JSON.stringify(then), 2, 'C-11: L gave its holder m2, which its disk does not hold', true])
       // and the friend is handed what was put there, both acknowledgements, not what the device made of its object
       expect([JSON.stringify(then), await step(w, 'L.deliver')]).toEqual([JSON.stringify(then), [`B takes ${ACK} of L: unique, m1 delivered`, `B takes ${ACK} of L: unique, m2 delivered`]])
     }
