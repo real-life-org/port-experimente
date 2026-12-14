@@ -76,7 +76,7 @@ export type Have = { n: number, env: number }
 export const isHave = (x: any): x is Have => x !== null && typeof x === 'object' && Number.isInteger(x.n) && Number.isInteger(x.env) && x.n >= 0 && x.env >= 0 && x.env <= x.n && Object.keys(x).length === 2
 
 /** What crosses at the carrier: where, for which device, and the thing itself. */
-export type Crossing = { note: string, at: 'offer' | 'pick' | 'look' | 'release' | 'post' | 'fetch' | 'peek' | 'drop' | 'lose', device?: string, to?: string, deposit?: string, envelope?: Envelope, item?: Item }
+export type Crossing = { note: string, at: 'offer' | 'pick' | 'look' | 'release' | 'post' | 'fetch' | 'peek' | 'drop' | 'lose' | 'expire', device?: string, to?: string, deposit?: string, envelope?: Envelope, item?: Item }
 
 /** The size of an item as it travels: the bytes of its JSON. */
 export const sizeOf = (x: unknown): number => Buffer.byteLength(JSON.stringify(x) ?? '', 'utf8')
@@ -170,6 +170,13 @@ export class Carrier {
     if (i < 0 || i >= box.length) return
     this.note(`${device}'s box loses ${box[i]!.id}`, { at: 'lose', device, item: box[i]! })
     box.splice(i, 1)
+  }
+
+  /** Time passes beyond what the carrier keeps (seven days at the mediator this stands for): what lies at the
+   *  person's address and in every postbox is gone, each thing noted as it goes. The postboxes stay open. */
+  expire (): void {
+    for (const c of this.address.splice(0)) this.note(`expire ${c.deposit}=${hashOf(c.envelope)}`, { at: 'expire', deposit: c.deposit, envelope: c.envelope })
+    for (const [device, box] of this.boxes) for (const item of box.splice(0)) this.note(`${device}'s box expires ${String((item as any)?.id)}`, { at: 'expire', device, item })
   }
 
   held (): string[] { return this.address.map((c) => c.deposit) }

@@ -208,10 +208,10 @@ What sets each statement off, and of whom a breach is said:
 
 ## What this does not show
 
-- **A device that catches up after the library's acceptance window** (180
-  days): its holder refuses the envelope, and the line it shows then is
-  the sister's entry alone. A full disk, the size bound, a device that is
-  lost, every order within bounds: the next cut.
+- **A device that is lost**, and every order of steps within bounds. (A
+  device that catches up after the library's acceptance window, and a
+  disk that refuses a write: [EDGES.md](EDGES.md); the size bound:
+  [CUSTODY.md](CUSTODY.md), "Sizes".)
 - **A device believes a sister's entry.** A line shown from an entry `got`
   before the device's own holder took the envelope has the sister's word
   for its text; the run sees a wrong one (T-1), the device cannot until

@@ -271,8 +271,8 @@ large.)
 - **Acknowledgements from before the laptop was copied.** The bench starts
   eight days after the two met, so none is handed out any more; a phone
   that owes one at the moment of pairing is not run.
-- **A full disk**, a document at the size bound, a device that catches up
-  after 180 days, every order of steps within bounds: a later cut.
+- **Every order of steps within bounds.** (A disk that refuses a write and
+  a device that catches up after 181 days: [EDGES.md](EDGES.md).)
 - **Signatures, sealing, who may write an entry.** The log here is
   unsigned and unsealed; a device believes an entry that names its sister
   as writer.
