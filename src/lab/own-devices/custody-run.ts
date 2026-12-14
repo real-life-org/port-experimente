@@ -483,14 +483,17 @@ export async function step (w: World, text: string, resumeAfter = 60_000): Promi
       // holds it no more
       const inboxBefore: any[] = structuredClone(await w.raw[x].inbox()), diskBefore = w.disk[x]
       const owed = inboxBefore.filter((m) => [...w.docs.values()].some((d) => d.digest === m.id && diskBefore.done[d.hash]?.verdict === 'taken' && diskBefore.log.some((e) => e.hash === d.hash)))
+      // (whether the step broke off is what happened, not what the step was called: a device asked to break that
+      // returns as usual owes the whole step)
+      let broke = false
       if (act === 'take!') w[x].breakAfterDisk = true
-      try { await w[x].takeOver(t) } catch (e) { if (!(e instanceof BrokeOff)) throw e; mine.push(`${x} breaks off`) }
+      try { await w[x].takeOver(t) } catch (e) { if (!(e instanceof BrokeOff)) throw e; broke = true; mine.push(`${x} breaks off`) }
       w[x].breakAfterDisk = false
       const left: any[] = await w.raw[x].inbox()
       for (const m of owed) {
         const name = [...w.docs.values()].find((d) => d.digest === m.id)?.name ?? 'a message'
         if (!w.disk[x].log.some((e) => e.got?.mid === m.mid)) w.atCrossing.push(`T-4: after ${x} took over, its disk does not carry ${name}, which was in its holder's inbox`)
-        else if (act === 'take' && left.some((y) => y.id === m.id)) w.atCrossing.push(`T-4: after ${x} took over, ${name} is still in its holder's inbox`)
+        else if (!broke && left.some((y) => y.id === m.id)) w.atCrossing.push(`T-4: after ${x} took over, ${name} is still in its holder's inbox`)
       }
     } else if (act === 'read') {
       // the human looks at the conversation on this device: one look, noted before the device is told, and the
@@ -676,7 +679,9 @@ export async function problems (w: World): Promise<string[]> {
     for (const mid of w.tookOut[x]) if (!want.some((l) => l.dir === 'in' && l.mid === mid)) out.push(`T-1: ${x} does not show ${[...w.docs.values()].find((d) => d.mid === mid)?.name ?? 'a message'}, which it had its holder take out of the inbox`)
     // T-2: what this device fetched an entry `read` of the sister's for, and has on its disk, is read here (so is
     // what the human read here: its own entry says so, and T-6 asks that entry for its ground)
-    for (const e of hers) if (e.read !== undefined && w.disk[x].log.some((y) => y.id === e.id)) for (const mid of e.read.mids) if (want.some((l) => l.mid === mid && l.unread)) out.push(`T-2: ${x} shows a line as unread that the sister's entry on its disk says the human read`)
+    // (the entry as it stands on the disk: of two versions fetched under one id the device keeps one, and only that
+    // one says what is read here)
+    for (const e of hers) if (e.read !== undefined && w.disk[x].log.some((y) => same(y, e))) for (const mid of e.read.mids) if (want.some((l) => l.mid === mid && l.unread)) out.push(`T-2: ${x} shows a line as unread that the sister's entry on its disk says the human read`)
   }
   // C-7: what a disk says its library took, the holder was given and took
   for (const x of DEVS) {

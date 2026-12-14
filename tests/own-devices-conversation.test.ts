@@ -408,20 +408,56 @@ describe('conversation: what a device shows is what its disk gives, and what its
     expect([w.T.disk.read().log.map((e) => e.hash), (await problems(w)).filter((p) => !p.startsWith('C-2: X deposited'))]).toEqual([['ha'], ['C-2: two different entries lie in T\'s postbox under L.1']])
   }, 60_000)
 
-  test('a ground grounds one entry: a second entry `read` for a line already read, and one that names an envelope, are told', async () => {
+  test('a ground grounds one entry: a second entry `read` for a line already read is told; so is an entry `read`, new and otherwise as it should be, that names an envelope', async () => {
     class ReadsAgain extends Station {
       read (shown: string[]): void { super.read(shown); const d = this.disk.read(); const r = d.log.find((e) => e.read !== undefined && e.writer === this.name); if (r !== undefined) { const n = d.log.filter((e) => e.writer === this.name).length + 1; d.log.push({ id: `${this.name}.${n}`, writer: this.name, n, hash: '', read: { mids: [...r.read!.mids] } }); this.disk.write(d) } }
     }
+    /** writes its entry `read` as the device does, in one write, for the lines that were read, and with the name of the first line's envelope in it */
     class ReadNamesAnEnvelope extends Station {
-      read (shown: string[]): void { super.read(shown); const d = this.disk.read(); const r = d.log[d.log.length - 1]!; if (r.read !== undefined) { d.log[d.log.length - 1] = { ...r, hash: d.log.find((e) => e.got !== undefined)!.hash } } this.disk.write(d) }
+      read (shown: string[]): void {
+        const d = this.disk.read()
+        const seen = new Set(d.log.flatMap((e) => e.read?.mids ?? []))
+        const unread = [...new Set(shown)].filter((mid) => !seen.has(mid) && d.log.some((e) => e.got?.mid === mid))
+        if (!unread.length) return
+        const n = d.log.filter((e) => e.writer === this.name).length + 1
+        d.log.push({ id: `${this.name}.${n}`, writer: this.name, n, hash: d.log.find((e) => e.got?.mid === unread[0])!.hash, read: { mids: unread } })
+        this.disk.write(d)
+      }
     }
     const steps = ['B.offer:m1', 'L.pick', 'L.process', 'L.take', 'L.read']
-    for (const [cls, says] of [[ReadsAgain, /T-6: L wrote an entry `read` for a line that an entry on its disk names already/], [ReadNamesAnEnvelope, /T-6: L changed or removed an entry on its disk/]] as Array<[StationClass, RegExp]>) {
+    for (const [cls, says] of [[ReadsAgain, ['T-2: the human read 1 unread line(s) on L, and L wrote down 2', 'T-6: L wrote an entry `read` for a line that an entry on its disk names already']], [ReadNamesAnEnvelope, ['T-6: L wrote an entry `read` that names an envelope']]] as Array<[StationClass, string[]]>) {
       const w = await world(0xcd, { L: cls })
       let last: string[] = []
       for (const s of steps) { await step(w, s); last = await problems(w) }
-      expect(last.some((p) => says.test(p))).toBe(true)
+      expect(last).toEqual(says)
     }
+  }, 60_000)
+
+  test('a laptop asked to break off after its disk carries the message, that does not break off and leaves the message in its holder\'s inbox, owes the whole step', async () => {
+    /** writes the entry, never empties the inbox, and returns as if all were done */
+    class LeavesTheInbox extends Station {
+      async takeOver (t: number): Promise<void> { this.breakAfterDisk = true; try { await super.takeOver(t) } catch { /* swallowed: it returns as usual */ } }
+    }
+    for (const s of ['L.take', 'L.take!']) {
+      const w = await world(0xd5, { L: LeavesTheInbox })
+      for (const before of ['B.offer:m1', 'L.pick', 'L.process']) await step(w, before)
+      expect([s, await step(w, s), await problems(w)]).toEqual([s, [], ['T-4: after L took over, m1 is still in its holder\'s inbox']])
+    }
+    // the device as it is, breaking off: the message is on the disk and may wait in the inbox
+    const w = await world(0xd7)
+    for (const before of ['B.offer:m1', 'L.pick', 'L.process']) await step(w, before)
+    expect([await step(w, 'L.take!'), await problems(w), (await w.raw.L.inbox()).length]).toEqual([['L breaks off'], [], 1])
+  }, 60_000)
+
+  test('two different entries `read` under one id in the phone\'s postbox: the phone keeps the first, shows read what that one names and unread what only the second names, and is told nothing', async () => {
+    const w = await world(0xd9)
+    for (const s of ['B.offer:m1', 'B.offer:m2', 'L.pick', 'L.process', 'L.process', 'L.take', 'L.post', 'T.fetch', 'T.drop']) { await step(w, s); expect(await problems(w)).toEqual([]) }
+    const [m1, m2] = ['m1', 'm2'].map((n) => w.docs.get(n)!.mid!) as [string, string]
+    const read = (mid: string): any => ({ id: 'L.5', kind: 'entry', body: { id: 'L.5', writer: 'L', n: 5, hash: '', read: { mids: [mid] } } })
+    w.carrier.post('X', 'T', read(m1)); w.carrier.post('X', 'T', read(m2))
+    await step(w, 'T.fetch')
+    expect(talk(w, 'T')).toEqual(['in m1 read', 'in m2 unread'])
+    expect((await problems(w)).filter((p) => !p.startsWith('C-2: X deposited'))).toEqual(['C-2: two different entries lie in T\'s postbox under L.5'])
   }, 60_000)
 
   test('the phone\'s process ends after sealing, the message goes out and is acknowledged, and the job is taken up again: a phone that marks it as failed then, though its holder holds the envelope, is told at that step', async () => {

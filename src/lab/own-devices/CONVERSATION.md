@@ -125,6 +125,17 @@ has its holder take out of the inbox, its disk carries at that moment an
 entry `got` with that message's id, digest, contact and text, and under
 the name that entry gives, the envelope whose document has that digest.
 
+What sets each statement off, and of whom a breach is said:
+
+| | Asked when | Said of |
+|---|---|---|
+| T-1 | after every step, of what each disk gives | the device whose disk it is |
+| T-2 | at a step `read` (what it owes), and after every step for what an entry `read` on the disk names | the device the human read on; the device on whose disk the entry stands, as it stands there |
+| T-3 | at rest | both devices |
+| T-4 | when a device has its holder empty the inbox, and after a step `take` (what it owes; the message may wait in the inbox only where the step did break off) | the device that takes over |
+| T-5 | after every step | the device whose conversation it is |
+| T-6 | at every write to a disk, and at every deposit of an entry | the device that writes; the device that deposits. Never the device that fetches: two versions under one id are said of the postbox |
+
 ## How it was checked
 
 - The whole exchange as one run written by hand, 23 steps with what has to
@@ -212,6 +223,11 @@ the name that entry gives, the envelope whose document has that digest.
   came in. Both are this bench's, over a library whose holder keeps no
   conversation; in the library the conversation belongs to the holder's
   state.
+- **Whether the sister's word is enough to show a line.** The phone shows
+  the friend's text from the laptop's entry `got` before its own holder
+  checked the envelope. The run can see a contradiction; the phone can
+  only trust the laptop then. Whether that trust is enough for showing
+  has to be decided before this goes into the library.
 - **What the other steps owe.** For `read` and `take` the run asks what
   the step had to do; for the steps of the cuts before it asks only that
   what was done had its ground, and that everything is there at rest. A
