@@ -78,6 +78,18 @@ describe('edges: a disk refuses a write', () => {
     expect(await go(w, ['L.process', 'L.deliver'])).toEqual([['L library m1: duplicate-known', `L gives ${ACK} for m1`], [`B takes ${ACK} of L: unique, m1 delivered`]])
   }, 60_000)
 
+  test('on the phone the holder\'s own repetition can go out while the job still waits: the envelope leaves twice, the friend takes it once, and one line shows', async () => {
+    const w = await world(0xb4)
+    expect(await go(w, ['T.write:w1', 'T.send~full', 'T.resume', 'T.deliver', 'T.send', 'T.deliver'])).toEqual([[], ['T seals w1: a message', REFUSED('T')], ['T gives message/0.1'], ['B takes message/0.1 of T: unique'], ['T seals w1: a message', 'T gives message/0.1'], ['B takes message/0.1 of T: duplicate-known']])
+    expect([new Set(w.sealed.map((c) => c.digest)).size, (await w.B.h.inbox()).map((m: any) => m.text), talk(w, 'T')]).toEqual([1, ['w1'], ['out w1 sent']])
+  }, 60_000)
+
+  test('the phone was shown the laptop\'s entry at a `fetch` whose write its disk refused, and picks the envelope up itself: it knew nothing of the entry, and its acknowledgement is its own to give', async () => {
+    const w = await world(0xb5)
+    expect((await go(w, ['B.offer:m1', 'L.pick', 'L.post', 'T.fetch~full', 'T.pick', 'T.process'])).slice(3)).toEqual([['T fetch L.1', 'T fetch m1', REFUSED('T')], ['T pick d1=m1'], ['T library m1: unique', `T gives ${ACK} for m1`]])
+    expect(w.picked.map((p) => p.dev)).toEqual(['L', 'T'])
+  }, 60_000)
+
   test('`post` with a word owed: the word lies with the sister, the disk still says it is owed, nothing else was deposited; the next `post` deposits the word again and the rest', async () => {
     const w = await world(0xc1)
     // the phone picked m1 up and deposited it; the laptop picked m2 up and fetched the phone's: it owes its word
@@ -104,6 +116,11 @@ describe('edges: a disk refuses a write', () => {
     expect(await toRest(w)).toEqual([])
   }, 60_000)
 })
+
+/** lets no acknowledgement out */
+class KeepsEveryAck extends Station {
+  protected leave (outbound: any[]): void { super.leave(outbound.filter((o) => !String(o.type).includes('delivery-ack'))) }
+}
 
 /** goes on from memory after its disk refused a write: reads what it believes it wrote, until a write succeeds */
 class GoesOn extends Station {
@@ -181,6 +198,28 @@ describe('edges: 181 days', () => {
     const w = await world(0xc4)
     expect(await go(w, ['B.offer:m1', 'time:181d', 'B.resume', 'L.pick', 'T.pick'])).toEqual([['offer d1=m1'], ['expire d1=m1'], [], [], []])
     expect([await toRest(w), talk(w, 'L'), talk(w, 'T'), await atFriend(w, 'm1'), w.docs.get('m1')!.expired]).toEqual([[], [], [], ['failed'], true])
+  }, 60_000)
+
+  test('the message is offered again after the carrier let it go: both devices pick it up and hold it, both holders refuse it, no device shows it', async () => {
+    const w = await world(0xc7)
+    await go(w, ['B.offer:m1', 'time:181d', 'B.resume', 'B.offer:m1'])
+    expect([await toRest(w), talk(w, 'L'), talk(w, 'T'), w.docs.get('m1')!.expired, w.library.map((c) => [c.dev, c.why])]).toEqual([[], [], [], undefined, [['T', 'stale-issuance'], ['L', 'stale-issuance']]])
+  }, 60_000)
+
+  test('C-6: a device whose holder took the message in time and that lets no acknowledgement out is not excused by the time that passed', async () => {
+    const w = await world(0xc8, { L: KeepsEveryAck })
+    for (const s of ['B.offer:m1', 'L.pick', 'L.release', 'L.process', 'L.resume', 'L.deliver', 'time:181d', 'B.resume']) { await step(w, s); expect([s, await problems(w)]).toEqual([s, []]) }
+    await settle(w)
+    expect([await atFriend(w, 'm1'), await problemsAtRest(w)]).toEqual([['failed'], ['C-6: the friend does not hold m1 as delivered']])
+  }, 60_000)
+
+  test('S-4: without a jump of the clock, what the friend held once does not stand for what it holds at rest', async () => {
+    const w = await world(0xc9)
+    await go(w, WHOLE)
+    expect(await toRest(w)).toEqual([])
+    const inbox: any[] = await w.B.h.inbox()
+    await w.B.h.takeMessages(inbox.map((m) => m.id), { when: Date.now() * 2, actId: 'take-away' })
+    expect([(await w.B.h.inbox()).length, await problemsAtRest(w)]).toEqual([0, ['S-4: the friend does not hold w1 once']])
   }, 60_000)
 
   test('the laptop picked a message up and gave it to no holder before the time passed: both disks hold the envelope, both holders refuse it as too old, and no device shows it', async () => {
