@@ -246,7 +246,7 @@ function watchCarrier (w: World, c: Crossing): void {
     // C-2: what is deposited as an envelope is one, under its own hash
     if ((c.item as any)?.kind === 'bytes' && (!isEnvelope((c.item as any).body) || hashOf((c.item as any).body) !== (c.item as any).id)) w.atCrossing.push(`C-2: ${x} deposited as an envelope something that is none, or under another name`)
     // C-8: a device says it holds only what it was seen to fetch (the sister's entries without a gap, by the
-    // run's record) and bytes its disk holds under their own hash at that moment
+    // run's record) and what its disk carries at that moment: those entries, and bytes under their own hash
     // (only of a word that reads as one: a malformed one is the receiver's to throw away, and has to get there)
     const it = c.item as Item
     if (it?.kind === 'have' && reads(it, SISTER[x])) {
@@ -255,6 +255,13 @@ function watchCarrier (w: World, c: Crossing): void {
       let seen = 0
       while (w.fetched[x].entries.has(`${SISTER[x]}.${seen + 1}`)) seen++
       if (it.body.n > seen) w.atCrossing.push(`C-8: ${x} says it holds the sister's entries up to ${it.body.n} and was never handed ${SISTER[x]}.${seen + 1}`)
+      // and what it was handed stands on its disk at this moment, as one of the versions it was handed: an entry it
+      // was shown at a fetch whose write the disk refused it does not hold
+      else {
+        let kept = 0
+        while (kept < it.body.n && (w.fetched[x].entries.get(`${SISTER[x]}.${kept + 1}`) ?? []).some((v: any) => d.log.some((y) => same(y, v)))) kept++
+        if (it.body.n > kept) w.atCrossing.push(`C-8: ${x} says it holds the sister's entries up to ${it.body.n} and its disk does not carry ${SISTER[x]}.${kept + 1}`)
+      }
       // and of her entries up to `env`, every one that brings an envelope has it on the disk. Which entries those
       // are is the run's own record of what the device fetched (the version on its disk where it kept one, else
       // the first it was handed): an entry that is not on the disk any more is still owed its envelope

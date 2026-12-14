@@ -102,6 +102,11 @@ What is asked at rest, by device and by envelope:
   down after the carrier let the envelope go. (Such a write is objected
   to when it happens, T-6, whether or not the envelope is offered again:
   the device was not handed what it writes.)
+- C-8 asks, of a word a device deposits, that the sister's entries it
+  says it holds stand on its disk at that moment, and no longer only that
+  it was seen to fetch them. Breaks it: the device that goes on from
+  memory, saying it holds an entry it was shown at a `fetch` whose write
+  its disk refused.
 - **C-11.** A device gives its holder only an envelope its disk holds,
   with an entry. Asked at the holder, when the envelope is given. Breaks
   C-11: the same device, giving its holder the envelope it kept in memory;
@@ -117,7 +122,7 @@ message was written, and S-4 says so).
 
 ## How it was checked
 
-`tests/own-devices-edges.test.ts`, 22 tests:
+`tests/own-devices-edges.test.ts`, 23 tests:
 
 - the whole exchange of [CONVERSATION.md](CONVERSATION.md), 23 steps, once
   for each of its 21 device steps with that step's write refused: the disk
@@ -142,9 +147,10 @@ message was written, and S-4 says so).
   and S-4 without a jump and with a jump before the message.
 
 The five test files of the three pages run over the changed run. Two
-expectations in `own-devices-custody.test.ts` name C-11 in addition: the
+expectations in `own-devices-custody.test.ts` name C-11 in addition (the
 faulty devices there give their holder an envelope their disk does not
-hold.
+hold), and one in `own-devices-bounds.test.ts` names both halves of C-8
+(the faulty phone there took the entry off its disk).
 
 ## What this does not show
 

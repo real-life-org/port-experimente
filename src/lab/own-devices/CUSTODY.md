@@ -105,8 +105,8 @@ C-8. **A device says it holds only what it holds.** The word it deposits
 for the sister has a fixed size: up to which place it holds her entries
 without a gap, and up to which place it holds the envelope of every one of
 them that brings an envelope. The first only as far as the run saw it
-fetch them; the second only where its disk holds those envelopes under
-their own hash.
+fetch them and its disk carries them at that moment; the second only
+where its disk holds those envelopes under their own hash.
 
 C-9. **Nothing is deposited that is too large to travel.** The carrier
 lets such an item fall and says nothing.
