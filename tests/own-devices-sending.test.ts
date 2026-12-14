@@ -200,7 +200,8 @@ describe('sending: the runs written by hand', () => {
       shows (): ReturnType<Station['shows']> { const all = super.shows(); const i = all.findIndex((l) => l.status === 'failed'); return all.filter((_l, n) => n !== i) }
     }
     const faulty = await run(HidesTheFirstFailure)
-    expect([faulty.at, faulty.what]).toEqual(['L.send', ['S-3: L does not show OK, which was written on it']])
+    // (S-3 names the writing; T-5 adds that its conversation and its list of what the person wrote differ)
+    expect([faulty.at, faulty.what.filter((p) => p.startsWith('S-3'))]).toEqual(['L.send', ['S-3: L does not show OK, which was written on it']])
   }, 60_000)
 
   test('the phone\'s process ends after its holder sealed; the holder hands the message out when it resumes, the friend acknowledges, and the phone\'s holder takes that: the open job is still made into the entry, from the holder\'s answer and the envelope in its outbox, and both devices show the message as delivered', async () => {
