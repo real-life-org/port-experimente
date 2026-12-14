@@ -107,6 +107,12 @@ What is asked at rest, by device and by envelope:
   it was seen to fetch them. Breaks it: the device that goes on from
   memory, saying it holds an entry it was shown at a `fetch` whose write
   its disk refused.
+- T-6 asks, of an envelope a device writes to its disk, that the device
+  was handed it and still has it from that handing: picked up, fetched,
+  or handed out by its holder at a sealing. That its holder sealed it in
+  a step whose write the disk refused is no ground; the next `send` hands
+  it out again. Breaks it: the device that goes on from memory, writing
+  the sealed envelope down at a later `fetch`.
 - **C-11.** A device gives its holder only an envelope its disk holds,
   with an entry. Asked at the holder, when the envelope is given. Breaks
   C-11: the same device, giving its holder the envelope it kept in memory;
@@ -122,7 +128,7 @@ message was written, and S-4 says so).
 
 ## How it was checked
 
-`tests/own-devices-edges.test.ts`, 23 tests:
+`tests/own-devices-edges.test.ts`, 24 tests:
 
 - the whole exchange of [CONVERSATION.md](CONVERSATION.md), 23 steps, once
   for each of its 21 device steps with that step's write refused: the disk

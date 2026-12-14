@@ -230,6 +230,17 @@ describe('edges: 181 days', () => {
     expect([crossed.slice(-4), right.disk.T.log.length]).toEqual([[['T fetch L.1', REFUSED('T')], [], ['T fetch L.1'], ['T post>L have:T']], 1])
   }, 60_000)
 
+  test('T-6: the device that goes on from memory writes down, at a later `fetch`, the envelope its holder sealed in a `send` whose write the disk refused: it was not handed it again; the unchanged device is handed it again by the next `send`', async () => {
+    const steps = ['B.offer:m1', 'T.pick', 'T.post', 'L.write:w1', 'L.send~full']
+    const w = await world(0xd2, { L: GoesOn })
+    for (const s of steps) await step(w, s)
+    await problems(w)
+    await step(w, 'L.fetch')
+    expect((await problems(w)).filter((p) => p.startsWith('T-6'))).toEqual(['T-6: L wrote the envelope w1 to its disk, which it was not handed'])
+    const right = await world(0xd2)
+    expect((await go(right, [...steps, 'L.fetch', 'L.send'])).slice(-1)).toEqual([['L seals w1: a message', 'L gives message/0.1']])
+  }, 60_000)
+
   test('C-11: the same device gives the refused envelope to its holder and breaks off before it writes: the run objects at the holder, with the envelope offered again before or after', async () => {
     for (const steps of [['B.offer:m1', 'L.pick~full', 'time:181d', 'B.resume', 'L.process!', 'L.restart', 'B.offer:m1'], ['B.offer:m1', 'L.pick~full', 'time:181d', 'B.resume', 'B.offer:m1', 'L.process!', 'L.restart']]) {
       const w = await world(0xce, { L: GoesOn })

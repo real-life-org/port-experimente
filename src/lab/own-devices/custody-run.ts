@@ -659,8 +659,10 @@ async function grounds (w: World, r: World['written'][number]): Promise<string[]
   if (!same(after.log.slice(0, before.log.length), before.log)) say('changed or removed an entry on its disk')
   for (const [h, env] of Object.entries(after.bytes)) {
     if (before.bytes[h] === undefined ? !isEnvelope(env) || hashOf(env) !== h : !same(before.bytes[h], env)) { say(`wrote under ${nameOf(w, h)} what is not that envelope`); continue }
-    // an envelope comes onto a disk by being handed to the device: picked up, fetched, or sealed by its own holder
-    if (before.bytes[h] === undefined && !then.handed.includes(h) && !then.sealed.some((c) => c.dev === x && c.hash === h)) say(`wrote the envelope ${nameOf(w, h)} to its disk, which it was not handed`)
+    // an envelope comes onto a disk by being handed to the device: picked up, fetched, or handed out by its own
+    // holder at a sealing. That its holder sealed it once is no ground by itself: after a write the disk refused,
+    // the device holds nothing of the step and has to be handed the envelope again (by the next `send`)
+    if (before.bytes[h] === undefined && !then.handed.includes(h)) say(`wrote the envelope ${nameOf(w, h)} to its disk, which it was not handed`)
   }
   if (new Set(after.log.map((e) => e.id)).size !== after.log.length) say('holds two entries under one id')
   for (const h of Object.keys(before.bytes)) if (after.bytes[h] === undefined) say(`removed the envelope ${nameOf(w, h)} from its disk`)
