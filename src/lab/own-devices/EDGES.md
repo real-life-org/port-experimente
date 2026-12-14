@@ -25,7 +25,10 @@ a write that is refused ends the step, and what the step did until then is
 all that happened.
 
 The run reads a device's disk from its own copy, taken at the disk at
-every write, and never through the device.
+every write, and never through the device. Where a disk refuses a write,
+the run takes back what it noted the device was handed in that step: the
+device holds none of it, and writes down later only what it is handed
+again.
 
 ## A refused write
 
@@ -36,8 +39,8 @@ write, where the write is refused:
 |---|---|---|
 | `write` | nothing | the text is not kept; the step ends with the error, and the person has to be told |
 | `send` | the holder sealed the message under the act | nothing left the device in that step, the job waits; the next `send` has the same document under the same act and gives it. On the phone the holder's own repetition can go out at a `resume` in between: the envelope then leaves twice, the friend takes it once, and one line shows |
-| `pick` | the carrier handed copies over | nothing is released (a release asks the disk); the copies lie at the address |
-| `process` | the holder took or refused the envelope, or the device kept it from the holder | nothing is written down of that and no acknowledgement left; the next `process` gives the holder the same envelope (`duplicate-known` where it took it), and the acknowledgement leaves then |
+| `pick` | the carrier handed copies over | nothing is released (a release asks the disk); the copies lie at the address. The device did not pick them up: where it gets an envelope from its sister afterwards, the acknowledgement is not its to give |
+| `process` | the holder took or refused the envelope, or the device kept it from the holder | nothing is written down of that and nothing left; the next `process` does the same again. Where the holder took the envelope it answers `duplicate-known` then, and an acknowledgement the device owes leaves then |
 | `take` | nothing | the holder's inbox is as it was |
 | `record` | nothing | the message stays "sent" |
 | `read` | the human looked | the lines stay unread |
@@ -65,7 +68,7 @@ was made (`stale-issuance`), gives a message of its own up when no
 acknowledgement came, and hands out no acknowledgement it owed from
 before. The carrier stands for a mediator that keeps seven days.
 
-Five runs, each to rest:
+Six runs, each to rest:
 
 | Run | At rest |
 |---|---|
@@ -73,6 +76,7 @@ Five runs, each to rest:
 | The laptop's acknowledgement was lost with its process; then the time passes | the laptop's holder hands no acknowledgement out any more. The friend's holder shows the message as failed. Both devices show it, read. Nobody holds it as delivered |
 | A message lies at the person's address and no device comes | it is gone. No device holds or shows it, no holder was given it, the friend's holder shows it as failed |
 | The same, and the friend offers the envelope again | both devices pick it up and hold it, both holders refuse it, no device shows it |
+| The laptop picked a message up and deposited it; the phone's holder took it in time, and the phone held its acknowledgement back; the laptop's holder is given it after the time passed | the laptop's holder refuses it; both devices show it, from the phone's entry; the friend's holder shows it as failed |
 | The laptop picked a message up and gave it to no holder before the time passed | both disks hold the envelope, both holders refuse it, no device shows it, the friend's holder shows it as failed |
 
 What is asked at rest, by device and by envelope:
@@ -83,9 +87,10 @@ What is asked at rest, by device and by envelope:
   it was given after the run moved the clock and refused as too old.
 - C-6 does not ask the friend to hold as delivered what its holder gave
   up after the run moved the clock, where an acknowledgement for it left a
-  device, or where no holder of the person took it. A device whose holder
-  took the message and that let no acknowledgement out is not excused (a
-  test runs one).
+  device, or where the holder of no device that may acknowledge it took
+  it (for a message: a device that picked it up). A device that may
+  acknowledge, whose holder took the message, and that let no
+  acknowledgement out is not excused (a test runs one).
 - T-3 asks that a message is in no conversation where no holder took it
   and the holder of each device was given it after the run moved the clock
   and refused it as too old; any other message of the friend's shows once
@@ -94,18 +99,21 @@ What is asked at rest, by device and by envelope:
   not offered again, is nobody's: no device holds or shows it, no holder
   was given it, and the friend does not hold it as delivered. Breaks C-10:
   a device that kept in memory an envelope its disk refused and writes it
-  down after the carrier let the envelope go.
+  down after the carrier let the envelope go. (Such a write is objected
+  to when it happens, T-6, whether or not the envelope is offered again:
+  the device was not handed what it writes.)
 
 What a holder held as delivered, and what lay in the friend's inbox, is
-noted by the run after every step and counts once the run moved the
-clock: a holder forgets a document after its lifetime, and the run's
-statements about a delivery do not. In a run that did not move the clock
-the holders are asked as they stand (a test takes the message out of the
-friend's inbox after the exchange, and S-4 says so).
+noted by the run after every step, and counts once the run moved the
+clock on after it was noted: a holder forgets a document after its
+lifetime, and the run's statements about a delivery do not. Otherwise the
+holders are asked as they stand (two tests take the message out of the
+friend's inbox after the exchange, without a jump and with one before the
+message was written, and S-4 says so).
 
 ## How it was checked
 
-`tests/own-devices-edges.test.ts`, 17 tests:
+`tests/own-devices-edges.test.ts`, 21 tests:
 
 - the whole exchange of [CONVERSATION.md](CONVERSATION.md), 23 steps, once
   for each of its 21 device steps with that step's write refused: the disk
@@ -117,12 +125,16 @@ friend's inbox after the exchange, and S-4 says so).
   refused write in `send` and in `process`, with what left the device;
   `post` with a word owed, and `drop` with a word newly owed; on the
   phone, a `send` refused and the holder's repetition going out before the
-  next; a `fetch` refused and the envelope picked up afterwards;
+  next; a `fetch` refused and the envelope picked up afterwards; a `pick`
+  refused and the envelope got from the sister afterwards, with a phone
+  that acknowledges it all the same (C-4 objects);
 - the same exchange with a device that goes on from memory, once for each
   of the eleven steps: where the run objects first, and that it objects to
   nothing at the four `process` steps; and the run that breaks C-10;
-- the five runs with 181 days; a device that lets no acknowledgement out
-  (C-6 objects after the time passed); and S-4 in a run without a jump.
+- the six runs with 181 days; a device that lets no acknowledgement out
+  (C-6 objects after the time passed); the device that goes on from
+  memory, with the envelope offered again before and after it writes;
+  and S-4 without a jump and with a jump before the message.
 
 The five test files of the three pages run unchanged over the changed
 run.
@@ -143,6 +155,9 @@ run.
   After the time passed C-6 is content when one acknowledgement for the
   message left a device; whether the device handed it out again each time
   it was due is not asked.
+- **A device that is slow.** A device that picked a message up and gives
+  it to its holder only after the time passed owes nothing here; that it
+  could have given it in time is not asked.
 - **When a holder refused.** The run notes that a refusal came after the
   clock was moved, not how old the envelope was at that moment.
 - **The friend after the time.** Its holder shows a message as failed
@@ -168,7 +183,8 @@ what the devices hand each other.
 2. The sister fetches again and again, and says what she holds in a word
    of fixed size (how far her entries of the other reach, and how far
    their envelopes). A word lost, an item lost, a postbox emptied by time:
-   the next round makes up for it (CUSTODY.md, "Sizes"; this page).
+   further rounds make up for it, once her word comes back (CUSTODY.md,
+   "Sizes"; this page).
 3. A message the person writes is on the disk before the holder is
    asked, and is sealed under one act however often the step is taken;
    the other device shows it from the writer's entry and never sends it
@@ -196,9 +212,9 @@ then acknowledge it; the friend takes the second as known.
 
 **What the library has to bring, found here:**
 
-- A message the person wrote exists in the writer's holder alone. The
-  other device's holder does not know a message written after the store
-  was copied, and refuses the friend's acknowledgement for it
+- A message the person wrote after the store was copied exists in the
+  writer's holder alone. The other device's holder does not know it and
+  refuses the friend's acknowledgement for it
   ([WRITTEN.md](WRITTEN.md)). The bench carries the
   line in an entry of its own; in the library the second holder has to
   learn of the act.
