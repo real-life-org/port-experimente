@@ -295,17 +295,30 @@ export class Station {
 
   /** The human reads the conversation on this device. `shown`: the message ids of the lines that stood on the
    *  screen (the caller's one look at `talks()`; the device does not look again). Entries `read` name those of
-   *  them that are lines of the friend's and unread by the disk, at most `READ_MAX` in an entry, as many entries
-   *  as that takes, in one write. Nothing is written where none is unread. */
+   *  them that are lines of the friend's and unread by the disk, at most `READ_MAX` in an entry and no more than
+   *  fit into an item, as many entries as that takes, in one write. Nothing is written where none is unread. */
   read (shown: string[]): void {
     const d = this.disk.read()
     const seen = new Set(d.log.flatMap((e) => e.read?.mids ?? []))
     const unread = [...new Set(shown)].filter((mid) => !seen.has(mid) && d.log.some((e) => e.got?.mid === mid))
     if (!unread.length) return
-    for (let i = 0; i < unread.length; i += READ_MAX) {
+    // An entry names at most `READ_MAX` lines, and no more than fit: as an item it has to travel (a message id is
+    // bounded in characters, and a character may be several bytes). An entry is closed when the next id would
+    // make it too many or too large.
+    let mids: string[] = []
+    const close = (): void => {
+      if (!mids.length) return
       const n = d.log.filter((e) => e.writer === this.name).length + 1
-      d.log.push({ id: `${this.name}.${n}`, writer: this.name, n, hash: '', read: { mids: unread.slice(i, i + READ_MAX) } })
+      d.log.push({ id: `${this.name}.${n}`, writer: this.name, n, hash: '', read: { mids } })
+      mids = []
     }
+    for (const mid of unread) {
+      const n = d.log.filter((e) => e.writer === this.name).length + 1
+      const withIt: Item = { id: `${this.name}.${n}`, kind: 'entry', body: { id: `${this.name}.${n}`, writer: this.name, n, hash: '', read: { mids: [...mids, mid] } } }
+      if (mids.length === READ_MAX || !Carrier.fits(withIt)) close()
+      mids.push(mid)
+    }
+    close()
     this.disk.write(d)
   }
 

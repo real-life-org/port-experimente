@@ -231,14 +231,19 @@ function watchCarrier (w: World, c: Crossing): void {
     const it = c.item as Item
     if (it?.kind === 'have' && reads(it, SISTER[x])) {
       const d = w[x].disk.read()
-      for (let n = 1; n <= it.body.n; n++) if (!w.fetched[x].entries.has(`${SISTER[x]}.${n}`)) { w.atCrossing.push(`C-8: ${x} says it holds the sister's entries up to ${it.body.n} and was never handed ${SISTER[x]}.${n}`); break }
+      // (the first place the run did not see fetched, found among what it did see: at most one step past them)
+      let seen = 0
+      while (w.fetched[x].entries.has(`${SISTER[x]}.${seen + 1}`)) seen++
+      if (it.body.n > seen) w.atCrossing.push(`C-8: ${x} says it holds the sister's entries up to ${it.body.n} and was never handed ${SISTER[x]}.${seen + 1}`)
       // and of her entries up to `env`, every one that brings an envelope has it on the disk. Which entries those
       // are is the run's own record of what the device fetched (the version on its disk where it kept one, else
       // the first it was handed): an entry that is not on the disk any more is still owed its envelope
-      for (let k = 1; k <= it.body.env; k++) {
-        const id = `${SISTER[x]}.${k}`, versions = w.fetched[x].entries.get(id) ?? []
+      // (only the entries the run saw fetched are gone through, never the numbers up to what the word says: a
+      // word may say any number)
+      for (const [id, versions] of w.fetched[x].entries) {
+        if (versions[0].n > it.body.env) continue
         const e = versions.find((v) => d.log.some((y) => same(y, v))) ?? versions[0]
-        if (e !== undefined && e.got === undefined && e.delivered === undefined && e.read === undefined && (!isEnvelope(d.bytes[e.hash]) || hashOf(d.bytes[e.hash]!) !== e.hash)) w.atCrossing.push(`C-8: ${x} says it holds the envelopes of the sister's entries up to ${it.body.env} and does not hold the one of ${id}`)
+        if (e.got === undefined && e.delivered === undefined && e.read === undefined && (!isEnvelope(d.bytes[e.hash]) || hashOf(d.bytes[e.hash]!) !== e.hash)) w.atCrossing.push(`C-8: ${x} says it holds the envelopes of the sister's entries up to ${it.body.env} and does not hold the one of ${id}`)
       }
     }
   }

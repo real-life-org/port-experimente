@@ -182,9 +182,14 @@ stand-in. What a device deposits:
   message id, an envelope's hash) is at most 64 characters, a text at most
   4096 code points, the lines an entry `read` names at most 500, a place
   at most the largest whole number a device counts to. A device and the
-  run read no entry beyond that. Built by hand at those bounds, the largest
-  entry of each kind is, as an item: `read` 33 639 bytes, `sent` 25 098,
-  `got` 25 024, `delivered` 202, `picked` 185.
+  run read no entry beyond that. Built by hand at those bounds with names
+  of plain characters, the largest entry of each kind is, as an item:
+  `read` 33 639 bytes, `sent` 25 098, `got` 25 024, `delivered` 202,
+  `picked` 185. A character may be several bytes: with names of the
+  heaviest characters an entry with one text still fits, and an entry
+  `read` of 500 lines does not (93 594 bytes with ids of 64 characters of
+  three bytes). So a device closes an entry `read` when the next id would
+  make it too large, as it does at 500, and writes another.
 - **The word of what it holds of the sister's**: two numbers. 52 bytes
   when both are 0, 56 at 300, 58 at 1000, 82 at the largest number there
   is: it grows with their digits and with nothing else. It was a list of
@@ -203,8 +208,10 @@ was lost for good wherever the device dropped before it fetched.
 the postbox and at the person's address; the word's size while 300
 envelopes cross; the largest entry of each kind, and one field longer;
 the longest text the whole way; a word lost once; a device that says it
-holds an envelope it does not, with its entry and without; a device that
-deposits what is too large.)
+holds an envelope it does not, with its entry and without; a word that
+says the largest number there is; an entry `read` cut by its size; the
+bound on the first way, at both sizes; a device that deposits what is too
+large.)
 
 ## How it was checked
 

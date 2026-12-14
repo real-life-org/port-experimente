@@ -73,6 +73,11 @@ describe('sizes: what a device deposits', () => {
     const sizes = Object.fromEntries(Object.entries(largest).map(([kind, body]) => [kind, sizeOf({ id: body.id, kind: 'entry', body })]))
     expect(sizes).toEqual({ picked: 185, delivered: 202, sent: 25_098, got: 25_024, read: 33_639 })
     expect(Math.max(...Object.values(sizes))).toBeLessThan(Carrier.ITEM)
+    // with names of characters that are written as six bytes each, the worst there is, the kinds with one text
+    // still fit; an entry `read` at its bounds does not, and is cut by its size where it is written (below)
+    const worst = '\u0001'.repeat(NAME_MAX)
+    const heavy = { ...base, hash: worst, sent: { act: worst, contact: worst, text, at: 1_800_000_000_000, digest: worst, mid: worst } }
+    expect([entryOf(heavy) !== null, entryReads(heavy), sizeOf({ id: heavy.id, kind: 'entry', body: heavy }) < Carrier.ITEM]).toEqual([true, true, true])
     // one more than the bound, field by field
     const long = 'x'.repeat(NAME_MAX + 1)
     for (const [what, body] of [
@@ -164,6 +169,40 @@ describe('sizes: what a device deposits', () => {
     const h = hashOf(fits)
     expect(crossed).toEqual([[`L pick d1=${h}`], [`L look d1=${h}`, `L release d1=${h}`], ['L post>T L.1', `L post>T ${h}`], ['T fetch L.1', `T fetch ${h}`], ['T peek L.1', `T peek ${h}`, 'T drop L.1', `T drop ${h}`]])
     expect([Object.keys(w.L.disk.read().bytes), Object.keys(w.T.disk.read().bytes), sizeOf(w.T.disk.read().bytes[h])]).toEqual([[h], [h], 87_557])
+  }, 60_000)
+
+  test('a word that says any number does not hold the run up: the largest number there is, for entries and for envelopes, is judged at once', async () => {
+    class SaysTheLargestNumber extends Station {
+      protected holdsOfHers (): { n: number, env: number } { return { n: Number.MAX_SAFE_INTEGER, env: Number.MAX_SAFE_INTEGER } }
+    }
+    const w = await world(0xf3, { T: SaysTheLargestNumber })
+    for (const s of ['B.offer:m1', 'L.pick', 'L.release', 'L.post', 'lose:T:m1', 'T.fetch', 'T.drop']) await step(w, s)
+    const began = Date.now()
+    await step(w, 'T.post')
+    expect(await problems(w)).toEqual([
+      'C-8: T says it holds the sister\'s entries up to 9007199254740991 and was never handed L.2',
+      'C-8: T says it holds the envelopes of the sister\'s entries up to 9007199254740991 and does not hold the one of L.1',
+    ])
+    expect(Date.now() - began).toBeLessThan(5000)
+  }, 60_000)
+
+  test('the lines an entry `read` names are as many as fit: 500 ids of 64 characters that are three bytes each do not fit into one item, and the device writes as many entries as that takes; each travels, and the phone shows every line read', async () => {
+    const w = await world(0xf5)
+    const d = w.L.disk.read()
+    // (the lines are put on the laptop's disk as the phone's entries, for the size alone: ids of this bench's holder are 36 plain characters)
+    const mids = Array.from({ length: READ_MAX }, (_, i) => `${String(i).padStart(4, '0')}${'€'.repeat(NAME_MAX - 4)}`)
+    for (const [i, mid] of mids.entries()) d.log.push({ id: `T.${i + 1}`, writer: 'T', n: i + 1, hash: 'h', got: { mid, digest: `d${i}`, contact: w.contactOfB, text: 't', at: i } })
+    w.L.disk.write(d)
+    const one = sizeOf({ id: 'L.1', kind: 'entry', body: { id: 'L.1', writer: 'L', n: 1, hash: '', read: { mids } } })
+    expect([one, one > Carrier.ITEM]).toEqual([93_594, true])
+    w.L.read(mids)
+    const written = w.L.disk.read().log.filter((e) => e.read !== undefined)
+    const sizes = written.map((e) => sizeOf({ id: e.id, kind: 'entry', body: e }))
+    expect([written.map((e) => e.read!.mids.length), sizes.every((n) => n <= Carrier.ITEM), written.flatMap((e) => e.read!.mids).length, w.L.talks().filter((l) => l.unread).length]).toEqual([[349, 151], true, READ_MAX, 0])
+    expect(written.every((e) => entryOf(e) !== null && entryReads(e))).toBe(true)
+    // they go the way of every entry; nothing is gone, and nothing is too large
+    const crossed = [await step(w, 'L.post'), await step(w, 'T.fetch'), await step(w, 'T.drop')]
+    expect([crossed[0], (await problems(w)).filter((p) => p.startsWith('C-9')), w.T.disk.read().log.filter((e) => e.read !== undefined).length]).toEqual([['L post>T L.1', 'L post>T L.2'], [], 2])
   }, 60_000)
 
   test('a device that deposits what is too large is told at that step, and the item is gone', async () => {
