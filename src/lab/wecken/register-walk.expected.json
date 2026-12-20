@@ -1,0 +1,50 @@
+{
+  "single": {
+    "states": 4256,
+    "transitions": 10034,
+    "atRest": 34,
+    "problems": []
+  },
+  "answers": {
+    "states": 39139,
+    "transitions": 77939,
+    "atRest": 3929,
+    "problems": []
+  },
+  "restart": {
+    "states": 5035,
+    "transitions": 9665,
+    "atRest": 65,
+    "problems": []
+  },
+  "overtaken": {
+    "states": 39230,
+    "transitions": 78172,
+    "atRest": 2054,
+    "problems": []
+  },
+  "twoAccounts": {
+    "states": 22760,
+    "transitions": 47831,
+    "atRest": 225,
+    "problems": []
+  },
+  "twoIds": {
+    "states": 4189,
+    "transitions": 9618,
+    "atRest": 225,
+    "problems": []
+  },
+  "capacity": {
+    "states": 1711,
+    "transitions": 3800,
+    "atRest": 21,
+    "problems": []
+  },
+  "joined": {
+    "states": 71128,
+    "transitions": 164979,
+    "atRest": 79,
+    "problems": []
+  }
+}

@@ -1,0 +1,143 @@
+// Every schedule of a small setup of the rule in register.ts, not a sample. Breadth first, so the schedule recorded for
+// a state is a shortest one. Every transition is checked before equal states are merged, against what must never
+// happen; every state against the same world without the wake path (Z3); and from every state the work is run on twice:
+// with the installation's own steps alone (it must end), and with services that reliably succeed, then a sweep and a
+// login (the wanted state must then hold, or the token be full).
+import { events, start, step, type Event, type Order, type Setup, type State } from './register'
+
+// The oracle's own words, apart from the rule: what it judges it derives from the world (notifications, the token, the
+// accounts in use, the identities alive) and from what the services hold. From the rule it takes start, step, events.
+const M = 'M'
+const idOf = (setup: Setup, a: string): string => Object.keys(setup.ids).find((i) => setup.ids[i]?.includes(a)) as string
+/** D3, E1, L2 */
+const wants = (setup: Setup, s: State, i: string): boolean => !!s.alive[i] && s.allowed && (setup.ids[i] ?? []).some((a) => s.use[a])
+/** the events of the person, the OS and delivery; everything else is the wake path */
+const WORLD = ['forbid', 'allow', 'rotate', 'end', 'del', 'login', 'crash', 'post']
+
+export const keyOf = (s: State): string => JSON.stringify(s)
+/** What the person, the OS and delivery hold, without the wake path. */
+export const strip = (s: State): State => ({ ...s, gw: [], med: {}, net: [], back: [], svc: {}, mine: {}, old: {}, conf: {}, loose: [], ready: [], fly: {}, park: {}, redo: [] })
+const fresh = (prev: State, next: State): Order[] => next.net.filter((x) => !prev.net.some((y) => y.o === x.o))
+
+/** What must never happen, at the step from `prev` to `next` by `e`. */
+export function never (setup: Setup, prev: State, next: State, e: Event): string[] {
+  const out: string[] = [], handle = (h: string) => next.gw.find((x) => x.h === h)
+  for (const h of next.gw) if (h.ctl === 'C' && h.allow && h.allow !== M) out.push('our handle lets another mediator ring (N5)')
+  for (const [a, h] of Object.entries(next.med)) { const r = h ? handle(h) : undefined; if (r?.ctl === 'C' && r.for !== idOf(setup, a)) out.push('an account holds the handle of another identity (D5)') }
+  if (prev.chan && !next.chan && Object.values(next.alive).some(Boolean)) out.push('the channel is given up while another identity uses it (L1)')
+  if ('del' in e) {
+    if (next.alive[e.del]) out.push('deleting waits (N8)')
+    if (!e.net) return out
+    // Z4b: with network every possible deregistration goes out at the deletion, before the keys are gone
+    const sent = fresh(prev, next), clears = (t: string): boolean => sent.some((x) => x.t === t && x.v === '')
+    const due = [...(setup.ids[e.del] ?? []).map((a) => `m:${a}`), ...prev.gw.filter((h) => h.ctl === 'C' && h.for === e.del && !h.gone && h.allow).map((h) => `g:${h.h}`)]
+    if (due.some((t) => !clears(t))) out.push('a deletion with network leaves a possible deregistration unsent (Z4b)')
+    return out
+  }
+  // E5: an order goes out only for what the world wants at the moment it is sent
+  for (const x of fresh(prev, next)) {
+    const k = x.t[0], y = x.t.slice(2), h = handle(k === 'g' ? y : x.v)
+    const ok = k === 'r' ? wants(setup, prev, y)
+      : k === 'm' ? (x.v ? wants(setup, prev, idOf(setup, y)) && !!prev.use[y] && h?.for === idOf(setup, y) && h.tok === prev.tok : !(wants(setup, prev, idOf(setup, y)) && prev.use[y]))
+        : x.v ? !!h?.for && wants(setup, prev, h.for) && h.tok === prev.tok : true
+    if (!ok) out.push('an order is sent that the wanted state does not ask for (E5)')
+  }
+  return out
+}
+
+/** Whether the services hold the wanted state: per identity that wants waking exactly one live handle on the token,
+ *  allowed for our mediator, set at each account in use and at none other, every other handle of it empty; per
+ *  identity that does not, nothing set and nothing allowed. Unless the token is full. */
+export function held (setup: Setup, s: State): string[] {
+  const out: string[] = [], full = s.gw.filter((h) => !h.gone && h.tok === s.tok).length >= (setup.cap ?? 4)
+  for (const i of Object.keys(setup.ids)) {
+    if (!s.alive[i]) continue
+    const ours = s.gw.filter((h) => h.ctl === 'C' && h.for === i && !h.gone), live = ours.filter((h) => h.allow === M && h.tok === s.tok)
+    if (!wants(setup, s, i)) {
+      if (setup.ids[i]?.some((a) => s.med[a])) out.push('wake stays set at the mediator though it is not wanted (D3, L2)')
+      if (ours.some((h) => h.allow)) out.push('a handle stays allowed though waking is not wanted (D3)')
+      continue
+    }
+    if (!live.length && full && !ours.some((h) => h.tok === s.tok)) continue
+    if (live.length !== 1) out.push(`an identity has ${live.length} handles that can wake it (E1)`)
+    if (setup.ids[i]?.some((a) => s.use[a] && s.med[a] !== live[0]?.h)) out.push('an account in use does not hold its identity\'s handle (E1)')
+    if (setup.ids[i]?.some((a) => !s.use[a] && s.med[a])) out.push('an account no longer used still holds a handle (L2)')
+    if (ours.some((h) => h !== live[0] && h.allow)) out.push('a superseded handle stays allowed')
+  }
+  return out
+}
+
+/** Z3: every event of the world can happen exactly when it can without the wake path and leaves the same world; every
+ *  other event leaves the world as it is. */
+export function same (setup: Setup, s: State): string[] {
+  const plain: Setup = { ...setup, wake: false }, bare = strip(s), out: string[] = []
+  for (const e of events(setup, s)) {
+    const w = step(setup, s, e), k = Object.keys(e)[0] as string
+    if (!WORLD.includes(k)) { if (w && keyOf(strip(w)) !== keyOf(bare)) out.push(`the wake path changes the world: ${k}`); continue }
+    const p = step(plain, bare, e)
+    if ((w === null) !== (p === null)) out.push(`${w ? 'the wake path lets the world do more' : 'the wake path holds the world back'}: ${k}`)
+    else if (w && p && keyOf(strip(w)) !== keyOf(p)) out.push(`the world differs with the wake path after ${k}`)
+  }
+  return out
+}
+
+/** The installation's own steps alone, no answers (an answer still waiting is lost): send what is prepared, time out
+ *  what is under way. Null if it does not end. */
+export function own (setup: Setup, s: State): State | null {
+  let cur = s
+  setup = { ...setup, limit: { ...setup.limit, timeouts: 99, losses: 99 } }
+  for (let n = 0; cur.ready.length || Object.keys(cur.fly).length; n++) {
+    const x = cur.ready[0], f = Object.values(cur.fly)[0] as Order
+    const next = step(setup, cur, x ? { send: x.o } : cur.back.some((a) => a.o === f.o) ? { lose: f.o } : { timeout: f.t })
+    if (!next || n > 60) return null
+    cur = next
+  }
+  return cur
+}
+/** Services that reliably succeed, in order: everything prepared is sent, lands and is answered; what is still under
+ *  way (lost before) times out. Null if it does not end. */
+export function reliable (setup: Setup, s: State): State | null {
+  let cur = s
+  for (let n = 0; ; n++) {
+    const e: Event | null = cur.ready[0] ? { send: cur.ready[0].o } : cur.net[0] ? { land: cur.net[0].o } : cur.back[0] ? { reply: cur.back[0].o }
+      : Object.keys(cur.fly)[0] ? { timeout: Object.keys(cur.fly)[0] as string } : null
+    if (!e) return cur
+    const next = step(setup, cur, e)
+    if (!next || n > 200) return null
+    cur = next
+  }
+}
+/** From `s`: the own work ends; with reliable services, a sweep and a login, the wanted state holds. */
+export function lively (setup: Setup, s: State): string[] {
+  if (!own(setup, s)) return ['the own work does not end']
+  const open: Setup = { ...setup, limit: { ...setup.limit, logins: 99, sweeps: 99, timeouts: 99 } }, a = reliable(open, s)
+  if (!a) return ['the work does not end with services that succeed']
+  const b = reliable(open, step(open, step(open, a, { sweep: true }) ?? a, { login: true }) as State)
+  return b ? held(setup, b) : ['the work does not end with services that succeed']
+}
+
+export type Outcome = { states: number, transitions: number, atRest: number, problems: string[] }
+/** Walk every reachable state. `found`, if given, is called for each state where the installation's own work is at rest
+ *  (nothing prepared, nothing under way), with a shortest schedule to it. */
+export function walk (setup: Setup, found?: (schedule: Event[], s: State) => void): Outcome {
+  const first = start(setup), seen = new Map<string, { from: string | null, by: Event | null }>([[keyOf(first), { from: null, by: null }]])
+  const todo: State[] = [first], problems = new Set<string>()
+  let transitions = 0, atRest = 0
+  const scheduleOf = (k: string): Event[] => { const out: Event[] = []; for (let c = seen.get(k); c?.by; c = seen.get(c.from as string)) out.unshift(c.by); return out }
+  for (let i = 0; i < todo.length; i++) {
+    const s = todo[i] as State, k = keyOf(s)
+    for (const e of events(setup, s)) {
+      const n = step(setup, s, e)
+      if (!n) continue
+      transitions++
+      for (const p of never(setup, s, n, e)) problems.add(p)
+      const nk = keyOf(n)
+      if (!seen.has(nk)) { seen.set(nk, { from: k, by: e }); todo.push(n) }
+    }
+    if (setup.wake !== false) { for (const p of same(setup, s)) problems.add(p); for (const p of lively(setup, s)) problems.add(p) }
+    if (s.ready.length || Object.keys(s.fly).length) continue
+    atRest++
+    found?.(scheduleOf(k), s)
+  }
+  return { states: seen.size, transitions, atRest, problems: [...problems].sort() }
+}

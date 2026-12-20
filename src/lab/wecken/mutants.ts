@@ -2,6 +2,8 @@
 // fail at least one exported trace (tests/wecken-traces.test.ts); traces.ts exports, for a mutant no named trace
 // catches, the shortest schedule on which it differs from the rule. The first six are the brief's; the others come from
 // the reviews (#229, Astra 24 to 26).
+import type { MutationB } from './register'
+import type { NameB } from './register-setups'
 import type { Mutation } from './rule'
 import type { Name } from './setups'
 
@@ -52,3 +54,29 @@ export const WALK_BLIND: Partial<Record<Mutation, string>> = {
 }
 /** Mutants no trace can catch, with the reason; the walk catches each. */
 export const TRACE_BLIND: Partial<Record<Mutation, string>> = {}
+
+// Flow B1 (register.ts): the start mutants of Astra 28 that registering and changing can show. `guestSet` (a guest
+// login sets our handle at a foreign mediator) and `restoreDeviceState` (a restored identity takes over the old
+// device's controller, channel and handle) need guest accounts and devices: flow B2.
+export const MUTANTS_B: Record<MutationB, { setup: NameB, fault: string, walk?: string }> = {
+  neverRegister: { setup: 'single', fault: 'never sets up waking', walk: 'an identity has 0 handles that can wake it (E1)' },
+  firstAccountOnly: { setup: 'twoAccounts', fault: 'gives the handle to the first account of an identity only', walk: 'an account in use does not hold its identity\'s handle (E1)' },
+  sharedHandle: { setup: 'twoIds', fault: 'lets two identities share one handle', walk: 'an account holds the handle of another identity (D5)' },
+  deleteChannel: { setup: 'twoIds', fault: 'gives up the channel when an identity is deleted, though the other still uses it', walk: 'the channel is given up while another identity uses it (L1)' },
+  clearSharedHandle: { setup: 'twoAccounts', fault: 'empties the handle when one relationship ends, for all other accounts too', walk: 'an identity has 0 handles that can wake it (E1)' },
+  foreignTrigger: { setup: 'single', fault: 'allows a foreign mediator as well when provisioning', walk: 'our handle lets another mediator ring (N5)' },
+  capableMeansHeld: { setup: 'answers', fault: 'takes `wakeCapable: true` as the gateway holding the handle', walk: 'an identity has 0 handles that can wake it (E1)' },
+  anyFailureMeansLost: { setup: 'answers', fault: 'registers anew after a rate limit, as if the handle were lost', walk: 'a superseded handle stays allowed' },
+  staleSet: { setup: 'twoAccounts', fault: 'sends a set prepared before the channel changed', walk: 'an order is sent that the wanted state does not ask for (E5)' },
+  staleAnswer: { setup: 'overtaken', fault: 'takes a late answer as confirming the newer order', walk: 'wake stays set at the mediator though it is not wanted (D3, L2)' },
+  lateProvision: { setup: 'twoAccounts', fault: 'sends a provision prepared before its handle was retired', walk: 'an order is sent that the wanted state does not ask for (E5)' },
+  forgetAfterCrash: { setup: 'joined', fault: 'forgets in a restart that the second account is still to be changed', walk: 'an account in use does not hold its identity\'s handle (E1)' },
+  rotationLeaks: { setup: 'twoAccounts', fault: 'leaves the old handle allowed after the channel changed', walk: 'a superseded handle stays allowed' },
+  clearFirstOnly: { setup: 'twoAccounts', fault: 'takes the deregistration as done once the first account is cleared', walk: 'wake stays set at the mediator though it is not wanted (D3, L2)' },
+  waitForDelete: { setup: 'twoIds', fault: 'lets the deletion wait for an answer of a service', walk: 'the wake path holds the world back: del' },
+  eraseBeforeSend: { setup: 'twoIds', fault: 'erases the keys before the possible deregistrations are sent', walk: 'a deletion with network leaves a possible deregistration unsent (Z4b)' },
+  registerForever: { setup: 'capacity', fault: 'registers again and again while the token is full', walk: 'the work does not end with services that succeed' },
+  waitForRegistration: { setup: 'single', fault: 'holds delivery back until waking is set up', walk: 'the wake path holds the world back: post' },
+}
+/** B1 mutants the walk cannot see, with the reason; a trace catches each. */
+export const WALK_BLIND_B: Partial<Record<MutationB, string>> = {}

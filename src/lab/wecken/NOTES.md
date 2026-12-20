@@ -95,3 +95,46 @@ oracle checks what must happen. `requests`: at rest, how many states hold
 
 - Decisions (a) and (c) are decided as D10 and D11 (Anton, 20 December 2026): `WAKING.md`, "Decided".
 - Z4c (the gateway's removal deadline) is B's, an open promise.
+
+# Waking, flow B1: notes
+
+The rule and what pins it: `REGISTERING.md`. Here: what the walk counts and
+what building it found.
+
+## Counts
+
+| Setup | What | States | Transitions | At rest |
+|---|---|---|---|---|
+| `single` | one account: switch-on, two toggles, a sweep, a delivery step | 4 256 | 10 034 | 34 |
+| `answers` | one account: a loss, a doubled answer, a rate limit, a time-out, a login | 39 139 | 77 939 | 3 929 |
+| `restart` | one account: a restart, a sweep | 5 035 | 9 665 | 65 |
+| `overtaken` | one account: a toggle, two time-outs, a login; overtaking | 39 230 | 78 172 | 2 054 |
+| `twoAccounts` | two accounts of one identity: a change of channel, an end of use, a toggle | 22 760 | 47 831 | 225 |
+| `twoIds` | two identities: a deletion, a loss | 4 189 | 9 618 | 225 |
+| `capacity` | two identities, three foreign handles: emptying, sweep, login | 1 711 | 3 800 | 21 |
+| `joined` | two accounts: a change of channel, a restart, a loss | 71 128 | 164 979 | 79 |
+| all | | 187 448 | 402 038 | 6 632 |
+
+No problem in any setup. 25 traces are exported (`traces-b1/`).
+
+`register-walk.expected.json` pins them (`tests/wecken-b1.test.ts`). At
+rest: nothing prepared and nothing under way at the installation.
+
+## What the walk found while building
+
+- **The state space grows with what is under way, not with time.** A first
+  build let orders overtake each other everywhere, time out without bound
+  and sent prepared orders in any order; one account with one toggle and one
+  login passed 400 000 states. The installation now sends what it prepared
+  in order, time-outs are bounded per setup, an id comes back once nothing
+  can name it, and the setups where overtaking is not the case under study
+  let orders land in the order sent (`fifo`). Overtaking is walked in
+  `overtaken`, where it is the point.
+- **Nothing in the rule clears an account whose set has not been
+  confirmed.** When a set times out and notifications are then forbidden,
+  the installation knows of nothing set and sends no clearing; the set lands
+  later (`set-under-way-when-forbidden`). The late answer or the next login
+  repairs it. This is the same limit as N4 and is shown, not closed.
+- **Answers come back in order in every setup.** Overtaking answers add
+  nothing the overtaking orders do not show: an order that lands late is
+  answered late.

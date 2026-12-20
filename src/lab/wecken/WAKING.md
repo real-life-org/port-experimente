@@ -1,7 +1,8 @@
 # Waking, flow A: asking for a wake
 
 Flow A of three (A asking, B registering and deleting, C receiving and
-showing). A small model, not the library and not a norm: `rule.ts` is the
+showing). Flow B1, registering and changing, is on its own page:
+`REGISTERING.md`. A small model, not the library and not a norm: `rule.ts` is the
 rule, `enumerate.ts` walks every schedule of the setups in `setups.ts`,
 `traces.ts` writes the traces under `traces/`. The model is the oracle.
 It rests on the decisions in `rltp/design/push-wecken/modell-wecken-2026-12-19.md`
@@ -254,6 +255,12 @@ step it happens; in the answer traces the receipt comes after the request.
   frame resent after a restart before the mark asks: that is the first
   request, late, not a repetition (`restart-before-the-mark`). A right
   already spent stays spent (S2).
+- **N4, its reach** (Anton, 20 December 2026): after a confirmed remote
+  deregistration our service no longer wakes for this identity, unless an
+  order sent before it, or a service state rolled back, brings the entry
+  back; such a wake has no effect on the device (N7). Flow B1 shows the
+  first half (`REGISTERING.md`, trace `deregistration-overtaken`); the
+  rolled-back gateway is B2's.
 
 ## What the model leaves out
 

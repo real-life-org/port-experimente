@@ -1,0 +1,26 @@
+// The setups of flow B1 (Astra 28, section 6), each walked whole within the bounds it names. All accounts live at our
+// mediator; the token holds four live handles (the gateway's default). The single account is walked in four setups,
+// each with its own disturbances, so that each stays small enough to walk whole. `fifo`: orders land in the order
+// sent; where it is not set, orders overtake each other freely. Answers always come back in the order given.
+import type { Setup } from './register'
+
+export const SETUPS_B = {
+  // first switch-on; notifications forbidden and allowed again; a sweep; delivery alongside (Z3)
+  single: { ids: { i1: ['a1'] }, limit: { toggles: 2, sweeps: 1, posts: 1 } },
+  // lost, doubled and rate-limited answers; a time-out; a login that asserts again
+  answers: { ids: { i1: ['a1'] }, limit: { losses: 1, dups: 1, busy: 1, timeouts: 1, logins: 1 } },
+  // a restart at any point; a sweep
+  restart: { ids: { i1: ['a1'] }, limit: { crashes: 1, sweeps: 1 } },
+  // two orders time out and are overtaken by a deregistration (the limit of N4 and E5)
+  overtaken: { ids: { i1: ['a1'] }, limit: { toggles: 1, timeouts: 2, logins: 1 } },
+  // one handle shared by two accounts of one identity; one relationship ends; the channel changes; notifications forbidden
+  twoAccounts: { ids: { i1: ['a1', 'a2'] }, fifo: true, limit: { rotations: 1, ends: 1, toggles: 1 } },
+  // two identities on one channel, one handle each; one is deleted, with or without network, while the other works
+  twoIds: { ids: { i1: ['a1'], i2: ['a2'] }, fifo: true, limit: { deletes: 1, losses: 1 } },
+  // three places of the token taken by a foreign controller: the fourth registration gets one, the fifth is refused;
+  // the foreign controller empties a handle, the gateway sweeps, and the next login registers
+  capacity: { ids: { i1: ['a1'], i2: ['a2'] }, foreign: 3, fifo: true, limit: { foreign: 1, sweeps: 1, logins: 1 } },
+  // the joining variant: two accounts, the channel changes, a restart, a lost order or answer
+  joined: { ids: { i1: ['a1', 'a2'] }, fifo: true, limit: { rotations: 1, crashes: 1, losses: 1 } },
+} satisfies Record<string, Setup>
+export type NameB = keyof typeof SETUPS_B

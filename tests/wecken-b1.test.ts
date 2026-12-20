@@ -1,0 +1,63 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { expect, test } from 'vitest'
+import { MUTANTS_B, WALK_BLIND_B } from '../src/lab/wecken/mutants'
+import type { Event, MutationB } from '../src/lab/wecken/register'
+import { SETUPS_B, type NameB } from '../src/lab/wecken/register-setups'
+import { build, fails, replay, restOf, type Trace } from '../src/lab/wecken/register-traces'
+import { walk } from '../src/lab/wecken/register-walk'
+
+// Flow B1, registering and changing (src/lab/wecken/register.ts): a check of a model, not of the library. What must
+// never happen is checked at every transition, Z3 and the work to its end in every state. Counts and traces are pinned.
+const expected = JSON.parse(readFileSync(new URL('../src/lab/wecken/register-walk.expected.json', import.meta.url), 'utf8')) as Record<string, unknown>
+const dir = new URL('../src/lab/wecken/traces-b1/', import.meta.url)
+const files = readdirSync(dir).filter((f) => f.endsWith('.json')).sort()
+const traces = files.map((f) => JSON.parse(readFileSync(new URL(f, dir), 'utf8')) as Trace)
+
+test.each(Object.keys(SETUPS_B) as NameB[])('setup %s: every schedule keeps flow B1', (name) => {
+  const o = walk(SETUPS_B[name])
+  expect(o.problems).toEqual([])
+  expect(o).toEqual(expected[name])
+}, 600_000)
+
+// Every faulty player, walked in its setup: the walk finds it with the words it says there, or it is named in
+// WALK_BLIND_B with the reason.
+test.each(Object.keys(MUTANTS_B) as MutationB[])('mutation %s: the walk finds it, or says why it cannot', (m) => {
+  const { setup, walk: words } = MUTANTS_B[m], problems = walk({ ...SETUPS_B[setup], mutate: m }).problems
+  if (m in WALK_BLIND_B) { expect(words).toBeUndefined(); expect(problems).toEqual([]) } else expect(problems).toContain(words)
+}, 600_000)
+
+test.each(traces.map((t) => [t.name, t] as const))('trace %s replays to what it expects, at rest', (_name, t) => {
+  const run = replay(t.setup, t.steps as Event[])
+  expect(run.trail[0]?.ready).toEqual(t.begin)
+  expect(run.steps).toEqual(t.steps)
+  expect(restOf(run.state)).toEqual(t.rest)
+  expect(run.state.ready).toEqual([])
+  expect(run.state.fly).toEqual({})
+})
+
+test('the trace files are what the walk gives today', () => {
+  const fresh = (JSON.parse(JSON.stringify(build())) as Trace[]).sort((x, y) => x.name.localeCompare(y.name))
+  expect([...traces].sort((x, y) => x.name.localeCompare(y.name))).toEqual(fresh)
+}, 600_000)
+
+test('the page names every trace, and only traces that exist', () => {
+  const page = readFileSync(new URL('../src/lab/wecken/REGISTERING.md', import.meta.url), 'utf8')
+  const named = [...new Set([...page.matchAll(/traces-b1\/([A-Za-z0-9-]+\.json)/g)].map((m) => m[1] as string))].sort()
+  expect(named).toEqual(files)
+})
+
+// N4 (Anton, 20 December 2026): after a confirmed deregistration a ring is possible again only through an order sent
+// before it; the trace shows that, and the one after it shows the repair.
+test('the limit of N4: only orders sent before the deregistration bring the entry back', () => {
+  const t = traces.find((x) => x.name === 'deregistration-overtaken') as Trace, forbid = t.steps.findIndex((s) => 'forbid' in s)
+  const back = t.steps.findIndex((s, i) => i > forbid && s.reach.accounts.a1?.gateway === 'allows' && !!s.reach.accounts.a1.set)
+  const sentAfter = t.steps.slice(forbid).flatMap((s) => s.effect.sent ?? []).filter((x) => x.v !== '')
+  expect(back).toBeGreaterThan(forbid)
+  expect(sentAfter).toEqual([])
+  expect((traces.find((x) => x.name === 'deregistration-overtaken-repaired') as Trace).rest.med).toEqual({ a1: '' })
+})
+
+// A trace binds only if a wrong player fails it.
+test.each(Object.keys(MUTANTS_B) as MutationB[])('a player that %s fails an exported trace', (m) => {
+  expect(traces.some((t) => fails(t, m))).toBe(true)
+})
