@@ -6,12 +6,24 @@
 // without the wake path (Z3), and from every state the rule's own work is run
 // to its end with nothing else happening: it must end, and then what must
 // happen is checked.
-import { WAKE_ONLY, WAKING, events, inTime, kindOf, rightOf, start, step, type Event, type Out, type Setup, type State } from './rule'
+import { events, start, step, type Event, type Kind, type Out, type Setup, type State } from './rule'
+
+// The oracle's own words, written apart from the rule on purpose: what it judges it derives itself, so a fault in the
+// rule cannot move the judge with it (Astra 27). From the rule it takes only what is under test: start, step, events.
+/** S1: the acts that wake (model section 5, D1) */
+const WAKES: readonly Kind[] = ['message', 'trust', 'confirm', 'propose', 'accept']
+const kind = (setup: Setup, act: number): Kind => setup.acts[act] as Kind
+/** D1: a proposal while its code holds, an acceptance up to the app's 60 s tolerance after it (acts.ts) */
+const due = (k: Kind, clock: number): boolean => (k === 'propose' ? clock < 1 : k === 'accept' ? clock < 2 : true)
+/** S2: one right per act and mailbox, as the rule's durable mark is read */
+const right = (act: number, to: string): string => `${act}>${to}`
+/** the events that exist only on the wake path, for Z3 */
+const WAKE_ONLY = ['mark', 'ask', 'markFails', 'verdict', 'answer', 'lapse']
 
 export const keyOf = (s: State): string => JSON.stringify(s)
 /** The oracle's own word on which output carries a right (S1), not the rule's flag: every output of a waking act but the
  *  inviter's issue that rides with an acceptance. */
-export const carries = (setup: Setup, o: Out): boolean => WAKING.includes(kindOf(setup, o.act)) && !o.id.startsWith('issue')
+export const carries = (setup: Setup, o: Out): boolean => WAKES.includes(kind(setup, o.act)) && !o.id.startsWith('issue') && !o.id.startsWith('reissue')
 /** The state without the wake path: what delivery holds (outputs, outbox and its status, frames and their fate at the
  *  mediator, sessions, restarts). */
 export const strip = (s: State): State => ({ ...s, spent: {}, jobs: [], requests: [], markFailed: [] })
@@ -20,10 +32,10 @@ export const strip = (s: State): State => ({ ...s, spent: {}, jobs: [], requests
 export function never (setup: Setup, prev: State, next: State): string[] {
   const out: string[] = [], per = new Map<string, number>()
   for (const r of next.requests) {
-    per.set(rightOf(r.act, r.to), (per.get(rightOf(r.act, r.to)) ?? 0) + 1)
+    per.set(right(r.act, r.to), (per.get(right(r.act, r.to)) ?? 0) + 1)
     const f = next.frames.find((x) => x.qid === r.qid), o = f && next.outs.find((x) => x.id === f.out)
     if (!f || !o) { out.push('a request names no frame that was written'); continue }
-    if (!WAKING.includes(kindOf(setup, r.act))) out.push('a request for an act that does not wake')
+    if (!WAKES.includes(kind(setup, r.act))) out.push('a request for an act that does not wake')
     if (!carries(setup, o) || o.act !== r.act) out.push('a request names a frame that does not carry its act')
     if (f.to !== r.to) out.push('a request names another mailbox than the one its frame went to')
     if (f.m !== r.m) out.push('a request goes to another mediator than the one of the deposit')
@@ -33,18 +45,18 @@ export function never (setup: Setup, prev: State, next: State): string[] {
   // a request just sent, against the state it was sent from: the session open and the one its frame went over (S3), the
   // right already marked spent, by exactly this queue id (S2), the act in time (D1). Ending a session afterwards is allowed.
   for (const r of next.requests.slice(prev.requests.length)) {
-    const ses = prev.sessions[r.m], f = next.frames.find((x) => x.qid === r.qid), by = prev.spent[rightOf(r.act, r.to)]
+    const ses = prev.sessions[r.m], f = next.frames.find((x) => x.qid === r.qid), by = prev.spent[right(r.act, r.to)]
     if (!ses?.up || ses.gen !== r.gen || (f && f.gen !== ses.gen)) out.push('a request goes over another session than its frame')
     if (by === undefined) out.push('a request is sent before its right is marked spent (S2)')
     else if (by.qid !== r.qid) out.push('a request names another queue id than the one that spent its right (S2)')
-    if (!inTime(kindOf(setup, r.act), prev.clock)) out.push('a contact request asks after its deadline (D1)')
+    if (!due(kind(setup, r.act), prev.clock)) out.push('a contact request asks after its deadline (D1)')
   }
   // a right just spent, against the state it was spent from: the frame's session open and the same, the act in time
-  for (const [right, by] of Object.entries(next.spent)) {
+  for (const [key, by] of Object.entries(next.spent)) {
     const f = prev.frames.find((x) => x.qid === by.qid), ses = f && prev.sessions[f.m], o = f && prev.outs.find((x) => x.id === f.out)
-    if (right in prev.spent || !f || !o) continue
+    if (key in prev.spent || !f || !o) continue
     if (!ses?.up || ses.gen !== f.gen) out.push('a right is spent outside the open session of its frame (S3)')
-    if (!inTime(kindOf(setup, o.act), prev.clock)) out.push('a right is spent after its deadline (D1)')
+    if (!due(kind(setup, o.act), prev.clock)) out.push('a right is spent after its deadline (D1)')
   }
   return out
 }
@@ -58,8 +70,8 @@ export function owed (setup: Setup, s: State): string[] {
   for (const f of s.frames) {
     const o = s.outs.find((x) => x.id === f.out), ses = s.sessions[f.m]
     if (!o || !carries(setup, o) || !ses?.up || ses.gen !== f.gen || s.markFailed.includes(f.qid)) continue
-    const by = s.spent[rightOf(o.act, f.to)]
-    if (!inTime(kindOf(setup, o.act), s.clock) || (by !== undefined && by.written < num(f.qid))) continue
+    const by = s.spent[right(o.act, f.to)]
+    if (!due(kind(setup, o.act), s.clock) || (by !== undefined && by.written < num(f.qid))) continue
     const n = s.requests.filter((r) => r.act === o.act && r.to === f.to).length
     if (n !== 1) out.push(`a first write in a lasting session has ${n} requests`)
   }

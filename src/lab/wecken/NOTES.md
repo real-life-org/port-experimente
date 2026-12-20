@@ -18,9 +18,10 @@ building it found, and what stays open.
 | `accept` | an acceptance: acceptance and issue in one batch; the invitation and the tolerance may pass | 29 752 | 89 030 | 12 420 | 3 312 / 9 108 / 0 |
 | `twoFull` | two mailboxes, one write each, with verdict, storage and receipts | 62 746 | 217 249 | 53 206 | 376 / 4 230 / 48 600 |
 | `acceptFull` | the acceptance batch, one write each, with verdict, storage and receipts | 5 718 | 19 121 | 4 908 | 588 / 4 320 / 0 |
-| all | | 773 100 | 2 773 261 | 279 334 | |
+| `twoActs` | two messages to the same mailbox: one right each | 983 | 1 678 | 631 | 55 / 144 / 432 |
+| all | | 774 083 | 2 774 939 | 279 965 | |
 
-No problem in any setup. 40 traces are exported (`traces/`): 24 picked by the walk, 10 written by hand, 6 found by the search for a faulty player (`catches-*`).
+No problem in any setup. 45 traces are exported (`traces/`): 24 picked by the walk, 10 written by hand, 11 found by the search for a faulty player (`catches-*`).
 
 `walk.expected.json` pins them (`tests/wecken-walk.test.ts`). A state is
 counted once; a transition is every event that can happen in a reached
@@ -80,6 +81,15 @@ oracle checks what must happen. `requests`: at rest, how many states hold
   against the state it was made in. Two mutants are seen only by traces
   (`WALK_BLIND`): a counter document that never comes about when the thread
   was known, and a trust duty a restart drops. Both were "later" in Astra 26.
+
+- **The oracle shares nothing with the rule** (Astra 27). It used the rule's
+  list of waking acts, its deadlines and its key of a right; a player that
+  gives a technical re-issue a right (`wakeReissue`) moved the judge with
+  it, and a job left open at the end of a trace went unseen. Now the oracle
+  has its own act list, bearer table, deadlines, key and event split, and a
+  player with work still open at the end fails the trace. Six more mutants
+  (`waitIssue`, `wakeReissue`, `knownCounterOnly`, `lostDutyRight`,
+  `cachedMark`, `mailboxOnly`, with the setup `twoActs`).
 
 ## Open
 

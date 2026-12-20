@@ -83,11 +83,13 @@ export const CASES: Case[] = [
   { name: 'acceptance-batch-interrupted', setup: 'accept', shows: 'An acceptance yields the acceptance and the issue; the acceptance carries the right. The process ends after the acceptance is written and before its mark, mid-batch. After the restart the outbox sends both again; the acceptance asks once.', want: (x, s) => req(s, 1) && s.frames[0]?.out === 'accept0' && at(x, 'write') < at(x, 'crash') && at(x, 'crash') < at(x, 'mark') && at(x, 'end') < 0 && s.frames.some((f) => f.out === 'issue0') },
 ]
 
-/** Whether a player with the fault `mutate` fails the trace: a step it cannot take, another step, or another end. */
+/** Whether a player with the fault `mutate` fails the trace: a step it cannot take, another step, another end, or work
+ *  still open at the end. */
 export function fails (t: Trace, mutate: Mutation): boolean {
   try {
     const run = replay({ ...t.setup, mutate }, t.steps as Event[])
-    return JSON.stringify(run.steps) !== JSON.stringify(t.steps) || JSON.stringify(restOf(run.state)) !== JSON.stringify(t.rest)
+    // at the end of the trace the player must be at rest too: a job still open is a fault (Astra 27)
+    return JSON.stringify(run.steps) !== JSON.stringify(t.steps) || JSON.stringify(restOf(run.state)) !== JSON.stringify(t.rest) || run.state.jobs.length > 0
   } catch { return true }
 }
 /** The shortest schedule on which the rule and the mutant differ in what a trace shows, then the rule's own work to its
@@ -102,7 +104,7 @@ function catcher (setup: Setup, mutate: Mutation): Event[] | null {
       const c2 = step(setup, c, e)
       if (!c2) continue
       const d2 = step(bad, d, e)
-      if (!d2 || view(c, c2, e) !== view(d, d2, e)) {
+      if (!d2 || view(c, c2, e) !== view(d, d2, e) || (!c2.jobs.length && d2.jobs.length > 0)) {
         const out = [...x, e]
         for (let cur = c2; cur.jobs.length;) {
           const j = cur.jobs[0] as State['jobs'][number], f: Event = j.stage === 'mark' ? { mark: j.qid } : { ask: j.qid }

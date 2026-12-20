@@ -22,5 +22,7 @@ export const SETUPS = {
   // Z3 where a second delivery could be held back: one write each, the mediator's verdict, storage and receipts
   twoFull: { acts: ['message'], to: { b1: 'M', b2: 'M' }, limit: FULL },
   acceptFull: { acts: ['accept'], to: { b1: 'M' }, limit: FULL },
+  // two waking acts to the same mailbox: one right each
+  twoActs: { acts: ['message', 'message'], to: { b1: 'M' }, limit: { ...SENDER, writes: 1, crashes: 0, sessions: 1 } },
 } satisfies Record<string, Setup>
 export type Name = keyof typeof SETUPS

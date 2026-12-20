@@ -36,6 +36,12 @@ export const MUTANTS: Record<Mutation, { setup: Name, fault: string, walk?: stri
   waitOther: { setup: 'twoFull', fault: 'a write waits for the answer for another mailbox' , walk: 'the wake path holds delivery back: write' },
   waitNew: { setup: 'twoFull', fault: 'a first write waits for any answer' , walk: 'the wake path holds delivery back: write' },
   waitBatch: { setup: 'acceptFull', fault: 'the second document of a batch waits for the answer' , walk: 'the wake path holds delivery back: write' },
+  waitIssue: { setup: 'acceptFull', fault: 'the issue waits for the answer to the acceptance', walk: 'the wake path holds delivery back: write' },
+  wakeReissue: { setup: 'trust', fault: 'a technical re-issue gets a right of its own', walk: 'a request for an act that does not wake' },
+  knownCounterOnly: { setup: 'confirm', fault: 'when the thread was known, the counter document carries no right', walk: 'a first write in a lasting session has 0 requests' },
+  lostDutyRight: { setup: 'trust', fault: 'a restart before the mapping keeps the duty but loses the right', walk: 'a first write in a lasting session has 0 requests' },
+  cachedMark: { setup: 'accept', fault: 'the mark takes the deadline as it stood at the write', walk: 'a right is spent after its deadline (D1)' },
+  mailboxOnly: { setup: 'twoActs', fault: 'the first message spends the right of the next one to the same mailbox', walk: 'a first write in a lasting session has 0 requests' },
   noRetryAfterRefusal: { setup: 'message', fault: 'no resend to a mailbox whose request was refused' , walk: 'the wake path holds delivery back: write' },
 }
 

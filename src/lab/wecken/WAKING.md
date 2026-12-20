@@ -123,7 +123,7 @@ nothing waits on it (N3).
 
 Every mutation of the rule is a faulty player, listed once in `mutants.ts`
 with the setup it is walked in and its fault: the six of the brief, and
-those from the reviews (#229, Astra 24 to 26), among them the ways a player
+those from the reviews (#229, Astra 24 to 27), among them the ways a player
 can hold delivery back on the wake path. For each:
 
 - the walk over every state of its setup must report it, with the words
@@ -138,11 +138,22 @@ of the rule and the mutant, breadth first, for the shortest schedule on
 which they differ in what a trace shows, runs the rule's own work to its
 end, and writes it as `traces/catches-<mutant>.json`.
 
-Today: 30 mutants. All 30 fail an exported trace: 24 a named trace, 6 a
-generated one; `TRACE_BLIND` is empty. The walk reports 28;
-`WALK_BLIND` names two, `trustRestart` and `knownThread`: the document never
-comes about, and the walk judges only the frames written. A trace shows the
-document and its request.
+Today: 36 mutants. All 36 fail an exported trace: 24 a named trace, 12 only
+a generated one (11 traces `catches-*`; `waitOther` fails `catches-waitSibling`);
+`TRACE_BLIND` is empty. The walk reports 34; `WALK_BLIND` names two,
+`trustRestart` and `knownThread`: the document never comes about, and the walk
+judges only the frames written. A trace shows the document and its request.
+
+A player is also at fault if work is still open at the end of a trace: a job
+the rule would have finished. The oracle shares no code or table with the
+rule: it has its own word on which acts wake, which output carries the right,
+the D1 deadlines, the key of a right and which events are on the wake path,
+and takes from the rule only what is under test (`start`, `step`, `events`).
+
+**The list is open.** A list of faulty players is never complete. A mutant
+found later, in the work on flows B and C or when the library is built, is
+added to `mutants.ts`; the export then finds a trace that catches it, or the
+mutant is named with the reason it cannot be caught.
 
 ## Traces
 
@@ -197,11 +208,16 @@ receipts.
 - `traces/acceptance-within-the-tolerance.json`
 - `traces/acceptance-past-the-tolerance.json`
 - `traces/acceptance-tolerance-after-the-mark.json`
+- `traces/catches-cachedMark.json`
+- `traces/catches-knownCounterOnly.json`
 - `traces/catches-knownThread.json`
+- `traces/catches-lostDutyRight.json`
 - `traces/catches-lostTrust.json`
+- `traces/catches-mailboxOnly.json`
 - `traces/catches-markWhenDown.json`
 - `traces/catches-trustRestart.json`
 - `traces/catches-waitAfterRefusal.json`
+- `traces/catches-waitIssue.json`
 - `traces/catches-waitSibling.json`
 - `traces/acceptance-batch-interrupted.json`
 
