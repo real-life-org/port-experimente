@@ -11,10 +11,11 @@
 //   answer   what the caller is told
 //   wrote    the rows of the ONE write of the step (none: nothing durable changed; the run checks that against
 //            the state itself)
-//   handed   what was handed to the carrier, in order: a message, the phone's work, an acknowledgement, a release
+//   handed   what was given out for the carrier, in order: a message, the phone's work, an acknowledgement, a release
+//   called   the calls really made at the carrier (only the step `carry` makes one)
 // A step that writes, writes all its rows or none; the model has no state
-// between them. A hand-over is what the device gives out; whether the
-// carrier took it is not in the model.
+// between them. What is given out can be taken to the carrier once, by the
+// step `carry`, which says what the carrier answered.
 
 export type Role = 'main' | 'following'
 
@@ -46,14 +47,18 @@ export type Step =
   | { t: 'read', act: string, lines: string[] }
   | { t: 'act', name: string }
   | { t: 'resume' }
+  | { t: 'carry', hand: Hand, answer: 'took' | 'refused' | 'lost' }
+  | { t: 'report', hand: Hand, status: 'delivered' | 'failed' }
   | { t: 'restart' }
 
 /** A send of this device. `retry`: whether it is still handed out, and why not. A finding is another matter
  *  (an entry): a send that was stopped keeps its stop when its acknowledgement comes after all. `back` and
  *  `target` are the send's own way back: the key its acknowledgement comes in on and the key it must come from.
  *  Whether the device can still open what comes in on `back` is not the send's to know: it stands once, in the
- *  device's register of its own keys. `again`: the send was made again for an earlier one that was stopped. */
-export interface Send { kind: 'message' | 'work', act: string, contact: string, digest: string, mid: string, label: string, back: string, target: string, attempts: number, retry: 'running' | 'ended: delivered' | `stopped: ${string}`, again?: string }
+ *  device's register of its own keys. `again`: the send was made again for an earlier one that was stopped.
+ *  `attempts` counts what was given out, each of which may have reached the carrier; `took`: the last attempt the
+ *  carrier is known to have taken; `report`: what the carrier last said of the send (no finding). */
+export interface Send { kind: 'message' | 'work', act: string, contact: string, digest: string, mid: string, label: string, back: string, target: string, attempts: number, retry: 'running' | 'ended: delivered' | `stopped: ${string}`, again?: string, took?: number, report?: string }
 /** One own key as the device knows it: the channel it stood for when a stock last named it, the peer's key, and
  *  whether the key is still held. The register outlives the stock: a relationship that is gone from the stock
  *  does not say its key was let go; only a stock that names the key and says so does, and then for good. */
@@ -62,8 +67,13 @@ export type Entry =
   | { kind: 'sent', place: number, act: string, digest: string, mid: string, label: string, text: string }
   | { kind: 'got', place: number, digest: string, mid: string, label: string, text: string, original: string }
   | { kind: 'read', place: number, act: string, lines: string[] }
-  | { kind: 'finding', place: number, ref: string, act: string, quittance: string, label: string, by: string }
-  | { kind: 'fact', place: number, ref: string, quittance: string, label: string, by: string }
+  | { kind: 'finding', place: number, ref: string, act: string, quittance: string, label: string, by: string, proof: Proof }
+  | { kind: 'fact', place: number, ref: string, quittance: string, label: string, by: string, proof: Proof }
+/** What an acknowledgement was checked against, taken from the one check that passed. `key` and `peer`: the key
+ *  it came in on and the key it came from, as checked. `of`: for a finding, the send's own binding it was held
+ *  to (the key it gave as its way back, the key it went to); for a fact there is none. `stock`: the revision in
+ *  place at the check, and the admission and generation of the device that checked. */
+export interface Proof { key: string, peer: string, of?: { back: string, target: string }, stock: number | null, admission: string, generation: number }
 
 export interface State {
   /** the installation, written once; null: an empty store */
@@ -81,7 +91,7 @@ export interface State {
   /** channels on which this device took and showed a message itself */
   earned: string[]
   /** delivery acknowledgements this device owes: the document and the key it goes to */
-  owed: Array<{ digest: string, to: string }>
+  owed: Array<{ digest: string, to: string, sent?: true }>
   entries: Entry[]
   contents: string[]
   /** releases at the mediator that are owed, by pickup and document; `handed`: how often given out */
@@ -95,11 +105,14 @@ export interface State {
   phones: string[]
   /** the device's own keys, as stocks named them */
   keys: OwnKey[]
+  /** what was given out and not yet taken to the carrier: each can be carried once. Not durable: after a restart
+   *  these are gone, and what is still owed is given out anew */
+  offers: Hand[]
 }
 
-export const empty = (): State => ({ install: null, open: false, halted: null, stock: null, sends: [], done: [], seen: [], earned: [], owed: [], entries: [], contents: [], tasks: [], held: [], toldTo: 0, phones: [], keys: [] })
+export const empty = (): State => ({ install: null, open: false, halted: null, stock: null, sends: [], done: [], seen: [], earned: [], owed: [], entries: [], contents: [], tasks: [], held: [], toldTo: 0, phones: [], keys: [], offers: [] })
 /** what of a state is durable: all of it but whether the holder is open */
-export const durable = (st: State): string => JSON.stringify({ ...st, open: undefined })
+export const durable = (st: State): string => JSON.stringify({ ...st, open: undefined, offers: undefined })
 
 /** The checks of the rule, each of which a run can take away to see which case then fails, and how. */
 export interface Checks {
@@ -109,6 +122,7 @@ export interface Checks {
   blocked: boolean       // nothing is sent to, and nothing shown from, a blocked contact
   ready: boolean         // nothing is sent on a channel that is not ready
   again: boolean         // a send is made again only for one that was stopped and is not known to be delivered
+  last: boolean          // just before the carrier is called, what was given out is held once more to what is owed
   monotone: boolean      // a stock is taken only as a later revision
   whole: boolean         // a stock with a gap is not taken
   stop: boolean          // a stock ends the retries of a send whose channel ended, whose contact is gone or blocked
@@ -117,14 +131,16 @@ export interface Checks {
   body: boolean          // a message id that was completed is not taken again with another body
   task: boolean          // an answer ends only the release it answers: this pickup and this document
 }
-export const ALL: Checks = { role: true, opening: true, released: true, blocked: true, ready: true, again: true, monotone: true, whole: true, stop: true, end: true, peer: true, body: true, task: true }
+export const ALL: Checks = { role: true, opening: true, released: true, blocked: true, ready: true, again: true, last: true, monotone: true, whole: true, stop: true, end: true, peer: true, body: true, task: true }
 
 /** One thing handed to the carrier. `doc`: the digest of the document (for a release: of the document the pickup
  *  brought); `to`: the key it goes to (for a release: the pickup it releases). */
 export interface Hand { what: 'message' | 'work' | 'ack' | 'release', doc: string, to: string }
 export const showHand = (h: Hand): string => (h.what === 'release' ? `release of pickup ${h.to} (${h.doc})` : h.what === 'ack' ? `ack for ${h.doc} → ${h.to}` : `${h.what} ${h.doc} → ${h.to}`)
-export interface Out { answer: string, wrote: string[], handed: Hand[] }
-const out = (answer: string, wrote: string[] = [], handed: Hand[] = []): Out => ({ answer, wrote, handed })
+/** `handed`: what the device gave out for the carrier. `called`: the calls really made at the carrier (only a
+ *  step that makes one has it). */
+export interface Out { answer: string, wrote: string[], handed: Hand[], called?: Hand[] }
+const out = (answer: string, wrote: string[] = [], handed: Hand[] = [], called?: Hand[]): Out => ({ answer, wrote, handed, ...(called ? { called } : {}) })
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x))
 /** a stand-in for a digest: the model needs equal for equal and different for different, nothing more */
 export const dig = (...parts: Array<string | number>): string => 'd' + JSON.stringify(parts)
@@ -202,11 +218,12 @@ function triesOf (st: State, one: Send): Send[] {
 // ── the rule ────────────────────────────────────────────────────────────
 
 /** the acts a following device has (R1); a main device has every act */
-const FOLLOWING = new Set(['send', 'read', 'stock', 'fetch', 'released', 'resume'])
+const FOLLOWING = new Set(['send', 'read', 'stock', 'fetch', 'released', 'resume', 'carry', 'report'])
 
 export function apply (before: State, step: Step, checks: Checks = ALL): { state: State, out: Out } {
   const st = clone(before)
-  const done = (o: Out): { state: State, out: Out } => ({ state: st, out: o })
+  // whatever a step gives out can be carried once, as long as the holder stays open
+  const done = (o: Out): { state: State, out: Out } => { if (st.open) st.offers.push(...clone(o.handed)); else st.offers = []; return { state: st, out: o } }
   /** the next own place: entries are numbered without a gap */
   const place = (): number => st.entries.length + 1
   /** a content is written once: a row only where it was not there */
@@ -316,10 +333,10 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
       if (!mine || !fits) {
         // checked, and no send of this device it fits: kept as what it is, with its original; whose send it
         // acknowledges stays open
-        st.entries.push({ kind: 'fact', place: p, ref: doc.ref, quittance: doc.digest, label, by: me })
+        st.entries.push({ kind: 'fact', place: p, ref: doc.ref, quittance: doc.digest, label, by: me, proof: { key: doc.toKey, peer: doc.fromKey, stock: st.stock?.rev ?? null, admission: st.install!.admission, generation: st.install!.generation } })
         return settle('a fact without a send of this device', [`entry ${p} fact`, ...content(doc.digest), `debt to the sister from ${st.toldTo + 1}`])
       }
-      st.entries.push({ kind: 'finding', place: p, ref: doc.ref, act: mine.act, quittance: doc.digest, label: mine.label, by: me })
+      st.entries.push({ kind: 'finding', place: p, ref: doc.ref, act: mine.act, quittance: doc.digest, label: mine.label, by: me, proof: { key: doc.toKey, peer: doc.fromKey, of: { back: mine.back, target: mine.target }, stock: st.stock?.rev ?? null, admission: st.install!.admission, generation: st.install!.generation } })
       // a send that runs ends here; one that was stopped keeps its stop, and the finding stands beside it
       const ends = mine.retry === 'running' && checks.end
       if (ends) mine.retry = 'ended: delivered'
@@ -453,15 +470,60 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
     return done(out('released', [`task release ${step.fetch} done`]))
   }
 
+  /** Whether what a hand names is still owed by this device, as the state stands now: null, or why not. The one
+   *  check for giving out and for the call at the carrier. It chooses nothing: a send keeps the channel and the
+   *  key it was made with, an acknowledgement goes to the key it is owed to. A block does not stand in the way of
+   *  an acknowledgement that is owed; it stops a send, and that is the send's own stop. */
+  const owes = (h: Hand): string | null => {
+    if (h.what === 'message' || h.what === 'work') {
+      const x = st.sends.find((y) => y.kind === h.what && y.digest === h.doc && y.target === h.to)
+      if (!x) return 'no such send'
+      if (x.kind === 'work' && following && checks.role) return 'following-device'
+      return x.retry === 'running' ? null : `the send is ${x.retry}`
+    }
+    if (h.what === 'ack') return st.owed.some((o) => o.digest === h.doc && o.to === h.to) ? null : 'no such acknowledgement is owed'
+    return st.tasks.some((t) => t.fetch === h.to && t.digest === h.doc) ? null : 'the release was answered'
+  }
+
   if (step.t === 'resume') {
     const wrote: string[] = [], handed: Hand[] = []
-    // only the device's own: its running sends, the acknowledgements it owes, the releases it owes
-    // the role once more, just before the hand-over: a following device hands out none of the phone's work,
-    // however it came to stand in its store
-    for (const s of st.sends) if (s.retry === 'running' && !(following && checks.role && s.kind === 'work')) { s.attempts++; wrote.push(`send ${s.act} attempt ${s.attempts}`); handed.push({ what: s.kind, doc: s.digest, to: s.target }) }
-    for (const o of st.owed) handed.push({ what: 'ack', doc: o.digest, to: o.to })
+    // only the device's own, and each only if it is still owed: its running sends, the acknowledgements it owes
+    // and the carrier has not taken, the releases it owes
+    for (const s of st.sends) {
+      const h: Hand = { what: s.kind, doc: s.digest, to: s.target }
+      if (owes(h) === null) { s.attempts++; wrote.push(`send ${s.act} attempt ${s.attempts}`); handed.push(h) }
+    }
+    for (const o of st.owed) if (!o.sent) handed.push({ what: 'ack', doc: o.digest, to: o.to })
     for (const t of st.tasks) { t.handed++; wrote.push(`task release ${t.fetch} given out ${t.handed}`); handed.push({ what: 'release', doc: t.digest, to: t.fetch }) }
     return done(out('resumed', wrote, handed))
+  }
+
+  if (step.t === 'carry') {
+    // One thing that was given out is taken to the carrier, once. What was given out before the holder went down
+    // is not there any more. Just before the call it is held once more to what is owed now: a stop, a finding, a
+    // halt or an answered release since it was given out means no call is made.
+    const i = st.offers.findIndex((h) => h.what === step.hand.what && h.doc === step.hand.doc && h.to === step.hand.to)
+    if (i < 0) return done(out('no such offer'))
+    const [h] = st.offers.splice(i, 1) as [Hand]
+    const why = checks.last ? owes(h) : null
+    if (why) return done(out(`not carried: ${why}`))
+    // the call is made; what the carrier says is what the caller knows of it
+    if (step.answer === 'refused') return done(out('refused by the carrier', [], [], [h]))
+    if (step.answer === 'lost') return done(out('not known whether the carrier took it', [], [], [h]))
+    const wrote: string[] = []
+    if (h.what === 'message' || h.what === 'work') { const x = st.sends.find((y) => y.kind === h.what && y.digest === h.doc); if (x) { x.took = x.attempts; wrote.push(`send ${x.act} carried attempt ${x.attempts}`) } }
+    if (h.what === 'ack') { const o = st.owed.find((y) => y.digest === h.doc && y.to === h.to); if (o && !o.sent) { o.sent = true; wrote.push(`ack for ${o.digest} carried`) } }
+    return done(out('took', wrote, [], [h]))
+  }
+
+  if (step.t === 'report') {
+    // what the carrier says of an attempt it took: noted with the send, and nothing more. It is no finding, ends
+    // no retry and has no place; only the friend's acknowledgement does that.
+    const x = st.sends.find((y) => y.kind === step.hand.what && y.digest === step.hand.doc && y.target === step.hand.to)
+    if (!x || !x.took) return done(out('no such attempt'))
+    if (x.report === step.status) return done(out('noted'))
+    x.report = step.status
+    return done(out('noted', [`send ${x.act} reported: ${step.status}`]))
   }
 
   // step.t === 'fetch': one pickup, one outcome, with what it rests on written in the same step; then, and only
@@ -492,7 +554,7 @@ export function conversation (st: State, contact: string): Line[] {
 
 /** Every send of this device by what it was bound to when it was made, whatever the stock in place says of
  *  its contact or channel: a send to a contact that is gone is still here, with its stop and its finding. */
-export function sent (st: State): Array<{ act: string, contact: string, label: string, target: string, delivered: boolean, retry: string, again?: string }> {
+export function sent (st: State): Array<{ act: string, contact: string, label: string, target: string, delivered: boolean, retry: string, again?: string, carried?: number, reported?: string }> {
   const found = new Set(st.entries.flatMap((e) => (e.kind === 'finding' ? [e.ref] : [])))
-  return st.sends.filter((s) => s.kind === 'message').map((s) => ({ act: s.act, contact: s.contact, label: s.label, target: s.target, delivered: found.has(s.digest), retry: s.retry, ...(s.again !== undefined ? { again: s.again } : {}) }))
+  return st.sends.filter((s) => s.kind === 'message').map((s) => ({ act: s.act, contact: s.contact, label: s.label, target: s.target, delivered: found.has(s.digest), retry: s.retry, ...(s.again !== undefined ? { again: s.again } : {}), ...(s.took ? { carried: s.took } : {}), ...(s.report ? { reported: s.report } : {}) }))
 }

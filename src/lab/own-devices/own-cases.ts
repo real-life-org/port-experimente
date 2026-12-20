@@ -9,7 +9,7 @@
 // checked is the step's observation.
 import { dig, pair, type Checks, type Doc, type Hand, type Step, type Stock } from './own-rule'
 
-export interface Seen { answer: string, wrote: string[], handed: Hand[] }
+export interface Seen { answer: string, wrote: string[], handed: Hand[], called?: Hand[] }
 export interface CaseStep { do: Step, see: Seen, the?: string }
 export interface Case { id: string, about: string, start: CaseStep[], steps: CaseStep[], needs: Record<string, string> }
 /** A check taken away: the case that must then fail, the first step that differs, the field that differs there
@@ -394,6 +394,42 @@ export const CASES: Case[] = [
       { ...sendStep('a2', 'again', 3), the: 'anew' },
     ],
   },
+  {
+    id: 'carry',
+    about: 'what the device gives out is taken to the carrier as a step of its own, and things happen in between: a block, a finding, a restart, the answer to a release',
+    needs: { took: 'the carrier takes the first attempt, and that is written', once: 'what was given out is carried once', stopped: 'a block that comes after the second attempt was given out: no call is made', report: 'the carrier\'s report of a delivery is noted and is no finding', finding: 'the friend\'s acknowledgement is the finding, with what it was checked against', lost: 'a call whose answer is lost is a call that was made', gone: 'what was given out before the holder went down cannot be carried', answered: 'a release that was answered is not taken to the carrier any more' },
+    start: [MADE, STOCK1, sendStep('a1', 'hi', 1)],
+    steps: [
+      { do: { t: 'carry', hand: msg('a1'), answer: 'took' }, see: { ...say('took', ['send a1 carried attempt 1']), called: [msg('a1')] }, the: 'took' },
+      { do: { t: 'carry', hand: msg('a1'), answer: 'took' }, see: say('no such offer'), the: 'once' },
+      { do: { t: 'resume' }, see: say('resumed', ['send a1 attempt 2'], [msg('a1')]) },
+      applied(stock(2, { blocked: true }), 'send a1 stopped: blocked'),
+      { do: { t: 'carry', hand: msg('a1'), answer: 'took' }, see: say('not carried: the send is stopped: blocked'), the: 'stopped' },
+      { do: { t: 'report', hand: msg('a1'), status: 'delivered' }, see: say('noted', ['send a1 reported: delivered']), the: 'report' },
+      { do: { t: 'fetch', fetch: 'f1', doc: a1 }, see: say('delivered', ['entry 2 finding', `content ${a1.digest}`, debt, outc(a1), task('f1')], [rel('f1', a1)]), the: 'finding' },
+      { do: { t: 'carry', hand: rel('f1', a1), answer: 'lost' }, see: { ...say('not known whether the carrier took it'), called: [rel('f1', a1)] }, the: 'lost' },
+      { do: { t: 'resume' }, see: say('resumed', ['task release f1 given out 2'], [rel('f1', a1)]) },
+      { do: { t: 'restart' }, see: say('down') },
+      { do: { t: 'open', as: INSTALL }, see: say('opened') },
+      { do: { t: 'carry', hand: rel('f1', a1), answer: 'took' }, see: say('no such offer'), the: 'gone' },
+      { do: { t: 'resume' }, see: say('resumed', ['task release f1 given out 3'], [rel('f1', a1)]) },
+      { do: { t: 'released', fetch: 'f1', digest: a1.digest, answer: 'released' }, see: say('released', ['task release f1 done']) },
+      { do: { t: 'carry', hand: rel('f1', a1), answer: 'took' }, see: say('not carried: the release was answered'), the: 'answered' },
+    ],
+  },
+  {
+    id: 'carry-ack',
+    about: 'an acknowledgement the device owes, after the relationship is gone from the stock',
+    needs: { owed: 'what is owed still goes to the peer it is owed to: the carrier is called, and that it took it is written', quiet: 'what the carrier took is not given out again at a resume', again: 'a pickup that repeats the document gives the acknowledgement out again', twice: 'and it can be carried again; nothing more is written' },
+    start: [MADE, STOCK1, taken('f1', m1m, 1)],
+    steps: [
+      applied(stockOf(2, [], [])),
+      { do: { t: 'carry', hand: ackFor(m1.digest), answer: 'took' }, see: { ...say('took', [`ack for ${m1.digest} carried`]), called: [ackFor(m1.digest)] }, the: 'owed' },
+      { do: { t: 'resume' }, see: say('resumed', ['task release f1 given out 2'], [rel('f1', m1)]), the: 'quiet' },
+      { do: { t: 'fetch', fetch: 'f2', doc: m1 }, see: say('duplicate of: taken', [task('f2')], [ackFor(m1.digest), rel('f2', m1)]), the: 'again' },
+      { do: { t: 'carry', hand: ackFor(m1.digest), answer: 'took' }, see: { ...say('took'), called: [ackFor(m1.digest)] }, the: 'twice' },
+    ],
+  },
 ]
 
 /** Each check taken away: the case that must then fail, and how. */
@@ -404,6 +440,7 @@ export const MUTATIONS: Mutation[] = [
   { without: 'blocked', case: 'blocked', step: 0, field: 'answer', value: 'sent', also: [{ step: 1, field: 'answer', value: 'taken' }] },
   { without: 'ready', case: 'earned', step: 0, field: 'answer', value: 'sent' },
   { without: 'again', case: 'again', step: 0, field: 'answer', value: 'sent' },
+  { without: 'last', case: 'carry', step: 4, field: 'answer', value: 'took', also: [{ step: 4, field: 'called', value: [msg('a1')] }] },
   { without: 'monotone', case: 'stock', step: 0, field: 'answer', value: 'applied' },
   { without: 'whole', case: 'stock', step: 3, field: 'answer', value: 'applied' },
   { without: 'stop', case: 'stop', step: 0, field: 'wrote', value: ['stock 2'], also: [{ step: 1, field: 'handed', value: [msg('a1')] }] },

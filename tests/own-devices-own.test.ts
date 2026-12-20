@@ -114,6 +114,8 @@ const REQUIRED: Record<string, string[]> = {
   'kept-stays': ['ground', 'out', 'stay'],
   again: ['anew', 'both', 'enough', 'none', 'running'],
   'stop-restart': ['anew', 'late', 'quiet', 'stays', 'stopped'],
+  carry: ['answered', 'finding', 'gone', 'lost', 'once', 'report', 'stopped', 'took'],
+  'carry-ack': ['again', 'owed', 'quiet', 'twice'],
 }
 
 describe('the cases M1 is made of', () => {
@@ -410,7 +412,7 @@ describe('the rule: what stands in the state, by identity', () => {
     const ack = dig('ack', 'a1', 1), doc = dig('doc', 'm1', 'hello', 1, 1)
     expect(v.end.entries).toEqual([
       { kind: 'sent', place: 1, act: 'a1', digest: dig('message', 'a1', 'peer-1'), mid: dig('mid', 'a1'), label: 'pair/1', text: dig('text', 'hi') },
-      { kind: 'finding', place: 2, ref: dig('message', 'a1', 'peer-1'), act: 'a1', quittance: ack, label: 'pair/1', by: 'inst-L' },
+      { kind: 'finding', place: 2, ref: dig('message', 'a1', 'peer-1'), act: 'a1', quittance: ack, label: 'pair/1', by: 'inst-L', proof: { key: 'own-1', peer: 'peer-1', of: { back: 'own-1', target: 'peer-1' }, stock: 1, admission: 'adm-1', generation: 1 } },
       { kind: 'got', place: 3, digest: doc, mid: 'm1', label: 'pair/1', text: dig('text', 'hello'), original: doc },
       { kind: 'read', place: 4, act: 'a2', lines: [doc] },
     ])
@@ -422,8 +424,8 @@ describe('the rule: what stands in the state, by identity', () => {
     const v = run(the('peer'))
     expect(v.end.entries.map((e) => e.kind)).toEqual(['sent', 'fact', 'fact'])
     expect(v.end.entries.slice(1)).toEqual([
-      { kind: 'fact', place: 2, ref: dig('message', 'a1', 'peer-1'), quittance: 'd(ack by G)', label: 'pair/2', by: 'inst-L' },
-      { kind: 'fact', place: 3, ref: 'd(a send of the sister)', quittance: 'd(ack of the sister\'s)', label: 'pair/1', by: 'inst-L' },
+      { kind: 'fact', place: 2, ref: dig('message', 'a1', 'peer-1'), quittance: 'd(ack by G)', label: 'pair/2', by: 'inst-L', proof: { key: 'own-2', peer: 'peer-2', stock: 1, admission: 'adm-1', generation: 1 } },
+      { kind: 'fact', place: 3, ref: 'd(a send of the sister)', quittance: 'd(ack of the sister\'s)', label: 'pair/1', by: 'inst-L', proof: { key: 'own-1', peer: 'peer-1', stock: 1, admission: 'adm-1', generation: 1 } },
     ])
     expect(v.end.done).toEqual([])
     expect(v.end.earned).toEqual([])
@@ -492,7 +494,7 @@ describe('the rule: contacts with more than one relationship, and the device\'s 
     const v = run(the('rel-gone'))
     expect(v.end.held.map((h) => [h.fetch, h.why])).toEqual([['f1', 'no ground']])
     expect(sent(v.end).map((s) => [s.act, s.delivered, s.retry])).toEqual([['a1', true, 'stopped: the channel has ended'], ['a2', false, 'running']])
-    expect(v.end.entries.at(-1)).toEqual({ kind: 'finding', place: 3, ref: dig('message', 'a1', 'peer-1'), act: 'a1', quittance: dig('ack', 'a1', 1), label: 'pair/1', by: 'inst-L' })
+    expect(v.end.entries.at(-1)).toEqual({ kind: 'finding', place: 3, ref: dig('message', 'a1', 'peer-1'), act: 'a1', quittance: dig('ack', 'a1', 1), label: 'pair/1', by: 'inst-L', proof: { key: 'own-1', peer: 'peer-1', of: { back: 'own-1', target: 'peer-1' }, stock: 2, admission: 'adm-1', generation: 1 } })
     expect(v.end.sends.map((s) => [s.act, s.back])).toEqual([['a1', 'own-1'], ['a2', 'own-2']])
     // the key of the relationship that is gone is still known, and held
     expect(v.end.keys).toEqual([{ own: 'own-1', peer: 'peer-1', label: 'pair/1', held: true }, { own: 'own-2', peer: 'peer-2', label: 'pair/2', held: true }])
@@ -997,6 +999,78 @@ describe('the rule: what a stock decides for what is kept', () => {
     const b2 = record(two).lines
     expect(judge(bent(two, b2), agree(b2))).toEqual([])
     expect(b2.at(-2)!.saw.wrote.filter((x) => x.startsWith('debt to the phone ended'))).toEqual([`debt to the phone ended: f1 ${m1.digest}`, `debt to the phone ended: f2 ${m1.digest}`])
+  })
+})
+
+describe('the rule: giving out and the call at the carrier are two things', () => {
+  const a1: Hand = { what: 'message', doc: dig('message', 'a1', 'peer-1'), to: 'peer-1' }
+  test('carry: the send was taken by the carrier once and reported delivered by it; it reads as delivered only by the friend\'s acknowledgement, and the finding says what it was checked against', () => {
+    const c = the('carry')
+    const before = through([...c.start, ...c.steps.slice(0, 6)].map((s) => s.do)).state            // carried, stopped, reported
+    expect(sent(before)).toEqual([{ act: 'a1', contact: 'c-F', label: 'pair/1', target: 'peer-1', delivered: false, retry: 'stopped: blocked', carried: 1, reported: 'delivered' }])
+    expect(before.entries.map((e) => e.kind)).toEqual(['sent'])
+    const v = run(c)
+    expect(sent(v.end)[0]).toMatchObject({ delivered: true, retry: 'stopped: blocked', carried: 1, reported: 'delivered' })
+    expect(v.end.entries.at(-1)).toMatchObject({ kind: 'finding', act: 'a1', proof: { key: 'own-1', peer: 'peer-1', of: { back: 'own-1', target: 'peer-1' }, stock: 2, admission: 'adm-1', generation: 1 } })
+    expect(v.end.sends[0]).toMatchObject({ attempts: 2, took: 1 })
+    expect(v.end.offers).toEqual([])
+  })
+  test('the same order, once carried and once stopped by what came in between: a block, a finding, a halt, an answered release; and an acknowledgement that is owed is carried under a block', () => {
+    const c = the('carry')
+    const given = through(c.start.map((s) => s.do)).state                                             // a1 given out, not carried
+    const carry: Step = { t: 'carry', hand: a1, answer: 'took' }
+    expect(apply(given, carry).out).toEqual({ answer: 'took', wrote: ['send a1 carried attempt 1'], handed: [], called: [a1] })
+    const blocked = (c.steps[3]!.do as Extract<Step, { t: 'stock' }>).stock
+    const between: Record<string, [Step, string]> = {
+      'a block': [{ t: 'stock', stock: blocked }, 'not carried: the send is stopped: blocked'],
+      'the finding': [c.steps[6]!.do, 'not carried: the send is ended: delivered'],
+      'a halt': [{ t: 'open', as: null }, 'halted: a device\'s store, opened as a single holder'],
+      'a restart': [{ t: 'restart' }, 'not open'],
+    }
+    for (const [name, [step, answer]] of Object.entries(between)) {
+      const r = apply(apply(given, step).state, carry)
+      expect(r.out.answer, name).toBe(answer)
+      expect(r.out.called, name).toBeUndefined()
+      expect(r.state.sends[0]!.took, name).toBeUndefined()
+    }
+    // refused by the carrier and an answer that is lost: the call was made, nothing is written, and the attempt that was given out stays counted
+    for (const answer of ['refused', 'lost'] as const) {
+      const r = apply(given, { t: 'carry', hand: a1, answer })
+      expect(r.out).toMatchObject({ wrote: [], called: [a1] })
+      expect(r.state.sends[0]).toMatchObject({ attempts: 1 })
+      expect(apply(r.state, { t: 'resume' }).out.handed).toEqual([a1])
+    }
+    // an acknowledgement owed to a contact that is blocked since: the block is no reason not to carry it
+    const ca = the('carry-ack')
+    const owed = through(ca.start.map((s) => s.do)).state
+    const ack = (ca.steps[1]!.do as Extract<Step, { t: 'carry' }>).hand
+    const underBlock: Stock = JSON.parse(JSON.stringify((ca.start[1]!.do as Extract<Step, { t: 'stock' }>).stock)); underBlock.rev = 2; underBlock.rels[0]!.blocked = true
+    expect(apply(apply(owed, { t: 'stock', stock: underBlock }).state, { t: 'carry', hand: ack, answer: 'took' }).out).toMatchObject({ answer: 'took', called: [ack] })
+  })
+  test('a report of the carrier is for an attempt it took: none without one, and a report changes neither the retry nor the entries', () => {
+    const c = the('carry')
+    const given = through(c.start.map((s) => s.do)).state
+    expect(apply(given, { t: 'report', hand: a1, status: 'delivered' }).out.answer).toBe('no such attempt')
+    const took = apply(given, { t: 'carry', hand: a1, answer: 'took' }).state
+    const r = through([{ t: 'report', hand: a1, status: 'delivered' }, { t: 'report', hand: a1, status: 'delivered' }, { t: 'resume' }], took)
+    expect(r.answers).toEqual(['noted', 'noted', 'resumed'])
+    expect(r.state.sends[0]).toMatchObject({ retry: 'running', attempts: 2, report: 'delivered' })
+    expect(r.state.entries.map((e) => e.kind)).toEqual(['sent'])
+    expect(sent(r.state)[0]).toMatchObject({ delivered: false })
+  })
+  test('the verdict, apart from the rule: with the last check taken away and every expectation bent, the call for the stopped send fails; so does a call for what was not given out, a second call for one giving out, and a release carried after its answer', () => {
+    const c = the('carry')
+    const off = record(c, { ...ALL, last: false }).lines
+    const faults = judge(bent(c, off), agree(off)).map((f) => `${f.step}: ${f.what}`)
+    expect(faults).toContain(`4: a message was taken to the carrier that was stopped (blocked): message ${a1.doc} → peer-1`)
+    expect(faults.some((f) => f.startsWith('14: a release was taken to the carrier after its answer came'))).toBe(true)
+    const lines = record(c).lines
+    const i = lines.findIndex((l) => l.part === 'step' && l.step === 1)
+    const twice = lines.map((l, k) => (k === i ? { ...l, saw: { ...l.saw, called: [a1] } } : l))
+    expect(judge(bent(c, twice), agree(twice)).map((f) => f.what)).toEqual([`the carrier was called with what was not given out since the holder was opened, or was called before: message ${a1.doc} → peer-1`])
+    const j = lines.findIndex((l) => l.part === 'step' && l.step === 11)                              // after the restart
+    const stale = lines.map((l, k) => (k === j ? { ...l, saw: { ...l.saw, called: [{ what: 'release' as const, doc: dig('ack', 'a1', 1), to: 'f1' }] } } : l))
+    expect(judge(bent(c, stale), agree(stale)).map((f) => f.what)[0]).toMatch(/^the carrier was called with what was not given out since the holder was opened/)
   })
 })
 
