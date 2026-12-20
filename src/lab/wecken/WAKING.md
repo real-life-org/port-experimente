@@ -53,12 +53,12 @@ one write each and one session, so that Z3 sees a second delivery held back.
 | Statement | In the rule | Pinned by |
 |---|---|---|
 | S1: only a human act wakes: a message, trust given, a verification confirmed, a contact request (D1). Receipts, profile changes, technical re-issues never. | `WAKING`, the bearer flag of an output | traces `receipt-and-profile`, `trust-and-a-reissue`; the walk: a request for an act that does not wake |
-| S1: the right comes about at the act and outlives intermediate states and restarts until it is spent. | a right exists from the act; only the durable mark spends it | traces `counter-document-later`, `counter-restart-before-the-thread`, `restart-before-the-mark`, `trust-taken-back-before-the-mapping`; mutation `firstWriteOnly` |
+| S1: the right comes about at the act and outlives intermediate states and restarts until it is spent. | a right exists from the act; only the durable mark spends it | traces `counter-document-later`, `counter-restart-before-the-thread`, `restart-before-the-mark`, `trust-taken-back-before-the-mapping`; mutations `missing`, `noJobAfterFailedMark` |
 | S2: at most one request per act and mailbox; the mark is durable before the request; a restart costs at most one wake, never a second request. | `mark`: check and spend in one step; `ask` only after it | the walk: N2, and every request just sent finds its right spent; mutations `twice`, `askBeforeMark`, `stall`; traces `restart-between-mark-and-request`, `restart-after-the-request`, `two-writes-before-the-mark` |
 | S2: the request names the queue id of exactly the bytes written; a repacking or a resend opens no new right. | the job carries the frame's queue id | mutations `wrongQid`, `staleQid`; trace `resent-after-the-request` |
-| S3: the request goes to the mediator of the deposit, over the session the frame went over; if that session ended, the request is dropped, also when a new session to the same mediator is open. | `holds`: same mediator, same session, checked at the mark and again right before the send | mutations `newSession`, `askWhenDown`, `homeMediator`, `markInDeadSession`; traces `session-ends-before-the-mark`, `session-ends-after-the-mark`, `guest-at-a-foreign-mediator` |
+| S3: the request goes to the mediator of the deposit, over the session the frame went over; if that session ended, the request is dropped, also when a new session to the same mediator is open. | `holds`: same mediator, same session, checked at the mark and again right before the send | mutations `newSession`, `askWhenDown`, `homeMediator`, `markInDeadSession`; traces `session-ends-before-the-mark`, `session-ends-after-the-mark`, `session-ends-between-mark-and-request`, `guest-at-a-foreign-mediator` |
 | S4: nothing follows from an answer, its absence, a refusal, a late or a doubled one; the wake path holds no delivery back and changes no status. | answers are kept for diagnosis only | Z3 in every state, also with two mailboxes and with the acceptance batch (`twoFull`, `acceptFull`); mutations `waitAnswer`, `heldAfterRefusal`; traces `delivered-with-no-answer`, `refused-for-its-proof`, `answered-twice`, `one-mailbox-refused`, `acceptance-refused-issue-delivered` |
-| D1: a contact request wakes while the code it answers holds (`_exp`); an acceptance while the own invitation holds, with the app's 60 s tolerance (`proposalValidUntil`, App `acts.ts:62-66,89-96,274-280`). The sender checks only what it knows; a block or a refusal by the recipient is the mediator's access list or flow C. | `inTime`, read at the act, at the mark and before the send | the walk: a contact request asks after its deadline; traces `contact-request-past-its-code`, `acceptance-within-the-tolerance`, `acceptance-past-the-tolerance` |
+| D1: a contact request wakes while the code it answers holds (`_exp`); an acceptance while the own invitation holds, with the app's 60 s tolerance (`proposalValidUntil`, App `acts.ts:62-66,89-96,274-280`). The sender checks only what it knows; a block or a refusal by the recipient is the mediator's access list or flow C. | `inTime`, read at the act, at the mark and before the send | the walk: a contact request asks after its deadline; traces `contact-request-past-its-code`, `contact-request-deadline-after-the-mark`, `acceptance-within-the-tolerance`, `acceptance-past-the-tolerance`, `acceptance-tolerance-after-the-mark`; mutation `askLate` |
 
 **Which document carries the right.** Each act has exactly one bearer:
 
@@ -104,9 +104,11 @@ Always, in every state where no wake job is pending: a bearer frame written
 while its right was open, with nothing since (no restart, no end of its
 session, no failed mark, no deadline passed), has exactly one request for its
 act and mailbox. So the oracle is not met by asking nothing. The frames to
-judge come from the writes, not from the jobs the rule made; and from every
-state the rule's own work (mark, ask) is run to its end with nothing else
-happening: it must end, and then this is checked.
+judge come from facts of the world alone (the frame written, its session
+still open with the same generation, no failed mark for it, the act in time,
+the right still open when it was written), never from the jobs the rule made;
+and from every state the rule's own work (mark, ask) is run to its end with
+nothing else happening: it must end, and then this is checked.
 
 Z3, in every state: every event of the world can happen exactly when it can
 without the wake path, and leaves delivery (outputs, outbox, frames and their
@@ -134,20 +136,31 @@ and expects the words the oracle says there. The first six are the mandatory one
 | `askWhenDown` | the send checks the session's generation, not that it is open | a request goes over another session than its frame |
 | `staleQid` | the request names the queue id of an earlier frame of the same output | a request names another queue id than the one that spent its right (S2) |
 | `heldAfterRefusal` | after a refused request no further frame is written | the wake path holds delivery back: write (in `twoFull` and `acceptFull`) |
-| `firstWriteOnly` | only the first write of an entry makes a job | a first write in a lasting session has 0 requests |
+| `missing` | a resend makes no job (Astra's variant) | a first write in a lasting session has 0 requests |
+| `noJobAfterFailedMark` | no job once a mark failed | a first write in a lasting session has 0 requests |
+| `askLate` | the send does not look at the deadline (D1) | a contact request asks after its deadline (D1), for the code and for the tolerance |
 | `stall` | a second job is never asked | the wake work does not finish without the world |
 
 ## Traces
 
 Each is the shortest schedule the walk finds to a state with the case's
-outcome and no wake job pending. Eight are written by hand, because the order they show leads to the same
+outcome and no wake job pending. Ten are written by hand, because the order they show leads to the same
 state as a shorter one: a resend after the request
-(`resent-after-the-request`, `counter-document-resent`), a restart after the confirmation
+(`resent-after-the-request`, `counter-document-resent`), a resend after a
+failed mark (`mark-fails`), a re-issue after the original
+(`trust-and-a-reissue`), a restart after the confirmation
 (`counter-restart-before-the-thread`), and the five answer traces, where the
 receipt must come after the request (`delivered-with-no-answer`,
 `refused-for-its-proof`, `answered-twice`, `one-mailbox-refused`,
 `acceptance-refused-issue-delivered`). `build` replays them and checks that
-they end as they say, order included. Every step carries its effect: the frame
+they end as they say, order included.
+
+A trace binds only if a wrong player fails it. `tests/wecken-traces.test.ts`
+replays four of them with one fault each and expects another step or end:
+`mark-fails` with no job after a failed mark, `session-ends-between-mark-and-request`
+with a send that ignores a closed session, and the two deadline traces with a
+send that ignores the deadline. The earlier traces let all four faults
+through. Every step carries its effect: the frame
 written, the right spent, the request sent (mailbox, queue id, mediator,
 session), or a wake job that ended without effect. At the end: the requests
 with what the mediator did, the spent rights, the frames and their fate, the
@@ -163,6 +176,7 @@ receipts.
 - `traces/restart-between-mark-and-request.json`
 - `traces/restart-after-the-request.json`
 - `traces/mark-fails.json`
+- `traces/session-ends-between-mark-and-request.json`
 - `traces/session-ends-before-the-mark.json`
 - `traces/session-ends-after-the-mark.json`
 - `traces/delivered-with-no-answer.json`
@@ -181,8 +195,10 @@ receipts.
 - `traces/counter-document-resent.json`
 - `traces/contact-request.json`
 - `traces/contact-request-past-its-code.json`
+- `traces/contact-request-deadline-after-the-mark.json`
 - `traces/acceptance-within-the-tolerance.json`
 - `traces/acceptance-past-the-tolerance.json`
+- `traces/acceptance-tolerance-after-the-mark.json`
 - `traces/acceptance-batch-interrupted.json`
 
 ## What flow A hands to C

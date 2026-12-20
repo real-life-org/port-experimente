@@ -1,10 +1,10 @@
 {
   "message": {
-    "states": 34838,
-    "transitions": 140641,
-    "atRest": 20450,
+    "states": 35068,
+    "transitions": 141208,
+    "atRest": 20680,
     "requests": {
-      "0": 2046,
+      "0": 2276,
       "1": 18404
     },
     "problems": []
@@ -20,33 +20,33 @@
     "problems": []
   },
   "guest": {
-    "states": 34838,
-    "transitions": 140641,
-    "atRest": 20450,
+    "states": 35068,
+    "transitions": 141208,
+    "atRest": 20680,
     "requests": {
-      "0": 2046,
+      "0": 2276,
       "1": 18404
     },
     "problems": []
   },
   "propose": {
-    "states": 126610,
-    "transitions": 595817,
-    "atRest": 70106,
+    "states": 108412,
+    "transitions": 507388,
+    "atRest": 64144,
     "requests": {
-      "0": 12458,
-      "1": 57648
+      "0": 8932,
+      "1": 55212
     },
     "problems": []
   },
   "two": {
-    "states": 273656,
-    "transitions": 910794,
-    "atRest": 53892,
+    "states": 478072,
+    "transitions": 1598070,
+    "atRest": 94280,
     "requests": {
-      "0": 2628,
-      "1": 12528,
-      "2": 38736
+      "0": 4196,
+      "1": 20892,
+      "2": 69192
     },
     "problems": []
   },
@@ -60,12 +60,12 @@
     "problems": []
   },
   "trust": {
-    "states": 1132,
-    "transitions": 2278,
-    "atRest": 844,
+    "states": 1300,
+    "transitions": 2578,
+    "atRest": 976,
     "requests": {
-      "0": 412,
-      "1": 432
+      "0": 436,
+      "1": 540
     },
     "problems": []
   },
@@ -80,33 +80,33 @@
     "problems": []
   },
   "accept": {
-    "states": 24468,
-    "transitions": 71974,
-    "atRest": 9780,
+    "states": 29752,
+    "transitions": 89030,
+    "atRest": 12420,
     "requests": {
-      "0": 3204,
-      "1": 6576
+      "0": 3312,
+      "1": 9108
     },
     "problems": []
   },
   "twoFull": {
-    "states": 41996,
-    "transitions": 145279,
-    "atRest": 35556,
+    "states": 62746,
+    "transitions": 217249,
+    "atRest": 53206,
     "requests": {
-      "0": 276,
-      "1": 2880,
-      "2": 32400
+      "0": 376,
+      "1": 4230,
+      "2": 48600
     },
     "problems": []
   },
   "acceptFull": {
-    "states": 4338,
-    "transitions": 14248,
-    "atRest": 3568,
+    "states": 5718,
+    "transitions": 19121,
+    "atRest": 4908,
     "requests": {
-      "0": 598,
-      "1": 2970
+      "0": 588,
+      "1": 4320
     },
     "problems": []
   }

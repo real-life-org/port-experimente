@@ -11,7 +11,7 @@ import { WAKE_ONLY, WAKING, events, inTime, kindOf, rightOf, start, step, type E
 export const keyOf = (s: State): string => JSON.stringify(s)
 /** The state without the wake path: what delivery holds (outputs, outbox and its status, frames and their fate at the
  *  mediator, sessions, restarts). */
-export const strip = (s: State): State => ({ ...s, spent: {}, jobs: [], requests: [], markFails: 0, ghost: {} })
+export const strip = (s: State): State => ({ ...s, spent: {}, jobs: [], requests: [], markFailed: [] })
 
 /** What must never happen, at the step from `prev` to `next`. */
 export function never (setup: Setup, prev: State, next: State): string[] {
@@ -33,20 +33,23 @@ export function never (setup: Setup, prev: State, next: State): string[] {
     const ses = prev.sessions[r.m], f = next.frames.find((x) => x.qid === r.qid), by = prev.spent[rightOf(r.act, r.to)]
     if (!ses?.up || ses.gen !== r.gen || (f && f.gen !== ses.gen)) out.push('a request goes over another session than its frame')
     if (by === undefined) out.push('a request is sent before its right is marked spent (S2)')
-    else if (by !== r.qid) out.push('a request names another queue id than the one that spent its right (S2)')
+    else if (by.qid !== r.qid) out.push('a request names another queue id than the one that spent its right (S2)')
     if (!inTime(kindOf(setup, r.act), prev.clock)) out.push('a contact request asks after its deadline (D1)')
   }
   return out
 }
 
-/** What must happen once the rule's work is done: a bearer frame written while its right was open, with nothing since
- *  (no restart, no end of its session, no failed mark, no deadline passed), has exactly one request for its act and
- *  mailbox. The frames to judge come from the writes (`ghost`), not from the jobs the rule made. */
-export function owed (s: State): string[] {
-  const out: string[] = []
+/** What must happen once the rule's work is done, from facts of the world alone, never from the jobs the rule made: a
+ *  written frame of a waking act's bearer, whose session is still the open one it went over, whose mark did not fail,
+ *  whose act is in time and whose right was still open when it was written, has exactly one request for its act and
+ *  mailbox. */
+export function owed (setup: Setup, s: State): string[] {
+  const out: string[] = [], num = (q: string): number => Number(q.slice(1))
   for (const f of s.frames) {
-    const g = s.ghost[f.qid], o = s.outs.find((x) => x.id === f.out)
-    if (!g?.clean || !g.fresh || !o) continue
+    const o = s.outs.find((x) => x.id === f.out), ses = s.sessions[f.m]
+    if (!o?.bears || !WAKING.includes(kindOf(setup, o.act)) || !ses?.up || ses.gen !== f.gen || s.markFailed.includes(f.qid)) continue
+    const by = s.spent[rightOf(o.act, f.to)]
+    if (!inTime(kindOf(setup, o.act), s.clock) || (by !== undefined && by.written < num(f.qid))) continue
     const n = s.requests.filter((r) => r.act === o.act && r.to === f.to).length
     if (n !== 1) out.push(`a first write in a lasting session has ${n} requests`)
   }
@@ -103,7 +106,7 @@ export function walk (setup: Setup, found?: (schedule: Event[], s: State) => voi
     if (setup.wake !== false) for (const p of same(setup, s)) problems.add(p)
     const done = finish(setup, s)
     if (!done) problems.add('the wake work does not finish without the world')
-    else for (const p of owed(done)) problems.add(p)
+    else for (const p of owed(setup, done)) problems.add(p)
     if (s.jobs.length) continue
     atRest++
     requests[s.requests.length] = (requests[s.requests.length] ?? 0) + 1

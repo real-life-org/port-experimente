@@ -56,6 +56,16 @@
       }
     },
     {
+      "mark": "q1",
+      "effect": {
+        "spent": "0>b1 by q1"
+      },
+      "status": {
+        "accept0>b1": "open",
+        "issue0>b1": "open"
+      }
+    },
+    {
       "expire": true,
       "effect": {},
       "status": {
@@ -64,7 +74,7 @@
       }
     },
     {
-      "mark": "q1",
+      "ask": "q1",
       "effect": {
         "ended": "without effect"
       },
@@ -76,7 +86,12 @@
   ],
   "rest": {
     "requests": [],
-    "spent": {},
+    "spent": {
+      "0>b1": {
+        "qid": "q1",
+        "written": 1
+      }
+    },
     "frames": [
       {
         "qid": "q1",

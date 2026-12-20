@@ -23,17 +23,9 @@
       "status": {}
     },
     {
-      "act": 1,
-      "effect": {},
-      "status": {
-        "reissue1>b1": "open"
-      }
-    },
-    {
       "issue": "b1",
       "effect": {},
       "status": {
-        "reissue1>b1": "open",
         "trust0>b1>b1": "open"
       }
     },
@@ -41,7 +33,6 @@
       "connect": "M",
       "effect": {},
       "status": {
-        "reissue1>b1": "open",
         "trust0>b1>b1": "open"
       }
     },
@@ -50,22 +41,6 @@
       "effect": {
         "frame": {
           "qid": "q1",
-          "out": "reissue1",
-          "to": "b1",
-          "m": "M",
-          "gen": 1
-        }
-      },
-      "status": {
-        "reissue1>b1": "open",
-        "trust0>b1>b1": "open"
-      }
-    },
-    {
-      "write": 1,
-      "effect": {
-        "frame": {
-          "qid": "q2",
           "out": "trust0>b1",
           "to": "b1",
           "m": "M",
@@ -73,34 +48,55 @@
         }
       },
       "status": {
-        "reissue1>b1": "open",
         "trust0>b1>b1": "open"
       }
     },
     {
-      "mark": "q2",
+      "mark": "q1",
       "effect": {
-        "spent": "0>b1 by q2"
+        "spent": "0>b1 by q1"
       },
       "status": {
-        "reissue1>b1": "open",
         "trust0>b1>b1": "open"
       }
     },
     {
-      "ask": "q2",
+      "ask": "q1",
       "effect": {
         "request": {
           "act": 0,
           "to": "b1",
-          "qid": "q2",
+          "qid": "q1",
           "m": "M",
           "gen": 1
         }
       },
       "status": {
-        "reissue1>b1": "open",
         "trust0>b1>b1": "open"
+      }
+    },
+    {
+      "act": 1,
+      "effect": {},
+      "status": {
+        "trust0>b1>b1": "open",
+        "reissue1>b1": "open"
+      }
+    },
+    {
+      "write": 1,
+      "effect": {
+        "frame": {
+          "qid": "q2",
+          "out": "reissue1",
+          "to": "b1",
+          "m": "M",
+          "gen": 1
+        }
+      },
+      "status": {
+        "trust0>b1>b1": "open",
+        "reissue1>b1": "open"
       }
     }
   ],
@@ -109,7 +105,7 @@
       {
         "act": 0,
         "to": "b1",
-        "qid": "q2",
+        "qid": "q1",
         "m": "M",
         "gen": 1,
         "at": "sent",
@@ -117,12 +113,15 @@
       }
     ],
     "spent": {
-      "0>b1": "q2"
+      "0>b1": {
+        "qid": "q1",
+        "written": 1
+      }
     },
     "frames": [
       {
         "qid": "q1",
-        "out": "reissue1",
+        "out": "trust0>b1",
         "to": "b1",
         "m": "M",
         "gen": 1,
@@ -130,7 +129,7 @@
       },
       {
         "qid": "q2",
-        "out": "trust0>b1",
+        "out": "reissue1",
         "to": "b1",
         "m": "M",
         "gen": 1,

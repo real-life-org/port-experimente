@@ -7,20 +7,20 @@ building it found, and what stays open.
 
 | Setup | What | States | Transitions | At rest | Requests at rest (0 / 1 / 2) |
 |---|---|---|---|---|---|
-| `message` | a message, one mailbox at the home mediator, the whole world | 34 838 | 140 641 | 20 450 | 2 046 / 18 404 / 0 |
+| `message` | a message, one mailbox at the home mediator, the whole world | 35 068 | 141 208 | 20 680 | 2 276 / 18 404 / 0 |
 | `answers` | the same, two answers per request, no restart, no failed mark | 15 646 | 53 988 | 7 346 | 510 / 6 836 / 0 |
-| `guest` | a message to a mailbox at a foreign mediator, the whole world | 34 838 | 140 641 | 20 450 | 2 046 / 18 404 / 0 |
-| `propose` | a contact request; the code it answers may pass its end | 126 610 | 595 817 | 70 106 | 12 458 / 57 648 / 0 |
-| `two` | a message to two mailboxes, the sender alone | 273 656 | 910 794 | 53 892 | 2 628 / 12 528 / 38 736 |
+| `guest` | a message to a mailbox at a foreign mediator, the whole world | 35 068 | 141 208 | 20 680 | 2 276 / 18 404 / 0 |
+| `propose` | a contact request; the code it answers may pass its end | 108 412 | 507 388 | 64 144 | 8 932 / 55 212 / 0 |
+| `two` | a message to two mailboxes, the sender alone | 478 072 | 1 598 070 | 94 280 | 4 196 / 20 892 / 69 192 |
 | `nonwaking` | a receipt and a profile change | 186 | 333 | 186 | 186 / 0 / 0 |
-| `trust` | trust given (duty, mapping, or taken back) and a re-issue of its mapping | 1 132 | 2 278 | 844 | 412 / 432 / 0 |
+| `trust` | trust given (duty, mapping, or taken back) and a re-issue of its mapping | 1 300 | 2 578 | 976 | 436 / 540 / 0 |
 | `confirm` | a confirmation whose document comes with the bundle, which may arrive twice; resends | 1 132 | 3 088 | 508 | 172 / 336 / 0 |
-| `accept` | an acceptance: acceptance and issue in one batch; the invitation and the tolerance may pass | 24 468 | 71 974 | 9 780 | 3 204 / 6 576 / 0 |
-| `twoFull` | two mailboxes, one write each, with verdict, storage and receipts | 41 996 | 145 279 | 35 556 | 276 / 2 880 / 32 400 |
-| `acceptFull` | the acceptance batch, one write each, with verdict, storage and receipts | 4 338 | 14 248 | 3 568 | 598 / 2 970 / 0 |
-| all | | 558 840 | 2 079 081 | 222 686 | |
+| `accept` | an acceptance: acceptance and issue in one batch; the invitation and the tolerance may pass | 29 752 | 89 030 | 12 420 | 3 312 / 9 108 / 0 |
+| `twoFull` | two mailboxes, one write each, with verdict, storage and receipts | 62 746 | 217 249 | 53 206 | 376 / 4 230 / 48 600 |
+| `acceptFull` | the acceptance batch, one write each, with verdict, storage and receipts | 5 718 | 19 121 | 4 908 | 588 / 4 320 / 0 |
+| all | | 773 100 | 2 773 261 | 279 334 | |
 
-No problem in any setup. 31 traces are exported (`traces/`), 23 picked by the walk and 8 written by hand.
+No problem in any setup. 34 traces are exported (`traces/`), 24 picked by the walk and 10 written by hand.
 
 `walk.expected.json` pins them (`tests/wecken-walk.test.ts`). A state is
 counted once; a transition is every event that can happen in a reached
@@ -47,15 +47,23 @@ oracle checks what must happen. `requests`: at rest, how many states hold
   restart. The model now issues one document; a resend of it is a frame of
   its own (`counter-bundle-twice`, `counter-document-resent`).
 - **What the oracle judges comes from the world, not from the rule's work**
-  (Astra 24). Three gaps of one kind: the frame to judge was taken from the
-  jobs the rule made (a resend that made no job was not judged), the check
-  ran only where no job was pending (a job stuck for good was never judged),
-  and a request was checked to name some frame of its output, not the one
-  that spent the right. Now the frames to judge are noted at the write; from
-  every state the rule's own work runs to its end with nothing else
-  happening, and must end; and the mark keeps the queue id that spent the
-  right, which a request must name. Mutations `firstWriteOnly`, `stall`,
-  `staleQid`; Astra's variants of each passed the earlier oracle.
+  (Astra 24, 25). The frame to judge was first taken from the jobs the rule
+  made, then from a note the rule wrote next to the job; Astra's variant
+  `missing` suppressed both together and passed. Now the oracle reads facts
+  of the world alone: the frame written, its session still open with the same
+  generation, no failed mark for it (a world event, kept), the act in time,
+  the right still open when it was written (the mark keeps how many frames
+  were written when it was made). Read as "no earlier frame spent it", a
+  stale job that spends the right after a later write went unjudged;
+  mutation `markInDeadSession` showed it. From every state the rule's own
+  work runs to its end with nothing else happening, and must end; the mark
+  keeps the queue id that spent the right, which a request must name.
+  Mutations `missing`, `noJobAfterFailedMark`, `stall`, `staleQid`.
+- **A trace binds only if a wrong player fails it** (Astra 25). The traces
+  let three faults through: no job for a resend after a failed mark (q2 was
+  written before the failure), a send over a session that ended and was not
+  reopened, and a send after a deadline. New traces catch each; a test
+  replays them with the fault.
 - **Z3 needs a second delivery to compare.** With every multi-output setup
   walking the sender alone, a delivery held back after a refusal went
   unseen. `twoFull` and `acceptFull` walk verdict, storage and receipts with

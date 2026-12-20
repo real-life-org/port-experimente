@@ -34,7 +34,7 @@ export const WAKING: readonly Kind[] = ['message', 'trust', 'confirm', 'propose'
 export const INVITED: readonly Kind[] = ['propose', 'accept']
 /** Mutations of the rule: each must turn the oracle red (tests/wecken-mutations.test.ts). */
 export type Mutation = 'never' | 'twice' | 'wrongQid' | 'swapTargets' | 'newSession' | 'waitAnswer' | 'askBeforeMark' | 'markInDeadSession'
-  | 'homeMediator' | 'askWhenDown' | 'staleQid' | 'heldAfterRefusal' | 'firstWriteOnly' | 'stall'
+  | 'homeMediator' | 'askWhenDown' | 'staleQid' | 'heldAfterRefusal' | 'missing' | 'noJobAfterFailedMark' | 'stall' | 'askLate'
 /** `to`: the recipient's mailboxes and the mediator each lives at; `wake: false` takes the whole wake path away (Z3) */
 export type Setup = { acts: Kind[], to: Record<string, string>, limit?: Partial<typeof LIMIT>, wake?: false, mutate?: Mutation }
 /** The bounds of the walk: writes per outbox entry, sessions per mediator, what the world may do once; `fates: 0` leaves
@@ -53,14 +53,16 @@ export type Frame = { qid: string, out: string, to: string, m: string, gen: numb
 export type At = 'sent' | 'refused' | 'candidate' | 'held' | 'candidate when stored' | 'lapsed' | 'none'
 export type Request = { act: number, to: string, qid: string, m: string, gen: number, at: At, answers: string[] }
 export type Job = { qid: string, stage: 'mark' | 'ask' }
+/** a spent right: the queue id that spent it, and how many frames were written then */
+export type Spent = { qid: string, written: number }
 export type State = {
   acted: number[], threads: number, duties: string[], outs: Out[], outbox: Entry[], frames: Frame[]
   /** D1: 0 before the code's `_exp`, 1 within the 60 s tolerance after it, 2 past both */
   sessions: Record<string, { gen: number, up: boolean }>, crashes: number, clock: number
   // the wake path: durable spent rights (with the queue id that spent each), volatile jobs, requests, failed marks
-  spent: Record<string, string>, jobs: Job[], requests: Request[], markFails: number
-  /** for the oracle only, never read by the rule: per bearer frame written, nothing disturbed it since, its right was open */
-  ghost: Record<string, { clean: boolean, fresh: boolean }>
+  spent: Record<string, Spent>, jobs: Job[], requests: Request[]
+  /** a world event, kept as a fact: the frames whose mark failed to be written */
+  markFailed: string[]
 }
 export type Event =
   | { act: number } | { thread: true } | { issue: string } | { revoke: true } | { connect: string } | { end: string } | { crash: true } | { expire: true }
@@ -72,7 +74,7 @@ export const WAKE_ONLY = ['mark', 'ask', 'markFails', 'verdict', 'answer', 'laps
 export const mediators = (setup: Setup): string[] => [...new Set(Object.values(setup.to))].sort()
 export const start = (setup: Setup): State => ({
   acted: [], threads: 0, duties: [], outs: [], outbox: [], frames: [], sessions: Object.fromEntries(mediators(setup).map((m) => [m, { gen: 0, up: false }])),
-  crashes: 0, clock: 0, spent: {}, jobs: [], requests: [], markFails: 0, ghost: {},
+  crashes: 0, clock: 0, spent: {}, jobs: [], requests: [], markFailed: [],
 })
 export const rightOf = (act: number, to: string): string => `${act}>${to}`
 export const kindOf = (setup: Setup, act: number): Kind => setup.acts[act] as Kind
@@ -94,14 +96,14 @@ function outputs (setup: Setup, s: State, i: number): Out[] {
 const emit = (setup: Setup, s: State, outs: Out[]): void => {
   for (const o of outs) { s.outs.push(o); for (const to of o.to ? [o.to] : Object.keys(setup.to)) s.outbox.push({ out: o.id, to, writes: 0, receipt: false }) }
 }
-const dirty = (s: State, which: (f: Frame) => boolean): void => { for (const f of s.frames) if (s.ghost[f.qid] && which(f)) (s.ghost[f.qid] as { clean: boolean }).clean = false }
 
 /** The one check before spending and again right before sending (S3, D1): the frame's session is still open and the one
  *  it went over, and an invited act is still in time. */
 function holds (setup: Setup, s: State, f: Frame, at: 'mark' | 'ask'): boolean {
   const ses = s.sessions[f.m] as State['sessions'][string], mut = setup.mutate
   const session = (ses.up || (at === 'ask' && mut === 'askWhenDown')) && (mut === 'newSession' || ses.gen === f.gen)
-  return inTime(kindOf(setup, outOf(s, f.out).act), s.clock) && (session || (at === 'mark' && mut === 'markInDeadSession'))
+  const timely = inTime(kindOf(setup, outOf(s, f.out).act), s.clock) || (at === 'ask' && mut === 'askLate')
+  return timely && (session || (at === 'mark' && mut === 'markInDeadSession'))
 }
 /** The mediator's evaluation of an accepted request (source: rule 2, arming up to 120 s), as far as A sees it: stored and
  *  not collected is a candidate; not stored yet (or dropped: it cannot tell) is held; collected is nothing. */
@@ -112,8 +114,8 @@ function evaluate (s: State, m: string, qid: string): At {
 
 const copy = (s: State): State => ({
   ...s, acted: [...s.acted], duties: [...s.duties], outs: [...s.outs], outbox: s.outbox.map((x) => ({ ...x })), frames: s.frames.map((x) => ({ ...x })),
-  sessions: Object.fromEntries(Object.entries(s.sessions).map(([k, v]) => [k, { ...v }])), spent: { ...s.spent }, jobs: s.jobs.map((x) => ({ ...x })),
-  requests: s.requests.map((x) => ({ ...x, answers: [...x.answers] })), ghost: Object.fromEntries(Object.entries(s.ghost).map(([k, v]) => [k, { ...v }])),
+  sessions: Object.fromEntries(Object.entries(s.sessions).map(([k, v]) => [k, { ...v }])), spent: Object.fromEntries(Object.entries(s.spent).map(([k, v]) => [k, { ...v }])), jobs: s.jobs.map((x) => ({ ...x })),
+  requests: s.requests.map((x) => ({ ...x, answers: [...x.answers] })), markFailed: [...s.markFailed],
 })
 
 /** The rule: the state after `e`, or null where `e` cannot happen. */
@@ -144,29 +146,25 @@ export function step (setup: Setup, prev: State, e: Event): State | null {
   } else if ('end' in e) {
     const ses = s.sessions[e.end]
     if (!ses?.up) return null
-    ses.up = false; dirty(s, (f) => f.m === e.end)
+    ses.up = false
   } else if ('crash' in e) {
     if (s.crashes >= LIMIT.crashes) return null
     s.crashes++; s.jobs = []
     for (const ses of Object.values(s.sessions)) ses.up = false
-    dirty(s, () => true)
   } else if ('expire' in e) {
     if (s.clock >= 2 || !setup.acts.some((k) => INVITED.includes(k))) return null
-    s.clock++; dirty(s, (f) => !inTime(kindOf(setup, outOf(s, f.out).act), s.clock))
+    s.clock++
   } else if ('write' in e) {
     const en = s.outbox[e.write]
     if (!en || en.receipt || en.writes >= LIMIT.writes) return null
     const m = setup.to[en.to] as string, ses = s.sessions[m] as State['sessions'][string]
     if (!ses.up || (mut === 'waitAnswer' && s.requests.some((r) => r.m === m && r.answers.length === 0))) return null
     if (mut === 'heldAfterRefusal' && s.requests.some((r) => r.at === 'refused')) return null
-    const qid = `q${s.frames.length + 1}`, o = outOf(s, en.out), right = rightOf(o.act, en.to)
+    const qid = `q${s.frames.length + 1}`, o = outOf(s, en.out)
     en.writes++
     s.frames.push({ qid, out: en.out, to: en.to, m, gen: ses.gen, fate: 'flight' })
-    if (wake && o.bears) {
-      // the oracle's note, from the write alone; the job is the rule's
-      s.ghost[qid] = { clean: true, fresh: !(right in s.spent) && inTime(kindOf(setup, o.act), s.clock) }
-      if (mut !== 'firstWriteOnly' || en.writes === 1) s.jobs.push({ qid, stage: mut === 'askBeforeMark' ? 'ask' : 'mark' })
-    }
+    // `missing` (Astra 24/25): a resend makes no job; `noJobAfterFailedMark`: none once a mark failed
+    if (wake && o.bears && (mut !== 'missing' || en.writes === 1) && (mut !== 'noJobAfterFailedMark' || !s.markFailed.length)) s.jobs.push({ qid, stage: mut === 'askBeforeMark' ? 'ask' : 'mark' })
   } else if ('store' in e || 'drop' in e) {
     const f = s.frames.find((x) => x.qid === ('store' in e ? e.store : e.drop))
     if (!f || f.fate !== 'flight') return null
@@ -183,10 +181,10 @@ export function step (setup: Setup, prev: State, e: Event): State | null {
   } else if ('mark' in e) {
     if (!job(e.mark, 'mark')) return null
     const f = frameOf(s, e.mark), right = rightOf(outOf(s, f.out).act, f.to)
-    if (mut === 'askBeforeMark') { if (!(right in s.spent)) s.spent[right] = e.mark; dropJob(e.mark); return s }
+    if (mut === 'askBeforeMark') { if (!(right in s.spent)) s.spent[right] = { qid: e.mark, written: s.frames.length }; dropJob(e.mark); return s }
     // one step: check, spend (Bauregel 1); a frame whose session ended or whose right is spent spends nothing
     if (!holds(setup, s, f, 'mark') || (mut !== 'twice' && right in s.spent)) { dropJob(e.mark); return s }
-    s.spent[right] = e.mark
+    s.spent[right] = { qid: e.mark, written: s.frames.length }
     ;(job(e.mark, 'mark') as Job).stage = 'ask'
   } else if ('ask' in e) {
     if (!job(e.ask, 'ask') || (mut === 'stall' && s.requests.length)) return null
@@ -203,8 +201,8 @@ export function step (setup: Setup, prev: State, e: Event): State | null {
     s.requests.push({ act: o.act, to, qid, m, gen, at: 'sent', answers: [] })
     if (mut === 'askBeforeMark') s.jobs.push({ qid: e.ask, stage: 'mark' })   // the mark only after the send
   } else if ('markFails' in e) {
-    if (!job(e.markFails, 'mark') || s.markFails >= LIMIT.markFails || mut === 'askBeforeMark') return null
-    s.markFails++; dropJob(e.markFails); dirty(s, (f) => f.qid === e.markFails)
+    if (!job(e.markFails, 'mark') || s.markFailed.length >= LIMIT.markFails || mut === 'askBeforeMark') return null
+    s.markFailed.push(e.markFails); dropJob(e.markFails)
   } else if ('verdict' in e) {
     const r = s.requests[e.verdict]
     if (!r || r.at !== 'sent') return null

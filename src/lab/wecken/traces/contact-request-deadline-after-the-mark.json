@@ -1,0 +1,88 @@
+{
+  "name": "contact-request-deadline-after-the-mark",
+  "shows": "The code passes its end between the mark and the request: the request is dropped (D1, checked again right before the send). The right is spent.",
+  "setup": {
+    "acts": [
+      "propose"
+    ],
+    "to": {
+      "b1": "M"
+    }
+  },
+  "steps": [
+    {
+      "act": 0,
+      "effect": {},
+      "status": {
+        "propose0>b1": "open"
+      }
+    },
+    {
+      "connect": "M",
+      "effect": {},
+      "status": {
+        "propose0>b1": "open"
+      }
+    },
+    {
+      "write": 0,
+      "effect": {
+        "frame": {
+          "qid": "q1",
+          "out": "propose0",
+          "to": "b1",
+          "m": "M",
+          "gen": 1
+        }
+      },
+      "status": {
+        "propose0>b1": "open"
+      }
+    },
+    {
+      "mark": "q1",
+      "effect": {
+        "spent": "0>b1 by q1"
+      },
+      "status": {
+        "propose0>b1": "open"
+      }
+    },
+    {
+      "expire": true,
+      "effect": {},
+      "status": {
+        "propose0>b1": "open"
+      }
+    },
+    {
+      "ask": "q1",
+      "effect": {
+        "ended": "without effect"
+      },
+      "status": {
+        "propose0>b1": "open"
+      }
+    }
+  ],
+  "rest": {
+    "requests": [],
+    "spent": {
+      "0>b1": {
+        "qid": "q1",
+        "written": 1
+      }
+    },
+    "frames": [
+      {
+        "qid": "q1",
+        "out": "propose0",
+        "to": "b1",
+        "m": "M",
+        "gen": 1,
+        "fate": "flight"
+      }
+    ],
+    "receipts": []
+  }
+}

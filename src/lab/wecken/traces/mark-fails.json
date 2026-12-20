@@ -1,6 +1,6 @@
 {
   "name": "mark-fails",
-  "shows": "Writing the mark fails: nothing is spent and nothing asks for that frame. The next sending of the message asks. One request.",
+  "shows": "Writing the mark fails: nothing is spent and nothing asks for that frame. The outbox then sends the message again, and that frame asks. One request.",
   "setup": {
     "acts": [
       "message"
@@ -40,6 +40,13 @@
       }
     },
     {
+      "markFails": "q1",
+      "effect": {},
+      "status": {
+        "message0>b1": "open"
+      }
+    },
+    {
       "write": 0,
       "effect": {
         "frame": {
@@ -50,13 +57,6 @@
           "gen": 1
         }
       },
-      "status": {
-        "message0>b1": "open"
-      }
-    },
-    {
-      "markFails": "q1",
-      "effect": {},
       "status": {
         "message0>b1": "open"
       }
@@ -99,7 +99,10 @@
       }
     ],
     "spent": {
-      "0>b1": "q2"
+      "0>b1": {
+        "qid": "q2",
+        "written": 2
+      }
     },
     "frames": [
       {

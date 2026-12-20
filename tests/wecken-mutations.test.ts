@@ -21,7 +21,10 @@ const cases: [Mutation, Name, string][] = [
   ['staleQid', 'message', 'a request names another queue id than the one that spent its right (S2)'],
   ['heldAfterRefusal', 'twoFull', 'the wake path holds delivery back: write'],
   ['heldAfterRefusal', 'acceptFull', 'the wake path holds delivery back: write'],
-  ['firstWriteOnly', 'message', 'a first write in a lasting session has 0 requests'],
+  ['missing', 'message', 'a first write in a lasting session has 0 requests'],
+  ['noJobAfterFailedMark', 'message', 'a first write in a lasting session has 0 requests'],
+  ['askLate', 'propose', 'a contact request asks after its deadline (D1)'],
+  ['askLate', 'accept', 'a contact request asks after its deadline (D1)'],
   ['stall', 'two', 'the wake work does not finish without the world'],
 ]
 test.each(cases)('mutation %s on %s turns the walk red', (mutate, name, words) => {

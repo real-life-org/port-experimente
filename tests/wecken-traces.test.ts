@@ -32,7 +32,7 @@ test('a restart costs at most one wake: before the mark nothing is lost, after i
   const get = (n: string): Trace => traces.find((t) => t.name === n) as Trace
   expect(get('restart-before-the-mark').rest.requests.map((r) => r.qid)).toEqual(['q2'])
   expect(get('restart-between-mark-and-request').rest.requests).toEqual([])
-  expect(get('restart-between-mark-and-request').rest.spent).toEqual({ '0>b1': 'q1' })
+  expect(get('restart-between-mark-and-request').rest.spent).toEqual({ '0>b1': { qid: 'q1', written: 1 } })
 })
 
 // For an implementation that holds delivery back until an answer, the answer traces must show a receipt after the
@@ -41,4 +41,17 @@ test.each(['delivered-with-no-answer', 'refused-for-its-proof', 'answered-twice'
   const t = traces.find((x) => x.name === name) as Trace, ask = t.steps.findIndex((s) => 'ask' in s)
   expect(Object.values((t.steps[ask] as Trace['steps'][number]).status)).not.toContain('receipt')
   expect(Object.values((t.steps[t.steps.length - 1] as Trace['steps'][number]).status).every((v) => v === 'receipt')).toBe(true)
+})
+
+// A trace binds only if a wrong player fails it. Each of these traces, replayed by a rule with one fault, gives
+// another step or another end.
+test.each([
+  ['mark-fails', 'noJobAfterFailedMark'], ['session-ends-between-mark-and-request', 'askWhenDown'],
+  ['contact-request-deadline-after-the-mark', 'askLate'], ['acceptance-tolerance-after-the-mark', 'askLate'],
+] as const)('trace %s fails a player with the fault %s', (name, mutate) => {
+  const t = traces.find((x) => x.name === name) as Trace
+  let same = true
+  try { const run = replay({ ...t.setup, mutate }, t.steps as Event[]); same = JSON.stringify(run.steps) === JSON.stringify(t.steps) && JSON.stringify(restOf(run.state)) === JSON.stringify(t.rest) } catch { same = false }
+  expect(same).toBe(false)
+  expect(() => replay(t.setup, t.steps as Event[])).not.toThrow()
 })
