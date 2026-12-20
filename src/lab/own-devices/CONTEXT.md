@@ -16,15 +16,19 @@ Putting a fresh copy of the whole state over the laptop's would take away
 what the laptop did itself.
 
 This bench asks the other way round: how little of the phone's state does
-a laptop need, if it starts from an **empty holder over the same seed** and
-keeps everything it does as its own? And does that hold when the phone
-meets someone new, rotates its anchor, or gets a new channel to a friend?
+a laptop need for messages, if it starts from an **empty holder over the
+same seed** and keeps what it does as its own? And where does that stop
+carrying?
 
-## The stock
+It answers the first for the runs it makes. It does **not** show that the
+stock is complete; the last two sections say where it was found not to be.
 
-Five parts of the phone's state, the contact stock:
+## The parts a message needs
 
-| Part | Without it (the library's answer) |
+Five parts of the phone's state. Each was taken away in turn, and the
+library's answer noted:
+
+| Part | Without it |
 |---|---|
 | `contacts` | the send is refused, `unknown-contact` |
 | `relationships` | the send is refused, `no-own-channel` |
@@ -32,46 +36,54 @@ Five parts of the phone's state, the contact stock:
 | `messages.ready` | the send is refused, `not-ready` |
 | `entryOrder` | the holder stops on its invariant (an entry is live and not in `entryOrder.heads`) |
 
-With these five, a laptop that starts empty writes to the friend, takes
-the friend's acknowledgement (`delivered`) and reads the friend's messages,
-also after a restart. Of the 32 subsets of the five, only the whole does
-that. Every other part of the phone's state was left out, and taking all
-of them as well changed nothing: `register`, `groups`, `encounter`,
-`profile`, `duties`, `effects`, `outbox`, `acts`, `rotations`, `joining`,
-`sharedConnect`, `prompts`, `logins`, `messages.records`, `messages.rates`,
-`messages.blocked`.
+With the five, a laptop that starts empty writes to the friend, takes the
+friend's acknowledgement (`delivered`) and reads the friend's messages,
+also after its holder was opened anew. All 32 subsets were run through the
+same four stages (out, in, out after a restart, in after a restart): only
+the whole passes all four; each of the other 31 stops at the first send,
+with one of the four answers of the table. An error of any other kind
+fails the test and does not count as "needed".
 
-The stock is about 23 000 characters for each contact (23 691, 47 315,
-71 145 for one, two and three contacts), and the relationship is nearly
-all of it (68 997 of 71 145).
+These are five whole slices of the state as the holder keeps it, about
+23 000 characters of JSON for each contact (23 691, 47 315, 71 145 for one,
+two and three contacts), nearly all of it the relationship (68 997 of
+71 145). It says nothing about the smallest set of *fields* a message
+needs; a relationship carries much that a message does not read.
 
-## What the laptop writes
+Taking every other part of the phone's state as well, a message still
+went both ways. No more was compared there.
 
-Sending one message, taking its acknowledgement, reading one message and
-resuming changed these parts of the laptop's state and no others:
-`commitSeq`, `lastWhen`, `acts`, `outbox`, `effects`, `messages.rates`,
-`messages.records`, `messages.inbox`. None of the five parts of the stock
-changed. The border runs through `messages`: `ready` is the phone's, the
-rest is each device's own.
+## The stock, and the rule of the bench
 
-Since nothing of the phone's outbox, duties or effects is on the laptop,
-the laptop hands out nothing of the phone's: a send the phone has open is
-not in its outbox, and its `resume` gives acknowledgements for what it took
-itself and nothing else. The earlier benches had to hold the copy's
-outgoing documents back at the device's way out; here there are none.
-
-## The rule of the bench
-
-`Laptop.take(stock)` puts a stock in place of the one before, whole, and
-opens the holder anew. A stock carries a revision, the phone's commit
-sequence when it was read.
+The stock of the bench is the five parts and the phone's blocks
+(`messages.blocked`; see "A block" below). `Laptop.take(stock)` puts a
+stock in place of the one before, whole, and opens the holder anew. A
+stock carries a revision, the phone's commit sequence when it was read.
 
 - A later revision is applied.
 - An older revision does nothing (`older`).
 - The same revision with the same content does nothing (`same`); with
-  other content it is a conflict and does nothing (`conflict`).
+  other content it is a conflict and does nothing (`conflict`). Content is
+  compared with the stock last taken, with the order of members left out.
+- Readiness the laptop earned itself stays for that channel as long as
+  the new stock holds the channel open (see "Readiness").
 
-Everything outside the five parts stays as the laptop has it.
+Everything outside the stock stays as the laptop has it. The revision in
+place is kept in memory beside the store.
+
+## What the laptop wrote
+
+In the run with a contact that was ready and not blocked: sending one
+message, taking its acknowledgement, reading one message and resuming
+changed `commitSeq`, `lastWhen`, `acts`, `outbox`, `effects`,
+`messages.rates`, `messages.records`, `messages.inbox`, and no part of the
+stock. That is what this run wrote, not a border of the state: readiness
+is written by the laptop too (below).
+
+No order of the phone is copied with the stock. A send the phone has open
+is not in the laptop's outbox; an acknowledgement the phone still owes is
+not handed out by the laptop; the laptop's `resume` gives the one
+acknowledgement it owes itself and nothing else.
 
 ## What the phone does after pairing
 
@@ -84,78 +96,117 @@ older contact works as before.
 **It rotates its anchor.** No part of the stock changes (the `register`
 does, which is not of it). The laptop goes on with the stock it has.
 
-**It meets a friend a second time.** The relationship gets a new channel
-and the old one is retired; the phone holds the friend under a new contact
-id. Four parts of the stock change (`contacts`, `relationships`,
-`addresses`, `messages.ready`).
+**It meets a friend a second time** (here a friend it met after pairing).
+The phone then holds one contact under its first id, with the id of the
+second meeting as an alias, and one relationship in which the first
+channel is retired and a new one is open and leads. Four parts of the
+stock change (`contacts`, `relationships`, `addresses`, `messages.ready`).
 
-- With the stock from before, the laptop's send is refused by the friend
-  (`failed`, `validation-failed`), and the friend's message to the laptop
-  ends `failed (malformed)`.
-- With the new stock both ways go.
-- A message the laptop sent over the old channel that had not reached the
-  friend is refused by the friend when it comes (`validation-failed`). It
-  stays in the laptop's outbox, undelivered; nothing sends it anew. (For
-  one device this loss is trust-protocol#209.)
+- With the stock from before, the laptop's send goes to the key of the
+  first channel and the friend refuses it (`failed`, `validation-failed`);
+  the friend's message to the laptop ends `failed (malformed)`.
+- With the new stock the laptop writes under either id, and both
+  envelopes go to the key of the new channel. The friend's messages are
+  read.
 - A message that reached the friend before the second meeting: its
   acknowledgement and the new stock were given to the laptop in both
   orders. Both end the same: the acknowledgement is taken, the message is
-  `delivered`, the next send goes over the new channel.
+  `delivered`; after a restart and the older stock offered again
+  (`older`), the next send goes to the key of the new channel.
 
-**An older stock comes again.** By the rule it does nothing, and the
-exchange goes on. Put in place by force, it breaks the exchange again
-(`validation-failed`): a stock in place never goes back to an earlier
-revision.
+**A send that was under way over the first channel.** The friend refuses
+it when it comes (`validation-failed`). At the laptop it stays in the
+outbox as `submitted`. When it is due, the laptop hands the same message
+out again, to the key of the first channel, as its second attempt, and
+the friend refuses it again. No second order arises, and nothing sends the
+text over the new channel. (For one device this loss is
+trust-protocol#209.)
+
+**An older stock comes again.** By the rule it does nothing. Put in place
+by force, it breaks the exchange again (`validation-failed`).
+
+## Where the stock does not carry as the bench cuts it
+
+**A block.** The phone blocks a contact. With the five parts alone the
+laptop writes to that contact and shows its messages. With the phone's
+blocks in the stock it refuses to write (`blocked`) and shows nothing; it
+takes the envelope and acknowledges it, as the phone does. So the blocks
+belong to the stock, and a block reaches the laptop with the next stock
+and not before.
+
+**Readiness.** `messages.ready` is not the phone's alone. On a channel
+the stock does not hold as ready, the laptop takes the friend's message
+and from then on holds the channel as ready and can write. A later stock
+in which the phone still does not hold it as ready would take that away.
+The bench's rule keeps what the laptop earned for exactly that channel
+while the stock holds the channel open, and drops it when the channel is
+retired; it is not passed on to the channel that follows. Whether the
+phone alone should decide readiness is not decided here.
+
+**A stock read in the middle of an encounter.** The phone has scanned a
+card and the other side has not answered. A laptop that takes the stock
+of that moment and resumes makes trust documents of its own out of it
+(`star`, `group-star`) and writes the relationship and its outbox. Nothing
+of the phone was copied; the laptop did the phone's work from the phone's
+stock. An empty outbox does not keep a second device from acting: that
+needs a role in the holder.
+
+**Retired is not lost.** After the second meeting the phone still holds
+the first channel's key, and the laptop takes a late acknowledgement for a
+message it sent there. A hundred days later the phone has let the key go.
+With that stock the same acknowledgement cannot be opened at the laptop
+(`failed`, `decryption-failed`), and the message stays `submitted`.
 
 ## What the library needs
 
 - **An export of the contact stock and an entry that takes it.** Here the
   bench reads the phone's store and writes the laptop's store beside the
-  laptop's holder. In the library it is one reading at a commit of the
-  phone, and at the laptop one act that checks the whole stock before it
-  is in place.
+  laptop's holder, which the holder's invariants never see as a step. In
+  the library it is one reading at a commit of the phone, and at the
+  laptop one act that checks the whole stock before it is in place.
+- **A stock of fields, not of slices.** What a message reads of a
+  relationship, the order of channels, the resolution of earlier ids, the
+  blocks, the retired keys, and for the carrier the relationship's nonce
+  and hints, which the bench does not reach.
 - **A device's own parts apart from the stock**, in the state and where
-  the state is kept. The five parts are replaced whole while the outbox,
-  the effects, the journal and the records of what was received go on.
-  `messages` has to be cut: `ready` to the stock, the rest to the device.
-- **The revision in the stock and at the laptop.** The bench keeps the
-  revision in place beside the store, in memory. It has to stand with the
-  stock, in one write.
-- **An answer for a document the laptop cannot open.** A message of a
-  contact the laptop does not know yet, or over a channel it does not hold
-  yet, ends `failed (malformed)` today, the same as a broken document.
-  "The ground is missing" needs an outcome of its own, so that the device
-  can keep the envelope, ask for the next stock and try again.
-- **A send whose channel was retired stays open and says so.** After the
-  new stock the laptop still holds the undelivered message for a channel
-  that is gone. Nothing here tells the person.
+  the state is kept, with a rule for the one part both write (readiness).
+- **The revision with the stock, in one write**, together with the
+  admission and the bound of entries it belongs to.
+- **A role.** A holder on a second device must not do the phone's work
+  from the phone's stock.
+- **An answer for a document the laptop cannot open yet.** A message of a
+  contact or over a channel the laptop does not hold ends
+  `failed (malformed)`, as a broken document does. "The ground is missing"
+  needs an outcome of its own.
+- **A send whose channel was retired says so.** Today it is repeated to
+  the old key until it gives up.
 
 ## How it was checked
 
-`npx vitest run tests/own-devices-context.test.ts` (12 tests, about ten
-seconds). The assertions were written from a run: where the library
-refuses, the code or reason it gave is asserted, and the list of parts the
-laptop writes is asserted as a whole. The five parts were found by trying
-every subset, each with a send, its acknowledgement, a message back, a
-restart and the same again.
+`npx vitest run tests/own-devices-context.test.ts` (17 tests, about
+fifteen seconds). The assertions were written from runs: where the library
+refuses, the code or reason it gave is asserted; where an envelope is said
+to go over a channel, its receiver key is compared with the key the phone
+holds for that channel.
 
 ## What this does not show
 
-- **The carrier.** No document here goes over a mediator; envelopes are
-  handed from holder to holder. Whether the laptop needs more than the
-  five parts to reach the carrier (the `register` holds carrier entries,
-  empty in this bench) is not shown.
-- **Other acts than messages.** Trust, groups, encounters, logins and the
-  profile are not tried on the laptop; the parts they need are not among
-  the five.
+- **That the stock is complete.** One contact, one relationship, one
+  channel at a time. Not tried: several relationships or channels of one
+  contact, a contact removed, a block met by a union of two contacts, a
+  stock read in the middle of a recognition, a send prepared before a
+  change and committed after it.
+- **The carrier.** Envelopes are handed from holder to holder. What the
+  laptop needs to reach the carrier is not shown.
+- **Other acts than messages.**
 - **The phone's side of what the laptop does.** Nothing of the laptop's
-  goes back to the phone here: no entry for a sent or received message, no
-  acknowledgement fact. That is the exchange between the devices
-  ([CUSTODY.md](CUSTODY.md), [SENDING.md](SENDING.md)).
-- **Blocking.** `messages.blocked` was empty. A contact the phone blocked
-  is not tried.
+  goes back to the phone here ([CUSTODY.md](CUSTODY.md),
+  [SENDING.md](SENDING.md)).
+- **The loss of the process.** The revision in place and what the laptop
+  earned are kept in memory; `reopen` opens the holder anew over the same
+  store and keeps them.
+- **A stock that is not whole**, and a stock arriving in pieces.
+- **Independence of the lineage log.** The bench gives both devices of a
+  person the same log.
 - **Rates.** Each device counts its own; two counts are no common bound.
-- **Every order of steps.** The orders tried are the ones named; nothing is
-  enumerated.
-- **A stock that is not whole.** The bench puts a stock in place in one
-  write; a stock arriving in pieces is not tried.
+- **Every order of steps.** The orders tried are the ones named.

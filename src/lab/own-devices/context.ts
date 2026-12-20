@@ -103,15 +103,18 @@ export async function warm (A: Person, a: string, B: Person, b: string): Promise
 
 // ── the contact stock ───────────────────────────────────────────────────
 
-/** The parts of the phone's state that make up the contact stock: the
- *  smallest set with which a message went both ways, found by trying every
- *  subset (tests, "each part is needed"). A path names a top-level slice or
- *  one member of it. */
-export const STOCK = ['contacts', 'relationships', 'addresses', 'messages.ready', 'entryOrder'] as const
+/** The parts of the phone's state without which a message did not go both
+ *  ways: the smallest set, found by trying every subset (tests, "each part
+ *  is needed"). A path names a top-level slice or one member of it. */
+export const NEEDED = ['contacts', 'relationships', 'addresses', 'messages.ready', 'entryOrder'] as const
+/** The contact stock: the needed parts and the phone's blocks. Without the
+ *  blocks a message still goes, also to and from a contact the phone blocked
+ *  (tests, "a block"). */
+export const STOCK = [...NEEDED, 'messages.blocked'] as const
 /** The parts the laptop's own work was seen to write (tests, "what the laptop writes"). */
 export const OWN = ['commitSeq', 'lastWhen', 'acts', 'outbox', 'effects', 'messages.rates', 'messages.records', 'messages.inbox'] as const
 /** The other parts of the state, for the trials that take parts away. */
-export const OTHER = ['register', 'groups', 'encounter', 'profile', 'duties', 'effects', 'outbox', 'acts', 'rotations', 'joining', 'sharedConnect', 'prompts', 'logins', 'messages.records', 'messages.rates', 'messages.blocked'] as const
+export const OTHER = ['register', 'groups', 'encounter', 'profile', 'duties', 'effects', 'outbox', 'acts', 'rotations', 'joining', 'sharedConnect', 'prompts', 'logins', 'own', 'messages.records', 'messages.rates', 'messages.inbox'] as const
 
 export const get = (o: any, path: string): any => path.split('.').reduce((x, k) => x?.[k], o)
 export function set (o: any, path: string, v: any): void {
@@ -132,15 +135,33 @@ export async function stockOf (phone: Person, paths: readonly string[] = STOCK):
 
 export type Taken = 'applied' | 'older' | 'same' | 'conflict'
 
+/** key order is no difference */
+export function sorted (x: any): any {
+  if (Array.isArray(x)) return x.map(sorted)
+  if (x && typeof x === 'object') return Object.fromEntries(Object.keys(x).sort().map((k) => [k, sorted(x[k])]))
+  return x
+}
+/** the own pair labels of the channels a stock holds as open (not retired) */
+const openLabels = (parts: Record<string, any>): Set<string> => new Set(Object.values(parts.relationships ?? {}).flatMap((r: any) => r.tuples.filter((t: any) => !t.deactivated).map((t: any) => t.ownPairLabel)))
+
 /** The second device. Its holder starts empty; `take` puts a stock of the
  *  phone in place of the one before and opens the holder anew. The rule of
- *  the bench: a stock older than the one in place does nothing, the same
- *  revision with other content is a conflict and does nothing, and `force`
- *  is there only to show what the rule prevents. */
+ *  the bench:
+ *   - a stock older than the one in place does nothing; the same revision
+ *     with other content is a conflict and does nothing (compared with the
+ *     stock last taken, not with what the laptop made of it since);
+ *   - readiness the laptop earned itself (a channel on which it took a
+ *     message before the phone's stock said "ready") stays for exactly that
+ *     channel, as long as the new stock still holds the channel open; it is
+ *     never passed on to another channel;
+ *   - `force` is there only to show what the rule prevents.
+ *  The revision in place is kept in memory beside the store: the bench does
+ *  not show that the rule survives the loss of the process. */
 export class Laptop {
   h: any
   rev: bigint | null = null
   private held: string | null = null
+  private heldReady: string[] = []
   private constructor (readonly fill: number, readonly store: InMemoryStore, h: any) { this.h = h }
 
   static async start (fill: number): Promise<Laptop> {
@@ -150,21 +171,28 @@ export class Laptop {
 
   read = async (): Promise<any> => ((await this.store.read()) as any).state
 
-  /** Opens the holder anew over the same store: a restart. */
+  /** Opens the holder anew over the same store: a restart of the holder. */
   async reopen (): Promise<void> { this.h = (await over(this.fill, this.store)).h }
 
   async take (stock: Stock, opts: { force?: boolean } = {}): Promise<Taken> {
-    const text = JSON.stringify(stock.parts)
+    const text = JSON.stringify(sorted(stock.parts))
     if (!opts.force && this.rev !== null) {
       if (stock.rev < this.rev) return 'older'
       if (stock.rev === this.rev) return text === this.held ? 'same' : 'conflict'
     }
     const cur = (await this.store.read()) as any
     const next = clone(cur.state)
+    // what the laptop holds as ready beyond the stock last taken, it earned itself
+    const earned = (cur.state.messages.ready as string[]).filter((l) => !this.heldReady.includes(l))
     for (const [path, value] of Object.entries(stock.parts)) set(next, path, clone(value))
+    if (Object.hasOwn(stock.parts, 'messages.ready') && !opts.force) {
+      const open = openLabels(stock.parts)
+      const ready = stock.parts['messages.ready'] as string[]
+      next.messages.ready = [...ready, ...earned.filter((l) => open.has(l) && !ready.includes(l))]
+    }
     const c = await this.store.commit(cur.version, next)
     if ((c as any).ok === false) throw new Error('the bench could not write the laptop\'s store')
-    this.rev = stock.rev; this.held = text
+    this.rev = stock.rev; this.held = text; this.heldReady = [...(stock.parts['messages.ready'] ?? [])]
     await this.reopen()
     return 'applied'
   }
@@ -173,6 +201,7 @@ export class Laptop {
 // ── one exchange, with what each end said ───────────────────────────────
 
 export interface Exchange {
+  out?: any[]                  // everything the receiving holder handed out
   sent: boolean
   refusal?: string
   digest?: string
@@ -192,7 +221,7 @@ export async function exchange (from: { h: any }, c: string, to: { h: any }, tex
   const digest = ev(s, 'message.sent')[0].digest
   const envelope = s.outbound[0].envelope
   const g = await to.h.receive(envelope, tick())
-  const out: Exchange = { sent: true, digest, envelope, receiver: g.disposition, reason: g.reason, shown: ev(g, 'message.received').length === 1 }
+  const out: Exchange = { sent: true, digest, envelope, receiver: g.disposition, reason: g.reason, shown: ev(g, 'message.received').length === 1, out: g.outbound ?? [] }
   const ackOut = (g.outbound ?? []).find((o: any) => short(o.type).startsWith('delivery-ack/'))
   if (ackOut) out.ack = (await from.h.receive(ackOut.envelope, tick())).disposition
   out.status = (await from.h.deliveryStatus(digest)).items?.[0]?.status
@@ -212,10 +241,4 @@ export function differs (a: any, b: any): string[] {
     } else out.push(k)
   }
   return out.sort()
-}
-/** key order is no difference */
-function sorted (x: any): any {
-  if (Array.isArray(x)) return x.map(sorted)
-  if (x && typeof x === 'object') return Object.fromEntries(Object.keys(x).sort().map((k) => [k, sorted(x[k])]))
-  return x
 }
