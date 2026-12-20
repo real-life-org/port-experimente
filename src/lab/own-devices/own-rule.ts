@@ -89,11 +89,12 @@ export interface State {
   held: Array<{ fetch: string, doc: Doc, why: 'no ground' | 'not released' | 'the phone\'s' }>
   /** the first own place the sister has not been told (nothing tells her here) */
   toldTo: number
-  /** work a stock left to do and the model does not do yet: the kept originals are to be looked at again */
-  follow: string[]
+  /** documents seen to be the phone's work, by digest: every pickup of one is kept for the phone, whatever a
+   *  later stock says of its key */
+  phones: string[]
 }
 
-export const empty = (): State => ({ install: null, open: false, halted: null, stock: null, sends: [], done: [], seen: [], earned: [], owed: [], entries: [], contents: [], tasks: [], held: [], toldTo: 0, follow: [] })
+export const empty = (): State => ({ install: null, open: false, halted: null, stock: null, sends: [], done: [], seen: [], earned: [], owed: [], entries: [], contents: [], tasks: [], held: [], toldTo: 0, phones: [] })
 /** what of a state is durable: all of it but whether the holder is open */
 export const durable = (st: State): string => JSON.stringify({ ...st, open: undefined })
 
@@ -213,7 +214,108 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
   }
 
   if (!st.open || st.install === null) return done(out('not open'))
+  const me = st.install.installation
   const following = st.install.role === 'following'
+
+  type Why = 'no ground' | 'not released' | 'the phone\'s'
+  type Examined = Out & { stays?: Why }
+  /** What a document comes to on the stock in place. `again`: it is a kept original looked at again, not a pickup:
+   *  no release is owed for it, nothing is handed out for it here, and where it is still to be kept the answer
+   *  says so (`stays`) and nothing is written. */
+  const examine = (fetch: string, doc: Doc, again: boolean): Examined => {
+    // one release for one pickup of one document: the same pickup brought in again is the same task, given out again
+    const owe = (): { row: string[], hand: Hand[] } => {
+      if (again) return { row: [], hand: [] }          // looked at again: no second pickup, so no release of its own
+      let t = st.tasks.find((x) => x.fetch === fetch && x.digest === doc.digest)
+      if (t) t.handed++; else { t = { fetch, digest: doc.digest, handed: 1 }; st.tasks.push(t) }
+      return { row: [`task release ${fetch} given out ${t.handed}`], hand: [{ what: 'release', doc: doc.digest, to: fetch }] }
+    }
+    const ackTo = (to: string): Hand => ({ what: 'ack', doc: doc.digest, to })
+    // the same pickup of a document that is kept: kept once; its answer again, and its release given out again.
+    // This comes before everything else: what another pickup of the same document has meanwhile come to does not
+    // change what this pickup is.
+    const kept = again ? undefined : st.held.find((h) => h.fetch === fetch && h.doc.digest === doc.digest)
+    if (kept) { const r = owe(); return out(`held: ${kept.why}`, r.row, r.hand) }
+    const had = st.seen.find((x) => x.digest === doc.digest)
+    if (had) {
+      // a document that had its outcome: its own way of repeating, and this pickup is released too
+      const owedAgain = st.owed.find((o) => o.digest === doc.digest)
+      const r = owe()
+      return out(`duplicate of: ${had.outcome}`, r.row, again ? [] : [...(owedAgain ? [ackTo(owedAgain.to)] : []), ...r.hand])
+    }
+    // an acknowledgement that the decision of a kept original comes to owe is not handed out by it (a stock
+    // hands nothing out): it is owed, and goes out with what is owed at a resume, or with a pickup that
+    // repeats the document
+    const settle = (answer: string, wrote: string[], handed: Hand[] = []): Examined => { st.seen.push({ digest: doc.digest, outcome: answer }); const r = owe(); return out(answer, [...wrote, `outcome of ${doc.digest}`, ...r.row], again ? [] : [...handed, ...r.hand]) }
+    const keep = (why: Why, more: string[] = []): Examined => {
+      if (again) return { ...out(`held: ${why}`, more), stays: why }
+      // kept for another to decide: the original, where it came in and the release, in one write; no
+      // acknowledgement, and no outcome for the document, so that it can be looked at again
+      st.held.push({ fetch, doc: clone(doc), why })
+      const r = owe()
+      return out(`held: ${why}`, [`held ${fetch} ${doc.digest}`, `debt to the phone: ${doc.digest}`, ...more, ...r.row], r.hand)
+    }
+
+    // a document that was seen to be the phone's work is the phone's, for every pickup of it and for good
+    if (st.phones.includes(doc.digest)) return keep('the phone\'s')
+    // first the ground: the key, whether it still opens, and who the document is from
+    const at = channelOfKey(st.stock, doc.toKey)
+    if (!at) {
+      // no channel of the stock in place: the ways back of this device's own sends are a ground too, for their
+      // acknowledgements and for nothing else (no message is taken on them, and nothing is sent again)
+      const backs = st.sends.filter((x) => x.kind === 'message' && x.back === doc.toKey)
+      if (!backs.length) return keep('no ground')
+      if (!backs.some((x) => x.backHeld)) return settle('unopened: the key was let go', [])
+      if (checks.peer && !backs.some((x) => x.target === doc.fromKey)) return settle('refused: not from the peer of this channel', [])
+      if (doc.kind !== 'ack') return keep('no ground')
+    } else {
+      if (!at.ch.keyHeld) return settle('unopened: the key was let go', [])
+      if (checks.peer && doc.fromKey !== at.ch.peerKey) return settle('refused: not from the peer of this channel', [])
+    }
+    if (doc.kind === 'other') { st.phones.push(doc.digest); return keep('the phone\'s', [`the phone's work: ${doc.digest}`]) }
+    /** the label the document came in under: the channel's, or that of the send whose way back it used */
+    const label = at ? at.ch.label : st.sends.find((x) => x.kind === 'message' && x.back === doc.toKey)!.label
+
+    if (doc.kind === 'ack') {
+      // an acknowledgement fits a send of this device where it names the send, comes in on the key the send gave
+      // as its way back and comes from the key the send went to; a retired channel is no hindrance
+      const mine = st.sends.find((s) => s.digest === doc.ref)
+      // and the send itself has a way back: one made without a held key has none, whatever a later stock or
+      // another send on the same key holds
+      const fits = mine && mine.backHeld && (!checks.peer || (mine.back === doc.toKey && mine.target === doc.fromKey))
+      const p = place()
+      if (!mine || !fits) {
+        // checked, and no send of this device it fits: kept as what it is, with its original; whose send it
+        // acknowledges stays open
+        st.entries.push({ kind: 'fact', place: p, ref: doc.ref, quittance: doc.digest, label, by: me })
+        return settle(mine && !mine.backHeld ? 'a fact: the send it names has no way back' : 'a fact without a send of this device', [`entry ${p} fact`, ...content(doc.digest), `debt to the sister from ${st.toldTo + 1}`])
+      }
+      st.entries.push({ kind: 'finding', place: p, ref: doc.ref, act: mine.act, quittance: doc.digest, label: mine.label, by: me })
+      // a send that runs ends here; one that was stopped keeps its stop, and the finding stands beside it
+      const ends = mine.retry === 'running' && checks.end
+      if (ends) mine.retry = 'ended: delivered'
+      return settle('delivered', [`entry ${p} finding`, ...content(doc.digest), ...(ends ? [`send ${mine.act} ended: delivered`] : []), `debt to the sister from ${st.toldTo + 1}`])
+    }
+
+    if (!at) return keep('no ground')                  // (not reached: without a channel only an acknowledgement gets here)
+    // a message: the channel it came in on, whether that may carry messages yet, then the message, then the block
+    if (!at.ch.open) return settle('refused: the channel has ended', [])
+    if (!at.ch.released && checks.released) return keep('not released')
+    const key = pair(at.ch.label, doc.mid)
+    const known = st.done.find((x) => x.key === key)?.body
+    const ack = (): string[] => { st.owed.push({ digest: doc.digest, to: doc.fromKey }); return [`ack owed for ${doc.digest}`] }
+    if (known !== undefined) {
+      if (known !== dig('body', doc.body) && checks.body) return settle('refused: the same message id with another body', [])
+      return settle('known: acknowledged anew, no second line', ack(), [ackTo(doc.fromKey)])
+    }
+    st.done.push({ key, body: dig('body', doc.body) })
+    if (at.rel.blocked && checks.blocked) return settle('taken, not shown: blocked', [`done ${key}`, ...ack()], [ackTo(doc.fromKey)])
+    const first = !st.earned.includes(at.ch.label)
+    if (first) st.earned.push(at.ch.label)
+    const p = place(), text = dig('text', doc.body)
+    st.entries.push({ kind: 'got', place: p, digest: doc.digest, mid: doc.mid, label: at.ch.label, text, original: doc.digest })
+    return settle('taken', [`done ${key}`, `entry ${p} got`, ...content(text), ...content(doc.digest), ...ack(), ...(first ? [`earned ${at.ch.label}`] : []), `debt to the sister from ${st.toldTo + 1}`], [ackTo(doc.fromKey)])
+  }
 
   // R1: the role, before anything is prepared and before any journal is read
   if (following && checks.role && !FOLLOWING.has(step.t)) return done(out('following-device'))
@@ -255,8 +357,19 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
       const back = channelOfKey(s, x.back)
       if (x.backHeld && back && !back.ch.keyHeld) { x.backHeld = false; x.backLetGo = true; wrote.push(`send ${x.act} way back: the key was let go`) }
     }
-    if (st.held.length && !st.follow.includes('held')) { st.follow.push('held'); wrote.push('follow held') }
-    return done(out('applied', wrote))
+    // What this stock decides for what is kept is decided here, once, by the same checks as a pickup, and
+    // written with the stock: the time of the next resume changes nothing, and no later stock changes it. The
+    // kept originals are gone through in the order they were kept. One that now has an outcome (or whose
+    // document got one through another pickup) is settled and is no longer kept; one that is still to be kept
+    // stays, with its reason as it now is. An acknowledgement this comes to owe goes out at the next resume.
+    // (In the library this is bounded work after the activation that must come to the same as if done here.)
+    for (const h of [...st.held]) {
+      const r = examine(h.fetch, h.doc, true)
+      if (r.stays) { wrote.push(...r.wrote); if (r.stays !== h.why) { h.why = r.stays; wrote.push(`held ${h.fetch} ${h.doc.digest}: ${r.stays}`) } continue }
+      st.held.splice(st.held.indexOf(h), 1)
+      wrote.push(...r.wrote, `held ${h.fetch} ${h.doc.digest} done`, `debt to the phone ended: ${h.fetch} ${h.doc.digest}`)
+    }
+    return done(out('applied', [...new Set(wrote)]))
   }
 
   if (step.t === 'send') {
@@ -299,92 +412,7 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
 
   // step.t === 'fetch': one pickup, one outcome, with what it rests on written in the same step; then, and only
   // then, the release of this pickup is given out for the first time
-  const { fetch, doc } = step
-  // one release for one pickup of one document: the same pickup brought in again is the same task, given out again
-  const owe = (): { row: string, hand: Hand } => {
-    let t = st.tasks.find((x) => x.fetch === fetch && x.digest === doc.digest)
-    if (t) t.handed++; else { t = { fetch, digest: doc.digest, handed: 1 }; st.tasks.push(t) }
-    return { row: `task release ${fetch} given out ${t.handed}`, hand: { what: 'release', doc: doc.digest, to: fetch } }
-  }
-  const ackTo = (to: string): Hand => ({ what: 'ack', doc: doc.digest, to })
-  // the same pickup of a document that is kept: kept once; its answer again, and its release given out again.
-  // This comes before everything else: what another pickup of the same document has meanwhile come to does not
-  // change what this pickup is.
-  const kept = st.held.find((h) => h.fetch === fetch && h.doc.digest === doc.digest)
-  if (kept) { const r = owe(); return done(out(`held: ${kept.why}`, [r.row], [r.hand])) }
-  const had = st.seen.find((x) => x.digest === doc.digest)
-  if (had) {
-    // a document that had its outcome: its own way of repeating, and this pickup is released too
-    const again = st.owed.find((o) => o.digest === doc.digest)
-    const r = owe()
-    return done(out(`duplicate of: ${had.outcome}`, [r.row], [...(again ? [ackTo(again.to)] : []), r.hand]))
-  }
-  const settle = (answer: string, wrote: string[], handed: Hand[] = []): { state: State, out: Out } => { st.seen.push({ digest: doc.digest, outcome: answer }); const r = owe(); return done(out(answer, [...wrote, `outcome of ${doc.digest}`, r.row], [...handed, r.hand])) }
-  const keep = (why: 'no ground' | 'not released' | 'the phone\'s'): { state: State, out: Out } => {
-    // kept for another to decide: the original, where it came in and the release, in one write; no
-    // acknowledgement, and no outcome for the document, so that it can be looked at again
-    st.held.push({ fetch, doc: clone(doc), why })
-    const r = owe()
-    return done(out(`held: ${why}`, [`held ${fetch} ${doc.digest}`, `debt to the phone: ${doc.digest}`, r.row], [r.hand]))
-  }
-
-  // first the ground: the key, whether it still opens, and who the document is from
-  const at = channelOfKey(st.stock, doc.toKey)
-  if (!at) {
-    // no channel of the stock in place: the ways back of this device's own sends are a ground too, for their
-    // acknowledgements and for nothing else (no message is taken on them, and nothing is sent again)
-    const backs = st.sends.filter((x) => x.kind === 'message' && x.back === doc.toKey)
-    if (!backs.length) return keep('no ground')
-    if (!backs.some((x) => x.backHeld)) return settle('unopened: the key was let go', [])
-    if (checks.peer && !backs.some((x) => x.target === doc.fromKey)) return settle('refused: not from the peer of this channel', [])
-    if (doc.kind !== 'ack') return keep('no ground')
-  } else {
-    if (!at.ch.keyHeld) return settle('unopened: the key was let go', [])
-    if (checks.peer && doc.fromKey !== at.ch.peerKey) return settle('refused: not from the peer of this channel', [])
-  }
-  if (doc.kind === 'other') return keep('the phone\'s')
-  /** the label the document came in under: the channel's, or that of the send whose way back it used */
-  const label = at ? at.ch.label : st.sends.find((x) => x.kind === 'message' && x.back === doc.toKey)!.label
-
-  if (doc.kind === 'ack') {
-    // an acknowledgement fits a send of this device where it names the send, comes in on the key the send gave
-    // as its way back and comes from the key the send went to; a retired channel is no hindrance
-    const mine = st.sends.find((s) => s.digest === doc.ref)
-    // and the send itself has a way back: one made without a held key has none, whatever a later stock or
-    // another send on the same key holds
-    const fits = mine && mine.backHeld && (!checks.peer || (mine.back === doc.toKey && mine.target === doc.fromKey))
-    const p = place()
-    if (!mine || !fits) {
-      // checked, and no send of this device it fits: kept as what it is, with its original; whose send it
-      // acknowledges stays open
-      st.entries.push({ kind: 'fact', place: p, ref: doc.ref, quittance: doc.digest, label, by: st.install.installation })
-      return settle(mine && !mine.backHeld ? 'a fact: the send it names has no way back' : 'a fact without a send of this device', [`entry ${p} fact`, ...content(doc.digest), `debt to the sister from ${st.toldTo + 1}`])
-    }
-    st.entries.push({ kind: 'finding', place: p, ref: doc.ref, act: mine.act, quittance: doc.digest, label: mine.label, by: st.install.installation })
-    // a send that runs ends here; one that was stopped keeps its stop, and the finding stands beside it
-    const ends = mine.retry === 'running' && checks.end
-    if (ends) mine.retry = 'ended: delivered'
-    return settle('delivered', [`entry ${p} finding`, ...content(doc.digest), ...(ends ? [`send ${mine.act} ended: delivered`] : []), `debt to the sister from ${st.toldTo + 1}`])
-  }
-
-  if (!at) return keep('no ground')                  // (not reached: without a channel only an acknowledgement gets here)
-  // a message: the channel it came in on, whether that may carry messages yet, then the message, then the block
-  if (!at.ch.open) return settle('refused: the channel has ended', [])
-  if (!at.ch.released && checks.released) return keep('not released')
-  const key = pair(at.ch.label, doc.mid)
-  const known = st.done.find((x) => x.key === key)?.body
-  const ack = (): string[] => { st.owed.push({ digest: doc.digest, to: doc.fromKey }); return [`ack owed for ${doc.digest}`] }
-  if (known !== undefined) {
-    if (known !== dig('body', doc.body) && checks.body) return settle('refused: the same message id with another body', [])
-    return settle('known: acknowledged anew, no second line', ack(), [ackTo(doc.fromKey)])
-  }
-  st.done.push({ key, body: dig('body', doc.body) })
-  if (at.rel.blocked && checks.blocked) return settle('taken, not shown: blocked', [`done ${key}`, ...ack()], [ackTo(doc.fromKey)])
-  const first = !st.earned.includes(at.ch.label)
-  if (first) st.earned.push(at.ch.label)
-  const p = place(), text = dig('text', doc.body)
-  st.entries.push({ kind: 'got', place: p, digest: doc.digest, mid: doc.mid, label: at.ch.label, text, original: doc.digest })
-  return settle('taken', [`done ${key}`, `entry ${p} got`, ...content(text), ...content(doc.digest), ...ack(), ...(first ? [`earned ${at.ch.label}`] : []), `debt to the sister from ${st.toldTo + 1}`], [ackTo(doc.fromKey)])
+  return done(examine(step.fetch, step.doc, false))
 }
 
 // ── the views ───────────────────────────────────────────────────────────

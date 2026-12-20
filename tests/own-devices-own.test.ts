@@ -5,9 +5,9 @@
 // is tried with records that were damaged on purpose.
 import { describe, expect, test } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { ALL, apply, conversation, dig, empty, pair, sent, type Hand, type State, type Step, type Stock } from '../src/lab/own-devices/own-rule'
+import { ALL, apply, conversation, dig, empty, pair, sent, type Doc, type Hand, type State, type Step, type Stock } from '../src/lab/own-devices/own-rule'
 import { CASES, MUTATIONS, type Case, type Seen } from '../src/lab/own-devices/own-cases'
-import { judge, record, rows, run, type Line } from '../src/lab/own-devices/own-run'
+import { judge, kept as keptOf, record, rows, run, type Line } from '../src/lab/own-devices/own-run'
 import { table } from '../src/lab/own-devices/write-own'
 
 const the = (id: string): Case => { const c = CASES.find((x) => x.id === id); if (!c) throw new Error(`no case ${id}`); return c }
@@ -103,12 +103,15 @@ const REQUIRED: Record<string, string[]> = {
   'stop-block': ['anew', 'quiet', 'stays', 'stopped'],
   'stop-gone': ['late', 'stopped'],
   main: ['again', 'done', 'once', 'role'],
-  'no-stock': ['kept', 'noContact', 'noted', 'still', 'taken'],
+  'no-stock': ['kept', 'noContact', 'out', 'repeat', 'taken'],
   'two-rels': ['back', 'both', 'first', 'second'],
   earned: ['earns', 'newHead', 'notPassed', 'notYet', 'now', 'stays'],
   union: ['alias', 'detached', 'kept', 'late', 'line', 'runs'],
   'rel-gone': ['late', 'noMessage', 'other', 'quiet', 'stopped'],
   'key-gone': ['letGo', 'stays', 'unopened'],
+  scan: ['known', 'once', 'out', 'repeat', 'taken'],
+  'scan-refused': ['quiet', 'refused', 'stays'],
+  'kept-stays': ['ground', 'out', 'stay'],
 }
 
 describe('the cases M1 is made of', () => {
@@ -356,7 +359,7 @@ describe('the rule: identities that must not run into one another', () => {
       expect(r.answers.slice(2)).toEqual(['taken', 'known: acknowledged anew, no second line'])
     })
   }
-  test('the same pickup of a kept document brought in again is kept once: one original, one release given out again; another pickup is kept by itself; and after the release of the encounter the same pickup is still the kept one', () => {
+  test('the same pickup of a kept document brought in again is kept once: one original, one release given out again; another pickup is kept by itself; the stock that releases the channel settles both, by one outcome', () => {
     const c = the('not-released')
     const f1 = c.steps[1]!.do as Extract<Step, { t: 'fetch' }>
     const r = through([...c.start.map((s) => s.do), f1, f1, { ...f1, fetch: 'f9' }])
@@ -365,24 +368,21 @@ describe('the rule: identities that must not run into one another', () => {
     expect(r.state.tasks.map((t) => [t.fetch, t.handed])).toEqual([['f1', 2], ['f9', 1]])
     const open2: Stock = JSON.parse(JSON.stringify((c.start[1]!.do as Extract<Step, { t: 'stock' }>).stock)); open2.rev = 2; open2.rels[0]!.channels[0]!.released = true
     const later = through([{ t: 'stock', stock: open2 }, f1], r.state)
-    expect(later.answers).toEqual(['applied', 'held: not released'])
-    expect(later.state.held.map((h) => h.fetch)).toEqual(['f1', 'f9'])
-    expect([later.state.entries, later.state.owed]).toEqual([[], []])
+    expect(later.answers).toEqual(['applied', 'duplicate of: taken'])
+    expect(later.state.held).toEqual([])
+    expect(later.state.entries.map((e) => e.kind)).toEqual(['got'])
+    expect(later.state.owed).toEqual([{ digest: f1.doc.digest, to: 'peer-1' }])
+    expect(later.state.seen).toEqual([{ digest: f1.doc.digest, outcome: 'taken' }])
   })
-  test('a kept pickup stays the kept one when another pickup of the same document is taken in between: no acknowledgement from it, one line, no further debt', () => {
+  test('a pickup that is still kept stays the kept one while the stock gives it no outcome, also when it is brought in again after another stock: no acknowledgement, no line', () => {
     const c = the('not-released')
     const f1 = c.steps[1]!.do as Extract<Step, { t: 'fetch' }>
-    const open2: Stock = JSON.parse(JSON.stringify((c.start[1]!.do as Extract<Step, { t: 'stock' }>).stock)); open2.rev = 2; open2.rels[0]!.channels[0]!.released = true
-    const r = through([...c.start.map((s) => s.do), f1, { t: 'stock', stock: open2 }, { ...f1, fetch: 'f2' }])
-    expect(r.answers.slice(2)).toEqual(['held: not released', 'applied', 'taken'])
-    const again = apply(r.state, f1)
-    expect(again.out).toEqual({ answer: 'held: not released', wrote: ['task release f1 given out 2'], handed: [{ what: 'release', doc: f1.doc.digest, to: 'f1' }] })
-    expect(again.state.held.map((h) => [h.fetch, h.why])).toEqual([['f1', 'not released']])
-    expect(again.state.owed).toEqual([{ digest: f1.doc.digest, to: 'peer-1' }])
-    expect(again.state.entries.map((e) => e.kind)).toEqual(['got'])
-    expect(conversation(again.state, 'c-F')).toHaveLength(1)
-    // a third pickup of the document, which is not the kept one, is the duplicate of what was taken
-    expect(apply(again.state, { ...f1, fetch: 'f3' }).out.answer).toBe('duplicate of: taken')
+    const same: Stock = JSON.parse(JSON.stringify((c.start[1]!.do as Extract<Step, { t: 'stock' }>).stock)); same.rev = 2
+    const r = through([...c.start.map((s) => s.do), f1, { t: 'stock', stock: same }, f1])
+    expect(r.answers.slice(2)).toEqual(['held: not released', 'applied', 'held: not released'])
+    expect(r.state.held.map((h) => [h.fetch, h.why])).toEqual([['f1', 'not released']])
+    expect([r.state.owed, r.state.entries, r.state.seen]).toEqual([[], [], []])
+    expect(apply(r.state, { t: 'resume' }).out.handed).toEqual([{ what: 'release', doc: f1.doc.digest, to: 'f1' }])
   })
   test('after a halt a restart answers with the halt too, and the halt stays', () => {
     const r = through([{ t: 'open', as: INSTALL }, { t: 'open', as: null }, { t: 'restart' }, { t: 'open', as: INSTALL }])
@@ -594,17 +594,224 @@ describe('the rule: contacts with more than one relationship, and the device\'s 
     const r = through([...c.start.map((s) => s.do), { t: 'send', act: 'phone-work trust', contact: 'c-F', text: 'hi' }, { t: 'act', name: 'trust' }])
     expect(r.answers.slice(-2)).toEqual(['sent', 'following-device'])
   })
-  test('no-stock: one original kept for pickup f1, one line from pickup f2, one acknowledgement owed', () => {
-    const v = run(the('no-stock'))
-    expect(v.end.held.map((h) => [h.fetch, h.why])).toEqual([['f1', 'no ground']])
+  test('no-stock: the first stock takes the kept message: one line, one acknowledgement owed, nothing kept', () => {
+    const c = the('no-stock')
+    const before = through([...c.start, ...c.steps.slice(0, 4)].map((s) => s.do)).state
+    expect(before.held.map((h) => [h.fetch, h.why])).toEqual([['f1', 'no ground']])
+    const v = run(c)
+    expect(v.end.held).toEqual([])
     expect(v.end.entries.map((e) => e.kind)).toEqual(['got'])
     expect(v.end.owed).toHaveLength(1)
-    expect(v.end.follow).toEqual(['held'])
+    expect(v.end.seen).toEqual([{ digest: dig('doc', 'm1', 'hello', 1, 1), outcome: 'taken' }])
   })
   test('main: the work stands once, and the halt for the wrong role closes the holder', () => {
     const v = run(the('main'))
     expect(v.end.sends.map((s) => [s.kind, s.act, s.attempts])).toEqual([['work', 'phone-work trust', 2]])
     expect([v.end.open, v.end.halted, v.end.install?.role]).toEqual([false, 'another role', 'main'])
+  })
+})
+
+describe('the rule: what a stock decides for what is kept', () => {
+  const m1 = (the('scan').start[2]!.do as Extract<Step, { t: 'fetch' }>).doc as Extract<Doc, { kind: 'message' }>
+  const notReleased = (the('scan').start[1]!.do as Extract<Step, { t: 'stock' }>).stock
+  const released = (the('scan').steps[0]!.do as Extract<Step, { t: 'stock' }>).stock
+  const made = the('scan').start[0]!.do
+  const kept = (fetches: string[] = ['f1']): State => through([made, { t: 'stock', stock: notReleased }, ...fetches.map((f) => ({ t: 'fetch' as const, fetch: f, doc: m1 }))]).state
+  const withChannel = (rev: number, rel: object, chn: object, base: Stock = released): Stock => { const s: Stock = JSON.parse(JSON.stringify(base)); s.rev = rev; Object.assign(s.rels[0]!, rel); Object.assign(s.rels[0]!.channels[0]!, chn); return s }
+  const none = (rev: number): Stock => ({ ...released, rev, contacts: [], rels: [] })
+  const down: Step[] = [{ t: 'restart' }, { t: 'open', as: INSTALL }]
+
+  test('scan: one line, the original and its text as contents, nothing kept, and the line is unread', () => {
+    const v = run(the('scan'))
+    expect(v.end.entries).toEqual([{ kind: 'got', place: 1, digest: m1.digest, mid: 'm1', label: 'pair/1', text: dig('text', 'hello'), original: m1.digest }])
+    expect(v.end.held).toEqual([])
+    expect(v.end.owed.map((o) => o.digest)).toEqual([m1.digest, 'd(m1 again)'])
+    expect(conversation(v.end, 'c-F')).toEqual([{ way: 'in', id: pair('pair/1', 'm1'), text: dig('text', 'hello'), read: false }])
+  })
+  test('scan-refused: nothing shown, nothing owed, nothing kept, and the refusal is the document\'s outcome', () => {
+    const v = run(the('scan-refused'))
+    expect([v.end.entries, v.end.owed, v.end.held, v.end.done]).toEqual([[], [], [], []])
+    expect(v.end.seen).toEqual([{ digest: m1.digest, outcome: 'refused: the channel has ended' }])
+  })
+  test('kept-stays: the phone\'s original is still kept at the end, the other became a line on its channel', () => {
+    const v = run(the('kept-stays'))
+    expect(v.end.held.map((h) => [h.fetch, h.why])).toEqual([['f2', 'the phone\'s']])
+    expect(v.end.phones).toEqual(['d(star)'])
+    expect(v.end.entries.map((e) => [e.kind, e.kind === 'got' ? e.label : ''])).toEqual([['got', 'pair/9']])
+  })
+  test('a resume decides nothing for what is kept, and a stock hands nothing out', () => {
+    const r = apply(kept(), { t: 'resume' })
+    expect(r.out).toEqual({ answer: 'resumed', wrote: ['task release f1 given out 2'], handed: [{ what: 'release', doc: m1.digest, to: 'f1' }] })
+    expect(r.state.held).toHaveLength(1)
+    expect(apply(kept(), { t: 'stock', stock: released }).out.handed).toEqual([])
+  })
+  test('two pickups of one document, both kept: the stock takes the first and settles the second by that; one line, one acknowledgement owed, two releases', () => {
+    const r = apply(kept(['f1', 'f2']), { t: 'stock', stock: released })
+    expect(r.out.wrote.filter((x) => x.startsWith('held ') || x.startsWith('debt to the phone ended'))).toEqual([`held f1 ${m1.digest} done`, `debt to the phone ended: f1 ${m1.digest}`, `held f2 ${m1.digest} done`, `debt to the phone ended: f2 ${m1.digest}`])
+    expect(r.state.held).toEqual([])
+    expect(r.state.entries.map((e) => e.kind)).toEqual(['got'])
+    expect(r.state.owed).toEqual([{ digest: m1.digest, to: 'peer-1' }])
+    expect(apply(r.state, { t: 'resume' }).out.handed.map((h) => h.what)).toEqual(['ack', 'release', 'release'])
+  })
+  test('a block in effect when the channel is released: completed and acknowledged, never a line; whatever comes after, the acknowledgement is owed and goes out', () => {
+    const under = apply(kept(), { t: 'stock', stock: withChannel(2, { blocked: true }, {}) })
+    expect(under.out.wrote).toEqual(['stock 2', `done ${pair('pair/1', 'm1')}`, `ack owed for ${m1.digest}`, `outcome of ${m1.digest}`, `held f1 ${m1.digest} done`, `debt to the phone ended: f1 ${m1.digest}`])
+    expect(under.state.seen).toEqual([{ digest: m1.digest, outcome: 'taken, not shown: blocked' }])
+    const again = { t: 'fetch' as const, fetch: 'f5', doc: { ...m1, digest: 'D-new-envelope' } }
+    const after: Record<string, Step[]> = {
+      'the block is lifted': [{ t: 'stock', stock: withChannel(3, {}, {}) }],
+      'the channel ends, the key held': [{ t: 'stock', stock: withChannel(3, { blocked: true }, { open: false }) }],
+      'the key is let go': [{ t: 'stock', stock: withChannel(3, { blocked: true }, { open: false, keyHeld: false }) }],
+      'the relationship is gone': [{ t: 'stock', stock: none(3) }],
+      'the block is lifted and the message comes again': [{ t: 'stock', stock: withChannel(3, {}, {}) }, again],
+    }
+    for (const [name, steps] of Object.entries(after)) {
+      const r = through([...steps, ...down, { t: 'resume' }], under.state)
+      expect(r.state.entries, name).toEqual([])
+      expect(conversation(r.state, 'c-F'), name).toEqual([])
+      expect(r.state.seen.filter((x) => x.digest === m1.digest), name).toEqual([{ digest: m1.digest, outcome: 'taken, not shown: blocked' }])
+      expect(apply(r.state, { t: 'resume' }).out.handed.filter((h) => h.what === 'ack' && h.doc === m1.digest), name).toEqual([{ what: 'ack', doc: m1.digest, to: 'peer-1' }])
+    }
+    // a block while the channel is not yet released decides nothing: released and unblocked later, the message is a line
+    const later = through([{ t: 'stock', stock: withChannel(2, { blocked: true }, {}, notReleased) }, { t: 'stock', stock: withChannel(3, {}, {}) }], kept())
+    expect(later.state.entries.map((e) => e.kind)).toEqual(['got'])
+  })
+  test('one outcome for a document, for every pickup of it: refused when the channel ended, it is not "unopened" for a second pickup after the key was let go', () => {
+    const r = through([{ t: 'stock', stock: withChannel(2, {}, { released: false, open: false }, notReleased) }, { t: 'stock', stock: withChannel(3, {}, { released: false, open: false, keyHeld: false }, notReleased) }, { t: 'fetch', fetch: 'f2', doc: m1 }, ...down, { t: 'resume' }], kept())
+    expect(r.answers[2]).toBe('duplicate of: refused: the channel has ended')
+    expect(r.state.seen).toEqual([{ digest: m1.digest, outcome: 'refused: the channel has ended' }])
+    expect(r.state.held).toEqual([])
+  })
+  test('what a stock decided holds when a later stock leaves the relationship out, across a restart: the key let go, the channel ended, another peer', () => {
+    const variant = (over: object): string[] => {
+      const r = through([{ t: 'stock', stock: withChannel(2, {}, { released: false, ...over }, notReleased) }, { t: 'stock', stock: none(3) }, ...down, { t: 'resume' }], kept())
+      expect([r.state.held, r.state.entries, r.state.owed]).toEqual([[], [], []])
+      return r.state.seen.map((x) => x.outcome)
+    }
+    expect(variant({ open: false, keyHeld: false })).toEqual(['unopened: the key was let go'])
+    expect(variant({ open: false })).toEqual(['refused: the channel has ended'])
+    expect(variant({ peerKey: 'peer-7' })).toEqual(['refused: not from the peer of this channel'])
+    // and absence alone proves nothing: it stays kept, now for want of ground
+    const gone = apply(kept(), { t: 'stock', stock: none(2) })
+    expect(gone.out.wrote).toEqual(['stock 2', `held f1 ${m1.digest}: no ground`])
+    expect(gone.state.held.map((h) => h.why)).toEqual(['no ground'])
+  })
+  test('the phone\'s work is the phone\'s from the first stock that lets the device see it, for every pickup and for good', () => {
+    const other = { kind: 'other' as const, digest: 'D-phone', toKey: 'own-1', fromKey: 'peer-1' }
+    const fetch = (f: string): Step => ({ t: 'fetch', fetch: f, doc: other })
+    const gone = withChannel(3, {}, { open: false, keyHeld: false })
+    // kept before any stock (no ground), its release answered; a stock with the key; then the key let go
+    const early = through([made, fetch('f1'), { t: 'released', fetch: 'f1', digest: 'D-phone', answer: 'released' }, { t: 'stock', stock: released }])
+    expect(early.state.held.map((h) => [h.fetch, h.why])).toEqual([['f1', 'the phone\'s']])
+    expect(early.state.phones).toEqual(['D-phone'])
+    const late = through([{ t: 'stock', stock: gone }, ...down, { t: 'resume' }, fetch('f2'), { t: 'stock', stock: none(4) }, { t: 'resume' }], early.state)
+    expect(late.answers[4]).toBe('held: the phone\'s')
+    expect(late.state.held.map((h) => [h.fetch, h.why])).toEqual([['f1', 'the phone\'s'], ['f2', 'the phone\'s']])
+    expect([late.state.seen, late.state.entries]).toEqual([[], []])
+    // seen on a known channel at the pickup: the same through the channel ended, the key let go, the relationship gone
+    for (const stocks of [[gone], [gone, none(4)], [none(3)]]) {
+      const r = through([made, { t: 'stock', stock: released }, fetch('f1'), { t: 'released', fetch: 'f1', digest: 'D-phone', answer: 'released' }, ...stocks.map((stock) => ({ t: 'stock' as const, stock })), ...down, { t: 'resume' }, { t: 'resume' }])
+      expect(r.state.held).toEqual([{ fetch: 'f1', doc: other, why: 'the phone\'s' }])
+      expect([r.state.seen, r.state.tasks, r.state.entries]).toEqual([[], [], []])
+    }
+  })
+  test('after the kept message was taken, the same message id with another body is refused', () => {
+    const r = through([{ t: 'stock', stock: released }, { t: 'fetch', fetch: 'f3', doc: { ...m1, digest: 'D-other', body: 'another' } }], kept())
+    expect(r.answers.at(-1)).toBe('refused: the same message id with another body')
+  })
+  test('the mark of reading is for the lines it names: a line that comes in later, and a line taken from what was kept after another line was marked, are unread', () => {
+    const late = through([{ t: 'fetch', fetch: 'f9', doc: { kind: 'message', digest: 'D-late', toKey: 'own-1', fromKey: 'peer-1', mid: 'm-late', body: 'later' } }], run(the('whole')).end).state
+    expect(conversation(late, 'c-F').filter((l) => l.way === 'in').map((l) => [l.id, l.read])).toEqual([[pair('pair/1', 'm1'), true], [pair('pair/1', 'm-late'), false]])
+    // kept on a second channel that is not released, while a line on the first is marked; then released
+    const two = (rev: number, rel2: boolean): Stock => ({ admission: 'adm-1', generation: 1, rev, contacts: [{ id: 'c-F', aliases: [], rels: ['r-1', 'r-2'] }], rels: [1, 2].map((n) => ({ id: `r-${n}`, blocked: false, channels: [{ label: `pair/${n}`, ownKey: `own-${n}`, peerKey: `peer-${n}`, open: true, released: n === 1 || rel2, ready: true, keyHeld: true }] })) })
+    const seen = { kind: 'message' as const, digest: 'D-seen', toKey: 'own-1', fromKey: 'peer-1', mid: 'a', body: 'seen' }
+    const waiting = { kind: 'message' as const, digest: 'D-kept', toKey: 'own-2', fromKey: 'peer-2', mid: 'b', body: 'kept' }
+    const r = through([made, { t: 'stock', stock: two(1, false) }, { t: 'fetch', fetch: 'f1', doc: waiting }, { t: 'fetch', fetch: 'f2', doc: seen }, { t: 'read', act: 'r1', lines: ['D-seen', 'D-kept'] }, { t: 'stock', stock: two(2, true) }])
+    expect(r.answers.slice(2, 5)).toEqual(['held: not released', 'taken', 'marked'])
+    expect(conversation(r.state, 'c-F').map((l) => [l.text, l.read])).toEqual([[dig('text', 'seen'), true], [dig('text', 'kept'), false]])
+  })
+  test('the verdict reads keeping and outcomes from the state: an acknowledgement for a kept document fails whatever the answer says, also where the case was bent', () => {
+    const c = the('scan')
+    const ack: Hand = { what: 'ack', doc: m1.digest, to: 'peer-1' }
+    for (const answer of ['held: not released', 'taken']) {
+      const lines = record(c).lines
+      const i = lines.findIndex((l) => l.part === 'start' && l.step === 2)
+      lines[i] = { ...lines[i]!, saw: { ...lines[i]!.saw, answer, handed: [ack, ...lines[i]!.saw.handed] } }
+      expect(judge(bent(c, lines), agree(lines)).map((f) => f.what), answer).toEqual([`an acknowledgement was handed out for a document that has no outcome: ack for ${m1.digest} → peer-1`])
+    }
+    // and with the check "released" taken away the device takes the message at once: the case fails at its start
+    expect(run(c, { ...ALL, released: false }).first).toMatchObject({ part: 'start', step: 2 })
+  })
+  test('the verdict: an acknowledgement for a document that was refused fails; a kept original that goes without an outcome fails', () => {
+    const c = the('scan-refused')
+    const lines = record(c).lines
+    const i = lines.findIndex((l) => l.part === 'step' && l.step === 1)
+    const ack: Hand = { what: 'ack', doc: m1.digest, to: 'peer-1' }
+    const withAck = lines.map((l, k) => (k === i ? { ...l, saw: { ...l.saw, handed: [ack, ...l.saw.handed] } } : l))
+    expect(judge(bent(c, withAck), agree(withAck)).map((f) => f.what)).toEqual([`an acknowledgement was handed out for a document whose outcome is "refused: the channel has ended": ack for ${m1.digest} → peer-1`])
+    const row = `outcome of ${m1.digest}`
+    const lost = lines.map((l, k) => (k === i - 1 ? { ...l, saw: { ...l.saw, wrote: l.saw.wrote.filter((x) => x !== row) }, rows: l.rows.filter((x) => x !== row), kept: { ...l.kept, outcomes: [] } } : l))
+    expect(judge(bent(c, lost), agree(lost)).map((f) => f.what)).toEqual([`a kept original of ${m1.digest} is gone and the document has no outcome`])
+  })
+  test('the verdict: a second outcome for a document shows from the state, and fails', () => {
+    const c = the('scan-refused')
+    const before = through([...c.start, ...c.steps.slice(0, 2)].map((s) => s.do)).state
+    const after: State = JSON.parse(JSON.stringify(apply(before, c.steps[2]!.do).state)); after.seen.push({ digest: m1.digest, outcome: 'taken' })
+    expect(keptOf(before, after).outcomes).toEqual([{ digest: m1.digest, outcome: 'taken' }])
+    const lines = record(c).lines
+    const row = `outcome of ${m1.digest}`
+    lines[lines.length - 1] = { ...lines.at(-1)!, saw: { ...lines.at(-1)!.saw, wrote: [...lines.at(-1)!.saw.wrote, row] }, rows: rows(before, after), kept: keptOf(before, after) }
+    expect(rows(before, after)).toContain(row)
+    expect(judge(bent(c, lines), agree(lines)).map((f) => f.what)).toEqual([`the document ${m1.digest} got a second outcome`])
+  })
+  test('the verdict: a document that has an outcome while an original of it is still kept fails, from the state, also where the case was bent', () => {
+    const scan = the('scan')
+    const c: Case = { ...scan, steps: scan.steps.slice(0, 2), needs: { taken: scan.needs.taken!, out: scan.needs.out! } }
+    // the stock takes the message and forgets to let the kept original go; the real resume follows on that state
+    const before = through(c.start.map((s) => s.do)).state
+    const taken: State = JSON.parse(JSON.stringify(apply(before, c.steps[0]!.do).state)); taken.held = JSON.parse(JSON.stringify(before.held))
+    const resumed = apply(taken, c.steps[1]!.do)
+    const lines = record(c).lines
+    const n = lines.length
+    lines[n - 2] = { ...lines[n - 2]!, saw: { ...lines[n - 2]!.saw, wrote: rows(before, taken) }, rows: rows(before, taken), kept: keptOf(before, taken) }
+    lines[n - 1] = { ...lines[n - 1]!, saw: { answer: resumed.out.answer, wrote: resumed.out.wrote, handed: resumed.out.handed }, rows: rows(taken, resumed.state), kept: keptOf(taken, resumed.state) }
+    expect(resumed.state.held).toHaveLength(1)
+    expect(resumed.out.handed.some((h) => h.what === 'ack')).toBe(true)
+    expect(judge(bent(c, lines), agree(lines)).map((f) => [f.step, f.what])).toEqual([0, 1].map((i) => [i, `the document ${m1.digest} has an outcome and an original of it is still kept`]))
+  })
+  test('the order of what is kept is part of the state: two bodies for one message id kept, the first kept wins at the release; a swap of the two beside a stock shows as a change, and an earlier original going without a swap does not', () => {
+    const other = { ...m1, digest: 'D-other-body', body: 'another' }
+    const both = through([{ t: 'fetch', fetch: 'f2', doc: other }], kept()).state
+    expect(both.held.map((h) => h.fetch)).toEqual(['f1', 'f2'])
+    const same = withChannel(2, {}, { released: false })
+    const stocked = apply(both, { t: 'stock', stock: same })
+    expect(stocked.out.wrote).toEqual(['stock 2'])
+    expect(rows(both, stocked.state)).toEqual(['stock 2'])
+    // the swap: the same two originals, the other way round
+    const swapped: State = JSON.parse(JSON.stringify(stocked.state)); swapped.held.reverse()
+    expect(rows(both, swapped)).toEqual(['stock 2', 'GONE the order of what is kept'])
+    const winner = (st: State): string[] => apply(st, { t: 'stock', stock: withChannel(3, {}, {}) }).state.entries.map((e) => (e.kind === 'got' ? e.text : ''))
+    expect(winner(stocked.state)).toEqual([dig('text', 'hello')])
+    expect(winner(swapped)).toEqual([dig('text', 'another')])
+    // in a record it fails the verdict, also where the case was bent
+    const scan = the('scan')
+    const c: Case = { id: 'two-bodies', about: 'two bodies kept through a stock', needs: { stay: 'both stay kept, in their order' }, start: [...scan.start, { do: { t: 'fetch', fetch: 'f2', doc: other }, see: scan.start[2]!.see }], steps: [{ do: { t: 'stock', stock: same }, see: { answer: 'applied', wrote: ['stock 2'], handed: [] }, the: 'stay' }] }
+    const lines = record(c).lines
+    expect(judge(bent(c, lines), agree(lines))).toEqual([])
+    const bad = lines.map((l, i) => (i === lines.length - 1 ? { ...l, rows: rows(both, swapped) } : l))
+    expect(judge(bent(c, bad), agree(bad)).map((f) => f.what)).toEqual(['the step says it wrote [stock 2] and the durable state changed by [stock 2; GONE the order of what is kept]'])
+    // the control: an earlier original goes (the first document gets its outcome through the stock), the later stays; no change of order
+    const three = through([{ t: 'fetch', fetch: 'f3', doc: { kind: 'message', digest: 'D-nine', toKey: 'own-9', fromKey: 'peer-9', mid: 'm9', body: 'who' } }], kept()).state
+    const after = apply(three, { t: 'stock', stock: withChannel(2, {}, {}) }).state
+    expect(after.held.map((h) => h.fetch)).toEqual(['f3'])
+    expect(rows(three, after).filter((x) => x.startsWith('GONE'))).toEqual([])
+  })
+  test('the verdict passes what is right: two pickups of one document both kept and settled by one stock', () => {
+    const scan = the('scan')
+    const two: Case = { ...scan, start: [...scan.start, { do: { t: 'fetch', fetch: 'f2', doc: m1 }, see: scan.start[2]!.see }], steps: scan.steps.slice(0, 2), needs: { taken: scan.needs.taken!, out: scan.needs.out! } }
+    const b2 = record(two).lines
+    expect(judge(bent(two, b2), agree(b2))).toEqual([])
+    expect(b2.at(-2)!.saw.wrote.filter((x) => x.startsWith('debt to the phone ended'))).toEqual([`debt to the phone ended: f1 ${m1.digest}`, `debt to the phone ended: f2 ${m1.digest}`])
   })
 })
 

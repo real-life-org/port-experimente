@@ -18,13 +18,19 @@
 //     shows the stop;
 //   - once an acknowledgement for a message was answered "delivered", or a
 //     stock ended its send, no later step hands that message out;
+//   - a document gets one outcome; an acknowledgement goes out only for a
+//     document that was taken or was known, and a kept original goes only
+//     when its document has an outcome (all read from the state);
 //   - every transition the case names is carried by exactly one of its steps.
 import { ALL, apply, durable, empty, showHand, type Checks, type Out, type State, type Step, type Stock } from './own-rule'
 import { type Case, type CaseStep, type Seen } from './own-cases'
 
 /** `stops`: the sends that went from running to stopped in this step, read from the state as values (a row is
  *  text, and an act may be called anything). */
-export interface Line { case: string, part: 'start' | 'step', step: number, did: Step, saw: Seen, expected: Seen, rows: string[], stops: Array<{ act: string, why: string }>, the?: string }
+export interface Line { case: string, part: 'start' | 'step', step: number, did: Step, saw: Seen, expected: Seen, rows: string[], stops: Array<{ act: string, why: string }>, kept: Kept, the?: string }
+/** what a step did to what is kept and to the outcomes of documents, read from the state as values: the documents
+ *  newly kept, the kept originals that are gone, and the outcomes documents got */
+export interface Kept { added: string[], gone: string[], outcomes: Array<{ digest: string, outcome: string }> }
 export interface Fault { part: 'start' | 'step', step: number, what: string }
 export interface Verdict { case: string, passed: boolean, faults: Fault[], first?: Fault, lines: Line[], end: State }
 
@@ -42,7 +48,8 @@ export function differ (saw: Seen, expected: Seen): string | null {
 }
 
 /** What changed in the durable state between two states, as rows, in no order that matters. Anything that was
- *  there and is gone is a row too (`GONE …`): the rule takes nothing away but a release that was answered. */
+ *  there and is gone is a row too (`GONE …`): the rule takes nothing away but a release that was answered and a kept original that was
+ *  settled. */
 export function rows (b: State, a: State): string[] {
   const r: string[] = []
   if (!eq(b.install, a.install)) r.push(a.install && !b.install ? `installation ${a.install.installation} of ${a.install.admission}/${a.install.generation} as ${a.install.role}` : 'GONE installation')
@@ -66,7 +73,7 @@ export function rows (b: State, a: State): string[] {
   const more = (what: string, was: string[], is: string[]): void => { for (const x of was) if (!is.includes(x)) r.push(`GONE ${what} ${x}`); for (const x of is) if (!was.includes(x)) r.push(`${what} ${x}`) }
   more('content', b.contents, a.contents)
   more('earned', b.earned, a.earned)
-  more('follow', b.follow, a.follow)
+  more('the phone\'s work:', b.phones, a.phones)
   // what is owed is compared whole: the document and the key the acknowledgement goes to
   b.owed.forEach((o, i) => { if (!eq(o, a.owed[i])) r.push(`GONE ack owed for ${o.digest} to ${o.to}`) })
   for (const o of a.owed.slice(b.owed.length)) r.push(`ack owed for ${o.digest}`)
@@ -74,8 +81,21 @@ export function rows (b: State, a: State): string[] {
     was.forEach((x, i) => { if (!eq(x, is[i])) r.push(`GONE ${what} ${x[0]}`) })
     for (const x of is.slice(was.length)) r.push(`${what} ${x[0]}`)
   }
-  b.held.forEach((h, i) => { if (!eq(h, a.held[i])) r.push(`GONE held ${h.fetch}`) })
-  for (const h of a.held.slice(b.held.length)) r.push(`held ${h.fetch} ${h.doc.digest}`, `debt to the phone: ${h.doc.digest}`)
+  // what is kept: by pickup and document. One that is gone was settled (the duty to the phone ends with it); one
+  // that stays may have another reason; nothing else of it changes
+  const heldIn = (xs: State['held'], h: State['held'][number]): State['held'][number] | undefined => xs.find((x) => x.fetch === h.fetch && x.doc.digest === h.doc.digest)
+  for (const h of b.held) {
+    const now = heldIn(a.held, h)
+    if (!now) r.push(`held ${h.fetch} ${h.doc.digest} done`, `debt to the phone ended: ${h.fetch} ${h.doc.digest}`)
+    else if (!eq(now.doc, h.doc)) r.push(`GONE the original of held ${h.fetch}`)
+    else if (now.why !== h.why) r.push(`held ${h.fetch} ${h.doc.digest}: ${now.why}`)
+  }
+  for (const h of a.held) if (!heldIn(b.held, h)) r.push(`held ${h.fetch} ${h.doc.digest}`, `debt to the phone: ${h.doc.digest}`)
+  // the order of what is kept is part of what is kept: it is the order in which a stock decides, and of two
+  // bodies for one message id the first decided wins. Those that stay keep their order, and new ones come last.
+  const id = (h: State['held'][number]): string => JSON.stringify([h.fetch, h.doc.digest])
+  const stayed = b.held.filter((h) => heldIn(a.held, h)).map(id)
+  if (!eq(a.held.map(id), [...stayed, ...a.held.filter((h) => !heldIn(b.held, h)).map(id)])) r.push('GONE the order of what is kept')
   for (const t of a.tasks) { const o = b.tasks.find((x) => x.fetch === t.fetch && x.digest === t.digest); if (!o || o.handed !== t.handed) r.push(`task release ${t.fetch} given out ${t.handed}`) }
   for (const o of b.tasks) if (!a.tasks.some((x) => x.fetch === o.fetch && x.digest === o.digest)) r.push(`task release ${o.fetch} done`)
   if (!r.length && durable(b) !== durable(a)) r.push('GONE or changed: something no row names')
@@ -92,6 +112,16 @@ export function stops (b: State, a: State): Array<{ act: string, why: string }> 
   return out
 }
 
+export function kept (b: State, a: State): Kept {
+  const has = (xs: State['held'], h: State['held'][number]): boolean => xs.some((x) => x.fetch === h.fetch && x.doc.digest === h.doc.digest)
+  return {
+    added: a.held.filter((h) => !has(b.held, h)).map((h) => h.doc.digest),
+    gone: b.held.filter((h) => !has(a.held, h)).map((h) => h.doc.digest),
+    // every outcome the step added, also one for a document that had one (the verdict takes that for a fault)
+    outcomes: a.seen.slice(b.seen.length).map((x) => ({ digest: x.digest, outcome: x.outcome })),
+  }
+}
+
 const plan = (c: Case): Array<{ part: 'start' | 'step', step: number, s: CaseStep }> => [...c.start.map((s, step) => ({ part: 'start' as const, step, s })), ...c.steps.map((s, step) => ({ part: 'step' as const, step, s }))]
 
 /** The record of a case: every step applied, nothing judged. Inputs and expectations are copied into it. */
@@ -100,7 +130,7 @@ export function record (c: Case, checks: Checks = ALL): { lines: Line[], end: St
   const lines: Line[] = []
   for (const { part, step, s } of plan(c)) {
     const r = apply(st, copy(s.do), checks)
-    lines.push({ case: c.id, part, step, did: copy(s.do), saw: seen(r.out), expected: copy(s.see), rows: rows(st, r.state), stops: stops(st, r.state), ...(s.the ? { the: s.the } : {}) })
+    lines.push({ case: c.id, part, step, did: copy(s.do), saw: seen(r.out), expected: copy(s.see), rows: rows(st, r.state), stops: stops(st, r.state), kept: kept(st, r.state), ...(s.the ? { the: s.the } : {}) })
     st = r.state
   }
   return { lines, end: st }
@@ -130,13 +160,31 @@ export function judge (c: Case, lines: Line[]): Fault[] {
   let stock: Stock | null = null                                                        // the stock in place, by the record: the last one answered "applied"
   const running = new Map<string, { act: string, contact: string, label: string | undefined }>()   // a message's digest → its send
   const ended = new Map<string, string>()                                               // a message's digest → why it is not handed out any more
+  const outcome = new Map<string, string>()                                             // a document's digest → the outcome it got, for good
+  const keptOpen = new Map<string, number>()                                            // a document's digest → how many originals of it are kept
   for (const [i, l] of lines.entries()) {
     const at = { part: l.part, step: l.step }
+    // outcomes are taken from every line, also one that is out of its place: what the state showed, it showed
+    for (const o of l.kept.outcomes) { if (outcome.has(o.digest)) faults.push({ ...at, what: `the document ${o.digest} got a second outcome` }); else outcome.set(o.digest, o.outcome) }
     const want = p[i]
     if (!want || l.case !== c.id || l.part !== want.part || l.step !== want.step || !eq(l.did, want.s.do) || !eq(l.expected, want.s.see) || l.the !== want.s.the) { faults.push({ ...at, what: `line ${i} of the record is not ${want ? `${want.part} ${want.step}` : 'a step'} of the case "${c.id}" as the case has it` }); continue }
     const d = differ(l.saw, want.s.see)
     if (d) faults.push({ ...at, what: d })
     if (!eq([...l.saw.wrote].sort(), [...l.rows].sort())) faults.push({ ...at, what: `the step says it wrote [${l.saw.wrote.join('; ')}] and the durable state changed by [${l.rows.join('; ')}]` })
+    // Outcomes, from the state: a document gets one, once. An acknowledgement goes out only for a document whose
+    // outcome is that it was taken or was known: so not for one that is kept, refused or unopened. And a kept
+    // original goes only when its document has an outcome.
+    for (const h of l.saw.handed) {
+      if (h.what !== 'ack') continue
+      const o = outcome.get(h.doc)
+      if (o === undefined) faults.push({ ...at, what: `an acknowledgement was handed out for a document that has no outcome: ${showHand(h)}` })
+      else if (!/^(taken|known)/.test(o)) faults.push({ ...at, what: `an acknowledgement was handed out for a document whose outcome is "${o}": ${showHand(h)}` })
+    }
+    for (const d of l.kept.gone) if (!outcome.has(d)) faults.push({ ...at, what: `a kept original of ${d} is gone and the document has no outcome` })
+    // and the other way: after a whole step no document is kept that has an outcome
+    for (const d of l.kept.added) keptOpen.set(d, (keptOpen.get(d) ?? 0) + 1)
+    for (const d of l.kept.gone) keptOpen.set(d, (keptOpen.get(d) ?? 0) - 1)
+    for (const [d, n] of keptOpen) if (n > 0 && outcome.has(d)) faults.push({ ...at, what: `the document ${d} has an outcome and an original of it is still kept` })
     for (const h of l.saw.handed) if (h.what === 'message' && ended.has(h.doc)) faults.push({ ...at, what: `a message was handed out that was ${ended.get(h.doc)}: ${showHand(h)}` })
     if (l.did.t === 'send' && l.saw.answer === 'sent') for (const h of l.saw.handed) if (h.what === 'message') running.set(h.doc, { act: l.did.act, contact: l.did.contact, label: labelAt(stock, h.to) })
     if (l.did.t === 'fetch' && l.did.doc.kind === 'ack' && l.saw.answer === 'delivered') { ended.set(l.did.doc.ref, 'delivered'); running.delete(l.did.doc.ref) }
