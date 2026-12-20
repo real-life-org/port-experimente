@@ -1,0 +1,105 @@
+{
+  "name": "resent-after-the-request",
+  "shows": "The outbox sends the message again after the request, packed anew under a new queue id: no new right, no second request.",
+  "setup": {
+    "acts": [
+      "message"
+    ],
+    "to": {
+      "b1": "M"
+    }
+  },
+  "steps": [
+    {
+      "act": 0,
+      "effect": {}
+    },
+    {
+      "connect": "M",
+      "effect": {}
+    },
+    {
+      "write": 0,
+      "effect": {
+        "frame": {
+          "qid": "q1",
+          "out": "message0",
+          "to": "b1",
+          "m": "M",
+          "gen": 1
+        }
+      }
+    },
+    {
+      "mark": "q1",
+      "effect": {
+        "spent": "0>b1"
+      }
+    },
+    {
+      "ask": "q1",
+      "effect": {
+        "request": {
+          "act": 0,
+          "to": "b1",
+          "qid": "q1",
+          "m": "M",
+          "gen": 1
+        }
+      }
+    },
+    {
+      "write": 0,
+      "effect": {
+        "frame": {
+          "qid": "q2",
+          "out": "message0",
+          "to": "b1",
+          "m": "M",
+          "gen": 1
+        }
+      }
+    },
+    {
+      "mark": "q2",
+      "effect": {
+        "ended": "without effect"
+      }
+    }
+  ],
+  "rest": {
+    "requests": [
+      {
+        "act": 0,
+        "to": "b1",
+        "qid": "q1",
+        "m": "M",
+        "gen": 1,
+        "at": "held",
+        "answers": []
+      }
+    ],
+    "spent": [
+      "0>b1"
+    ],
+    "frames": [
+      {
+        "qid": "q1",
+        "out": "message0",
+        "to": "b1",
+        "m": "M",
+        "gen": 1,
+        "fate": "flight"
+      },
+      {
+        "qid": "q2",
+        "out": "message0",
+        "to": "b1",
+        "m": "M",
+        "gen": 1,
+        "fate": "flight"
+      }
+    ],
+    "receipts": []
+  }
+}

@@ -1,0 +1,59 @@
+{
+  "name": "contact-request-after-the-invitation-ended",
+  "shows": "The invitation the request answers ends before it is written: no request (D1). Delivery is the same.",
+  "setup": {
+    "acts": [
+      "propose"
+    ],
+    "to": {
+      "b1": "M"
+    }
+  },
+  "steps": [
+    {
+      "act": 0,
+      "effect": {}
+    },
+    {
+      "connect": "M",
+      "effect": {}
+    },
+    {
+      "inviteEnds": true,
+      "effect": {}
+    },
+    {
+      "write": 0,
+      "effect": {
+        "frame": {
+          "qid": "q1",
+          "out": "propose0",
+          "to": "b1",
+          "m": "M",
+          "gen": 1
+        }
+      }
+    },
+    {
+      "mark": "q1",
+      "effect": {
+        "ended": "without effect"
+      }
+    }
+  ],
+  "rest": {
+    "requests": [],
+    "spent": [],
+    "frames": [
+      {
+        "qid": "q1",
+        "out": "propose0",
+        "to": "b1",
+        "m": "M",
+        "gen": 1,
+        "fate": "flight"
+      }
+    ],
+    "receipts": []
+  }
+}

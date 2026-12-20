@@ -1,0 +1,83 @@
+{
+  "name": "request-ahead-of-the-mail",
+  "shows": "The request reaches the mediator before the mail is stored: it is held, and rings when the mail is stored.",
+  "setup": {
+    "acts": [
+      "message"
+    ],
+    "to": {
+      "b1": "M"
+    }
+  },
+  "steps": [
+    {
+      "act": 0,
+      "effect": {}
+    },
+    {
+      "connect": "M",
+      "effect": {}
+    },
+    {
+      "write": 0,
+      "effect": {
+        "frame": {
+          "qid": "q1",
+          "out": "message0",
+          "to": "b1",
+          "m": "M",
+          "gen": 1
+        }
+      }
+    },
+    {
+      "mark": "q1",
+      "effect": {
+        "spent": "0>b1"
+      }
+    },
+    {
+      "ask": "q1",
+      "effect": {
+        "request": {
+          "act": 0,
+          "to": "b1",
+          "qid": "q1",
+          "m": "M",
+          "gen": 1
+        }
+      }
+    },
+    {
+      "store": "q1",
+      "effect": {}
+    }
+  ],
+  "rest": {
+    "requests": [
+      {
+        "act": 0,
+        "to": "b1",
+        "qid": "q1",
+        "m": "M",
+        "gen": 1,
+        "at": "rung when stored",
+        "answers": []
+      }
+    ],
+    "spent": [
+      "0>b1"
+    ],
+    "frames": [
+      {
+        "qid": "q1",
+        "out": "message0",
+        "to": "b1",
+        "m": "M",
+        "gen": 1,
+        "fate": "stored"
+      }
+    ],
+    "receipts": []
+  }
+}

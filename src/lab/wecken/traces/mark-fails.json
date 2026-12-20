@@ -1,0 +1,103 @@
+{
+  "name": "mark-fails",
+  "shows": "Writing the mark fails: nothing is spent and nothing asks for that frame. The next sending of the message asks. One request.",
+  "setup": {
+    "acts": [
+      "message"
+    ],
+    "to": {
+      "b1": "M"
+    }
+  },
+  "steps": [
+    {
+      "act": 0,
+      "effect": {}
+    },
+    {
+      "connect": "M",
+      "effect": {}
+    },
+    {
+      "write": 0,
+      "effect": {
+        "frame": {
+          "qid": "q1",
+          "out": "message0",
+          "to": "b1",
+          "m": "M",
+          "gen": 1
+        }
+      }
+    },
+    {
+      "write": 0,
+      "effect": {
+        "frame": {
+          "qid": "q2",
+          "out": "message0",
+          "to": "b1",
+          "m": "M",
+          "gen": 1
+        }
+      }
+    },
+    {
+      "markFails": "q1",
+      "effect": {}
+    },
+    {
+      "mark": "q2",
+      "effect": {
+        "spent": "0>b1"
+      }
+    },
+    {
+      "ask": "q2",
+      "effect": {
+        "request": {
+          "act": 0,
+          "to": "b1",
+          "qid": "q2",
+          "m": "M",
+          "gen": 1
+        }
+      }
+    }
+  ],
+  "rest": {
+    "requests": [
+      {
+        "act": 0,
+        "to": "b1",
+        "qid": "q2",
+        "m": "M",
+        "gen": 1,
+        "at": "held",
+        "answers": []
+      }
+    ],
+    "spent": [
+      "0>b1"
+    ],
+    "frames": [
+      {
+        "qid": "q1",
+        "out": "message0",
+        "to": "b1",
+        "m": "M",
+        "gen": 1,
+        "fate": "flight"
+      },
+      {
+        "qid": "q2",
+        "out": "message0",
+        "to": "b1",
+        "m": "M",
+        "gen": 1,
+        "fate": "flight"
+      }
+    ],
+    "receipts": []
+  }
+}

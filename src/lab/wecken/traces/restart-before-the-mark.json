@@ -1,0 +1,107 @@
+{
+  "name": "restart-before-the-mark",
+  "shows": "The process ends after the frame is written and before the mark. The right is not spent and outlives the restart: the outbox sends again, and that frame asks. One request, for the new queue id.",
+  "setup": {
+    "acts": [
+      "message"
+    ],
+    "to": {
+      "b1": "M"
+    }
+  },
+  "steps": [
+    {
+      "act": 0,
+      "effect": {}
+    },
+    {
+      "connect": "M",
+      "effect": {}
+    },
+    {
+      "write": 0,
+      "effect": {
+        "frame": {
+          "qid": "q1",
+          "out": "message0",
+          "to": "b1",
+          "m": "M",
+          "gen": 1
+        }
+      }
+    },
+    {
+      "crash": true,
+      "effect": {}
+    },
+    {
+      "connect": "M",
+      "effect": {}
+    },
+    {
+      "write": 0,
+      "effect": {
+        "frame": {
+          "qid": "q2",
+          "out": "message0",
+          "to": "b1",
+          "m": "M",
+          "gen": 2
+        }
+      }
+    },
+    {
+      "mark": "q2",
+      "effect": {
+        "spent": "0>b1"
+      }
+    },
+    {
+      "ask": "q2",
+      "effect": {
+        "request": {
+          "act": 0,
+          "to": "b1",
+          "qid": "q2",
+          "m": "M",
+          "gen": 2
+        }
+      }
+    }
+  ],
+  "rest": {
+    "requests": [
+      {
+        "act": 0,
+        "to": "b1",
+        "qid": "q2",
+        "m": "M",
+        "gen": 2,
+        "at": "held",
+        "answers": []
+      }
+    ],
+    "spent": [
+      "0>b1"
+    ],
+    "frames": [
+      {
+        "qid": "q1",
+        "out": "message0",
+        "to": "b1",
+        "m": "M",
+        "gen": 1,
+        "fate": "flight"
+      },
+      {
+        "qid": "q2",
+        "out": "message0",
+        "to": "b1",
+        "m": "M",
+        "gen": 2,
+        "fate": "flight"
+      }
+    ],
+    "receipts": []
+  }
+}

@@ -1,0 +1,133 @@
+{
+  "name": "two-mailboxes",
+  "shows": "The recipient has two devices with a mailbox each: one right per mailbox, two requests, each naming its own mailbox and the queue id of the frame written to it.",
+  "setup": {
+    "acts": [
+      "message"
+    ],
+    "to": {
+      "b1": "M",
+      "b2": "M"
+    },
+    "limit": {
+      "answers": 0,
+      "markFails": 0,
+      "fates": 0
+    }
+  },
+  "steps": [
+    {
+      "act": 0,
+      "effect": {}
+    },
+    {
+      "connect": "M",
+      "effect": {}
+    },
+    {
+      "write": 0,
+      "effect": {
+        "frame": {
+          "qid": "q1",
+          "out": "message0",
+          "to": "b1",
+          "m": "M",
+          "gen": 1
+        }
+      }
+    },
+    {
+      "write": 1,
+      "effect": {
+        "frame": {
+          "qid": "q2",
+          "out": "message0",
+          "to": "b2",
+          "m": "M",
+          "gen": 1
+        }
+      }
+    },
+    {
+      "mark": "q1",
+      "effect": {
+        "spent": "0>b1"
+      }
+    },
+    {
+      "ask": "q1",
+      "effect": {
+        "request": {
+          "act": 0,
+          "to": "b1",
+          "qid": "q1",
+          "m": "M",
+          "gen": 1
+        }
+      }
+    },
+    {
+      "mark": "q2",
+      "effect": {
+        "spent": "0>b2"
+      }
+    },
+    {
+      "ask": "q2",
+      "effect": {
+        "request": {
+          "act": 0,
+          "to": "b2",
+          "qid": "q2",
+          "m": "M",
+          "gen": 1
+        }
+      }
+    }
+  ],
+  "rest": {
+    "requests": [
+      {
+        "act": 0,
+        "to": "b1",
+        "qid": "q1",
+        "m": "M",
+        "gen": 1,
+        "at": "held",
+        "answers": []
+      },
+      {
+        "act": 0,
+        "to": "b2",
+        "qid": "q2",
+        "m": "M",
+        "gen": 1,
+        "at": "held",
+        "answers": []
+      }
+    ],
+    "spent": [
+      "0>b1",
+      "0>b2"
+    ],
+    "frames": [
+      {
+        "qid": "q1",
+        "out": "message0",
+        "to": "b1",
+        "m": "M",
+        "gen": 1,
+        "fate": "flight"
+      },
+      {
+        "qid": "q2",
+        "out": "message0",
+        "to": "b2",
+        "m": "M",
+        "gen": 1,
+        "fate": "flight"
+      }
+    ],
+    "receipts": []
+  }
+}

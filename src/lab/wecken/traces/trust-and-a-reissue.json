@@ -1,0 +1,110 @@
+{
+  "name": "trust-and-a-reissue",
+  "shows": "Trust given and, later, the same anchor mapping issued again without a human act. The act asks once; the re-issue asks nothing.",
+  "setup": {
+    "acts": [
+      "trust",
+      "reissue"
+    ],
+    "to": {
+      "b1": "M"
+    },
+    "limit": {
+      "answers": 0,
+      "markFails": 0,
+      "fates": 0,
+      "writes": 1
+    }
+  },
+  "steps": [
+    {
+      "act": 0,
+      "effect": {}
+    },
+    {
+      "act": 1,
+      "effect": {}
+    },
+    {
+      "connect": "M",
+      "effect": {}
+    },
+    {
+      "write": 0,
+      "effect": {
+        "frame": {
+          "qid": "q1",
+          "out": "trust0",
+          "to": "b1",
+          "m": "M",
+          "gen": 1
+        }
+      }
+    },
+    {
+      "write": 1,
+      "effect": {
+        "frame": {
+          "qid": "q2",
+          "out": "reissue1",
+          "to": "b1",
+          "m": "M",
+          "gen": 1
+        }
+      }
+    },
+    {
+      "mark": "q1",
+      "effect": {
+        "spent": "0>b1"
+      }
+    },
+    {
+      "ask": "q1",
+      "effect": {
+        "request": {
+          "act": 0,
+          "to": "b1",
+          "qid": "q1",
+          "m": "M",
+          "gen": 1
+        }
+      }
+    }
+  ],
+  "rest": {
+    "requests": [
+      {
+        "act": 0,
+        "to": "b1",
+        "qid": "q1",
+        "m": "M",
+        "gen": 1,
+        "at": "held",
+        "answers": []
+      }
+    ],
+    "spent": [
+      "0>b1"
+    ],
+    "frames": [
+      {
+        "qid": "q1",
+        "out": "trust0",
+        "to": "b1",
+        "m": "M",
+        "gen": 1,
+        "fate": "flight"
+      },
+      {
+        "qid": "q2",
+        "out": "reissue1",
+        "to": "b1",
+        "m": "M",
+        "gen": 1,
+        "fate": "flight"
+      }
+    ],
+    "receipts": []
+  }
+}

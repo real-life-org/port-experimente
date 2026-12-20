@@ -1,0 +1,92 @@
+{
+  "message": {
+    "states": 34134,
+    "transitions": 138951,
+    "atRest": 19858,
+    "requests": {
+      "0": 1678,
+      "1": 18180
+    },
+    "problems": []
+  },
+  "answers": {
+    "states": 23482,
+    "transitions": 83878,
+    "atRest": 11338,
+    "requests": {
+      "0": 418,
+      "1": 10920
+    },
+    "problems": []
+  },
+  "guest": {
+    "states": 34134,
+    "transitions": 138951,
+    "atRest": 19858,
+    "requests": {
+      "0": 1678,
+      "1": 18180
+    },
+    "problems": []
+  },
+  "propose": {
+    "states": 78050,
+    "transitions": 353465,
+    "atRest": 43622,
+    "requests": {
+      "0": 6092,
+      "1": 37530
+    },
+    "problems": []
+  },
+  "two": {
+    "states": 82548,
+    "transitions": 228740,
+    "atRest": 9476,
+    "requests": {
+      "0": 1776,
+      "1": 3396,
+      "2": 4304
+    },
+    "problems": []
+  },
+  "nonwaking": {
+    "states": 186,
+    "transitions": 333,
+    "atRest": 186,
+    "requests": {
+      "0": 186
+    },
+    "problems": []
+  },
+  "trust": {
+    "states": 522,
+    "transitions": 965,
+    "atRest": 322,
+    "requests": {
+      "0": 222,
+      "1": 100
+    },
+    "problems": []
+  },
+  "confirm": {
+    "states": 830,
+    "transitions": 1717,
+    "atRest": 334,
+    "requests": {
+      "0": 198,
+      "1": 136
+    },
+    "problems": []
+  },
+  "accept": {
+    "states": 11640,
+    "transitions": 29842,
+    "atRest": 3670,
+    "requests": {
+      "0": 2182,
+      "1": 1488
+    },
+    "problems": []
+  }
+}

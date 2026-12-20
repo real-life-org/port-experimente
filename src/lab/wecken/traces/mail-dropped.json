@@ -1,0 +1,87 @@
+{
+  "name": "mail-dropped",
+  "shows": "The mediator drops the mail (over its limit). The sender cannot tell and asks all the same, once; the held request lapses after 120 s.",
+  "setup": {
+    "acts": [
+      "message"
+    ],
+    "to": {
+      "b1": "M"
+    }
+  },
+  "steps": [
+    {
+      "act": 0,
+      "effect": {}
+    },
+    {
+      "connect": "M",
+      "effect": {}
+    },
+    {
+      "write": 0,
+      "effect": {
+        "frame": {
+          "qid": "q1",
+          "out": "message0",
+          "to": "b1",
+          "m": "M",
+          "gen": 1
+        }
+      }
+    },
+    {
+      "drop": "q1",
+      "effect": {}
+    },
+    {
+      "mark": "q1",
+      "effect": {
+        "spent": "0>b1"
+      }
+    },
+    {
+      "ask": "q1",
+      "effect": {
+        "request": {
+          "act": 0,
+          "to": "b1",
+          "qid": "q1",
+          "m": "M",
+          "gen": 1
+        }
+      }
+    },
+    {
+      "lapse": 0,
+      "effect": {}
+    }
+  ],
+  "rest": {
+    "requests": [
+      {
+        "act": 0,
+        "to": "b1",
+        "qid": "q1",
+        "m": "M",
+        "gen": 1,
+        "at": "lapsed",
+        "answers": []
+      }
+    ],
+    "spent": [
+      "0>b1"
+    ],
+    "frames": [
+      {
+        "qid": "q1",
+        "out": "message0",
+        "to": "b1",
+        "m": "M",
+        "gen": 1,
+        "fate": "dropped"
+      }
+    ],
+    "receipts": []
+  }
+}

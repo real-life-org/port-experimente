@@ -1,0 +1,111 @@
+{
+  "name": "refused-then-answered",
+  "shows": "The request is refused and then answered `{}`, late. Nothing follows from either: the receipt arrives as without them.",
+  "setup": {
+    "acts": [
+      "message"
+    ],
+    "to": {
+      "b1": "M"
+    },
+    "limit": {
+      "answers": 2,
+      "crashes": 0,
+      "markFails": 0
+    }
+  },
+  "steps": [
+    {
+      "act": 0,
+      "effect": {}
+    },
+    {
+      "connect": "M",
+      "effect": {}
+    },
+    {
+      "write": 0,
+      "effect": {
+        "frame": {
+          "qid": "q1",
+          "out": "message0",
+          "to": "b1",
+          "m": "M",
+          "gen": 1
+        }
+      }
+    },
+    {
+      "store": "q1",
+      "effect": {}
+    },
+    {
+      "collect": "b1",
+      "effect": {}
+    },
+    {
+      "receipt": 0,
+      "effect": {}
+    },
+    {
+      "mark": "q1",
+      "effect": {
+        "spent": "0>b1"
+      }
+    },
+    {
+      "ask": "q1",
+      "effect": {
+        "request": {
+          "act": 0,
+          "to": "b1",
+          "qid": "q1",
+          "m": "M",
+          "gen": 1
+        }
+      }
+    },
+    {
+      "answer": 0,
+      "kind": "refused",
+      "effect": {}
+    },
+    {
+      "answer": 0,
+      "kind": "{}",
+      "effect": {}
+    }
+  ],
+  "rest": {
+    "requests": [
+      {
+        "act": 0,
+        "to": "b1",
+        "qid": "q1",
+        "m": "M",
+        "gen": 1,
+        "at": "none",
+        "answers": [
+          "refused",
+          "{}"
+        ]
+      }
+    ],
+    "spent": [
+      "0>b1"
+    ],
+    "frames": [
+      {
+        "qid": "q1",
+        "out": "message0",
+        "to": "b1",
+        "m": "M",
+        "gen": 1,
+        "fate": "collected"
+      }
+    ],
+    "receipts": [
+      "message0>b1"
+    ]
+  }
+}
