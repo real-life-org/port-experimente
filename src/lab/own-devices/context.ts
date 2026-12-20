@@ -41,6 +41,10 @@ function logOf (fill: number): any {
   return { head: () => real().head(), at: (g: number) => real().at(g), append: (e: any, o: any) => real().append(e, o) }
 }
 
+/** A fresh start for a run that is to be repeated in one process: the clock, the act counter and the logs of
+ *  the persons are as at the beginning. Holders made before it must not be used after it. */
+export function reset (): void { clock = T0 + 5_000_000; acts = 0; logs.clear(); genesisOf.clear() }
+
 /** A holder over `store` and the seed of person `fill`. Opening it again over
  *  the same store is a restart of the device. */
 export async function over (fill: number, store: InMemoryStore): Promise<Person> {

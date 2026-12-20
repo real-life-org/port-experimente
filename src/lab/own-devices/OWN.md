@@ -449,6 +449,95 @@ For each check: the case that then fails, the first step that differs, and what 
 
 <!-- /record -->
 
+## The whole run against the published library
+
+`own-lib.ts` tries the case `whole` step by step against the published
+library (`rltp-context`, @real-life/trust-protocol 0.51.0), with real
+holders: a phone and a friend who met and wrote each other once, and a
+laptop holder over the phone's seed with a store of its own. The library
+has none of what the model adds for a second device: no installation with
+a role and no import of a contact stock. The bench of
+[CONTEXT.md](CONTEXT.md) writes the phone's contact stock into the
+laptop's store from outside; that is the bench's doing and is marked so.
+
+For each step chosen observations of the model are looked for at the
+library: the answer, what the holder gives out for the carrier in order
+(no carrier takes it), and those rows of the write that the state shows.
+The calls the bench makes at the holders in the steps of the case are
+noted where the holder's method returns, and the commits of the laptop's
+store with the parts they changed (a commit therefore stands before the
+call that made it; the preparation and the checks on a copy of the
+friend are not in the list). The bench names each message digest when
+the send event and what was given out agree on it. For the laptop's send
+it also checks that the holder was asked for the model's contact and
+text under the act of the step, and that the state holds the send under
+that act. At reception it checks the inbox line against the send event's
+message id, the expected text and the receiving side's contact. For the
+message received by the laptop it also checks the completion record
+against the stored body. A name is given once. Which message an
+acknowledgement of the laptop is for is found apart from where it came
+out: a copy of the friend is given it, must read the digest it was given
+out under, and the message that then reads as delivered there is the
+one. The two keys are those of the one channel, read from the stock in
+place before anything is sent. The verdict of a step:
+
+- **fulfilled**: every observation the step asks for was made and is the
+  same;
+- **differs**: an observation was made and is another;
+- **not executable there**: the library has no way to do the step or a
+  part of it; what was seen of it is named. A measurement that was left
+  out is not in this column.
+
+<!-- lib -->
+
+| Step | Done in the model | At the library | Verdict | Seen and the same | Seen and another | No way there |
+|---|---|---|---|---|---|---|
+| 0 | open as inst-L of adm-1/1 (following) | bench: createHolder over an empty store, with the phone's seed → a holder | not executable there |  |  | answer: made; wrote: installation inst-L of adm-1/1 as following |
+| 1 | stock 1: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 open] | laptop store: commit → changed: addresses, contacts, entryOrder, messages.ready, relationships; bench: the phone's stock written into the laptop's store, the holder opened anew → applied | not executable there |  |  | answer: applied; wrote: stock 1 |
+| 2 | send a1 to c-F: "hi" | laptop store: commit → changed: acts, commitSeq, lastWhen, outbox; laptop: sendMessage → ok, 1 outbound | not executable there (4 of 7 seen) | answer: sent; handed: message d["message","a1","peer-1"] → peer-1; wrote: send a1; kept: the holder was asked to send "hi" to c-F |  | wrote: entry 1 sent; wrote: content d["text","hi"]; wrote: debt to the sister from 1 |
+| 3 | fetch f1: ack d["ack","a1",1] for own-1 from peer-1 naming d["message","a1","peer-1"] | friend: receive → unique, events: message.received, 1 outbound; friend: inbox → 2 item(s); laptop store: commit → changed: commitSeq, effects, lastWhen, outbox; laptop: receive → unique, events: delivery.status delivered, 0 outbound; laptop: deliveryStatus → 1 item(s): delivered | not executable there (5 of 11 seen) | answer: delivered; handed: nothing; wrote: send a1 ended: delivered; kept: the friend took d["message","a1","peer-1"] with the text the model sent and acknowledged it to own-1; kept: a trace of the document d["ack","a1",1] is kept |  | handed: release of pickup f1 (d["ack","a1",1]); wrote: entry 2 finding; wrote: content d["ack","a1",1]; wrote: debt to the sister from 1; wrote: outcome of d["ack","a1",1]; wrote: task release f1 given out 1 |
+| 4 | fetch f2: message d["doc","m1","hello",1,1] for own-1 from peer-1 (m1: "hello") | friend: sendMessage → ok, 1 outbound; laptop store: commit → changed: commitSeq, effects, lastWhen, messages.inbox, messages.rates, messages.records; laptop: receive → unique, events: message.received, 1 outbound; laptop: inbox → 1 item(s); bench: a copy of the friend is given the acknowledgement → unique | not executable there (5 of 13 seen) | answer: taken; handed: ack for d["doc","m1","hello",1,1] → peer-1; wrote: done ["pair/1","m1"]; wrote: ack owed for d["doc","m1","hello",1,1]; kept: a trace of the document d["doc","m1","hello",1,1] is kept |  | handed: release of pickup f2 (d["doc","m1","hello",1,1]); wrote: entry 3 got; wrote: content d["text","hello"]; wrote: content d["doc","m1","hello",1,1]; wrote: earned pair/1; wrote: debt to the sister from 1; wrote: outcome of d["doc","m1","hello",1,1]; wrote: task release f2 given out 1 |
+| 5 | the release of f1 d["ack","a1",1] is answered: released | nothing to call | not executable there |  |  | answer: released; wrote: task release f1 done |
+| 6 | the release of f2 d["doc","m1","hello",1,1] is answered: lost | nothing to call | not executable there |  |  | answer: still owed |
+| 7 | the release of f2 d["ack","a1",1] is answered: not_found | nothing to call | not executable there |  |  | answer: no such release |
+| 8 | read a2: d["doc","m1","hello",1,1] | nothing to call | not executable there |  |  | answer: marked; wrote: entry 4 read; wrote: debt to the sister from 1 |
+| 9 | restart | laptop: close → done | fulfilled | answer: down |  |  |
+| 10 | send a3 to c-F: "x" | laptop: sendMessage → threw: the holder was closed | fulfilled | answer: not open; handed: nothing; kept: the holder was asked to send "x" to c-F; kept: nothing was written while the holder was down |  |  |
+| 11 | open as inst-L of adm-1/1 (following) | bench: createHolder over the same store → a holder; laptop: inbox → 1 item(s); laptop: deliveryStatus → 1 item(s): delivered | fulfilled | answer: opened; kept: the send d["message","a1","peer-1"] still reads as delivered; kept: the line of d["doc","m1","hello",1,1] is in the inbox once, as it was taken; kept: the acknowledgement owed for d["doc","m1","hello",1,1] is still owed |  |  |
+| 12 | resume | laptop store: commit → changed: commitSeq, effects, lastWhen; laptop: resume → 1 outbound; bench: a copy of the friend is given the acknowledgement → unique | not executable there (2 of 4 seen) | answer: resumed; handed: ack for d["doc","m1","hello",1,1] → peer-1 |  | handed: release of pickup f2 (d["doc","m1","hello",1,1]); wrote: task release f2 given out 2 |
+| 13 | the release of f2 d["doc","m1","hello",1,1] is answered: not_found | nothing to call | not executable there |  |  | answer: released; wrote: task release f2 done |
+
+Why there is no way, as the bench has it:
+
+- the library has no installation, admission or role: a holder opens over an empty store as what it is
+- the library has no import of a contact stock; the bench wrote the laptop's store from outside (CONTEXT.md)
+- the library keeps no numbered entries of the device's own (a line in the inbox or a record in the outbox has no place)
+- the library has no separate store of contents by their digest like the model's (the inbox holds the body of a message under the digest of its document)
+- the library has no debt to a sister device in the form the model has
+- the holder knows no pickup and no release; the mediator's answer is the adapter's
+- the holder keeps a trace of each document it worked on, which names no outcome such as "delivered" or "taken"; the trace itself is looked for
+- the library holds readiness as one list, and the stock in place said "ready" already: what the device earned itself cannot be told apart here
+- the library has no mark of reading over lines that stay; taking messages removes them from the inbox
+
+Held to the library's record by itself: no message of the device was handed out after it was answered "delivered" in the steps of this run.
+
+<!-- /lib -->
+
+What this says and does not say: in this run, where the library can run
+a step, each observation that was looked at is as the model says; the
+table names them one by one. That the delivered message is not given
+out again holds for what the holder gave out up to and including the
+one resume of the run. What the model adds for a second device
+(installation and role, the stock as an import, entries with places,
+the model's own store of contents by digest, findings, the release as a
+task, the mark of reading, the debt to the sister) is not there to be
+compared; the inbox does hold the body of a message under the digest of
+its document. The opening at step 11 is the
+library's plain opening: no installation and no role is checked in it.
+The blocks, the stops, the kept documents and the wrong openings are
+other cases and are not tried here. A second run gives the same record in the
+model's names; the real keys, ids and digests differ from run to run.
+
 ## What the model leaves out
 
 - **The sister.** No entry, content or finding reaches another device.
@@ -480,5 +569,5 @@ For each check: the case that then fails, the first step that differs, and what 
 - **A fixed reading mark.** `read` marks the lines it names that the
   device has; it is no mark up to a place.
 - **Several relationships of one contact**, aliases, a union of contacts.
-- **The published library.** No case is run against it yet; which cases
-  it carries today and which it cannot run is the next step.
+- **The published library** beyond the whole run: the other cases are
+  not run against it yet.

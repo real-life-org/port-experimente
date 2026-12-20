@@ -1,4 +1,5 @@
-// Writes the record of OWN.md from a run of every case:
+// Writes the record of OWN.md from a run of every case, and the comparison
+// with the published library from a run against it:
 // `npx tsx src/lab/own-devices/write-own.ts`. The test compares the page
 // with what this gives.
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -37,10 +38,14 @@ export function table (): string {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const { libTable } = await import('./own-lib')
   const path = fileURLToPath(new URL('./OWN.md', import.meta.url))
-  const page = readFileSync(path, 'utf8')
-  const [head, rest] = page.split('<!-- record -->')
-  const tail = rest?.split('<!-- /record -->')[1]
-  if (head === undefined || tail === undefined) throw new Error('OWN.md has no record markers')
-  writeFileSync(path, `${head}<!-- record -->\n\n${table()}\n<!-- /record -->${tail}`)
+  let page = readFileSync(path, 'utf8')
+  for (const [mark, text] of [['record', table()], ['lib', await libTable()]] as const) {
+    const [head, rest] = page.split(`<!-- ${mark} -->`)
+    const tail = rest?.split(`<!-- /${mark} -->`)[1]
+    if (head === undefined || tail === undefined) throw new Error(`OWN.md has no ${mark} markers`)
+    page = `${head}<!-- ${mark} -->\n\n${text}\n<!-- /${mark} -->${tail}`
+  }
+  writeFileSync(path, page)
 }
