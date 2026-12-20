@@ -74,8 +74,9 @@ owes the sister is written as a debt and stays one.
    stock and also when another pickup of the same document was taken
    meanwhile (looking at what is kept again is other work, not done here).
 6. **A finding** is written where an acknowledgement names a send of
-   this device, comes in on the key that send gave as its way back and
-   comes from the key it went to. It has a place of its own and ends the
+   this device, comes in on the key that send gave as its way back,
+   comes from the key it went to, and the send has a way back of its
+   own. It has a place of its own and ends the
    send if it still runs. An acknowledgement that fits no send of this
    device is kept as a fact with its original and a place of its own;
    whose send it acknowledges stays open.
@@ -90,7 +91,8 @@ owes the sister is written as a debt and stays one.
    wrote and is not taken; the stock in place stands. A send made on a
    channel whose key the stock does not call held has no way back from
    the start; it saw no key let go, and a later stock that holds the key
-   is taken and gives it none. A way back takes no message and sends nothing again.
+   is taken and gives it none: an acknowledgement that names it is kept
+   as a fact, also when another send on the same key has a way back. A way back takes no message and sends nothing again.
 8. **A release** is a task: owed and first given out with the write of
    the pickup, given out again at every resume, ended by "released" or
    "not found" for this pickup and this document, kept by an answer that

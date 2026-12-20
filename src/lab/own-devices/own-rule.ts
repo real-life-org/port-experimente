@@ -350,13 +350,15 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
     // an acknowledgement fits a send of this device where it names the send, comes in on the key the send gave
     // as its way back and comes from the key the send went to; a retired channel is no hindrance
     const mine = st.sends.find((s) => s.digest === doc.ref)
-    const fits = mine && (!checks.peer || (mine.back === doc.toKey && mine.target === doc.fromKey))
+    // and the send itself has a way back: one made without a held key has none, whatever a later stock or
+    // another send on the same key holds
+    const fits = mine && mine.backHeld && (!checks.peer || (mine.back === doc.toKey && mine.target === doc.fromKey))
     const p = place()
     if (!mine || !fits) {
       // checked, and no send of this device it fits: kept as what it is, with its original; whose send it
       // acknowledges stays open
       st.entries.push({ kind: 'fact', place: p, ref: doc.ref, quittance: doc.digest, label, by: st.install.installation })
-      return settle('a fact without a send of this device', [`entry ${p} fact`, ...content(doc.digest), `debt to the sister from ${st.toldTo + 1}`])
+      return settle(mine && !mine.backHeld ? 'a fact: the send it names has no way back' : 'a fact without a send of this device', [`entry ${p} fact`, ...content(doc.digest), `debt to the sister from ${st.toldTo + 1}`])
     }
     st.entries.push({ kind: 'finding', place: p, ref: doc.ref, act: mine.act, quittance: doc.digest, label: mine.label, by: st.install.installation })
     // a send that runs ends here; one that was stopped keeps its stop, and the finding stands beside it

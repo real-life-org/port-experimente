@@ -516,12 +516,26 @@ describe('the rule: contacts with more than one relationship, and the device\'s 
     const first: Stock = JSON.parse(JSON.stringify((c.start[1]!.do as Extract<Step, { t: 'stock' }>).stock)); first.rels[0]!.channels[0]!.keyHeld = false
     const sentThere = through([c.start[0]!.do, { t: 'stock', stock: first }, c.start[2]!.do])
     expect(sentThere.state.sends.map((s) => [s.act, s.back, s.backHeld, s.backLetGo])).toEqual([['a1', 'own-1', false, false]])
+    const ack = c.steps[5]!.do
     // such a send saw no key let go: a later stock that holds the key is taken, and gives the old send no way back
     const held: Stock = JSON.parse(JSON.stringify(first)); held.rev = 2; held.rels[0]!.channels[0]!.keyHeld = true
     const later = apply(sentThere.state, { t: 'stock', stock: held })
     expect(later.out).toEqual({ answer: 'applied', wrote: ['stock 2'], handed: [] })
     expect(later.state.sends[0]).toMatchObject({ backHeld: false, backLetGo: false })
-    const ack = c.steps[5]!.do
+    // and that holds at the receive: the acknowledgement of the old send is no finding, also when a second send
+    // on the same key has a way back; the second send's own acknowledgement is one
+    const two = apply(later.state, { t: 'send', act: 'a2', contact: 'c-F', text: 'ho' }).state
+    expect(two.sends.map((x) => [x.act, x.back, x.backHeld])).toEqual([['a1', 'own-1', false], ['a2', 'own-1', true]])
+    const ack2 = { t: 'fetch' as const, fetch: 'f8', doc: { kind: 'ack' as const, digest: 'D-ack-a2', toKey: 'own-1', fromKey: 'peer-1', ref: dig('message', 'a2', 'peer-1') } }
+    for (const st of [later.state, two]) {
+      const r = apply(st, ack)
+      expect(r.out.answer).toBe('a fact: the send it names has no way back')
+      expect(r.state.entries.at(-1)).toMatchObject({ kind: 'fact', ref: dig('message', 'a1', 'peer-1') })
+      expect(sent(r.state)[0]).toMatchObject({ act: 'a1', delivered: false, retry: 'running' })
+    }
+    const both = through([ack, ack2], two)
+    expect(both.answers).toEqual(['a fact: the send it names has no way back', 'delivered'])
+    expect(sent(both.state).map((x) => [x.act, x.delivered, x.retry])).toEqual([['a1', false, 'running'], ['a2', true, 'ended: delivered']])
     expect(apply(sentThere.state, ack).out.answer).toBe('unopened: the key was let go')
     expect(through([c.steps[0]!.do, ack], sentThere.state).answers).toEqual(['applied', 'unopened: the key was let go'])
   })
