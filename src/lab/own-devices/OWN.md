@@ -57,6 +57,8 @@ owes the sister is written as a debt and stays one.
    1. the key the document is sealed to is in the stock, or it is a key
       the device knows from an earlier stock (then only an
       acknowledgement goes on), or it is kept (no ground);
+      (for the acknowledgement of a send of this device the peer that
+      counts in check 3 is the one the send went to: see 7)
    2. the key is still held, or it stays unopened;
    3. the document is from the peer of that channel, or it is refused;
    4. a document that is neither a message nor an acknowledgement is the
@@ -111,9 +113,10 @@ owes the sister is written as a debt and stays one.
    then comes in on it stays unopened, and a later stock that holds the
    key again contradicts what the device wrote and is not taken. A key
    the device knows and that is no channel of the stock in place takes
-   an acknowledgement of its peer and nothing else: no message, and
-   nothing is sent on it. This holds for every own key, with or without
-   a send of the device on it.
+   an acknowledgement and nothing else: no new message is taken on it
+   and no send is handed out again for it. Acknowledgements the device
+   already owes still go to the peer they are owed to. This holds for
+   every own key, with or without a send of the device on it.
    An acknowledgement of a send of this device is held to the send:
    the key the send gave as its way back and the key it went to then.
    The peer a stock has given that key since does not shut it out; for
@@ -124,7 +127,9 @@ owes the sister is written as a debt and stays one.
    leads, marked as made again for the earlier one, since the friend may
    get both. Of all the tries made for one first send, one runs at a
    time, and once any of them is known to be delivered none is made
-   again. Another text, or another contact, is an ordinary new send.
+   again; a try that still runs when another is delivered is stopped
+   with that reason, and delivered is the one that was acknowledged.
+   Another text, or another contact, is an ordinary new send.
    (What the person is shown before saying so, and whether one try at a
    time is right, are questions to the person who decides; see below.)
 8. **A release** is a task: owed and first given out with the write of
@@ -749,7 +754,7 @@ Verdict of the record: every step as expected, the start's too, and every transi
 | step 0 | send a2 to c-F: "hi" | refused: it is still running | nothing | nothing | yes | running |
 | step 1 | stock 2: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 ended, pair/2 own-2/peer-2 open] | applied | stock 2; send a1 stopped: the channel has ended | nothing | yes |  |
 | step 2 | send a2 to c-F: "hi" | sent | send a2 again for a1; entry 2 sent; debt to the sister from 1 | message d["message","a2","peer-2"] → peer-2 | yes | anew |
-| step 3 | fetch f1: ack d["ack","a1",1] for own-1 from peer-1 naming d["message","a1","peer-1"] | delivered | entry 3 finding; content d["ack","a1",1]; debt to the sister from 1; outcome of d["ack","a1",1]; task release f1 given out 1 | release of pickup f1 (d["ack","a1",1]) | yes | both |
+| step 3 | fetch f1: ack d["ack","a1",1] for own-1 from peer-1 naming d["message","a1","peer-1"] | delivered | entry 3 finding; content d["ack","a1",1]; send a2 stopped: another try was delivered; debt to the sister from 1; outcome of d["ack","a1",1]; task release f1 given out 1 | release of pickup f1 (d["ack","a1",1]) | yes | both |
 | step 4 | send a3 to c-F: "hi" | refused: it was delivered | nothing | nothing | yes | enough |
 | step 5 | send a4 to c-F: "hi" | refused: no such send to make again | nothing | nothing | yes | none |
 
@@ -757,7 +762,7 @@ Transitions the case must carry (checked: a step of the case names each; the tex
 
 - `running`: a send that still runs is not made again
 - `anew`: once it is stopped, it is made again as a send of its own on the channel that now leads, marked as made again
-- `both`: the late acknowledgement of the first is still a finding for the first
+- `both`: the late acknowledgement of the first is still a finding for the first, and the try that still runs is stopped: there is nothing more to deliver
 - `enough`: what is known to be delivered is not made again
 - `none`: and there is nothing to make again for an act that was no send
 
@@ -803,7 +808,7 @@ For each check: the case that then fails, the first step that differs, and what 
 | monotone | stock | step 0 | answer | applied | older |  | none |
 | whole | stock | step 3 | answer | applied | incomplete: contact c-F names a relationship that is not in the stock |  | none |
 | stop | stop | step 0 | wrote | stock 2 | stock 2; send a1 stopped: the channel has ended | step 1 handed: message d["message","a1","peer-1"] → peer-1 | stop-block, stop-gone, earned, union, rel-gone, key-gone, again, stop-restart |
-| end | whole | step 3 | wrote | entry 2 finding; content d["ack","a1",1]; debt to the sister from 1; outcome of d["ack","a1",1]; task release f1 given out 1 | entry 2 finding; content d["ack","a1",1]; send a1 ended: delivered; debt to the sister from 1; outcome of d["ack","a1",1]; task release f1 given out 1 | step 12 handed: message d["message","a1","peer-1"] → peer-1; ack for d["doc","m1","hello",1,1] → peer-1; release of pickup f2 (d["doc","m1","hello",1,1]) | two-sends, two-rels |
+| end | whole | step 3 | wrote | entry 2 finding; content d["ack","a1",1]; debt to the sister from 1; outcome of d["ack","a1",1]; task release f1 given out 1 | entry 2 finding; content d["ack","a1",1]; send a1 ended: delivered; debt to the sister from 1; outcome of d["ack","a1",1]; task release f1 given out 1 | step 12 handed: message d["message","a1","peer-1"] → peer-1; ack for d["doc","m1","hello",1,1] → peer-1; release of pickup f2 (d["doc","m1","hello",1,1]) | two-sends, two-rels, again |
 | peer | peer | step 0 | answer | taken | refused: not from the peer of this channel | step 1 answer: delivered | none |
 | body | blocked | step 3 | answer | known: acknowledged anew, no second line | refused: the same message id with another body |  | none |
 | task | whole | step 7 | answer | released | no such release |  | none |
@@ -930,7 +935,8 @@ model's names; the real keys, ids and digests differ from run to run.
   known to be delivered; when the person is told that the friend may get
   it twice (the model only marks the new send afterwards); that one try
   runs at a time and a try that was stopped can itself be made again;
-  that after a block is lifted the same channel will do.
+  that after a block is lifted the same channel will do; that a try
+  still running is stopped when another try is delivered.
 - **A carrier's report.** That the carrier took a hand-over, or reports
   a delivery, is not in the model; only the friend's acknowledgement is
   a finding.

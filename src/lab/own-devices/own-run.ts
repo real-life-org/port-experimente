@@ -87,6 +87,8 @@ export function rows (b: State, a: State): string[] {
   }
   for (const k of b.keys) if (k.held && due.find((x) => x.own === k.own)?.held === false) r.push(`key ${k.own} let go`)
   if (!eq(a.keys, due)) r.push('GONE or wrong: the register of own keys')
+  // and a stock that came into place may not hold again a key the register had as let go
+  if (!eq(b.stock, a.stock)) for (const rel of a.stock?.rels ?? []) for (const ch of rel.channels) if (ch.keyHeld && b.keys.some((k) => k.own === ch.ownKey && !k.held)) r.push(`GONE or wrong: the stock in place holds the key ${ch.ownKey} that was let go`)
   // what is owed is compared whole: the document and the key the acknowledgement goes to
   b.owed.forEach((o, i) => { if (!eq(o, a.owed[i])) r.push(`GONE ack owed for ${o.digest} to ${o.to}`) })
   for (const o of a.owed.slice(b.owed.length)) r.push(`ack owed for ${o.digest}`)
@@ -143,7 +145,10 @@ export function record (c: Case, checks: Checks = ALL): { lines: Line[], end: St
   const lines: Line[] = []
   for (const { part, step, s } of plan(c)) {
     const r = apply(st, copy(s.do), checks)
-    lines.push({ case: c.id, part, step, did: copy(s.do), saw: seen(r.out), expected: copy(s.see), rows: rows(st, r.state), stops: stops(st, r.state), kept: kept(st, r.state), ...(s.the ? { the: s.the } : {}) })
+    const changed = rows(st, r.state)
+    // a stock that is taken is the stock that was given: the state holds it as it came
+    if (s.do.t === 'stock' && r.out.answer === 'applied' && !eq(r.state.stock, s.do.stock)) changed.push('GONE or wrong: the stock in place is not the stock that was taken')
+    lines.push({ case: c.id, part, step, did: copy(s.do), saw: seen(r.out), expected: copy(s.see), rows: changed, stops: stops(st, r.state), kept: kept(st, r.state), ...(s.the ? { the: s.the } : {}) })
     st = r.state
   }
   return { lines, end: st }

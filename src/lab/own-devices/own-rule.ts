@@ -186,6 +186,19 @@ export function gap (s: Stock): string | null {
 const canon = (x: unknown): unknown => (Array.isArray(x) ? x.map(canon) : x && typeof x === 'object' ? Object.fromEntries(Object.keys(x as object).sort().map((k) => [k, canon((x as any)[k])])) : x)
 export const same = (a: Stock, b: Stock): boolean => JSON.stringify(canon(a)) === JSON.stringify(canon(b))
 
+/** every try made for the same first send as `one`: the first, and each send made again for one of them */
+function triesOf (st: State, one: Send): Send[] {
+  const tries = [one]
+  for (let grew = true; grew;) {
+    grew = false
+    for (const x of st.sends) {
+      if (tries.includes(x)) continue
+      if ((x.again !== undefined && tries.some((t) => t.act === x.again)) || tries.some((t) => t.again === x.act)) { tries.push(x); grew = true }
+    }
+  }
+  return tries
+}
+
 // ── the rule ────────────────────────────────────────────────────────────
 
 /** the acts a following device has (R1); a main device has every act */
@@ -272,7 +285,10 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
     // and the key it went to then. The peer the key has today does not shut it out (a stock may have given the
     // key another peer since). This is for the acknowledgement of that send only: no message and no other
     // document of an earlier peer is taken.
-    const ofOwnSend = doc.kind === 'ack' && st.sends.some((x) => x.kind === 'message' && x.digest === doc.ref && x.back === doc.toKey && x.target === doc.fromKey)
+    // The send an acknowledgement names is looked for once, among the messages of this device (the phone's
+    // work has no way back), and that one send is what the exception and the finding both go by.
+    const named = doc.kind === 'ack' ? st.sends.find((x) => x.kind === 'message' && x.digest === doc.ref) : undefined
+    const ofOwnSend = named !== undefined && named.back === doc.toKey && named.target === doc.fromKey
     if (!at) {
       // no channel of the stock in place: a key the device knows from an earlier stock is a ground too, for an
       // acknowledgement and for nothing else (no message is taken on it, and nothing is sent again)
@@ -291,8 +307,8 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
     if (doc.kind === 'ack') {
       // an acknowledgement fits a send of this device where it names the send, comes in on the key the send gave
       // as its way back and comes from the key the send went to; a retired channel is no hindrance
-      const mine = st.sends.find((s) => s.digest === doc.ref)
-      const fits = mine && (!checks.peer || (mine.back === doc.toKey && mine.target === doc.fromKey))
+      const mine = named
+      const fits = mine && (!checks.peer || ofOwnSend)
       const p = place()
       if (!mine || !fits) {
         // checked, and no send of this device it fits: kept as what it is, with its original; whose send it
@@ -304,7 +320,11 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
       // a send that runs ends here; one that was stopped keeps its stop, and the finding stands beside it
       const ends = mine.retry === 'running' && checks.end
       if (ends) mine.retry = 'ended: delivered'
-      return settle('delivered', [`entry ${p} finding`, ...content(doc.digest), ...(ends ? [`send ${mine.act} ended: delivered`] : []), `debt to the sister from ${st.toldTo + 1}`])
+      // the other tries made for the same first send have nothing more to do: one that still runs is stopped
+      // here, with that reason; delivered is the one that was acknowledged, and no other
+      const others: string[] = []
+      if (checks.end) for (const t of triesOf(st, mine)) if (t !== mine && t.retry === 'running') { t.retry = 'stopped: another try was delivered'; others.push(`send ${t.act} stopped: another try was delivered`) }
+      return settle('delivered', [`entry ${p} finding`, ...content(doc.digest), ...(ends ? [`send ${mine.act} ended: delivered`] : []), ...others, `debt to the sister from ${st.toldTo + 1}`])
     }
 
     if (!at) return keep('no ground')                  // (not reached: without a channel only an acknowledgement gets here)
@@ -395,16 +415,7 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
       // friend may have got an earlier one and then gets both; that is what the mark on the new send says.
       const old = st.sends.find((x) => x.kind === 'message' && x.act === step.again)
       if (!old) return done(out('refused: no such send to make again'))
-      // every try made for the same first send: the first, and each send made again for one of them
-      const tries = [old]
-      for (let grew = true; grew;) {
-        grew = false
-        for (const x of st.sends) {
-          if (tries.includes(x)) continue
-          const linked = (x.again !== undefined && tries.some((t) => t.act === x.again)) || tries.some((t) => t.again === x.act)
-          if (linked) { tries.push(x); grew = true }
-        }
-      }
+      const tries = triesOf(st, old)
       if (tries.some((t) => st.entries.some((e) => e.kind === 'finding' && e.ref === t.digest))) return done(out('refused: it was delivered'))
       if (tries.some((t) => t.retry === 'running')) return done(out('refused: it is still running'))
       const whom = st.stock ? contactOf(st.stock, old.contact) : undefined

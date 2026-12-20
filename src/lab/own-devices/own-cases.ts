@@ -368,13 +368,13 @@ export const CASES: Case[] = [
   {
     id: 'again',
     about: 'the person sends again what was stopped: only then, with a mark that the friend may get it twice, and not once it is known to be delivered',
-    needs: { running: 'a send that still runs is not made again', anew: 'once it is stopped, it is made again as a send of its own on the channel that now leads, marked as made again', both: 'the late acknowledgement of the first is still a finding for the first', enough: 'what is known to be delivered is not made again', none: 'and there is nothing to make again for an act that was no send' },
+    needs: { running: 'a send that still runs is not made again', anew: 'once it is stopped, it is made again as a send of its own on the channel that now leads, marked as made again', both: 'the late acknowledgement of the first is still a finding for the first, and the try that still runs is stopped: there is nothing more to deliver', enough: 'what is known to be delivered is not made again', none: 'and there is nothing to make again for an act that was no send' },
     start: [MADE, STOCK1, sendStep('a1', 'hi', 1)],
     steps: [
       { do: { t: 'send', act: 'a2', contact: 'c-F', text: 'hi', again: 'a1' }, see: say('refused: it is still running'), the: 'running' },
       applied(stock(2, { channels: [ch(1, { open: false }), ch(2)] }), 'send a1 stopped: the channel has ended'),
       { do: { t: 'send', act: 'a2', contact: 'c-F', text: 'hi', again: 'a1' }, see: say('sent', ['send a2 again for a1', 'entry 2 sent', debt], [msg('a2', 2)]), the: 'anew' },
-      { do: { t: 'fetch', fetch: 'f1', doc: a1 }, see: say('delivered', ['entry 3 finding', `content ${a1.digest}`, debt, outc(a1), task('f1')], [rel('f1', a1)]), the: 'both' },
+      { do: { t: 'fetch', fetch: 'f1', doc: a1 }, see: say('delivered', ['entry 3 finding', `content ${a1.digest}`, 'send a2 stopped: another try was delivered', debt, outc(a1), task('f1')], [rel('f1', a1)]), the: 'both' },
       { do: { t: 'send', act: 'a3', contact: 'c-F', text: 'hi', again: 'a1' }, see: say('refused: it was delivered'), the: 'enough' },
       { do: { t: 'send', act: 'a4', contact: 'c-F', text: 'hi', again: 'a9' }, see: say('refused: no such send to make again'), the: 'none' },
     ],
