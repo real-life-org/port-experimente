@@ -235,6 +235,11 @@ function triesOf (st: State, one: Send): Send[] {
   return tries
 }
 
+/** the two times, each said once: a message or a send is past its life on the day after `life` days from its
+ *  day; an acknowledgement is past its time on the day after `ack` days from the day its message was taken */
+const pastLife = (now: number, from: number): boolean => now > from + LIMITS.life
+const pastAck = (now: number, from: number): boolean => now > from + LIMITS.ack
+
 // ── the rule ────────────────────────────────────────────────────────────
 
 /** the acts a following device has (R1); a main device has every act */
@@ -254,7 +259,7 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
   const content = (hash: string): string[] => { if (st.contents.includes(hash)) return []; st.contents.push(hash); return [`content ${hash}`] }
 
   // the clock is the world's: it moves whatever the device does, also while it is down or halted, and never back
-  if (step.t === 'clock') { if (step.to < st.now) return { state: st, out: out('refused: the clock does not go back') }; st.now = step.to; return { state: st, out: out(`day ${st.now}`) } }
+  if (step.t === 'clock') { if (!Number.isSafeInteger(step.to) || step.to < st.now) return { state: st, out: out('refused: the clock goes on in whole days and not back') }; st.now = step.to; return { state: st, out: out(`day ${st.now}`) } }
   // a store that was found not to be this installation's: nothing more, whoever asks, a restart too
   if (st.halted !== null && checks.opening) { st.open = false; return done(out(`halted: ${st.halted}`)) }
   if (step.t === 'restart') { st.open = false; return done(out('down')) }
@@ -307,7 +312,7 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
       // the document came again, so its acknowledgement may not have arrived: it is owed again, also where the
       // carrier had taken it, and given out once more
       // (only while its time runs: past that, a repeated document gets no acknowledgement any more)
-      const owedAgain = again ? undefined : st.owed.find((o) => o.digest === doc.digest && st.now <= o.at + LIMITS.ack)
+      const owedAgain = again ? undefined : st.owed.find((o) => o.digest === doc.digest && !pastAck(st.now, o.at))
       const more: string[] = []
       if (owedAgain) { if (owedAgain.sent) { owedAgain.sent = false; more.push(`ack for ${doc.digest} owed again`) } owedAgain.given++; more.push(`ack for ${doc.digest} given out ${owedAgain.given}`) }
       const r = owe()
@@ -317,14 +322,18 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
     // hands nothing out): it is owed, and goes out with what is owed at a resume, or with a pickup that
     // repeats the document
     const settle = (answer: string, wrote: string[], handed: Hand[] = []): Examined => { st.seen.push({ digest: doc.digest, outcome: answer }); const r = owe(); return out(answer, [...wrote, `outcome of ${doc.digest}`, ...r.row], again ? [] : [...handed, ...r.hand]) }
-    const keep = (why: Why, more: string[] = []): Examined => {
-      if (again) return { ...out(`held: ${why}`, more), stays: why }
+    /** `phone`: the document is seen to be the phone's work; that is written with the keeping, so not where there
+     *  is no room to keep it */
+    const keep = (why: Why, phone?: string): Examined => {
+      const mark = (): string[] => { if (phone === undefined || st.phones.includes(phone)) return []; st.phones.push(phone); return [`the phone's work: ${phone}`] }
+      if (again) return { ...out(`held: ${why}`, mark()), stays: why }
       // kept for another to decide: the original, where it came in and the release, in one write; no
       // acknowledgement, and no outcome for the document, so that it can be looked at again
       // no room for one more original: it is not kept, and so its pickup is not released; it stays at the
       // mediator, with no outcome and no acknowledgement, and the same pickup can be brought in again
       if (checks.room && st.held.length >= LIMITS.kept) return out('left at the mediator: no room to keep it')
       st.held.push({ fetch, doc: clone(doc), why })
+      const more = mark()
       const r = owe()
       return out(`held: ${why}`, [`held ${fetch} ${doc.digest}`, `debt to the phone: ${doc.digest}`, ...more, ...r.row], r.hand)
     }
@@ -356,7 +365,7 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
       if (!at.ch.keyHeld) return settle('unopened: the key was let go', [])
       if (checks.peer && !ofOwnSend && doc.fromKey !== at.ch.peerKey) return settle('refused: not from the peer of this channel', [])
     }
-    if (doc.kind === 'other') { st.phones.push(doc.digest); return keep('the phone\'s', [`the phone's work: ${doc.digest}`]) }
+    if (doc.kind === 'other') return keep('the phone\'s', doc.digest)
     /** the label the document came in under: the channel's, or the one the key stood for when a stock last named it */
     const label = at ? at.ch.label : ownKey!.label
 
@@ -389,7 +398,7 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
     if (!at.ch.released && checks.released) return keep('not released')
     // the time, checked here and nowhere else, for a pickup and for a kept original alike: on the day the
     // message can first be taken (the day of the pickup, or the day the stock that lets it be taken is taken)
-    if (checks.life && st.now > (doc.sentAt ?? 0) + LIMITS.life) return settle('refused: the message is past its life', [])
+    if (checks.life && pastLife(st.now, doc.sentAt ?? 0)) return settle('refused: the message is past its life', [])
     const key = pair(at.ch.label, doc.mid)
     const known = st.done.find((x) => x.key === key)?.body
     const ack = (): string[] => { st.owed.push({ digest: doc.digest, to: doc.fromKey, given: again ? 0 : 1, at: st.now }); return [`ack owed for ${doc.digest}`] }
@@ -521,13 +530,13 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
       if (!x) return 'no such send'
       if (x.kind === 'work' && following && checks.role) return 'following-device'
       if (x.retry !== 'running') return `the send is ${x.retry}`
-      return checks.life && x.kind === 'message' && st.now > x.at + LIMITS.life ? 'the message is past its life' : null
+      return checks.life && x.kind === 'message' && pastLife(st.now, x.at) ? 'the message is past its life' : null
     }
     if (h.what === 'ack') {
       const o = st.owed.find((y) => y.digest === h.doc && y.to === h.to)
       if (!o) return 'no such acknowledgement is owed'
       if (o.sent) return 'the carrier has taken the acknowledgement'
-      return st.now > o.at + LIMITS.ack ? 'the acknowledgement is past its time' : null
+      return pastAck(st.now, o.at) ? 'the acknowledgement is past its time' : null
     }
     return st.tasks.some((t) => t.fetch === h.to && t.digest === h.doc) ? null : 'the release was answered'
   }
@@ -535,7 +544,7 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
   if (step.t === 'resume') {
     const wrote: string[] = [], handed: Hand[] = []
     // a send that is past its life is stopped here, with that reason: it is not handed out any more
-    for (const s of st.sends) if (checks.life && s.kind === 'message' && s.retry === 'running' && st.now > s.at + LIMITS.life) { s.retry = 'stopped: past its life'; wrote.push(`send ${s.act} stopped: past its life`) }
+    for (const s of st.sends) if (checks.life && s.kind === 'message' && s.retry === 'running' && pastLife(st.now, s.at)) { s.retry = 'stopped: past its life'; wrote.push(`send ${s.act} stopped: past its life`) }
     // only the device's own, and each only if it is still owed, by the one check: its running sends, the
     // acknowledgements it owes and the carrier has not taken, the releases that have no answer
     for (const s of st.sends) {

@@ -1157,7 +1157,7 @@ describe('the rule: time and room', () => {
   const clock = (to: number): Step => ({ t: 'clock', to })
   test('the clock is the world\'s: it moves while the holder is down or halted, never back, and no step writes it', () => {
     const r = through([{ t: 'open', as: INSTALL }, clock(3), { t: 'restart' }, clock(5), clock(4), { t: 'open', as: null }, clock(9)])
-    expect(r.answers).toEqual(['made', 'day 3', 'down', 'day 5', 'refused: the clock does not go back', 'halted: a device\'s store, opened as a single holder', 'day 9'])
+    expect(r.answers).toEqual(['made', 'day 3', 'down', 'day 5', 'refused: the clock goes on in whole days and not back', 'halted: a device\'s store, opened as a single holder', 'day 9'])
     expect(r.state.now).toBe(9)
     const before = through([{ t: 'open', as: INSTALL }]).state
     expect(rows(before, apply(before, clock(7)).state)).toEqual([])
@@ -1203,6 +1203,43 @@ describe('the rule: time and room', () => {
     expect(r.state.held.map((h) => h.fetch)).toEqual(['f1', 'f2', 'f9'])
     const v = run(c)
     expect(v.end.entries.map((e) => (e.kind === 'got' ? e.mid : ''))).toEqual(['k1', 'k2', 'k3', 'k4'])
+  })
+  test('no room leaves nothing behind for the phone\'s work either: the document is not marked as the phone\'s until it is kept; after a restart and with room, the same pickup is kept and marked', () => {
+    const c = the('room')
+    const full = through(c.start.map((s) => s.do)).state
+    const other: Step = { t: 'fetch', fetch: 'fx', doc: { kind: 'other', digest: 'D-phone', toKey: 'own-1', fromKey: 'peer-1' } }
+    const r = apply(full, other)
+    expect(r.out).toEqual({ answer: 'left at the mediator: no room to keep it', wrote: [], handed: [] })
+    expect(rows(full, r.state)).toEqual([])
+    expect(r.state.phones).toEqual([])
+    const later = through([{ t: 'restart' }, { t: 'open', as: INSTALL }, c.steps[2]!.do, other], r.state)
+    expect(later.answers.at(-1)).toBe('held: the phone\'s')
+    expect(later.state.phones).toEqual(['D-phone'])
+    expect(later.state.held.map((h) => [h.fetch, h.why])).toEqual([['fx', 'the phone\'s']])
+  })
+  test('the verdict follows the stop a resume writes for a send past its life: a block that comes after asks for no second stop, and neither does a finding for a try made again; with the stop left out, the resume fails', () => {
+    const c = the('time')
+    const blocked: Stock = JSON.parse(JSON.stringify((c.start[1]!.do as Extract<Step, { t: 'stock' }>).stock)); blocked.rev = 2; blocked.rels[0]!.blocked = true
+    const afterStop = c.steps.slice(0, 5)
+    const more: Case = { ...c, needs: { inTime: c.needs.inTime!, late: c.needs.late!, stopped: c.needs.stopped! }, steps: [...afterStop, { do: { t: 'stock', stock: blocked }, see: { answer: 'applied', wrote: ['stock 2'], handed: [] } }] }
+    expect(run(more).faults).toEqual([])
+    const a2: Hand = { what: 'message', doc: dig('message', 'a2', 'peer-1'), to: 'peer-1' }
+    const ack2 = { kind: 'ack' as const, digest: 'D-ack-a2', toKey: 'own-1', fromKey: 'peer-1', ref: a2.doc }
+    const again: Case = { ...more, steps: [...afterStop,
+      { do: { t: 'send', act: 'a2', contact: 'c-F', text: 'hi', again: 'a1' }, see: { answer: 'sent', wrote: ['send a2 again for a1', 'entry 2 sent', 'debt to the sister from 1'], handed: [a2] } },
+      { do: { t: 'fetch', fetch: 'f1', doc: ack2 }, see: { answer: 'delivered', wrote: ['entry 3 finding', 'content D-ack-a2', 'send a2 ended: delivered', 'debt to the sister from 1', 'outcome of D-ack-a2', 'task release f1 given out 1'], handed: [{ what: 'release', doc: 'D-ack-a2', to: 'f1' }] } }] }
+    expect(run(again).faults).toEqual([])
+    const off = record(c, { ...ALL, life: false }).lines
+    expect(judge(bent(c, off), agree(off)).map((f) => f.what)).toContain('the send a1 is past its life at this resume and the durable state does not show the stop once')
+  })
+  test('the verdict: a kept message taken past its life fails by the day it was written, also where the case was bent; and the clock is taken from the step, not from the answer', () => {
+    const c = the('time-kept')
+    const off = record(c, { ...ALL, life: false }).lines
+    expect(judge(bent(c, off), agree(off)).map((f) => f.what)).toContain(`the message ${dig('doc', 'm1', 'hello', 1, 1)} was taken past its life`)
+    const t = the('time')
+    const lied = record(t, { ...ALL, life: false }).lines.map((l) => (l.did.t === 'clock' && l.did.to === 31 ? { ...l, saw: { ...l.saw, answer: 'refused: the clock goes on in whole days and not back' } } : l))
+    expect(judge(bent(t, lied), agree(lied)).map((f) => f.what).some((w) => w.startsWith('a message went out past the life of its send'))).toBe(true)
+    expect(through([{ t: 'clock', to: 31 }, { t: 'clock', to: Number.NaN }, { t: 'clock', to: 0 }, { t: 'clock', to: 31.5 }]).state.now).toBe(31)
   })
   test('the text of a message is bounded in characters, not in bytes or in units of the encoding', () => {
     const st = through([{ t: 'open', as: INSTALL }, (the('whole').steps[1]!.do)]).state

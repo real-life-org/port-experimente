@@ -53,7 +53,10 @@ owes the sister is written as a debt and stays one.
    earlier id of a contact is a send to that contact.
 5. **Every pickup has one outcome**, written with what it rests on, and
    the release of the pickup is given out after that write and not
-   before. The checks, in this order:
+   before; the one exception is an original that would have to be kept
+   and for which there is no room (see 11): it gets no outcome and no
+   release, and its pickup can be brought in again. The checks, in this
+   order:
    1. the key the document is sealed to is in the stock, or it is a key
       the device knows from an earlier stock (then only an
       acknowledgement goes on), or it is kept (no ground);
@@ -66,6 +69,7 @@ owes the sister is written as a debt and stays one.
    5. a message on a channel that has ended is refused;
    6. a message on a channel that is not released is kept and not
       acknowledged, blocked or not;
+      (then the time: a message past its life is refused, see 11)
    7. a message id that was completed is compared: the same body is
       acknowledged anew without a line, another body is refused, under a
       block too;
@@ -94,7 +98,7 @@ owes the sister is written as a debt and stays one.
    relationship is absent from a stock proves nothing. A stock hands
    nothing out: an acknowledgement it comes to owe is owed from then on
    and goes out with what is owed, at a resume or with a pickup that
-   repeats the document. **What was seen to be the phone's work is the phone's**, for
+   repeats the document, as long as its time runs (see 11). **What was seen to be the phone's work is the phone's**, for
    every pickup of that document and whatever a later stock says of its
    key.
 6. **A finding** is written where an acknowledgement names a send of
@@ -165,7 +169,7 @@ owes the sister is written as a debt and stays one.
    call, and only the mediator's answer ends the task.
    An acknowledgement the carrier took is not given out again, and its
    other givings out are void; a pickup that repeats its document makes
-   it owed again as a new giving out (that the document came again says
+   it owed again as a new giving out, as long as its time runs (that the document came again says
    the acknowledgement may not have arrived). A release that was
    answered stays answered: the same pickup brought in again owes none.
    What the carrier reports of an attempt it took (a delivery too) is
@@ -188,14 +192,15 @@ owes the sister is written as a debt and stays one.
     comes in time nothing that happens later takes the message back. A
     send is handed out within its life, counted from the day it was
     made: after that what was given out is not taken to the carrier,
-    and the next resume stops the send with that reason; an
+    and the next resume stops the send, if it still runs, with that reason; an
     acknowledgement that comes after all is still a finding. An owed
     acknowledgement is given out for a time after its message was
     taken, and not after; a repeated document then gets none. The
     device keeps so many originals and no more: one for which there is
     no room is not kept, has no outcome, no acknowledgement and no
     release, and so stays at the mediator, to be brought in again. The
-    text of a message is bounded in characters.
+    text of a message the person sends is bounded, in Unicode code points;
+    a message that comes in is not held to that bound here.
 12. **The views.** The conversation with a contact is a function of the
    entries, the sends and the stock in place. Every send of the device
    can be read by what it was bound to when it was made, also when its
@@ -1176,8 +1181,9 @@ model's names; the real keys, ids and digests differ from run to run.
   original the device settles itself, the model ends the duty to the
   phone in that write; with a second party that can take the same
   original over, when the duty ends and who wins is still to be said. A kept
-  document asks for no newer stock by itself. Kept originals have no
-  bound of number, size or time, and an encounter that runs out is not
+  document asks for no newer stock by itself. What is kept is counted
+  by pickup and document (the same document picked up twice takes two
+  places); it has no bound of size or time, and an encounter that runs out is not
   told from one that is still open.
 - **Sending again, what is not decided.** Fixed here as the model has
   it, and open as decisions: that nothing is sent again once a try is

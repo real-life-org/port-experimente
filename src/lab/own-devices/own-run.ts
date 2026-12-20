@@ -210,6 +210,7 @@ export function judge (c: Case, lines: Line[]): Fault[] {
   const answered = new Set<string>()                                                    // releases whose answer came: pickup and document
   let clock = 0                                                                         // the day, by the record's clock steps
   let keptCount = 0
+  const writtenAt = new Map<string, number>()                                           // a message's digest → the day it was written, from the pickup that brought it
   const madeAt = new Map<string, number>(), takenAt = new Map<string, number>()         // a message's digest → the day its send was made; a document's digest → the day it got its outcome
   const digestOf = new Map<string, string>()                                            // an act → the digest of its message
   const tries: Array<Set<string>> = []                                                  // the acts made for one first send
@@ -242,7 +243,18 @@ export function judge (c: Case, lines: Line[]): Fault[] {
     // out nor taken to the carrier after the life of its send; an acknowledgement neither after the time it has
     // from the day its document got its outcome. No more originals are kept than there is room for, and a
     // release is given out only for a pickup whose document is kept or has an outcome.
-    if (l.did.t === 'clock' && l.saw.answer === `day ${l.did.to}`) clock = l.did.to
+    // (the clock is taken from the step, not from the answer: whole days, never back)
+    if (l.did.t === 'clock' && Number.isSafeInteger(l.did.to) && l.did.to >= clock) clock = l.did.to
+    // a message is taken only within its life, by the day it was written and the day its outcome is written
+    if (l.did.t === 'fetch' && l.did.doc.kind === 'message' && !writtenAt.has(l.did.doc.digest)) writtenAt.set(l.did.doc.digest, l.did.doc.sentAt ?? 0)
+    for (const o of l.kept.outcomes) if (/^(taken|known)/.test(o.outcome) && clock > (writtenAt.get(o.digest) ?? clock) + LIMITS.life) faults.push({ ...at, what: `the message ${o.digest} was taken past its life` })
+    // a resume stops the sends that are past their life, each once, with that reason; and no other
+    if (l.did.t === 'resume' && l.saw.answer === 'resumed') {
+      const due: string[] = []
+      for (const [digest, s] of running) if (clock > (madeAt.get(digest) ?? clock) + LIMITS.life) { running.delete(digest); ended.set(digest, 'stopped (past its life)'); due.push(s.act) }
+      for (const act of due) if (l.stops.filter((x) => x.act === act && x.why === 'past its life').length !== 1) faults.push({ ...at, what: `the send ${act} is past its life at this resume and the durable state does not show the stop once` })
+      for (const x of l.stops) if (!(x.why === 'past its life' && due.includes(x.act))) faults.push({ ...at, what: `the durable state shows a stop the resume gives no reason for: send ${x.act} stopped: ${x.why}` })
+    }
     if (l.did.t === 'send' && l.saw.answer === 'sent') for (const h of l.saw.handed) if (h.what === 'message') madeAt.set(h.doc, clock)
     for (const o of l.kept.outcomes) if (!takenAt.has(o.digest)) takenAt.set(o.digest, clock)
     for (const h of [...l.saw.handed, ...(l.saw.called ?? [])]) {
