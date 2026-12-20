@@ -38,7 +38,8 @@ owes the sister is written as a debt and stays one.
    whose contact is blocked, with that reason. A channel counts for a
    send only as a channel of the send's contact. A later stock does not
    bring such a send back: the person sends anew. A relationship with an
-   open channel that belongs to no contact is a gap.
+   open channel that belongs to no contact is a gap, and so is a label,
+   an own key or a peer key that stands for two channels of one stock.
 4. **A send** goes to the first of the contact's relationships, in the
    phone's order, whose leading channel is not blocked, released for
    messages and ready; ready is what the stock says or a message this
@@ -88,7 +89,8 @@ owes the sister is written as a debt and stays one.
    A later stock that holds such a key again contradicts what the device
    wrote and is not taken; the stock in place stands. A send made on a
    channel whose key the stock does not call held has no way back from
-   the start. A way back takes no message and sends nothing again.
+   the start; it saw no key let go, and a later stock that holds the key
+   is taken and gives it none. A way back takes no message and sends nothing again.
 8. **A release** is a task: owed and first given out with the write of
    the pickup, given out again at every resume, ended by "released" or
    "not found" for this pickup and this document, kept by an answer that
@@ -748,8 +750,9 @@ model's names; the real keys, ids and digests differ from run to run.
   Whether a halt may ever be lifted is not decided here; in the model it
   stays.
 - **What the model takes as given of a stock.** One open channel leads a
-  relationship; keys are unique; a label names one channel for good. `gap`
-  does not check these. A stock in which a channel is no longer released
+  relationship, and a label names one channel for good, across stocks;
+  `gap` does not check these two. Within one stock a label, an own key
+  and a peer key each stand for one channel; that is checked. A stock in which a channel is no longer released
   that was released in the stock just before it is not taken in at all (`refused: a release is
   taken back`): whether the phone can do that, and what a running send
   then does, is not decided. A channel that was gone from the stock and

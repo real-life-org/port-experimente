@@ -272,6 +272,14 @@ describe('the verdict, tried with records that are wrong', () => {
     lines[i] = { ...lines[i]!, saw: { ...lines[i]!.saw, wrote: [...lines[i]!.saw.wrote, row] }, rows: [...lines[i]!.rows, row], stops: [...lines[i]!.stops, { act: 'a1', why: 'the channel has ended' }] }
     expect(judge(bent(c, lines), agree(lines)).map((f) => f.what)).toContain(`the durable state shows a stop more than once: ${row}`)
   })
+  test('a stop that is in the state and whose row is not among the rows written fails, also where the case was bent', () => {
+    const c = the('key-gone')
+    const lines = record(c).lines
+    const i = lines.findIndex((l) => l.part === 'step' && l.step === 0)
+    const row = 'send a1 stopped: the channel has ended'
+    lines[i] = { ...lines[i]!, saw: { ...lines[i]!.saw, wrote: lines[i]!.saw.wrote.filter((x) => x !== row) }, rows: lines[i]!.rows.filter((x) => x !== row) }
+    expect(judge(bent(c, lines), agree(lines)).map((f) => f.what)).toEqual([`the stop is in the state and its row is not written once: ${row}`])
+  })
   test('an act may be called anything: with the act of "key-gone" called "a stopped: b" the case passes, and its stop is still missed when it is left out', () => {
     const c = the('key-gone')
     const renamed: Case = JSON.parse(JSON.stringify(c).split('a1').join('a stopped: b'))
@@ -507,10 +515,24 @@ describe('the rule: contacts with more than one relationship, and the device\'s 
     const c = the('rel-gone')
     const first: Stock = JSON.parse(JSON.stringify((c.start[1]!.do as Extract<Step, { t: 'stock' }>).stock)); first.rels[0]!.channels[0]!.keyHeld = false
     const sentThere = through([c.start[0]!.do, { t: 'stock', stock: first }, c.start[2]!.do])
-    expect(sentThere.state.sends.map((s) => [s.act, s.back, s.backHeld])).toEqual([['a1', 'own-1', false]])
+    expect(sentThere.state.sends.map((s) => [s.act, s.back, s.backHeld, s.backLetGo])).toEqual([['a1', 'own-1', false, false]])
+    // such a send saw no key let go: a later stock that holds the key is taken, and gives the old send no way back
+    const held: Stock = JSON.parse(JSON.stringify(first)); held.rev = 2; held.rels[0]!.channels[0]!.keyHeld = true
+    const later = apply(sentThere.state, { t: 'stock', stock: held })
+    expect(later.out).toEqual({ answer: 'applied', wrote: ['stock 2'], handed: [] })
+    expect(later.state.sends[0]).toMatchObject({ backHeld: false, backLetGo: false })
     const ack = c.steps[5]!.do
     expect(apply(sentThere.state, ack).out.answer).toBe('unopened: the key was let go')
     expect(through([c.steps[0]!.do, ack], sentThere.state).answers).toEqual(['applied', 'unopened: the key was let go'])
+  })
+  test('within a stock a label, an own key and a peer key each stand for one channel', () => {
+    const c = the('two-rels')
+    const st = through([c.start[0]!.do]).state
+    const base = (c.start[1]!.do as Extract<Step, { t: 'stock' }>).stock
+    for (const [k, what] of [['label', 'label pair/1'], ['ownKey', 'ownKey own-1'], ['peerKey', 'peerKey peer-1']] as const) {
+      const s: Stock = JSON.parse(JSON.stringify(base)); (s.rels[1]!.channels[0] as any)[k] = (s.rels[0]!.channels[0] as any)[k]
+      expect(apply(st, { t: 'stock', stock: s }).out.answer).toBe(`incomplete: ${what} stands for two channels`)
+    }
   })
   test('a relationship with an open channel that belongs to no contact is not a whole stock', () => {
     const c = the('rel-gone')

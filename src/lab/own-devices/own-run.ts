@@ -53,7 +53,8 @@ export function rows (b: State, a: State): string[] {
     if (o.retry !== s.retry) r.push(`send ${s.act} ${s.retry}`)
     if (o.attempts !== s.attempts) r.push(`send ${s.act} attempt ${s.attempts}`)
     if (o.backHeld !== s.backHeld) r.push(o.backHeld ? `send ${s.act} way back: the key was let go` : `GONE the loss of the way back of send ${s.act}`)
-    if (!eq({ ...o, retry: 0, attempts: 0, backHeld: 0 }, { ...s, retry: 0, attempts: 0, backHeld: 0 })) r.push(`GONE the binding of send ${s.act}`)
+    if (o.backLetGo !== s.backLetGo && !(s.backLetGo && o.backHeld && !s.backHeld)) r.push(`GONE or changed: what send ${s.act} saw of its key`)
+    if (!eq({ ...o, retry: 0, attempts: 0, backHeld: 0, backLetGo: 0 }, { ...s, retry: 0, attempts: 0, backHeld: 0, backLetGo: 0 })) r.push(`GONE the binding of send ${s.act}`)
   }
   for (const o of b.sends) if (!a.sends.some((x) => x.act === o.act)) r.push(`GONE send ${o.act}`)
   b.entries.forEach((e, i) => { if (!eq(e, a.entries[i])) r.push(`GONE entry ${e.place}`) })
@@ -145,6 +146,8 @@ export function judge (c: Case, lines: Line[]): Fault[] {
       l.stops.forEach((x, i) => {
         if (!due.some((d) => same(d, x))) faults.push({ ...at, what: `the durable state shows a stop the stock gives no reason for: ${text(x)}` })
         else if (l.stops.findIndex((y) => same(x, y)) !== i) faults.push({ ...at, what: `the durable state shows a stop more than once: ${text(x)}` })
+        // and each stop was written: its row, made from the value, stands once among the rows of the change
+        else if (l.rows.filter((row) => row === text(x)).length !== 1) faults.push({ ...at, what: `the stop is in the state and its row is not written once: ${text(x)}` })
       })
     }
   }
