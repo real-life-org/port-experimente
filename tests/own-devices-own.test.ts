@@ -303,6 +303,26 @@ describe('the rule: identities that must not run into one another', () => {
     expect(later.state.held.map((h) => h.fetch)).toEqual(['f1', 'f9'])
     expect([later.state.entries, later.state.owed]).toEqual([[], []])
   })
+  test('a kept pickup stays the kept one when another pickup of the same document is taken in between: no acknowledgement from it, one line, no further debt', () => {
+    const c = the('not-released')
+    const f1 = c.steps[1]!.do as Extract<Step, { t: 'fetch' }>
+    const open2: Stock = JSON.parse(JSON.stringify((c.start[1]!.do as Extract<Step, { t: 'stock' }>).stock)); open2.rev = 2; open2.rels[0]!.channels[0]!.released = true
+    const r = through([...c.start.map((s) => s.do), f1, { t: 'stock', stock: open2 }, { ...f1, fetch: 'f2' }])
+    expect(r.answers.slice(2)).toEqual(['held: not released', 'applied', 'taken'])
+    const again = apply(r.state, f1)
+    expect(again.out).toEqual({ answer: 'held: not released', wrote: ['task release f1 given out 2'], handed: [{ what: 'release', doc: f1.doc.digest, to: 'f1' }] })
+    expect(again.state.held.map((h) => [h.fetch, h.why])).toEqual([['f1', 'not released']])
+    expect(again.state.owed).toEqual([{ digest: f1.doc.digest, to: 'peer-1' }])
+    expect(again.state.entries.map((e) => e.kind)).toEqual(['got'])
+    expect(conversation(again.state, 'c-F')).toHaveLength(1)
+    // a third pickup of the document, which is not the kept one, is the duplicate of what was taken
+    expect(apply(again.state, { ...f1, fetch: 'f3' }).out.answer).toBe('duplicate of: taken')
+  })
+  test('after a halt a restart answers with the halt too, and the halt stays', () => {
+    const r = through([{ t: 'open', as: INSTALL }, { t: 'open', as: null }, { t: 'restart' }, { t: 'open', as: INSTALL }])
+    expect(r.answers.slice(1)).toEqual(Array(3).fill('halted: a device\'s store, opened as a single holder'))
+    expect([r.state.open, r.state.halted]).toEqual([false, 'a device\'s store, opened as a single holder'])
+  })
   test('what is kept is a copy: changing the document that was brought in afterwards does not change it', () => {
     const doc = { kind: 'message' as const, digest: 'D1', toKey: 'own-9', fromKey: 'peer-9', mid: 'm', body: 'b' }
     const r = through([{ t: 'open', as: INSTALL }, { t: 'stock', stock: stock(1, 'p') }, { t: 'fetch', fetch: 'f1', doc }])

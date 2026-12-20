@@ -176,9 +176,9 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
   /** a content is written once: a row only where it was not there */
   const content = (hash: string): string[] => { if (st.contents.includes(hash)) return []; st.contents.push(hash); return [`content ${hash}`] }
 
-  if (step.t === 'restart') { st.open = false; return done(out('down')) }
-  // a store that was found not to be this installation's: nothing more, whoever asks
+  // a store that was found not to be this installation's: nothing more, whoever asks, a restart too
   if (st.halted !== null && checks.opening) { st.open = false; return done(out(`halted: ${st.halted}`)) }
+  if (step.t === 'restart') { st.open = false; return done(out('down')) }
 
   if (step.t === 'open') {
     // the head of the store is read first; nothing else has happened
@@ -282,6 +282,11 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
     return { row: `task release ${fetch} given out ${t.handed}`, hand: { what: 'release', doc: doc.digest, to: fetch } }
   }
   const ackTo = (to: string): Hand => ({ what: 'ack', doc: doc.digest, to })
+  // the same pickup of a document that is kept: kept once; its answer again, and its release given out again.
+  // This comes before everything else: what another pickup of the same document has meanwhile come to does not
+  // change what this pickup is.
+  const kept = st.held.find((h) => h.fetch === fetch && h.doc.digest === doc.digest)
+  if (kept) { const r = owe(); return done(out(`held: ${kept.why}`, [r.row], [r.hand])) }
   const had = st.seen.find((x) => x.digest === doc.digest)
   if (had) {
     // a document that had its outcome: its own way of repeating, and this pickup is released too
@@ -297,10 +302,6 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
     const r = owe()
     return done(out(`held: ${why}`, [`held ${fetch} ${doc.digest}`, `debt to the phone: ${doc.digest}`, r.row], [r.hand]))
   }
-
-  // the same pickup of a document that is kept: kept once; its answer again, and its release given out again
-  const kept = st.held.find((h) => h.fetch === fetch && h.doc.digest === doc.digest)
-  if (kept) { const r = owe(); return done(out(`held: ${kept.why}`, [r.row], [r.hand])) }
 
   // first the ground: the key, whether it still opens, and who the document is from
   const at = channelOfKey(st.stock, doc.toKey)

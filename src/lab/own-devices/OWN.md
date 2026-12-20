@@ -28,7 +28,8 @@ owes the sister is written as a debt and stays one.
    device's is never opened as a single holder, nor as another
    installation, admission, generation or role. An opening that finds
    that halts: the halt is written, the holder is closed if it was open,
-   and every step after it answers with the halt, a right opening too. An
+   and every step after it answers with the halt, a right opening and a
+   restart too. An
    empty store with no installation to make is refused, not halted.
 3. **A stock** is taken whole, only as a later revision of the same
    admission and generation; the same revision with other content is a
@@ -63,7 +64,8 @@ owes the sister is written as a debt and stays one.
    A document that had its outcome repeats it; that pickup is released
    too. The same pickup of a document that is kept is kept once: its
    answer again and its release given out again, also after a later
-   stock (looking at what is kept again is other work, not done here).
+   stock and also when another pickup of the same document was taken
+   meanwhile (looking at what is kept again is other work, not done here).
 6. **A finding** is written where an acknowledgement names a send of
    this device, comes in on the key that send gave as its way back and
    comes from the key it went to. It has a place of its own and ends the
