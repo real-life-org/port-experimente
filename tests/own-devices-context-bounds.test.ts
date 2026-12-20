@@ -4,7 +4,7 @@
 // its process is lost. Over the published library 0.51.0. Asserted as seen.
 import { describe, expect, test } from 'vitest'
 import { InMemoryStore } from 'rltp-context/testing'
-import { Laptop, STOCK, at, clone, copyOf, ev, exchange, met, mk, ok, settle, short, stockOf, tick, warm, went, type Disk, type Exchange, type Stock } from '../src/lab/own-devices/context'
+import { Laptop, STOCK, at, clone, copyOf, ev, exchange, met, mk, ok, settle, short, sorted, stockOf, tick, warm, went, type Disk, type Exchange, type Stock } from '../src/lab/own-devices/context'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 let fills = 600
@@ -323,20 +323,23 @@ describe('the contact stock: what the laptop keeps about the stock in place', ()
     expect(outcome(await exchange(L, cF, F, 'still ready'))).toBe('went')
   }, 60_000)
 
-  test('the process is lost between the write of the store and the note beside it, and the same two stocks are offered again: the old one does nothing, the new one is taken again, and the laptop ends where it would have', async () => {
+  test('the process is lost between the write of the store and the note beside it, and the same two stocks are offered again: the old one does nothing, the new one is taken again, and the laptop\'s state and note are then those of a laptop that was not interrupted', async () => {
     const { P, F, cF } = await pair()
     const L0 = await Laptop.start(P.fill)
     const s0 = await stockOf(P)
     await L0.take(s0)
+    const control = await branch(L0)                                        // the same disk, never interrupted
     const again = await met(P, F)
     const s1 = await stockOf(P)
+    expect(await control.take(s1)).toBe('applied')
     expect(await L0.take(s1, { lostAfterStore: true })).toBe('applied')
     const L = await Laptop.over(P.fill, L0.disk)
     expect(L.rev).toBe(s0.rev)                                              // the note is behind the store
-    expect(JSON.stringify((await L.read()).relationships)).toBe(JSON.stringify(s1.parts.relationships))
     expect(await L.take(s0)).toBe('same')
     expect(await L.take(s1)).toBe('applied')
-    expect(L.rev).toBe(s1.rev)
+    // compared before anything else happens on either; the store's own version token is not part of it
+    expect(JSON.stringify(sorted(await L.read()))).toBe(JSON.stringify(sorted(await control.read())))
+    expect(L.disk.note).toEqual(control.disk.note)
     expect(outcome(await exchange(L, again.a, F, 'after taking it again'))).toBe('went')
     expect(cF).not.toBe(again.a)
   }, 60_000)

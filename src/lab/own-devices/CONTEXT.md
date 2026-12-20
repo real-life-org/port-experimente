@@ -72,8 +72,9 @@ stock carries a revision, the phone's commit sequence when it was read.
   the new stock holds the channel open (see "Readiness").
 
 Everything outside the stock stays as the laptop has it. The revision in
-place, the stock last taken and with it what the laptop earned are noted
-beside the store, in a second write after the store's.
+place and the stock last taken (with the readiness the phone held in it)
+are noted beside the store, in a second write after the store's; what the
+laptop earned itself is the difference between its store and that note.
 
 ## What the laptop wrote
 
@@ -245,7 +246,9 @@ outbox.
   lineage log come from outside; nothing here ends a process.)
 - The store is written and the note is not (the bench stops between its
   two writes). Offered the same two stocks again, the laptop does nothing
-  with the old one, takes the new one again and ends where it would have.
+  with the old one and takes the new one again; its state and its note
+  are then those of a laptop on the same disk that was not interrupted
+  (the store's own version token apart).
 - **That is not safe.** With the store ahead of the note, a stock from
   between the two is taken as new and puts the laptop back. In the run a
   block that was already in the laptop's store is gone after it, and the
@@ -270,9 +273,10 @@ outbox.
   stock is compared with, what the laptop earned itself, the admission and
   the bound of entries it belongs to. With two writes a stock from
   between them undoes a block ("Further runs").
-- **When a contact is released for messages.** A laptop that takes a new
-  contact's first message holds the channel as ready, whatever the phone
-  has decided since. The stock has to say from when a relationship and
+- **When a contact is released for messages.** A laptop with the stock of
+  the scan takes the new contact's first message and holds the channel as
+  ready (in the run the phone went on and finished the encounter; a
+  refusal by the phone was not tried). The stock has to say from when a relationship and
   its channel are admitted for messages; what the laptop takes itself may
   add readiness to an admitted channel and nothing else.
 - **The proof of a delivery, kept.** Whether a late acknowledgement can
@@ -303,13 +307,16 @@ holds for that channel.
   delivery hints are outside it ("Further runs"). Not tried: an encounter
   the phone refuses after the laptop took the stock; a contact let go
   while the laptop has taken a message of it that the phone has not.
-- **The carrier itself.** Envelopes are handed from holder to holder; no
-  mediator, no registration, no reachability.
+- **The carrier itself.** The run shows what the holder's view names of a
+  carrier (a nonce and made-up hints). Envelopes are handed from holder to
+  holder; no mediator, no registration, no reachability.
 - **Other acts than messages.**
 - **The phone's side of what the laptop does.** Nothing of the laptop's
   goes back to the phone here ([CUSTODY.md](CUSTODY.md),
   [SENDING.md](SENDING.md)).
-- **A stock that is not whole**, and a stock arriving in pieces.
+- **A stock with gaps in its content, and a stock arriving in pieces.**
+  A stock that lacks a whole part is refused ("Further runs"); a part
+  that is there and lacks an entry is not tried.
 - **Independence of the lineage log.** The bench gives both devices of a
   person the same log.
 - **Rates.** Each device counts its own; two counts are no common bound.
