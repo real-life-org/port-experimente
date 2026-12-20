@@ -52,6 +52,10 @@ const m2nd = message('m1', 'hello', 2) as Extract<Doc, { kind: 'message' }>
 const m1m = m1 as Extract<Doc, { kind: 'message' }>
 const a1on2 = ackOf('a1', 2)
 const m9 = message('m9', 'who', 9)
+const day = (to: number): CaseStep => ({ do: { t: 'clock', to }, see: say(`day ${to}`) })
+const mNew = { ...message('m2', 'new'), sentAt: 31 } as Extract<Doc, { kind: 'message' }>
+const kn = (n: number): Extract<Doc, { kind: 'message' }> => message(`k${n}`, `kept ${n}`) as Extract<Doc, { kind: 'message' }>
+const heldStep = (f: string, d: Doc): CaseStep => ({ do: { t: 'fetch', fetch: f, doc: d }, see: say('held: not released', [`held ${f} ${d.digest}`, `debt to the phone: ${d.digest}`, task(f)], [rel(f, d)]) })
 const m9m = m9 as Extract<Doc, { kind: 'message' }>
 
 export const CASES: Case[] = [
@@ -438,6 +442,58 @@ export const CASES: Case[] = [
       { do: { t: 'resume' }, see: say('resumed', [`ack for ${m1.digest} given out 4`, 'task release f1 given out 4', 'task release f2 given out 2'], [ackFor(m1.digest), rel('f1', m1), rel('f2', m1)]), the: 'resumed' },
     ],
   },
+  {
+    id: 'time',
+    about: 'a send that is not acknowledged while the days pass',
+    needs: { inTime: 'on the last day of its life the send is still given out', late: 'the day after, what was given out is not taken to the carrier', stopped: 'and the next resume stops the send, with that reason', finding: 'an acknowledgement that comes after all is still a finding' },
+    start: [MADE, STOCK1, sendStep('a1', 'hi', 1)],
+    steps: [
+      day(30),
+      { do: { t: 'resume' }, see: say('resumed', ['send a1 attempt 2'], [msg('a1')]), the: 'inTime' },
+      day(31),
+      { do: { t: 'carry', hand: msg('a1'), n: 2, answer: 'took' }, see: say('not carried: the message is past its life'), the: 'late' },
+      { do: { t: 'resume' }, see: say('resumed', ['send a1 stopped: past its life']), the: 'stopped' },
+      { do: { t: 'fetch', fetch: 'f1', doc: a1 }, see: say('delivered', ['entry 2 finding', `content ${a1.digest}`, debt, outc(a1), task('f1')], [rel('f1', a1)]), the: 'finding' },
+    ],
+  },
+  {
+    id: 'time-kept',
+    about: 'a message from a contact the phone is still meeting is kept, and the stock that finishes the encounter comes after the message\'s life',
+    needs: { tooLate: 'the stock that would let it be taken is taken too late: the kept message is refused in that write, with no line and no acknowledgement', quiet: 'nothing of it goes out but the release of its pickup', fresh: 'a message written since is taken' },
+    start: [MADE, applied(stock(1, { channels: [ch(1, { released: false })] })), { do: { t: 'fetch', fetch: 'f1', doc: m1 }, see: say('held: not released', [`held f1 ${m1.digest}`, `debt to the phone: ${m1.digest}`, task('f1')], [rel('f1', m1)]) }],
+    steps: [
+      day(31),
+      { ...applied(stock(2), outc(m1), `held f1 ${m1.digest} done`, `debt to the phone ended: f1 ${m1.digest}`), the: 'tooLate' },
+      { do: { t: 'resume' }, see: say('resumed', ['task release f1 given out 2'], [rel('f1', m1)]), the: 'quiet' },
+      { ...taken('f2', mNew, 1), the: 'fresh' },
+    ],
+  },
+  {
+    id: 'time-ack',
+    about: 'an acknowledgement the device owes, while the days pass',
+    needs: { inTime: 'on the last day of its time it is still given out', late: 'the day after, what was given out is not taken to the carrier', quiet: 'and it is not given out any more; the release still is', over: 'the document coming again then gets no acknowledgement' },
+    start: [MADE, STOCK1, taken('f1', m1m, 1)],
+    steps: [
+      day(30),
+      { do: { t: 'resume' }, see: say('resumed', [`ack for ${m1.digest} given out 2`, 'task release f1 given out 2'], [ackFor(m1.digest), rel('f1', m1)]), the: 'inTime' },
+      day(31),
+      { do: { t: 'carry', hand: ackFor(m1.digest), n: 2, answer: 'took' }, see: say('not carried: the acknowledgement is past its time'), the: 'late' },
+      { do: { t: 'resume' }, see: say('resumed', ['task release f1 given out 3'], [rel('f1', m1)]), the: 'quiet' },
+      { do: { t: 'fetch', fetch: 'f2', doc: m1 }, see: say('duplicate of: taken', [task('f2')], [rel('f2', m1)]), the: 'over' },
+    ],
+  },
+  {
+    id: 'room',
+    about: 'three originals are kept, which is all the device has room for, and a fourth comes',
+    needs: { full: 'the fourth is not kept: no outcome, no acknowledgement, and no release, so it stays at the mediator', same: 'a pickup that is kept already is still the kept one', freed: 'the stock that finishes the encounter takes the three and makes room', room: 'the fourth, brought in again, is taken' },
+    start: [MADE, applied(stock(1, { channels: [ch(1, { released: false })] })), ...[1, 2, 3].map((n) => heldStep(`f${n}`, kn(n)))],
+    steps: [
+      { do: { t: 'fetch', fetch: 'f4', doc: kn(4) }, see: say('left at the mediator: no room to keep it'), the: 'full' },
+      { do: { t: 'fetch', fetch: 'f1', doc: kn(1) }, see: say('held: not released', ['task release f1 given out 2'], [rel('f1', kn(1))]), the: 'same' },
+      { ...applied(stock(2), ...[1, 2, 3].flatMap((n) => [...takenRows(kn(n), n).filter((r) => n === 1 || (r !== 'earned pair/1' && r !== debt)), `held f${n} ${kn(n).digest} done`, `debt to the phone ended: f${n} ${kn(n).digest}`])), the: 'freed' },
+      { ...taken('f4', kn(4), 4), see: say('taken', [...takenRows(kn(4), 4).filter((r) => r !== 'earned pair/1'), task('f4')], [ackFor(kn(4).digest), rel('f4', kn(4))]), the: 'room' },
+    ],
+  },
 ]
 
 /** Each check taken away: the case that must then fail, and how. */
@@ -449,6 +505,8 @@ export const MUTATIONS: Mutation[] = [
   { without: 'ready', case: 'earned', step: 0, field: 'answer', value: 'sent' },
   { without: 'again', case: 'again', step: 0, field: 'answer', value: 'sent' },
   { without: 'last', case: 'carry', step: 7, field: 'answer', value: 'took', also: [{ step: 7, field: 'called', value: [{ ...msg('a1'), n: 3 }] }] },
+  { without: 'life', case: 'time', step: 3, field: 'answer', value: 'took', also: [{ step: 3, field: 'called', value: [{ ...msg('a1'), n: 2 }] }] },
+  { without: 'room', case: 'room', step: 0, field: 'answer', value: 'held: not released' },
   { without: 'monotone', case: 'stock', step: 0, field: 'answer', value: 'applied' },
   { without: 'whole', case: 'stock', step: 3, field: 'answer', value: 'applied' },
   { without: 'stop', case: 'stop', step: 0, field: 'wrote', value: ['stock 2'], also: [{ step: 1, field: 'handed', value: [msg('a1')] }] },
