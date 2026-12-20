@@ -21,13 +21,18 @@
 //   - a document gets one outcome; an acknowledgement goes out only for a
 //     document that was taken or was known, and a kept original goes only
 //     when its document has an outcome (all read from the state);
+//   - the carrier is called only with what was given out since the holder was
+//     opened, once for each giving out, and not for what has ended since;
 //   - every transition the case names is carried by exactly one of its steps.
-import { ALL, apply, durable, empty, showHand, type Checks, type Out, type OwnKey, type State, type Step, type Stock } from './own-rule'
+import { ALL, apply, durable, empty, showHand, showOffer, type Checks, type Hand, type Offer, type Out, type OwnKey, type State, type Step, type Stock } from './own-rule'
 import { type Case, type CaseStep, type Seen } from './own-cases'
 
 /** `stops`: the sends that went from running to stopped in this step, read from the state as values (a row is
  *  text, and an act may be called anything). */
-export interface Line { case: string, part: 'start' | 'step', step: number, did: Step, saw: Seen, expected: Seen, rows: string[], stops: Array<{ act: string, why: string }>, kept: Kept, the?: string }
+export interface Line { case: string, part: 'start' | 'step', step: number, did: Step, saw: Seen, expected: Seen, rows: string[], stops: Array<{ act: string, why: string }>, kept: Kept, took: Took[], the?: string }
+/** what the state shows the carrier took in a step, as values: an attempt of a send (by the digest of its message
+ *  and the attempt's number), or an acknowledgement (by its document and the key it goes to) */
+export type Took = { what: 'send', doc: string, n: number } | { what: 'ack', doc: string, to: string }
 /** what a step did to what is kept and to the outcomes of documents, read from the state as values: the documents
  *  newly kept, the kept originals that are gone, and the outcomes documents got */
 export interface Kept { added: string[], gone: string[], outcomes: Array<{ digest: string, outcome: string }> }
@@ -36,12 +41,13 @@ export interface Verdict { case: string, passed: boolean, faults: Fault[], first
 
 const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x))
 const eq = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
-const seen = (o: Out): Seen => copy({ answer: o.answer, wrote: o.wrote, handed: o.handed })
+const seen = (o: Out): Seen => copy({ answer: o.answer, wrote: o.wrote, handed: o.handed, ...(o.called ? { called: o.called } : {}) })
 const hands = (s: Seen): string => s.handed.map(showHand).join('; ')
 
 /** what differs between what was seen and what was expected, first difference first */
 export function differ (saw: Seen, expected: Seen): string | null {
   if (saw.answer !== expected.answer) return `the answer was "${saw.answer}", not "${expected.answer}"`
+  if (!eq(saw.called ?? [], expected.called ?? [])) return `called the carrier with [${(saw.called ?? []).map(showOffer).join('; ')}], not [${(expected.called ?? []).map(showOffer).join('; ')}]`
   if (!eq(saw.wrote, expected.wrote)) return `wrote [${saw.wrote.join('; ')}], not [${expected.wrote.join('; ')}]`
   if (!eq(saw.handed, expected.handed)) return `handed [${hands(saw)}], not [${hands(expected)}]`
   return null
@@ -60,7 +66,11 @@ export function rows (b: State, a: State): string[] {
     if (!o) { r.push(s.again !== undefined ? `send ${s.act} again for ${s.again}` : `send ${s.act}`); continue }
     if (o.retry !== s.retry) r.push(`send ${s.act} ${s.retry}`)
     if (o.attempts !== s.attempts) r.push(`send ${s.act} attempt ${s.attempts}`)
-    if (!eq({ ...o, retry: 0, attempts: 0 }, { ...s, retry: 0, attempts: 0 })) r.push(`GONE the binding of send ${s.act}`)
+    const was = o.took ?? [], is = s.took ?? []
+    if (!eq(is.slice(0, was.length), was)) r.push(`GONE an attempt of send ${s.act} the carrier took`)
+    for (const n of is.slice(was.length)) r.push(`send ${s.act} carried attempt ${n}`)
+    if (!eq(o.report, s.report)) r.push(s.report ? `send ${s.act} attempt ${s.report.n} reported: ${s.report.status}` : `GONE the report of send ${s.act}`)
+    if (!eq({ ...o, retry: 0, attempts: 0, took: 0, report: 0 }, { ...s, retry: 0, attempts: 0, took: 0, report: 0 })) r.push(`GONE the binding of send ${s.act}`)
   }
   for (const o of b.sends) if (!a.sends.some((x) => x.act === o.act)) r.push(`GONE send ${o.act}`)
   b.entries.forEach((e, i) => { if (!eq(e, a.entries[i])) r.push(`GONE entry ${e.place}`) })
@@ -90,7 +100,14 @@ export function rows (b: State, a: State): string[] {
   // and a stock that came into place may not hold again a key the register had as let go
   if (!eq(b.stock, a.stock)) for (const rel of a.stock?.rels ?? []) for (const ch of rel.channels) if (ch.keyHeld && b.keys.some((k) => k.own === ch.ownKey && !k.held)) r.push(`GONE or wrong: the stock in place holds the key ${ch.ownKey} that was let go`)
   // what is owed is compared whole: the document and the key the acknowledgement goes to
-  b.owed.forEach((o, i) => { if (!eq(o, a.owed[i])) r.push(`GONE ack owed for ${o.digest} to ${o.to}`) })
+  b.owed.forEach((o, i) => {
+    const now = a.owed[i]
+    if (!now || now.digest !== o.digest || now.to !== o.to || now.given < o.given) { r.push(`GONE ack owed for ${o.digest} to ${o.to}`); return }
+    if (!o.sent && now.sent) r.push(`ack for ${o.digest} carried`)
+    if (o.sent && !now.sent) r.push(`ack for ${o.digest} owed again`)
+    for (let n = o.given + 1; n <= now.given; n++) r.push(`ack for ${o.digest} given out ${n}`)
+  })
+  for (const o of a.owed.slice(b.owed.length)) if (o.given > 1 || o.sent) r.push(`GONE or wrong: the new acknowledgement owed for ${o.digest}`)
   for (const o of a.owed.slice(b.owed.length)) r.push(`ack owed for ${o.digest}`)
   for (const [what, was, is] of [['done', b.done.map((x) => [x.key, x.body]), a.done.map((x) => [x.key, x.body])], ['outcome of', b.seen.map((x) => [x.digest, x.outcome]), a.seen.map((x) => [x.digest, x.outcome])]] as const) {
     was.forEach((x, i) => { if (!eq(x, is[i])) r.push(`GONE ${what} ${x[0]}`) })
@@ -113,6 +130,9 @@ export function rows (b: State, a: State): string[] {
   if (!eq(a.held.map(id), [...stayed, ...a.held.filter((h) => !heldIn(b.held, h)).map(id)])) r.push('GONE the order of what is kept')
   for (const t of a.tasks) { const o = b.tasks.find((x) => x.fetch === t.fetch && x.digest === t.digest); if (!o || o.handed !== t.handed) r.push(`task release ${t.fetch} given out ${t.handed}`) }
   for (const o of b.tasks) if (!a.tasks.some((x) => x.fetch === o.fetch && x.digest === o.digest)) r.push(`task release ${o.fetch} done`)
+  // a release that went is remembered as answered, and nothing else is
+  const gone = b.tasks.filter((o) => !a.tasks.some((x) => x.fetch === o.fetch && x.digest === o.digest)).map((o) => ({ fetch: o.fetch, digest: o.digest }))
+  if (!eq(a.answered, [...b.answered, ...gone])) r.push('GONE or wrong: the releases that were answered')
   if (!r.length && durable(b) !== durable(a)) r.push('GONE or changed: something no row names')
   return r
 }
@@ -124,6 +144,13 @@ export function stops (b: State, a: State): Array<{ act: string, why: string }> 
     const o = b.sends.find((x) => x.act === s.act)
     if (s.retry.startsWith('stopped: ') && o?.retry !== s.retry) out.push({ act: s.act, why: s.retry.slice('stopped: '.length) })
   }
+  return out
+}
+
+export function took (b: State, a: State): Took[] {
+  const out: Took[] = []
+  for (const s of a.sends) for (const n of (s.took ?? []).slice((b.sends.find((x) => x.act === s.act)?.took ?? []).length)) out.push({ what: 'send', doc: s.digest, n })
+  for (const o of a.owed) if (o.sent && !b.owed.find((x) => x.digest === o.digest && x.to === o.to)?.sent) out.push({ what: 'ack', doc: o.digest, to: o.to })
   return out
 }
 
@@ -148,7 +175,7 @@ export function record (c: Case, checks: Checks = ALL): { lines: Line[], end: St
     const changed = rows(st, r.state)
     // a stock that is taken is the stock that was given: the state holds it as it came
     if (s.do.t === 'stock' && r.out.answer === 'applied' && !eq(r.state.stock, s.do.stock)) changed.push('GONE or wrong: the stock in place is not the stock that was taken')
-    lines.push({ case: c.id, part, step, did: copy(s.do), saw: seen(r.out), expected: copy(s.see), rows: changed, stops: stops(st, r.state), kept: kept(st, r.state), ...(s.the ? { the: s.the } : {}) })
+    lines.push({ case: c.id, part, step, did: copy(s.do), saw: seen(r.out), expected: copy(s.see), rows: changed, stops: stops(st, r.state), kept: kept(st, r.state), took: took(st, r.state), ...(s.the ? { the: s.the } : {}) })
     st = r.state
   }
   return { lines, end: st }
@@ -178,6 +205,9 @@ export function judge (c: Case, lines: Line[]): Fault[] {
   let stock: Stock | null = null                                                        // the stock in place, by the record: the last one answered "applied"
   const running = new Map<string, { act: string, contact: string, label: string | undefined }>()   // a message's digest → its send
   const ended = new Map<string, string>()                                               // a message's digest → why it is not handed out any more
+  const offered: Array<{ key: string, n: number }> = []                                 // given out since the holder was opened and not yet called
+  const given = new Map<string, number>()                                               // a thing → how often it was given out, over the whole record
+  const answered = new Set<string>()                                                    // releases whose answer came: pickup and document
   const digestOf = new Map<string, string>()                                            // an act → the digest of its message
   const tries: Array<Set<string>> = []                                                  // the acts made for one first send
   const outcome = new Map<string, string>()                                             // a document's digest → the outcome it got, for good
@@ -205,6 +235,43 @@ export function judge (c: Case, lines: Line[]): Fault[] {
     for (const d of l.kept.added) keptOpen.set(d, (keptOpen.get(d) ?? 0) + 1)
     for (const d of l.kept.gone) keptOpen.set(d, (keptOpen.get(d) ?? 0) - 1)
     for (const [d, n] of keptOpen) if (n > 0 && outcome.has(d)) faults.push({ ...at, what: `the document ${d} has an outcome and an original of it is still kept` })
+    // Calls at the carrier, apart from what was given out. Every giving out is counted here, per thing, over the
+    // whole record; a call is made only for a giving out since the holder was last opened, by its number, and
+    // once; once the carrier took an acknowledgement, the other givings out of it are void. No message is taken
+    // to the carrier after it was delivered or stopped, no acknowledgement for a document that was not taken or
+    // known, no release after its answer came. And a step that asks for a call makes exactly that call, or
+    // none where the device says it made none.
+    if (l.did.t === 'restart' || l.saw.answer.startsWith('halted')) offered.length = 0
+    const key = (h: Hand): string => JSON.stringify([h.what, h.doc, h.to])
+    for (const h of l.saw.called ?? []) {
+      const k = offered.findIndex((x) => x.key === key(h) && x.n === h.n)
+      if (k < 0) faults.push({ ...at, what: `the carrier was called with what was not given out since the holder was opened, or was called before: ${showOffer(h)}` })
+      else offered.splice(k, 1)
+      if (h.what === 'message' && ended.has(h.doc)) faults.push({ ...at, what: `a message was taken to the carrier that was ${ended.get(h.doc)}: ${showHand(h)}` })
+      if (h.what === 'ack' && !/^(taken|known)/.test(outcome.get(h.doc) ?? '')) faults.push({ ...at, what: `an acknowledgement was taken to the carrier for a document that was not taken or known: ${showHand(h)}` })
+      if (h.what === 'release' && answered.has(JSON.stringify([h.to, h.doc]))) faults.push({ ...at, what: `a release was taken to the carrier after its answer came: ${showHand(h)}` })
+      if (h.what === 'ack' && l.did.t === 'carry' && l.did.answer === 'took') for (let j = offered.length - 1; j >= 0; j--) if (offered[j]!.key === key(h)) offered.splice(j, 1)
+    }
+    if (l.did.t === 'carry') {
+      const made = l.saw.called ?? []
+      const asked: Offer = { ...l.did.hand, n: l.did.n }
+      const none = l.saw.answer === 'no such offer' || l.saw.answer.startsWith('not carried: ') || l.saw.answer.startsWith('halted') || l.saw.answer === 'not open'
+      // What the state shows the carrier took is exactly what this step asked for, where a call was made and
+      // answered "took": this send and this attempt, or this acknowledgement; for a release nothing; and nothing
+      // where no call was made or the carrier did not take it. And its row is written once.
+      const due: Took[] = none || l.did.answer !== 'took' || l.did.hand.what === 'release' ? []
+        : l.did.hand.what === 'ack' ? [{ what: 'ack', doc: l.did.hand.doc, to: l.did.hand.to }] : [{ what: 'send', doc: l.did.hand.doc, n: l.did.n }]
+      if (!eq(l.took, due)) faults.push({ ...at, what: `the state shows the carrier took ${JSON.stringify(l.took)}, and this step stands for ${JSON.stringify(due)}` })
+      const tookRows = l.rows.filter((row) => / carried( attempt \d+)?$/.test(row))
+      if (tookRows.length !== due.length) faults.push({ ...at, what: `the change of state has ${tookRows.length} row(s) of something the carrier took [${tookRows.join('; ')}], and this step stands for ${due.length}` })
+      if (none ? made.length !== 0 : !eq(made, [asked])) faults.push({ ...at, what: none ? `the device says it made no call and one was made: ${made.map(showOffer).join('; ')}` : `the step asks for one call with ${showOffer(asked)} and the calls made were [${made.map(showOffer).join('; ')}]` })
+    } else {
+      if ((l.saw.called ?? []).length) faults.push({ ...at, what: 'a step that is no hand-over called the carrier' })
+      // and nothing is taken by the carrier in a step that is no hand-over
+      if (l.took.length) faults.push({ ...at, what: `a step that is no hand-over shows the carrier took ${JSON.stringify(l.took)}` })
+    }
+    for (const h of l.saw.handed) { const n = (given.get(key(h)) ?? 0) + 1; given.set(key(h), n); offered.push({ key: key(h), n }) }
+    if (l.did.t === 'released' && l.saw.answer === 'released') answered.add(JSON.stringify([l.did.fetch, l.did.digest]))
     for (const h of l.saw.handed) if (h.what === 'message' && ended.has(h.doc)) faults.push({ ...at, what: `a message was handed out that was ${ended.get(h.doc)}: ${showHand(h)}` })
     if (l.did.t === 'send' && l.saw.answer === 'sent') {
       for (const h of l.saw.handed) if (h.what === 'message') { running.set(h.doc, { act: l.did.act, contact: l.did.contact, label: labelAt(stock, h.to) }); digestOf.set(l.did.act, h.doc) }
@@ -271,6 +338,8 @@ export function describe (s: Step): string {
     case 'released': return `the release of ${s.fetch} ${s.digest} is answered: ${s.answer}`
     case 'read': return `read ${s.act}: ${s.lines.join(', ')}`
     case 'act': return `act ${s.name}`
+    case 'carry': return `the device is to take ${showOffer({ ...s.hand, n: s.n })} to the carrier; if it makes the call, the carrier answers: ${s.answer}`
+    case 'report': return `the carrier reports of ${showOffer({ ...s.hand, n: s.n })}: ${s.status}`
     default: return s.t
   }
 }

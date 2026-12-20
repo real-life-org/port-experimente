@@ -25,7 +25,7 @@ const EXPECTED: Array<[Verdict, string[]]> = [
   [F, ['answer: down']],
   [F, ['answer: not open', 'handed: nothing', 'kept: the holder was asked to send "x" to c-F', 'kept: nothing was written while the holder was down']],
   [F, ['answer: opened', `kept: the send ${A1} still reads as delivered`, `kept: the line of ${M1} is in the inbox once, as it was taken`, `kept: the acknowledgement owed for ${M1} is still owed`]],
-  [N, ['answer: resumed', `handed: ack for ${M1} → peer-1`]],
+  [N, ['answer: resumed', `handed: ack for ${M1} → peer-1`, `wrote: ack for ${M1} given out 2`]],
   [N, []],
 ]
 /** per step: every call really made at the laptop holder and every commit of its store, in order */
