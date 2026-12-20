@@ -268,16 +268,21 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
     // first the ground: the key, whether it still opens, and who the document is from
     const at = channelOfKey(st.stock, doc.toKey)
     const ownKey = st.keys.find((k) => k.own === doc.toKey)
+    // An acknowledgement of a send of this device is held to the send: the key the send gave as its way back
+    // and the key it went to then. The peer the key has today does not shut it out (a stock may have given the
+    // key another peer since). This is for the acknowledgement of that send only: no message and no other
+    // document of an earlier peer is taken.
+    const ofOwnSend = doc.kind === 'ack' && st.sends.some((x) => x.kind === 'message' && x.digest === doc.ref && x.back === doc.toKey && x.target === doc.fromKey)
     if (!at) {
       // no channel of the stock in place: a key the device knows from an earlier stock is a ground too, for an
       // acknowledgement and for nothing else (no message is taken on it, and nothing is sent again)
       if (!ownKey) return keep('no ground')
       if (!ownKey.held) return settle('unopened: the key was let go', [])
-      if (checks.peer && doc.fromKey !== ownKey.peer) return settle('refused: not from the peer of this channel', [])
+      if (checks.peer && !ofOwnSend && doc.fromKey !== ownKey.peer) return settle('refused: not from the peer of this channel', [])
       if (doc.kind !== 'ack') return keep('no ground')
     } else {
       if (!at.ch.keyHeld) return settle('unopened: the key was let go', [])
-      if (checks.peer && doc.fromKey !== at.ch.peerKey) return settle('refused: not from the peer of this channel', [])
+      if (checks.peer && !ofOwnSend && doc.fromKey !== at.ch.peerKey) return settle('refused: not from the peer of this channel', [])
     }
     if (doc.kind === 'other') { st.phones.push(doc.digest); return keep('the phone\'s', [`the phone's work: ${doc.digest}`]) }
     /** the label the document came in under: the channel's, or the one the key stood for when a stock last named it */
@@ -385,12 +390,27 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
   if (step.t === 'send') {
     if (st.sends.some((x) => x.act === step.act)) return done(out('same act'))
     if (step.again !== undefined && checks.again) {
-      // made again for an earlier send: only one that was stopped, and not one known to be delivered. The friend
-      // may have got the first and then gets both; that is what the mark on the new send says.
+      // Made again for an earlier send: the same text to the same contact (by the ids the contact has today),
+      // and only when nothing of the earlier tries still runs and none of them is known to be delivered. The
+      // friend may have got an earlier one and then gets both; that is what the mark on the new send says.
       const old = st.sends.find((x) => x.kind === 'message' && x.act === step.again)
       if (!old) return done(out('refused: no such send to make again'))
-      if (st.entries.some((e) => e.kind === 'finding' && e.ref === old.digest)) return done(out('refused: it was delivered'))
-      if (!old.retry.startsWith('stopped: ')) return done(out('refused: it is still running'))
+      // every try made for the same first send: the first, and each send made again for one of them
+      const tries = [old]
+      for (let grew = true; grew;) {
+        grew = false
+        for (const x of st.sends) {
+          if (tries.includes(x)) continue
+          const linked = (x.again !== undefined && tries.some((t) => t.act === x.again)) || tries.some((t) => t.again === x.act)
+          if (linked) { tries.push(x); grew = true }
+        }
+      }
+      if (tries.some((t) => st.entries.some((e) => e.kind === 'finding' && e.ref === t.digest))) return done(out('refused: it was delivered'))
+      if (tries.some((t) => t.retry === 'running')) return done(out('refused: it is still running'))
+      const whom = st.stock ? contactOf(st.stock, old.contact) : undefined
+      if (!whom || whom !== (st.stock ? contactOf(st.stock, step.contact) : undefined)) return done(out('refused: not the contact of the send to make again'))
+      const first = st.entries.find((e) => e.kind === 'sent' && e.act === old.act)
+      if (!first || first.kind !== 'sent' || first.text !== dig('text', step.text)) return done(out('refused: not the text of the send to make again'))
     }
     const c = choose(st, step.contact, checks)
     if (!c.ok) return done(out(`refused: ${c.why}`))
@@ -398,7 +418,7 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
     st.sends.push({ kind: 'message', act: step.act, contact: step.contact, digest, mid, label: c.ch.label, back: c.ch.ownKey, target: c.ch.peerKey, attempts: 1, retry: 'running', ...(step.again !== undefined ? { again: step.again } : {}) })
     const p = place(), text = dig('text', step.text)
     st.entries.push({ kind: 'sent', place: p, act: step.act, digest, mid, label: c.ch.label, text })
-    return done(out('sent', [`send ${step.act}`, `entry ${p} sent`, ...content(text), `debt to the sister from ${st.toldTo + 1}`], [{ what: 'message', doc: digest, to: c.ch.peerKey }]))
+    return done(out('sent', [step.again !== undefined ? `send ${step.act} again for ${step.again}` : `send ${step.act}`, `entry ${p} sent`, ...content(text), `debt to the sister from ${st.toldTo + 1}`], [{ what: 'message', doc: digest, to: c.ch.peerKey }]))
   }
 
   if (step.t === 'read') {

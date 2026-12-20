@@ -114,11 +114,19 @@ owes the sister is written as a debt and stays one.
    an acknowledgement of its peer and nothing else: no message, and
    nothing is sent on it. This holds for every own key, with or without
    a send of the device on it.
+   An acknowledgement of a send of this device is held to the send:
+   the key the send gave as its way back and the key it went to then.
+   The peer a stock has given that key since does not shut it out; for
+   every other document the peer of today counts.
    **Sending again.** What was stopped is sent again only when the
-   person says so, as a send of its own on the channel that now leads,
-   marked as made again for the first (the friend may get both). A send
-   that still runs is not made again, nor one that is known to be
-   delivered.
+   person says so: the same text to the same contact (by the ids the
+   contact has today), as a send of its own on the channel that now
+   leads, marked as made again for the earlier one, since the friend may
+   get both. Of all the tries made for one first send, one runs at a
+   time, and once any of them is known to be delivered none is made
+   again. Another text, or another contact, is an ordinary new send.
+   (What the person is shown before saying so, and whether one try at a
+   time is right, are questions to the person who decides; see below.)
 8. **A release** is a task: owed and first given out with the write of
    the pickup, given out again at every resume, ended by "released" or
    "not found" for this pickup and this document, kept by an answer that
@@ -143,7 +151,10 @@ whatever a case expects:
 - the record follows the case: each line is the step at its place, with
   its whole input;
 - what a step says it wrote is what changed in the durable state, row
-  for row;
+  for row. The rows come from comparing the state before and after;
+  where a part has no row of its own (the register of own keys follows
+  the stock), the record works out what the part must be and a
+  difference is a change no row names;
 - a stock that is taken ends every running send whose contact is gone,
   whose channel has ended or whose contact is blocked. The verdict works
   that out by itself, from the stock and the channel the send went on
@@ -737,7 +748,7 @@ Verdict of the record: every step as expected, the start's too, and every transi
 | start 2 | send a1 to c-F: "hi" | sent | send a1; entry 1 sent; content d["text","hi"]; debt to the sister from 1 | message d["message","a1","peer-1"] → peer-1 | yes |  |
 | step 0 | send a2 to c-F: "hi" | refused: it is still running | nothing | nothing | yes | running |
 | step 1 | stock 2: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 ended, pair/2 own-2/peer-2 open] | applied | stock 2; send a1 stopped: the channel has ended | nothing | yes |  |
-| step 2 | send a2 to c-F: "hi" | sent | send a2; entry 2 sent; debt to the sister from 1 | message d["message","a2","peer-2"] → peer-2 | yes | anew |
+| step 2 | send a2 to c-F: "hi" | sent | send a2 again for a1; entry 2 sent; debt to the sister from 1 | message d["message","a2","peer-2"] → peer-2 | yes | anew |
 | step 3 | fetch f1: ack d["ack","a1",1] for own-1 from peer-1 naming d["message","a1","peer-1"] | delivered | entry 3 finding; content d["ack","a1",1]; debt to the sister from 1; outcome of d["ack","a1",1]; task release f1 given out 1 | release of pickup f1 (d["ack","a1",1]) | yes | both |
 | step 4 | send a3 to c-F: "hi" | refused: it was delivered | nothing | nothing | yes | enough |
 | step 5 | send a4 to c-F: "hi" | refused: no such send to make again | nothing | nothing | yes | none |
@@ -749,6 +760,33 @@ Transitions the case must carry (checked: a step of the case names each; the tex
 - `both`: the late acknowledgement of the first is still a finding for the first
 - `enough`: what is known to be delivered is not made again
 - `none`: and there is nothing to make again for an act that was no send
+
+### stop-restart
+
+Meant (the author's words, not checked): a send is open when the phone blocks the contact; the device goes down, the block is lifted while it is down, and the acknowledgement comes late.
+
+Verdict of the record: every step as expected, the start's too, and every transition named by one step.
+
+| Step | Done | Answer | Wrote in its one write | Handed to the carrier, in order | The write is the change of state | Carries |
+|---|---|---|---|---|---|---|
+| start 0 | open as inst-L of adm-1/1 (following) | made | installation inst-L of adm-1/1 as following | nothing | yes |  |
+| start 1 | stock 1: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 open] | applied | stock 1 | nothing | yes |  |
+| start 2 | send a1 to c-F: "hi" | sent | send a1; entry 1 sent; content d["text","hi"]; debt to the sister from 1 | message d["message","a1","peer-1"] → peer-1 | yes |  |
+| step 0 | stock 2: contacts c-F→r-F; r-F blocked [pair/1 own-1/peer-1 open] | applied | stock 2; send a1 stopped: blocked | nothing | yes | stopped |
+| step 1 | restart | down | nothing | nothing | yes |  |
+| step 2 | open as inst-L of adm-1/1 (following) | opened | nothing | nothing | yes |  |
+| step 3 | stock 3: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 open] | applied | stock 3 | nothing | yes | stays |
+| step 4 | resume | resumed | nothing | nothing | yes | quiet |
+| step 5 | fetch f1: ack d["ack","a1",1] for own-1 from peer-1 naming d["message","a1","peer-1"] | delivered | entry 2 finding; content d["ack","a1",1]; debt to the sister from 1; outcome of d["ack","a1",1]; task release f1 given out 1 | release of pickup f1 (d["ack","a1",1]) | yes | late |
+| step 6 | send a2 to c-F: "again" | sent | send a2; entry 3 sent; content d["text","again"]; debt to the sister from 1 | message d["message","a2","peer-1"] → peer-1 | yes | anew |
+
+Transitions the case must carry (checked: a step of the case names each; the text is what is meant by it):
+
+- `stopped`: the block ends the send
+- `stays`: after the restart, the stock that lifts the block does not bring the send back
+- `quiet`: the resume hands out nothing of it
+- `late`: the late acknowledgement is a finding, and the reason of the stop stays
+- `anew`: a new send of the person goes out
 
 ### A check taken away
 
@@ -764,7 +802,7 @@ For each check: the case that then fails, the first step that differs, and what 
 | again | again | step 0 | answer | sent | refused: it is still running |  | none |
 | monotone | stock | step 0 | answer | applied | older |  | none |
 | whole | stock | step 3 | answer | applied | incomplete: contact c-F names a relationship that is not in the stock |  | none |
-| stop | stop | step 0 | wrote | stock 2 | stock 2; send a1 stopped: the channel has ended | step 1 handed: message d["message","a1","peer-1"] → peer-1 | stop-block, stop-gone, earned, union, rel-gone, key-gone, again |
+| stop | stop | step 0 | wrote | stock 2 | stock 2; send a1 stopped: the channel has ended | step 1 handed: message d["message","a1","peer-1"] → peer-1 | stop-block, stop-gone, earned, union, rel-gone, key-gone, again, stop-restart |
 | end | whole | step 3 | wrote | entry 2 finding; content d["ack","a1",1]; debt to the sister from 1; outcome of d["ack","a1",1]; task release f1 given out 1 | entry 2 finding; content d["ack","a1",1]; send a1 ended: delivered; debt to the sister from 1; outcome of d["ack","a1",1]; task release f1 given out 1 | step 12 handed: message d["message","a1","peer-1"] → peer-1; ack for d["doc","m1","hello",1,1] → peer-1; release of pickup f2 (d["doc","m1","hello",1,1]) | two-sends, two-rels |
 | peer | peer | step 0 | answer | taken | refused: not from the peer of this channel | step 1 answer: delivered | none |
 | body | blocked | step 3 | answer | known: acknowledged anew, no second line | refused: the same message id with another body |  | none |
@@ -887,6 +925,12 @@ model's names; the real keys, ids and digests differ from run to run.
   document asks for no newer stock by itself. Kept originals have no
   bound of number, size or time, and an encounter that runs out is not
   told from one that is still open.
+- **Sending again, what is not decided.** Fixed here as the model has
+  it, and open as decisions: that nothing is sent again once a try is
+  known to be delivered; when the person is told that the friend may get
+  it twice (the model only marks the new send afterwards); that one try
+  runs at a time and a try that was stopped can itself be made again;
+  that after a block is lifted the same channel will do.
 - **A carrier's report.** That the carrier took a hand-over, or reports
   a delivery, is not in the model; only the friend's acknowledgement is
   a finding.
@@ -895,7 +939,9 @@ model's names; the real keys, ids and digests differ from run to run.
   Whether a halt may ever be lifted is not decided here; in the model it
   stays.
 - **What the model takes as given of a stock.** One open channel leads a
-  relationship, and a label names one channel for good, across stocks;
+  relationship, and a label names one channel for good, across stocks,
+  with both its keys (a stock that keeps a label and changes a key under
+  it is not caught: the stop of a send follows the label);
   `gap` does not check these two. Within one stock a label, an own key
   and a peer key each stand for one channel; that is checked. A stock in which a channel is no longer released
   that was released in the stock just before it is not taken in at all (`refused: a release is

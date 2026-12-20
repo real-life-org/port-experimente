@@ -57,7 +57,7 @@ export function rows (b: State, a: State): string[] {
   if (!eq(b.stock, a.stock)) r.push(a.stock ? `stock ${a.stock.rev}` : 'GONE stock')
   for (const s of a.sends) {
     const o = b.sends.find((x) => x.act === s.act)
-    if (!o) { r.push(`send ${s.act}`); continue }
+    if (!o) { r.push(s.again !== undefined ? `send ${s.act} again for ${s.again}` : `send ${s.act}`); continue }
     if (o.retry !== s.retry) r.push(`send ${s.act} ${s.retry}`)
     if (o.attempts !== s.attempts) r.push(`send ${s.act} attempt ${s.attempts}`)
     if (!eq({ ...o, retry: 0, attempts: 0 }, { ...s, retry: 0, attempts: 0 })) r.push(`GONE the binding of send ${s.act}`)
@@ -72,20 +72,21 @@ export function rows (b: State, a: State): string[] {
   more('content', b.contents, a.contents)
   more('earned', b.earned, a.earned)
   more('the phone\'s work:', b.phones, a.phones)
-  // The register of own keys. A key is there because a stock named it, and says of it what the stock in place
-  // says where that stock names it: this is part of the row of the stock and has no row of its own. A key that
-  // goes from held to let go has its row. Anything else (a key gone, a key the stock does not name appearing or
-  // changing, a key held again) is a change no row names.
-  const named = new Map<string, OwnKey>()
-  for (const rel of a.stock?.rels ?? []) for (const ch of rel.channels) named.set(ch.ownKey, { own: ch.ownKey, peer: ch.peerKey, label: ch.label, held: ch.keyHeld })
-  for (const k of b.keys) {
-    const now = a.keys.find((x) => x.own === k.own)
-    if (!now) { r.push(`GONE key ${k.own}`); continue }
-    if (k.held && !now.held) r.push(`key ${k.own} let go`)
-    if (!k.held && now.held) r.push(`GONE the loss of key ${k.own}`)
-    if ((now.peer !== k.peer || now.label !== k.label) && !eq({ peer: now.peer, label: now.label }, { peer: named.get(k.own)?.peer, label: named.get(k.own)?.label })) r.push(`GONE what key ${k.own} stood for`)
+  // The register of own keys, worked out here apart from the rule: what it must be after the step, from what it
+  // was and from the stock, where the step took one. A key the stock names is known, with the channel and peer
+  // the stock gives it; held stays held unless the stock says it was let go, and let go stays let go. Without a
+  // new stock the register does not change. That it follows the stock has no row of its own (it is part of the
+  // row of the stock); a key that goes from held to let go has its row; anything else is a change no row names.
+  const due: OwnKey[] = b.keys.map((k) => ({ ...k }))
+  if (!eq(b.stock, a.stock)) {
+    for (const rel of a.stock?.rels ?? []) for (const ch of rel.channels) {
+      const k = due.find((x) => x.own === ch.ownKey)
+      if (!k) due.push({ own: ch.ownKey, peer: ch.peerKey, label: ch.label, held: ch.keyHeld })
+      else { k.peer = ch.peerKey; k.label = ch.label; k.held = k.held && ch.keyHeld }
+    }
   }
-  for (const k of a.keys) if (!b.keys.some((x) => x.own === k.own) && !eq(k, named.get(k.own))) r.push(`GONE or made up: key ${k.own}`)
+  for (const k of b.keys) if (k.held && due.find((x) => x.own === k.own)?.held === false) r.push(`key ${k.own} let go`)
+  if (!eq(a.keys, due)) r.push('GONE or wrong: the register of own keys')
   // what is owed is compared whole: the document and the key the acknowledgement goes to
   b.owed.forEach((o, i) => { if (!eq(o, a.owed[i])) r.push(`GONE ack owed for ${o.digest} to ${o.to}`) })
   for (const o of a.owed.slice(b.owed.length)) r.push(`ack owed for ${o.digest}`)

@@ -373,10 +373,25 @@ export const CASES: Case[] = [
     steps: [
       { do: { t: 'send', act: 'a2', contact: 'c-F', text: 'hi', again: 'a1' }, see: say('refused: it is still running'), the: 'running' },
       applied(stock(2, { channels: [ch(1, { open: false }), ch(2)] }), 'send a1 stopped: the channel has ended'),
-      { do: { t: 'send', act: 'a2', contact: 'c-F', text: 'hi', again: 'a1' }, see: say('sent', ['send a2', 'entry 2 sent', debt], [msg('a2', 2)]), the: 'anew' },
+      { do: { t: 'send', act: 'a2', contact: 'c-F', text: 'hi', again: 'a1' }, see: say('sent', ['send a2 again for a1', 'entry 2 sent', debt], [msg('a2', 2)]), the: 'anew' },
       { do: { t: 'fetch', fetch: 'f1', doc: a1 }, see: say('delivered', ['entry 3 finding', `content ${a1.digest}`, debt, outc(a1), task('f1')], [rel('f1', a1)]), the: 'both' },
       { do: { t: 'send', act: 'a3', contact: 'c-F', text: 'hi', again: 'a1' }, see: say('refused: it was delivered'), the: 'enough' },
       { do: { t: 'send', act: 'a4', contact: 'c-F', text: 'hi', again: 'a9' }, see: say('refused: no such send to make again'), the: 'none' },
+    ],
+  },
+  {
+    id: 'stop-restart',
+    about: 'a send is open when the phone blocks the contact; the device goes down, the block is lifted while it is down, and the acknowledgement comes late',
+    needs: { stopped: 'the block ends the send', stays: 'after the restart, the stock that lifts the block does not bring the send back', quiet: 'the resume hands out nothing of it', late: 'the late acknowledgement is a finding, and the reason of the stop stays', anew: 'a new send of the person goes out' },
+    start: [MADE, STOCK1, sendStep('a1', 'hi', 1)],
+    steps: [
+      { ...applied(stock(2, { blocked: true }), 'send a1 stopped: blocked'), the: 'stopped' },
+      { do: { t: 'restart' }, see: say('down') },
+      { do: { t: 'open', as: INSTALL }, see: say('opened') },
+      { ...applied(stock(3)), the: 'stays' },
+      { do: { t: 'resume' }, see: say('resumed'), the: 'quiet' },
+      { do: { t: 'fetch', fetch: 'f1', doc: a1 }, see: say('delivered', ['entry 2 finding', `content ${a1.digest}`, debt, outc(a1), task('f1')], [rel('f1', a1)]), the: 'late' },
+      { ...sendStep('a2', 'again', 3), the: 'anew' },
     ],
   },
 ]
