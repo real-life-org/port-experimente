@@ -26,8 +26,14 @@ export function never (setup: Setup, prev: State, next: State): string[] {
     if (f.gen !== r.gen) out.push('a request goes over another session than its frame')
   }
   if ([...per.values()].some((n) => n > 1)) out.push('two requests for one act and mailbox (N2)')
-  const fresh = next.requests.slice(prev.requests.length)
-  if (fresh.some((r) => INVITED.includes(kindOf(setup, r.act)) && !prev.invite)) out.push('a contact request asks after its invitation ended (D1)')
+  // a request just sent, against the state it was sent from: the session open and the one its frame went over (S3), the
+  // right already marked spent (S2), the invitation still valid (D1). Ending a session after a valid request is allowed.
+  for (const r of next.requests.slice(prev.requests.length)) {
+    const ses = prev.sessions[r.m], f = next.frames.find((x) => x.qid === r.qid)
+    if (!ses?.up || ses.gen !== r.gen || (f && f.gen !== ses.gen)) out.push('a request goes over another session than its frame')
+    if (!prev.spent.includes(rightOf(r.act, r.to))) out.push('a request is sent before its right is marked spent (S2)')
+    if (INVITED.includes(kindOf(setup, r.act)) && !prev.invite) out.push('a contact request asks after its invitation ended (D1)')
+  }
   return out
 }
 

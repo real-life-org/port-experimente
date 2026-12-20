@@ -13,9 +13,10 @@ const cases: [Mutation, Name, string][] = [
   ['swapTargets', 'two', 'a request names another mailbox than the one its frame went to'],
   ['newSession', 'message', 'a request goes over another session than its frame'],
   ['waitAnswer', 'message', 'the wake path holds delivery back: write'],
-  ['askBeforeMark', 'message', 'two requests for one act and mailbox (N2)'],
+  ['askBeforeMark', 'message', 'a request is sent before its right is marked spent (S2)'],
   ['markInDeadSession', 'message', 'a first write in a lasting session has 0 requests'],
   ['homeMediator', 'guest', 'a request goes to another mediator than the one of the deposit'],
+  ['askWhenDown', 'message', 'a request goes over another session than its frame'],
 ]
 test.each(cases)('mutation %s on %s turns the walk red', (mutate, name, words) => {
   expect(walk({ ...SETUPS[name], mutate }).problems).toContain(words)

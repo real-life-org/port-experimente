@@ -47,9 +47,9 @@ case needs no resend (`setups.ts`). `message`, `guest`, `propose` and
 |---|---|---|
 | S1: only a human act wakes: a message, trust given, a verification confirmed, a contact request (D1). Receipts, profile changes, technical re-issues never. | `WAKING`, the bearer flag of an output | traces `receipt-and-profile`, `trust-and-a-reissue`; the walk: a request for an act that does not wake |
 | S1: the right comes about at the act and outlives intermediate states and restarts until it is spent. | a right exists from the act; only the durable mark spends it | traces `counter-document-later`, `counter-restart-before-the-thread`, `restart-before-the-mark` |
-| S2: at most one request per act and mailbox; the mark is durable before the request; a restart costs at most one wake, never a second request. | `mark`: check and spend in one step; `ask` only after it | the walk: N2; mutations `twice`, `askBeforeMark`; traces `restart-between-mark-and-request`, `restart-after-the-request`, `two-writes-before-the-mark` |
+| S2: at most one request per act and mailbox; the mark is durable before the request; a restart costs at most one wake, never a second request. | `mark`: check and spend in one step; `ask` only after it | the walk: N2, and every request just sent finds its right spent; mutations `twice`, `askBeforeMark`; traces `restart-between-mark-and-request`, `restart-after-the-request`, `two-writes-before-the-mark` |
 | S2: the request names the queue id of exactly the bytes written; a repacking or a resend opens no new right. | the job carries the frame's queue id | mutation `wrongQid`; trace `resent-after-the-request` |
-| S3: the request goes to the mediator of the deposit, over the session the frame went over; if that session ended, the request is dropped, also when a new session to the same mediator is open. | `holds`: same mediator, same session, checked at the mark and again right before the send | mutations `newSession`, `homeMediator`, `markInDeadSession`; traces `session-ends-before-the-mark`, `session-ends-after-the-mark`, `guest-at-a-foreign-mediator` |
+| S3: the request goes to the mediator of the deposit, over the session the frame went over; if that session ended, the request is dropped, also when a new session to the same mediator is open. | `holds`: same mediator, same session, checked at the mark and again right before the send | mutations `newSession`, `askWhenDown`, `homeMediator`, `markInDeadSession`; traces `session-ends-before-the-mark`, `session-ends-after-the-mark`, `guest-at-a-foreign-mediator` |
 | S4: nothing follows from an answer, its absence, a refusal, a late or a doubled one; the wake path holds no delivery back and changes no status. | answers are kept for diagnosis only | Z3 in every state; mutation `waitAnswer`; traces `delivered-with-no-answer`, `refused-then-answered`, `answered-twice` |
 | D1: a contact request (and its acceptance) wakes while the sender's own invitation, or the code it answers, holds. The sender checks only what it knows; a block or a refusal by the recipient is the mediator's access list or flow C. | `holds` reads the invitation at the mark and before the send | the walk: a contact request asks after its invitation ended; trace `contact-request-after-the-invitation-ended` |
 
@@ -85,7 +85,10 @@ requests sent are part of the state):
   act, or a frame that went to another mailbox (Bauregel 23: the mailbox
   addressed and the mailbox the frame belongs to);
 - a request to another mediator than the one of the deposit, or over another
-  session than the frame's;
+  session than the frame's: a request just sent needs the session open, with
+  the generation its frame went over (ending the session afterwards is
+  allowed);
+- a request sent before its right is marked spent (S2);
 - a request for an act that does not wake;
 - a contact request that asks after its invitation ended.
 
@@ -104,7 +107,7 @@ nothing waits on it (N3).
 ## Mutations
 
 Each breaks the rule at one place; `tests/wecken-mutations.test.ts` walks it
-and expects the words the oracle says there.
+and expects the words the oracle says there. The first six are the mandatory ones of the brief.
 
 | Mutation | What it breaks | The oracle says |
 |---|---|---|
@@ -114,9 +117,10 @@ and expects the words the oracle says there.
 | `swapTargets` | the request names the other mailbox | a request names another mailbox than the one its frame went to |
 | `newSession` | sent over a new session to the same mediator | a request goes over another session than its frame |
 | `waitAnswer` | the outbox waits for the answer | the wake path holds delivery back: write |
-| `askBeforeMark` | the mark after the request | two requests for one act and mailbox (N2) |
+| `askBeforeMark` | the mark after the request | a request is sent before its right is marked spent (S2) |
 | `markInDeadSession` | the mark does not check the session | a first write in a lasting session has 0 requests |
 | `homeMediator` | the request goes to the home mediator | a request goes to another mediator than the one of the deposit |
+| `askWhenDown` | the send checks the session's generation, not that it is open | a request goes over another session than its frame |
 
 ## Traces
 

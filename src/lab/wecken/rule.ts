@@ -33,7 +33,7 @@ export type Kind = 'message' | 'trust' | 'reissue' | 'receipt' | 'profile' | 'co
 export const WAKING: readonly Kind[] = ['message', 'trust', 'confirm', 'propose', 'accept']
 export const INVITED: readonly Kind[] = ['propose', 'accept']
 /** Mutations of the rule: each must turn the oracle red (tests/wecken-mutations.test.ts). */
-export type Mutation = 'never' | 'twice' | 'wrongQid' | 'swapTargets' | 'newSession' | 'waitAnswer' | 'askBeforeMark' | 'markInDeadSession' | 'homeMediator'
+export type Mutation = 'never' | 'twice' | 'wrongQid' | 'swapTargets' | 'newSession' | 'waitAnswer' | 'askBeforeMark' | 'markInDeadSession' | 'homeMediator' | 'askWhenDown'
 /** `to`: the recipient's mailboxes and the mediator each lives at; `wake: false` takes the whole wake path away (Z3) */
 export type Setup = { acts: Kind[], to: Record<string, string>, limit?: Partial<typeof LIMIT>, wake?: false, mutate?: Mutation }
 /** The bounds of the walk: writes per outbox entry, sessions per mediator, what the world may do once; `fates: 0` leaves
@@ -91,7 +91,7 @@ const emit = (setup: Setup, s: State, outs: Out[]): void => {
  *  over, and an invited act's invitation still holds. */
 function holds (setup: Setup, s: State, f: Frame, at: 'mark' | 'ask'): boolean {
   const ses = s.sessions[f.m] as State['sessions'][string]
-  const session = ses.up && (setup.mutate === 'newSession' || ses.gen === f.gen)
+  const session = (ses.up || (at === 'ask' && setup.mutate === 'askWhenDown')) && (setup.mutate === 'newSession' || ses.gen === f.gen)
   const invited = !INVITED.includes(kindOf(setup, outOf(s, f.out).act)) || s.invite
   return invited && (session || (at === 'mark' && setup.mutate === 'markInDeadSession'))
 }

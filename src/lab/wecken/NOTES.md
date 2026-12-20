@@ -42,6 +42,18 @@ oracle checks what must happen. `requests`: at rest, how many states hold
   Read from the code, not run. The model lets the second arrival issue it
   again; with one right per act it asks once (`counter-bundle-twice`).
 
+- **What a request is checked against is the whole state it was sent
+  from** (#229, loop review of #228). The S3 property compared only the
+  session's generation; a send over a session that had ended (same
+  generation, no longer open) passed. And S2 was held only through N2, so the
+  mark-after-request order showed only after a restart. Now every request
+  just sent is checked against the state before it: the session open with
+  the frame's generation, the right already spent, the invitation valid.
+  Mutation `askWhenDown` passed the earlier oracle; `askBeforeMark` was red
+  there only through N2 after a restart. Both now have their own words.
+  The other properties compare whole values (mailbox, mediator, the stripped
+  state in Z3).
+
 ## Open
 
 - Whether an acceptance of a contact request wakes is read from the brief
