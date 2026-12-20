@@ -85,8 +85,10 @@ export interface State {
   contents: string[]
   /** releases at the mediator that are owed, by pickup and document; `handed`: how often given out */
   tasks: Array<{ fetch: string, digest: string, handed: number }>
-  /** originals kept for another to decide, by pickup */
-  held: Array<{ fetch: string, doc: Doc, why: 'no ground' | 'not released' | 'the phone\'s' }>
+  /** originals kept for another to decide, by pickup. `final`: an outcome a stock proved for good while the
+   *  original was kept (its key let go, its channel ended, not from the channel's peer); it holds whatever a
+   *  later stock says or leaves out */
+  held: Array<{ fetch: string, doc: Doc, why: 'no ground' | 'not released' | 'the phone\'s', final?: string }>
   /** the first own place the sister has not been told (nothing tells her here) */
   toldTo: number
   /** work a stock left to do and the model does not do yet: the kept originals are to be looked at again */
@@ -256,6 +258,21 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
       const back = channelOfKey(s, x.back)
       if (x.backHeld && back && !back.ch.keyHeld) { x.backHeld = false; x.backLetGo = true; wrote.push(`send ${x.act} way back: the key was let go`) }
     }
+    // What this stock decides for what is kept is written with it, so that the time of the next resume cannot
+    // change it. Two things: an outcome the stock proves for good; and a block in effect while a kept message
+    // may be taken, which completes the message here, so that it never becomes a line, also when the block is
+    // lifted or the message comes again before the device resumes. What the phone's is, stays the phone's.
+    for (const h of st.held) {
+      if (h.why === 'the phone\'s' || h.final) continue
+      const at = channelOfKey(s, h.doc.toKey)
+      if (!at) continue
+      const final = !at.ch.keyHeld ? 'unopened: the key was let go' : checks.peer && h.doc.fromKey !== at.ch.peerKey ? 'refused: not from the peer of this channel' : h.doc.kind === 'message' && !at.ch.open ? 'refused: the channel has ended' : null
+      if (final) { h.final = final; wrote.push(`held ${h.fetch} ${h.doc.digest} final: ${final}`); continue }
+      if (h.doc.kind === 'message' && at.ch.released && at.rel.blocked && checks.blocked) {
+        const key = pair(at.ch.label, h.doc.mid)
+        if (!st.done.some((x) => x.key === key)) { st.done.push({ key, body: dig('body', h.doc.body) }); wrote.push(`done ${key}`) }
+      }
+    }
     if (st.held.length && !st.follow.includes('held')) { st.follow.push('held'); wrote.push('follow held') }
     return done(out('applied', wrote))
   }
@@ -393,10 +410,19 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
     // kept; what is still to be kept stays, with its reason as it now is. This is no second pickup.
     if (st.follow.includes('held')) {
       for (const h of [...st.held]) {
-        const r = examine(h.fetch, h.doc, true)
-        if (r.stays) { if (r.stays !== h.why) { st.held.find((x) => x === h)!.why = r.stays; wrote.push(`held ${h.fetch} ${h.doc.digest}: ${r.stays}`) } continue }
+        // what was seen to be the phone's work stays kept for the phone, whatever the stock now says of its key
+        if (h.why === 'the phone\'s') continue
+        let rows: string[]
+        if (h.final && !st.seen.some((x) => x.digest === h.doc.digest)) {
+          // an outcome a stock proved for good while the original was kept
+          st.seen.push({ digest: h.doc.digest, outcome: h.final }); rows = [`outcome of ${h.doc.digest}`]
+        } else {
+          const r = examine(h.fetch, h.doc, true)
+          if (r.stays) { if (r.stays !== h.why) { h.why = r.stays; wrote.push(`held ${h.fetch} ${h.doc.digest}: ${r.stays}`) } continue }
+          rows = r.wrote
+        }
         st.held.splice(st.held.indexOf(h), 1)
-        wrote.push(...r.wrote, `held ${h.fetch} ${h.doc.digest} done`, `debt to the phone ended: ${h.doc.digest}`)
+        wrote.push(...rows, `held ${h.fetch} ${h.doc.digest} done`, `debt to the phone ended: ${h.fetch} ${h.doc.digest}`)
       }
       st.follow = st.follow.filter((x) => x !== 'held'); wrote.push('follow held done')
     }

@@ -83,6 +83,17 @@ owes the sister is written as a debt and stays one.
    ends there. One that is still to be kept stays, with its reason as it
    now is. No release is owed for looking again, and an acknowledgement
    it comes to owe goes out with everything else that is owed.
+   **What a stock decides for what is kept is written with the stock**,
+   so that the time of the next resume changes nothing: an outcome the
+   stock proves for good (the key let go, the channel ended, not from
+   the channel's peer) is marked on the kept original and holds also
+   when a later stock leaves the relationship out; and a block in effect
+   while a kept message may be taken completes the message then, so that
+   it never becomes a line, also when the block is lifted or the message
+   comes again before the device resumes. A block while the channel is
+   not yet released decides nothing. That a relationship is absent from
+   a stock proves nothing. **What was seen to be the phone's work stays
+   kept for the phone**, whatever a later stock says of its key.
 6. **A finding** is written where an acknowledgement names a send of
    this device, comes in on the key that send gave as its way back,
    comes from the key it went to, and the send has a way back of its
@@ -135,8 +146,13 @@ whatever a case expects:
   the change of state must show the stop;
 - after an acknowledgement was answered `delivered`, or a stock ended a
   send, no later step hands that message out;
-- a document that is kept is not acknowledged, not when it is kept and
-  not later, until a step's change of state shows its outcome;
+- a document gets one outcome; an acknowledgement goes out only for a
+  document whose outcome is that it was taken or was known, so not for
+  one that is kept, refused or unopened; and a kept original goes only
+  when its document has an outcome. Keeping and outcomes are read from
+  the state, not from what a step answers. This does not say that every
+  acknowledgement is due, nor that an outcome is the right one: that is
+  what the cases fix;
 - every transition a case says it is about is carried by exactly one of
   its steps.
 
@@ -500,7 +516,7 @@ Verdict of the record: every step as expected, the start's too, and every transi
 | step 4 | stock 1: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 open] | applied | stock 1; follow held | nothing | yes | noted |
 | step 5 | fetch f1: message d["doc","m1","hello",1,1] for own-1 from peer-1 (m1: "hello") | held: no ground | task release f1 given out 2 | release of pickup f1 (d["doc","m1","hello",1,1]) | yes | still |
 | step 6 | fetch f2: message d["doc","m1","hello",1,1] for own-1 from peer-1 (m1: "hello") | taken | done ["pair/1","m1"]; entry 1 got; content d["text","hello"]; content d["doc","m1","hello",1,1]; ack owed for d["doc","m1","hello",1,1]; earned pair/1; debt to the sister from 1; outcome of d["doc","m1","hello",1,1]; task release f2 given out 1 | ack for d["doc","m1","hello",1,1] → peer-1; release of pickup f2 (d["doc","m1","hello",1,1]) | yes | taken |
-| step 7 | resume | resumed | held f1 d["doc","m1","hello",1,1] done; debt to the phone ended: d["doc","m1","hello",1,1]; follow held done; task release f1 given out 3; task release f2 given out 2 | ack for d["doc","m1","hello",1,1] → peer-1; release of pickup f1 (d["doc","m1","hello",1,1]); release of pickup f2 (d["doc","m1","hello",1,1]) | yes | settled |
+| step 7 | resume | resumed | held f1 d["doc","m1","hello",1,1] done; debt to the phone ended: f1 d["doc","m1","hello",1,1]; follow held done; task release f1 given out 3; task release f2 given out 2 | ack for d["doc","m1","hello",1,1] → peer-1; release of pickup f1 (d["doc","m1","hello",1,1]); release of pickup f2 (d["doc","m1","hello",1,1]) | yes | settled |
 
 Transitions the case must carry (checked: a step of the case names each; the text is what is meant by it):
 
@@ -648,7 +664,7 @@ Verdict of the record: every step as expected, the start's too, and every transi
 | start 1 | stock 1: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 open not released] | applied | stock 1 | nothing | yes |  |
 | start 2 | fetch f1: message d["doc","m1","hello",1,1] for own-1 from peer-1 (m1: "hello") | held: not released | held f1 d["doc","m1","hello",1,1]; debt to the phone: d["doc","m1","hello",1,1]; task release f1 given out 1 | release of pickup f1 (d["doc","m1","hello",1,1]) | yes |  |
 | step 0 | stock 2: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 open] | applied | stock 2; follow held | nothing | yes | noted |
-| step 1 | resume | resumed | done ["pair/1","m1"]; entry 1 got; content d["text","hello"]; content d["doc","m1","hello",1,1]; ack owed for d["doc","m1","hello",1,1]; earned pair/1; debt to the sister from 1; outcome of d["doc","m1","hello",1,1]; held f1 d["doc","m1","hello",1,1] done; debt to the phone ended: d["doc","m1","hello",1,1]; follow held done; task release f1 given out 2 | ack for d["doc","m1","hello",1,1] → peer-1; release of pickup f1 (d["doc","m1","hello",1,1]) | yes | taken |
+| step 1 | resume | resumed | done ["pair/1","m1"]; entry 1 got; content d["text","hello"]; content d["doc","m1","hello",1,1]; ack owed for d["doc","m1","hello",1,1]; earned pair/1; debt to the sister from 1; outcome of d["doc","m1","hello",1,1]; held f1 d["doc","m1","hello",1,1] done; debt to the phone ended: f1 d["doc","m1","hello",1,1]; follow held done; task release f1 given out 2 | ack for d["doc","m1","hello",1,1] → peer-1; release of pickup f1 (d["doc","m1","hello",1,1]) | yes | taken |
 | step 2 | resume | resumed | task release f1 given out 3 | ack for d["doc","m1","hello",1,1] → peer-1; release of pickup f1 (d["doc","m1","hello",1,1]) | yes | once |
 | step 3 | fetch f1: message d["doc","m1","hello",1,1] for own-1 from peer-1 (m1: "hello") | duplicate of: taken | task release f1 given out 4 | ack for d["doc","m1","hello",1,1] → peer-1; release of pickup f1 (d["doc","m1","hello",1,1]) | yes | repeat |
 | step 4 | fetch f2: message d(m1 again) for own-1 from peer-1 (m1: "hello") | known: acknowledged anew, no second line | ack owed for d(m1 again); outcome of d(m1 again); task release f2 given out 1 | ack for d(m1 again) → peer-1; release of pickup f2 (d(m1 again)) | yes | known |
@@ -672,13 +688,13 @@ Verdict of the record: every step as expected, the start's too, and every transi
 | start 0 | open as inst-L of adm-1/1 (following) | made | installation inst-L of adm-1/1 as following | nothing | yes |  |
 | start 1 | stock 1: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 open not released] | applied | stock 1 | nothing | yes |  |
 | start 2 | fetch f1: message d["doc","m1","hello",1,1] for own-1 from peer-1 (m1: "hello") | held: not released | held f1 d["doc","m1","hello",1,1]; debt to the phone: d["doc","m1","hello",1,1]; task release f1 given out 1 | release of pickup f1 (d["doc","m1","hello",1,1]) | yes |  |
-| step 0 | stock 2: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 ended not released] | applied | stock 2; follow held | nothing | yes | ended |
-| step 1 | resume | resumed | outcome of d["doc","m1","hello",1,1]; held f1 d["doc","m1","hello",1,1] done; debt to the phone ended: d["doc","m1","hello",1,1]; follow held done; task release f1 given out 2 | release of pickup f1 (d["doc","m1","hello",1,1]) | yes | refused |
+| step 0 | stock 2: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 ended not released] | applied | stock 2; held f1 d["doc","m1","hello",1,1] final: refused: the channel has ended; follow held | nothing | yes | ended |
+| step 1 | resume | resumed | outcome of d["doc","m1","hello",1,1]; held f1 d["doc","m1","hello",1,1] done; debt to the phone ended: f1 d["doc","m1","hello",1,1]; follow held done; task release f1 given out 2 | release of pickup f1 (d["doc","m1","hello",1,1]) | yes | refused |
 | step 2 | fetch f1: message d["doc","m1","hello",1,1] for own-1 from peer-1 (m1: "hello") | duplicate of: refused: the channel has ended | task release f1 given out 3 | release of pickup f1 (d["doc","m1","hello",1,1]) | yes | stays |
 
 Transitions the case must carry (checked: a step of the case names each; the text is what is meant by it):
 
-- `ended`: the stock that ends the channel notes that the kept is to be looked at again
+- `ended`: the stock that ends the channel writes that outcome for the kept message, for good, and notes that the kept is to be looked at again
 - `refused`: at the next resume the kept message is refused for good: no line and no acknowledgement, and it is no longer kept
 - `stays`: the same pickup brought in again is the duplicate of that refusal
 
@@ -697,7 +713,7 @@ Verdict of the record: every step as expected, the start's too, and every transi
 | step 0 | stock 2: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 open] | applied | stock 2; follow held | nothing | yes |  |
 | step 1 | resume | resumed | follow held done; task release f1 given out 2; task release f2 given out 2 | release of pickup f1 (d["doc","m9","who",9,9]); release of pickup f2 (d(star)) | yes | stay |
 | step 2 | stock 3: contacts c-F→r-F, c-H→r-H; r-F [pair/1 own-1/peer-1 open], r-H [pair/9 own-9/peer-9 open] | applied | stock 3; follow held | nothing | yes |  |
-| step 3 | resume | resumed | done ["pair/9","m9"]; entry 1 got; content d["text","who"]; content d["doc","m9","who",9,9]; ack owed for d["doc","m9","who",9,9]; earned pair/9; debt to the sister from 1; outcome of d["doc","m9","who",9,9]; held f1 d["doc","m9","who",9,9] done; debt to the phone ended: d["doc","m9","who",9,9]; follow held done; task release f1 given out 3; task release f2 given out 3 | ack for d["doc","m9","who",9,9] → peer-9; release of pickup f1 (d["doc","m9","who",9,9]); release of pickup f2 (d(star)) | yes | ground |
+| step 3 | resume | resumed | done ["pair/9","m9"]; entry 1 got; content d["text","who"]; content d["doc","m9","who",9,9]; ack owed for d["doc","m9","who",9,9]; earned pair/9; debt to the sister from 1; outcome of d["doc","m9","who",9,9]; held f1 d["doc","m9","who",9,9] done; debt to the phone ended: f1 d["doc","m9","who",9,9]; follow held done; task release f1 given out 3; task release f2 given out 3 | ack for d["doc","m9","who",9,9] → peer-9; release of pickup f1 (d["doc","m9","who",9,9]); release of pickup f2 (d(star)) | yes | ground |
 
 Transitions the case must carry (checked: a step of the case names each; the text is what is meant by it):
 
@@ -826,7 +842,10 @@ model's names; the real keys, ids and digests differ from run to run.
   and admission a release belongs to are fixed and not modelled.
 - **What stays kept.** The phone taking over a kept original (its own
   work, or a message the device has no ground for) is not in the model:
-  such an original stays kept and the duty to the phone stays. A kept
+  such an original stays kept and the duty to the phone stays. For an
+  original the device settles itself, the model ends the duty to the
+  phone in that write; with a second party that can take the same
+  original over, when the duty ends and who wins is still to be said. A kept
   document asks for no newer stock by itself. Kept originals have no
   bound of number, size or time, and an encounter that runs out is not
   told from one that is still open.
