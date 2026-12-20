@@ -272,6 +272,18 @@ describe('the verdict, tried with records that are wrong', () => {
     lines[i] = { ...lines[i]!, saw: { ...lines[i]!.saw, wrote: [...lines[i]!.saw.wrote, row] }, rows: [...lines[i]!.rows, row], stops: [...lines[i]!.stops, { act: 'a1', why: 'the channel has ended' }] }
     expect(judge(bent(c, lines), agree(lines)).map((f) => f.what)).toContain(`the durable state shows a stop more than once: ${row}`)
   })
+  test('a channel is the one of its label across stocks: the old channel gone and a new one to the same peer key or to another, the stop is due either way', () => {
+    const c = the('rel-gone')
+    const chn = (n: number, peer: string) => ({ label: `pair/${n}`, ownKey: `own-${n}`, peerKey: peer, open: true, released: true, ready: true, keyHeld: true })
+    const one: Stock = { admission: 'adm-1', generation: 1, rev: 1, contacts: [{ id: 'c-F', aliases: [], rels: ['r-1'] }], rels: [{ id: 'r-1', blocked: false, channels: [chn(1, 'peer-1')] }] }
+    for (const peer of ['peer-2', 'peer-1']) {
+      const two: Stock = { admission: 'adm-1', generation: 1, rev: 2, contacts: [{ id: 'c-F', aliases: [], rels: ['r-2'] }], rels: [{ id: 'r-2', blocked: false, channels: [chn(2, peer)] }] }
+      const paired: Case = { id: `gone-${peer}`, about: 'the old channel gone, a new one', needs: { stopped: 'the send on the old channel is stopped' }, start: [c.start[0]!, { do: { t: 'stock', stock: one }, see: { answer: 'applied', wrote: ['stock 1'], handed: [] } }, c.start[2]!], steps: [{ do: { t: 'stock', stock: two }, see: { answer: 'applied', wrote: ['stock 2', 'send a1 stopped: the channel has ended'], handed: [] }, the: 'stopped' }] }
+      expect(run(paired).faults, peer).toEqual([])
+      const off = record(paired, { ...ALL, stop: false }).lines
+      expect(judge(bent(paired, off), agree(off)).map((f) => f.what), peer).toEqual(['the stock ends the send a1 (the channel has ended) and the durable state does not show the stop'])
+    }
+  })
   test('a stop that is in the state and whose row is not among the rows written fails, also where the case was bent', () => {
     const c = the('key-gone')
     const lines = record(c).lines

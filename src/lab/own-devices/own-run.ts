@@ -13,7 +13,8 @@
 //     row;
 //   - a stock that is taken ends every running send whose contact is gone,
 //     whose channel has ended or whose contact is blocked, worked out here
-//     from the stock and from where the send went, and the change of state
+//     from the stock and from the channel the send went on (named by the stock
+//     in place when it was sent), and the change of state
 //     shows the stop;
 //   - once an acknowledgement for a message was answered "delivered", or a
 //     stock ended its send, no later step hands that message out;
@@ -105,12 +106,19 @@ export function record (c: Case, checks: Checks = ALL): { lines: Line[], end: St
   return { lines, end: st }
 }
 
-/** why a stock ends a send that went to `target` for `contact`, or null: worked out from the stock alone. The
- *  channel counts only where its relationship is one of the contact's. */
-function endedBy (s: Stock, contact: string, target: string): string | null {
+/** the label of the channel a send went on: the channel of the stock in place when it was sent that has the key
+ *  the message was handed to (within a stock a key stands for one channel) */
+function labelAt (s: Stock | null, target: string): string | undefined {
+  for (const r of s?.rels ?? []) for (const ch of r.channels) if (ch.peerKey === target) return ch.label
+  return undefined
+}
+/** why a stock ends a send made for `contact` on the channel `label`, or null: worked out from the stock alone.
+ *  The channel is the one of that label (a label names one channel for good; another channel to the same peer
+ *  key is another channel), and it counts only where its relationship is one of the contact's. */
+function endedBy (s: Stock, contact: string, label: string | undefined): string | null {
   const c = s.contacts.find((x) => x.id === contact || x.aliases.includes(contact))
   if (!c) return 'the contact is gone'
-  for (const r of s.rels) if (c.rels.includes(r.id)) for (const ch of r.channels) if (ch.peerKey === target && ch.open) return r.blocked ? 'blocked' : null
+  for (const r of s.rels) if (c.rels.includes(r.id)) for (const ch of r.channels) if (ch.label === label && ch.open) return r.blocked ? 'blocked' : null
   return 'the channel has ended'
 }
 
@@ -119,7 +127,8 @@ export function judge (c: Case, lines: Line[]): Fault[] {
   const faults: Fault[] = []
   const p = plan(c)
   if (lines.length !== p.length) faults.push({ part: 'step', step: -1, what: `the record has ${lines.length} lines for ${p.length} steps` })
-  const running = new Map<string, { act: string, contact: string, target: string }>()   // a message's digest → its send
+  let stock: Stock | null = null                                                        // the stock in place, by the record: the last one answered "applied"
+  const running = new Map<string, { act: string, contact: string, label: string | undefined }>()   // a message's digest → its send
   const ended = new Map<string, string>()                                               // a message's digest → why it is not handed out any more
   for (const [i, l] of lines.entries()) {
     const at = { part: l.part, step: l.step }
@@ -129,12 +138,13 @@ export function judge (c: Case, lines: Line[]): Fault[] {
     if (d) faults.push({ ...at, what: d })
     if (!eq([...l.saw.wrote].sort(), [...l.rows].sort())) faults.push({ ...at, what: `the step says it wrote [${l.saw.wrote.join('; ')}] and the durable state changed by [${l.rows.join('; ')}]` })
     for (const h of l.saw.handed) if (h.what === 'message' && ended.has(h.doc)) faults.push({ ...at, what: `a message was handed out that was ${ended.get(h.doc)}: ${showHand(h)}` })
-    if (l.did.t === 'send' && l.saw.answer === 'sent') for (const h of l.saw.handed) if (h.what === 'message') running.set(h.doc, { act: l.did.act, contact: l.did.contact, target: h.to })
+    if (l.did.t === 'send' && l.saw.answer === 'sent') for (const h of l.saw.handed) if (h.what === 'message') running.set(h.doc, { act: l.did.act, contact: l.did.contact, label: labelAt(stock, h.to) })
     if (l.did.t === 'fetch' && l.did.doc.kind === 'ack' && l.saw.answer === 'delivered') { ended.set(l.did.doc.ref, 'delivered'); running.delete(l.did.doc.ref) }
     if (l.did.t === 'stock' && l.saw.answer === 'applied') {
+      stock = l.did.stock
       const due: Array<{ act: string, why: string }> = []
       for (const [digest, s] of running) {
-        const why = endedBy(l.did.stock, s.contact, s.target)
+        const why = endedBy(l.did.stock, s.contact, s.label)
         if (!why) continue
         running.delete(digest); ended.set(digest, `stopped (${why})`)
         due.push({ act: s.act, why })

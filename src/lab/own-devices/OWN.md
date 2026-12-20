@@ -120,7 +120,8 @@ whatever a case expects:
   for row;
 - a stock that is taken ends every running send whose contact is gone,
   whose channel has ended or whose contact is blocked. The verdict works
-  that out by itself, from the stock and the key the send went to, and
+  that out by itself, from the stock and the channel the send went on
+  (the one that had the key it was handed to when it was sent), and
   the change of state must show the stop;
 - after an acknowledgement was answered `delivered`, or a stock ended a
   send, no later step hands that message out;
