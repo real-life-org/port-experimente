@@ -197,14 +197,15 @@ export async function runLib (tamper: Tamper = {}): Promise<{ lines: LibLine[] }
     } else if (d.t === 'send') {
       let r: any
       const o = at()                                 // the act of the person: its id stands for the model's act of this step
+      const actId: string = o.actId                  // kept apart from the options handed over: they may be changed on the way
       try { r = await H.sendMessage(d.contact === 'c-F' ? ids.a : d.contact, d.text, o) } catch (e) {
         // the one exception the run expects: a holder that is down
         if ((e as Error).message !== 'the holder was closed') throw e
         line.answer = 'not open'; line.handed = []
-        line.kept.push(asked(d, o.actId))
+        line.kept.push(asked(d, actId))
         line.kept.push({ what: 'nothing was written while the holder was down', ok: !calls.some((c) => c.on === 'laptop store') })
       }
-      if (r) line.kept.push(asked(d, o.actId))
+      if (r) line.kept.push(asked(d, actId))
       if (r && !r.ok) { line.answer = `refused: ${r.code}`; line.handed = [] } else if (r) {
         const model = dig('message', d.act, 'peer-1')
         const sent = ev(r, 'message.sent'), out = r.outbound
@@ -215,7 +216,7 @@ export async function runLib (tamper: Tamper = {}): Promise<{ lines: LibLine[] }
         if (one) sentEnvelope.set(model, { envelope: out[0].envelope, text: d.text, act: d.act, mid: sent[0].mid })
         // the send as written: in the outbox under its digest, and under this act with this message id and digest
         const st = one ? await read() : undefined
-        const underAct = (st?.acts?.[o.actId]?.events ?? []).filter((e: any) => e.type === 'message.sent' && e.digest === sent[0].digest && e.mid === sent[0].mid)
+        const underAct = (st?.acts?.[actId]?.events ?? []).filter((e: any) => e.type === 'message.sent' && e.digest === sent[0].digest && e.mid === sent[0].mid)
         if (st && Object.hasOwn(st.outbox, sent[0].digest) && underAct.length === 1) line.rows.push(`send ${d.act}`)
       }
     } else if (d.t === 'fetch' && d.doc.kind === 'ack') {

@@ -176,6 +176,10 @@ describe('the bench, tried with runs bent at the holder\'s border', () => {
     expect(x.steps[2]!.aspects.filter((a) => a.verdict === 'differs').map((a) => a.model)).toEqual(['send a1'])
     const y = await bent({ args: (on, call, args) => (on === 'laptop' && call === 'sendMessage' && args[1] === 'hi' ? [args[0], args[1], { ...args[2], actId: 'act-777' }] : args) })
     expect(firstThatDiffers(y)).toBe(2)
+    // the same, with the options changed in place and not replaced
+    const z = await bent({ args: (on, call, args) => { if (on === 'laptop' && call === 'sendMessage' && args[1] === 'hi') args[2].actId = 'act-other'; return args } })
+    expect(firstThatDiffers(z)).toBe(2)
+    expect(z.steps[2]!.aspects.filter((a) => a.verdict === 'differs').map((a) => a.model)).toEqual(['send a1', 'the holder was asked to send "hi" to c-F'])
   }, 60_000)
   test('the closed holder is asked for another text to another contact: the same exception, and the step differs', async () => {
     const x = await bent({ args: (on, call, args) => (on === 'laptop' && call === 'sendMessage' && args[1] === 'x' ? ['c-someone', 'oops', args[2]] : args) })
