@@ -243,8 +243,9 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
       const r = owe()
       return out(`duplicate of: ${had.outcome}`, r.row, again ? [] : [...(owedAgain ? [ackTo(owedAgain.to)] : []), ...r.hand])
     }
-    // an acknowledgement that a re-examination comes to owe is not handed out by it: the resume it is part of
-    // hands out everything that is owed, once
+    // an acknowledgement that the decision of a kept original comes to owe is not handed out by it (a stock
+    // hands nothing out): it is owed, and goes out with what is owed at a resume, or with a pickup that
+    // repeats the document
     const settle = (answer: string, wrote: string[], handed: Hand[] = []): Examined => { st.seen.push({ digest: doc.digest, outcome: answer }); const r = owe(); return out(answer, [...wrote, `outcome of ${doc.digest}`, ...r.row], again ? [] : [...handed, ...r.hand]) }
     const keep = (why: Why, more: string[] = []): Examined => {
       if (again) return { ...out(`held: ${why}`, more), stays: why }

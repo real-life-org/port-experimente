@@ -48,7 +48,8 @@ export function differ (saw: Seen, expected: Seen): string | null {
 }
 
 /** What changed in the durable state between two states, as rows, in no order that matters. Anything that was
- *  there and is gone is a row too (`GONE …`): the rule takes nothing away but a release that was answered. */
+ *  there and is gone is a row too (`GONE …`): the rule takes nothing away but a release that was answered and a kept original that was
+ *  settled. */
 export function rows (b: State, a: State): string[] {
   const r: string[] = []
   if (!eq(b.install, a.install)) r.push(a.install && !b.install ? `installation ${a.install.installation} of ${a.install.admission}/${a.install.generation} as ${a.install.role}` : 'GONE installation')
@@ -155,6 +156,7 @@ export function judge (c: Case, lines: Line[]): Fault[] {
   const running = new Map<string, { act: string, contact: string, label: string | undefined }>()   // a message's digest → its send
   const ended = new Map<string, string>()                                               // a message's digest → why it is not handed out any more
   const outcome = new Map<string, string>()                                             // a document's digest → the outcome it got, for good
+  const keptOpen = new Map<string, number>()                                            // a document's digest → how many originals of it are kept
   for (const [i, l] of lines.entries()) {
     const at = { part: l.part, step: l.step }
     // outcomes are taken from every line, also one that is out of its place: what the state showed, it showed
@@ -174,6 +176,10 @@ export function judge (c: Case, lines: Line[]): Fault[] {
       else if (!/^(taken|known)/.test(o)) faults.push({ ...at, what: `an acknowledgement was handed out for a document whose outcome is "${o}": ${showHand(h)}` })
     }
     for (const d of l.kept.gone) if (!outcome.has(d)) faults.push({ ...at, what: `a kept original of ${d} is gone and the document has no outcome` })
+    // and the other way: after a whole step no document is kept that has an outcome
+    for (const d of l.kept.added) keptOpen.set(d, (keptOpen.get(d) ?? 0) + 1)
+    for (const d of l.kept.gone) keptOpen.set(d, (keptOpen.get(d) ?? 0) - 1)
+    for (const [d, n] of keptOpen) if (n > 0 && outcome.has(d)) faults.push({ ...at, what: `the document ${d} has an outcome and an original of it is still kept` })
     for (const h of l.saw.handed) if (h.what === 'message' && ended.has(h.doc)) faults.push({ ...at, what: `a message was handed out that was ${ended.get(h.doc)}: ${showHand(h)}` })
     if (l.did.t === 'send' && l.saw.answer === 'sent') for (const h of l.saw.handed) if (h.what === 'message') running.set(h.doc, { act: l.did.act, contact: l.did.contact, label: labelAt(stock, h.to) })
     if (l.did.t === 'fetch' && l.did.doc.kind === 'ack' && l.saw.answer === 'delivered') { ended.set(l.did.doc.ref, 'delivered'); running.delete(l.did.doc.ref) }

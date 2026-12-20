@@ -87,8 +87,9 @@ owes the sister is written as a debt and stays one.
    it and owes its acknowledgement, and it never becomes a line. A block
    while the channel is not yet released decides nothing. That a
    relationship is absent from a stock proves nothing. A stock hands
-   nothing out: an acknowledgement it comes to owe goes out at the next
-   resume. **What was seen to be the phone's work is the phone's**, for
+   nothing out: an acknowledgement it comes to owe is owed from then on
+   and goes out with what is owed, at a resume or with a pickup that
+   repeats the document. **What was seen to be the phone's work is the phone's**, for
    every pickup of that document and whatever a later stock says of its
    key.
 6. **A finding** is written where an acknowledgement names a send of
@@ -145,8 +146,9 @@ whatever a case expects:
   send, no later step hands that message out;
 - a document gets one outcome; an acknowledgement goes out only for a
   document whose outcome is that it was taken or was known, so not for
-  one that is kept, refused or unopened; and a kept original goes only
-  when its document has an outcome. Keeping and outcomes are read from
+  one that is kept, refused or unopened; a kept original goes only when
+  its document has an outcome, and after a whole step no document that
+  has an outcome is still kept. Keeping and outcomes are read from
   the state, not from what a step answers. This does not say that every
   acknowledgement is due, nor that an outcome is the right one: that is
   what the cases fix;

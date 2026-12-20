@@ -764,6 +764,21 @@ describe('the rule: what a stock decides for what is kept', () => {
     expect(rows(before, after)).toContain(row)
     expect(judge(bent(c, lines), agree(lines)).map((f) => f.what)).toEqual([`the document ${m1.digest} got a second outcome`])
   })
+  test('the verdict: a document that has an outcome while an original of it is still kept fails, from the state, also where the case was bent', () => {
+    const scan = the('scan')
+    const c: Case = { ...scan, steps: scan.steps.slice(0, 2), needs: { taken: scan.needs.taken!, out: scan.needs.out! } }
+    // the stock takes the message and forgets to let the kept original go; the real resume follows on that state
+    const before = through(c.start.map((s) => s.do)).state
+    const taken: State = JSON.parse(JSON.stringify(apply(before, c.steps[0]!.do).state)); taken.held = JSON.parse(JSON.stringify(before.held))
+    const resumed = apply(taken, c.steps[1]!.do)
+    const lines = record(c).lines
+    const n = lines.length
+    lines[n - 2] = { ...lines[n - 2]!, saw: { ...lines[n - 2]!.saw, wrote: rows(before, taken) }, rows: rows(before, taken), kept: keptOf(before, taken) }
+    lines[n - 1] = { ...lines[n - 1]!, saw: { answer: resumed.out.answer, wrote: resumed.out.wrote, handed: resumed.out.handed }, rows: rows(taken, resumed.state), kept: keptOf(taken, resumed.state) }
+    expect(resumed.state.held).toHaveLength(1)
+    expect(resumed.out.handed.some((h) => h.what === 'ack')).toBe(true)
+    expect(judge(bent(c, lines), agree(lines)).map((f) => [f.step, f.what])).toEqual([0, 1].map((i) => [i, `the document ${m1.digest} has an outcome and an original of it is still kept`]))
+  })
   test('the verdict passes what is right: two pickups of one document both kept and settled by one stock', () => {
     const scan = the('scan')
     const two: Case = { ...scan, start: [...scan.start, { do: { t: 'fetch', fetch: 'f2', doc: m1 }, see: scan.start[2]!.see }], steps: scan.steps.slice(0, 2), needs: { taken: scan.needs.taken!, out: scan.needs.out! } }
