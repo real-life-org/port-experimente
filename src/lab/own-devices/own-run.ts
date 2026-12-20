@@ -246,6 +246,10 @@ export function judge (c: Case, lines: Line[]): Fault[] {
       const made = l.saw.called ?? []
       const asked: Offer = { ...l.did.hand, n: l.did.n }
       const none = l.saw.answer === 'no such offer' || l.saw.answer.startsWith('not carried: ') || l.saw.answer.startsWith('halted') || l.saw.answer === 'not open'
+      // what the step says the carrier took is what was called and answered "took", and nothing where no call was made
+      const tookRows = l.rows.filter((row) => / carried( attempt \d+)?$/.test(row))
+      const mayTake = !none && l.did.answer === 'took' && l.did.hand.what !== 'release'
+      if (mayTake ? tookRows.length !== 1 : tookRows.length !== 0) faults.push({ ...at, what: `the change of state says the carrier took [${tookRows.join('; ')}], and the step ${none ? 'made no call' : `was answered "${l.did.answer}" for ${l.did.hand.what === 'release' ? 'a release' : 'this'}`}` })
       if (none ? made.length !== 0 : !eq(made, [asked])) faults.push({ ...at, what: none ? `the device says it made no call and one was made: ${made.map(showOffer).join('; ')}` : `the step asks for one call with ${showOffer(asked)} and the calls made were [${made.map(showOffer).join('; ')}]` })
     } else if ((l.saw.called ?? []).length) faults.push({ ...at, what: 'a step that is no hand-over called the carrier' })
     for (const h of l.saw.handed) { const n = (given.get(key(h)) ?? 0) + 1; given.set(key(h), n); offered.push({ key: key(h), n }) }

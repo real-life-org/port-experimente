@@ -426,12 +426,12 @@ export const CASES: Case[] = [
   {
     id: 'carry-ack',
     about: 'an acknowledgement the device owes, after the relationship is gone from the stock',
-    needs: { owed: 'what is owed still goes to the peer it is owed to: the carrier is called, and that it took it is written', void: 'once the carrier took it, another giving out of the same acknowledgement is not carried', quiet: 'and it is not given out again at a resume', again: 'a pickup that repeats the document makes it owed again and gives it out again', lost: 'a call for that whose answer is lost leaves it owed', resumed: 'so that the next resume gives it out again' },
+    needs: { owed: 'what is owed still goes to the peer it is owed to: the carrier is called, and that it took it is written', void: 'once the carrier took it, the other givings out of the same acknowledgement are void', quiet: 'and it is not given out again at a resume', again: 'a pickup that repeats the document makes it owed again and gives it out again', lost: 'a call for that whose answer is lost leaves it owed', resumed: 'so that the next resume gives it out again' },
     start: [MADE, STOCK1, taken('f1', m1m, 1), { do: { t: 'resume' }, see: say('resumed', [`ack for ${m1.digest} given out 2`, 'task release f1 given out 2'], [ackFor(m1.digest), rel('f1', m1)]) }],
     steps: [
       applied(stockOf(2, [], [])),
       { do: { t: 'carry', hand: ackFor(m1.digest), n: 1, answer: 'took' }, see: { ...say('took', [`ack for ${m1.digest} carried`]), called: [{ ...ackFor(m1.digest), n: 1 }] }, the: 'owed' },
-      { do: { t: 'carry', hand: ackFor(m1.digest), n: 2, answer: 'took' }, see: say('not carried: the carrier has taken the acknowledgement'), the: 'void' },
+      { do: { t: 'carry', hand: ackFor(m1.digest), n: 2, answer: 'took' }, see: say('no such offer'), the: 'void' },
       { do: { t: 'resume' }, see: say('resumed', ['task release f1 given out 3'], [rel('f1', m1)]), the: 'quiet' },
       { do: { t: 'fetch', fetch: 'f2', doc: m1 }, see: say('duplicate of: taken', [`ack for ${m1.digest} owed again`, `ack for ${m1.digest} given out 3`, task('f2')], [ackFor(m1.digest), rel('f2', m1)]), the: 'again' },
       { do: { t: 'carry', hand: ackFor(m1.digest), n: 3, answer: 'lost' }, see: { ...say('not known whether the carrier took it'), called: [{ ...ackFor(m1.digest), n: 3 }] }, the: 'lost' },

@@ -541,17 +541,24 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
     if (step.answer === 'lost') return done(out('not known whether the carrier took it', [], [], [h]))
     const wrote: string[] = []
     if (h.what === 'message' || h.what === 'work') { const x = st.sends.find((y) => y.kind === h.what && y.digest === h.doc); if (x) { x.took = [...(x.took ?? []), h.n]; wrote.push(`send ${x.act} carried attempt ${h.n}`) } }
-    if (h.what === 'ack') { const o = st.owed.find((y) => y.digest === h.doc && y.to === h.to); if (o) { o.sent = true; wrote.push(`ack for ${o.digest} carried`) } }
+    if (h.what === 'ack') {
+      const o = st.owed.find((y) => y.digest === h.doc && y.to === h.to)
+      if (o) { o.sent = true; wrote.push(`ack for ${o.digest} carried`) }
+      // the other givings out of this acknowledgement are void from here on: if it comes to be owed again, that
+      // is a new giving out, and an older order does not stand for it
+      st.offers = st.offers.filter((x) => !(x.what === 'ack' && x.doc === h.doc && x.to === h.to))
+    }
     return done(out('took', wrote, [], [h]))
   }
 
   if (step.t === 'report') {
     // What the carrier says of one attempt it took: noted with the send, and nothing more. It is no finding, ends
-    // no retry and has no place; only the friend's acknowledgement does that. A report of an attempt older than
-    // the one last reported on changes nothing.
+    // no retry and has no place; only the friend's acknowledgement does that. The send keeps one report, the
+    // last one of the highest attempt reported on; a report of an older attempt is not kept.
     const x = st.sends.find((y) => y.kind === step.hand.what && y.digest === step.hand.doc && y.target === step.hand.to)
     if (!x || !(x.took ?? []).includes(step.n)) return done(out('no such attempt'))
-    if (x.report && (x.report.n > step.n || (x.report.n === step.n && x.report.status === step.status))) return done(out('noted'))
+    if (x.report && x.report.n > step.n) return done(out('ignored: a report of an older attempt'))
+    if (x.report && x.report.n === step.n && x.report.status === step.status) return done(out('noted'))
     x.report = { n: step.n, status: step.status }
     return done(out('noted', [`send ${x.act} attempt ${step.n} reported: ${step.status}`]))
   }

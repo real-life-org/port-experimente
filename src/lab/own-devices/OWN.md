@@ -160,14 +160,18 @@ owes the sister is written as a debt and stays one.
    is owed goes to its peer also under a block and after the channel is
    gone. Each giving out is counted before any call, so that the device
    never says "never sent" of what may have reached the carrier.
-   That the carrier took something is written, for a send by attempt.
-   An acknowledgement the carrier took is not given out again; a pickup
-   that repeats its document makes it owed again (that the document came
-   again says the acknowledgement may not have arrived). A release that
-   was answered stays answered: the same pickup brought in again owes
-   none. What the carrier reports of an attempt it took (a delivery too)
-   is noted with the send for that attempt and is no finding: it ends
-   no retry and has no place.
+   That the carrier took a send is written, by attempt, and that it
+   took an acknowledgement; for a release nothing is written at the
+   call, and only the mediator's answer ends the task.
+   An acknowledgement the carrier took is not given out again, and its
+   other givings out are void; a pickup that repeats its document makes
+   it owed again as a new giving out (that the document came again says
+   the acknowledgement may not have arrived). A release that was
+   answered stays answered: the same pickup brought in again owes none.
+   What the carrier reports of an attempt it took (a delivery too) is
+   no finding: it ends no retry and has no place. The send keeps one
+   report, the last one of the highest attempt reported on; a report of
+   an older attempt is not kept.
 10. **What a finding was checked against** stands with it: the key it
     came in on and the key it came from, for a finding the send's own
     way back and target it was held to, the revision of the stock in
@@ -893,7 +897,7 @@ Verdict of the record: every step as expected, the start's too, and every transi
 | start 3 | resume | resumed | ack for d["doc","m1","hello",1,1] given out 2; task release f1 given out 2 | ack for d["doc","m1","hello",1,1] → peer-1; release of pickup f1 (d["doc","m1","hello",1,1]) |  | yes |  |
 | step 0 | stock 2: contacts none;  | applied | stock 2 | nothing |  | yes |  |
 | step 1 | the device is to take ack for d["doc","m1","hello",1,1] → peer-1, giving out 1 to the carrier; if it makes the call, the carrier answers: took | took | ack for d["doc","m1","hello",1,1] carried | nothing | ack for d["doc","m1","hello",1,1] → peer-1, giving out 1 | yes | owed |
-| step 2 | the device is to take ack for d["doc","m1","hello",1,1] → peer-1, giving out 2 to the carrier; if it makes the call, the carrier answers: took | not carried: the carrier has taken the acknowledgement | nothing | nothing | no call | yes | void |
+| step 2 | the device is to take ack for d["doc","m1","hello",1,1] → peer-1, giving out 2 to the carrier; if it makes the call, the carrier answers: took | no such offer | nothing | nothing | no call | yes | void |
 | step 3 | resume | resumed | task release f1 given out 3 | release of pickup f1 (d["doc","m1","hello",1,1]) |  | yes | quiet |
 | step 4 | fetch f2: message d["doc","m1","hello",1,1] for own-1 from peer-1 (m1: "hello") | duplicate of: taken | ack for d["doc","m1","hello",1,1] owed again; ack for d["doc","m1","hello",1,1] given out 3; task release f2 given out 1 | ack for d["doc","m1","hello",1,1] → peer-1; release of pickup f2 (d["doc","m1","hello",1,1]) |  | yes | again |
 | step 5 | the device is to take ack for d["doc","m1","hello",1,1] → peer-1, giving out 3 to the carrier; if it makes the call, the carrier answers: lost | not known whether the carrier took it | nothing | nothing | ack for d["doc","m1","hello",1,1] → peer-1, giving out 3 | yes | lost |
@@ -902,7 +906,7 @@ Verdict of the record: every step as expected, the start's too, and every transi
 Transitions the case must carry (checked: a step of the case names each; the text is what is meant by it):
 
 - `owed`: what is owed still goes to the peer it is owed to: the carrier is called, and that it took it is written
-- `void`: once the carrier took it, another giving out of the same acknowledgement is not carried
+- `void`: once the carrier took it, the other givings out of the same acknowledgement are void
 - `quiet`: and it is not given out again at a resume
 - `again`: a pickup that repeats the document makes it owed again and gives it out again
 - `lost`: a call for that whose answer is lost leaves it owed
@@ -920,7 +924,7 @@ For each check: the case that then fails, the first step that differs, and what 
 | blocked | blocked | step 0 | answer | sent | refused: blocked | step 1 answer: taken | none |
 | ready | earned | step 0 | answer | sent | refused: not-ready |  | two-rels |
 | again | again | step 0 | answer | sent | refused: it is still running |  | none |
-| last | carry | step 7 | answer | took | not carried: the send is stopped: blocked | step 7 called: message d["message","a1","peer-1"] → peer-1 | carry-ack |
+| last | carry | step 7 | answer | took | not carried: the send is stopped: blocked | step 7 called: message d["message","a1","peer-1"] → peer-1 | none |
 | monotone | stock | step 0 | answer | applied | older |  | none |
 | whole | stock | step 3 | answer | applied | incomplete: contact c-F names a relationship that is not in the stock |  | none |
 | stop | stop | step 0 | wrote | stock 2 | stock 2; send a1 stopped: the channel has ended | step 1 handed: message d["message","a1","peer-1"] → peer-1 | stop-block, stop-gone, earned, union, rel-gone, key-gone, again, stop-restart, carry |

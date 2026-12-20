@@ -1061,7 +1061,14 @@ describe('the rule: giving out and the call at the carrier are two things', () =
     const underBlock: Stock = JSON.parse(JSON.stringify((ca.start[1]!.do as Extract<Step, { t: 'stock' }>).stock)); underBlock.rev = 2; underBlock.rels[0]!.blocked = true
     expect(apply(apply(owed, { t: 'stock', stock: underBlock }).state, order(1, 'took', ack)).out).toMatchObject({ answer: 'took', called: [{ ...ack, n: 1 }] })
     const two = through([{ t: 'resume' }, order(1, 'took', ack), order(2, 'took', ack), { t: 'resume' }], owed)
-    expect(two.answers.slice(1)).toEqual(['took', 'not carried: the carrier has taken the acknowledgement', 'resumed'])
+    expect(two.answers.slice(1)).toEqual(['took', 'no such offer', 'resumed'])
+    // the later giving out taken first: the earlier one is void just the same
+    expect(through([{ t: 'resume' }, order(2, 'took', ack), order(1, 'took', ack)], owed).answers.slice(1)).toEqual(['took', 'no such offer'])
+    // the duplicate right after the carrier took giving out 1: it is owed again as giving out 3; the old order for 2 does not stand for it
+    const doc = (ca.start[2]!.do as Extract<Step, { t: 'fetch' }>).doc
+    const reopened = through([{ t: 'resume' }, order(1, 'took', ack), { t: 'fetch', fetch: 'f2', doc }, order(2, 'took', ack), order(3, 'took', ack), order(3, 'took', ack)], owed)
+    expect(reopened.answers.slice(2)).toEqual(['duplicate of: taken', 'no such offer', 'took', 'no such offer'])
+    expect(reopened.state.owed).toEqual([{ digest: ack.doc, to: 'peer-1', given: 3, sent: true }])
     expect(apply(two.state, { t: 'resume' }).out.handed.filter((h) => h.what === 'ack')).toEqual([])
     for (const answer of ['refused', 'lost'] as const) {
       const r = through([order(1, answer, ack), { t: 'restart' }, { t: 'open', as: INSTALL }, { t: 'resume' }], owed)
@@ -1091,6 +1098,7 @@ describe('the rule: giving out and the call at the carrier are two things', () =
     expect(apply(given, report(1, 'delivered')).out.answer).toBe('no such attempt')
     const r = through([order(1), { t: 'resume' }, order(2, 'refused'), report(2, 'delivered'), report(1, 'failed'), { t: 'resume' }, order(3), report(3, 'delivered'), report(1, 'delivered'), { t: 'resume' }], given)
     expect(r.answers.slice(3, 5)).toEqual(['no such attempt', 'noted'])
+    expect(r.answers.at(-2)).toBe('ignored: a report of an older attempt')
     expect(r.state.sends[0]).toMatchObject({ retry: 'running', attempts: 4, took: [1, 3], report: { n: 3, status: 'delivered' } })
     expect(r.state.entries.map((e) => e.kind)).toEqual(['sent'])
     expect(sent(r.state)[0]).toMatchObject({ delivered: false, reported: 'delivered' })
@@ -1114,6 +1122,9 @@ describe('the rule: giving out and the call at the carrier are two things', () =
     expect(what(withCall(3, [{ ...a1, n: 9 }]))[0]).toContain(stale)                                   // never given out
     expect(what(withCall(7, [{ ...a1, n: 3 }]))).toContain(`the device says it made no call and one was made: message ${a1.doc} → peer-1, giving out 3`)
     expect(what(withCall(0, undefined))).toEqual([`the step asks for one call with message ${a1.doc} → peer-1, giving out 1 and the calls made were []`])
+    // the device says "no such offer" and the state says the carrier took the attempt
+    const noCall = lines.map((l, k) => (k === at(0) ? { ...l, saw: { ...l.saw, answer: 'no such offer', called: undefined } } : l))
+    expect(what(noCall)).toEqual(['the change of state says the carrier took [send a1 carried attempt 1], and the step made no call'])
     const resume = lines.map((l, k) => (k === at(2) ? { ...l, saw: { ...l.saw, called: [{ ...a1, n: 2 }] } } : l))
     expect(what(resume)).toContain('a step that is no hand-over called the carrier')
     const ca = the('carry-ack')
