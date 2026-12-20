@@ -11,7 +11,7 @@
 //   answer   what the caller is told
 //   wrote    the rows of the ONE write of the step (none: nothing durable changed; the run checks that against
 //            the state itself)
-//   handed   what was handed to the carrier, in order: a message, an acknowledgement, a release
+//   handed   what was handed to the carrier, in order: a message, the phone's work, an acknowledgement, a release
 // A step that writes, writes all its rows or none; the model has no state
 // between them. A hand-over is what the device gives out; whether the
 // carrier took it is not in the model.
@@ -50,7 +50,7 @@ export type Step =
 
 /** A send of this device. `retry`: whether it is still handed out, and why not. A finding is another matter
  *  (an entry): a send that was stopped keeps its stop when its acknowledgement comes after all. */
-export interface Send { act: string, contact: string, digest: string, mid: string, label: string, back: string, target: string, attempts: number, retry: 'running' | 'ended: delivered' | `stopped: ${string}` }
+export interface Send { kind: 'message' | 'work', act: string, contact: string, digest: string, mid: string, label: string, back: string, target: string, attempts: number, retry: 'running' | 'ended: delivered' | `stopped: ${string}` }
 export type Entry =
   | { kind: 'sent', place: number, act: string, digest: string, mid: string, label: string, text: string }
   | { kind: 'got', place: number, digest: string, mid: string, label: string, text: string, original: string }
@@ -107,11 +107,17 @@ export interface Checks {
 }
 export const ALL: Checks = { role: true, opening: true, released: true, blocked: true, monotone: true, whole: true, stop: true, end: true, peer: true, body: true, task: true }
 
-export interface Out { answer: string, wrote: string[], handed: string[] }
-const out = (answer: string, wrote: string[] = [], handed: string[] = []): Out => ({ answer, wrote, handed })
+/** One thing handed to the carrier. `doc`: the digest of the document (for a release: of the document the pickup
+ *  brought); `to`: the key it goes to (for a release: the pickup it releases). */
+export interface Hand { what: 'message' | 'work' | 'ack' | 'release', doc: string, to: string }
+export const showHand = (h: Hand): string => (h.what === 'release' ? `release of pickup ${h.to} (${h.doc})` : h.what === 'ack' ? `ack for ${h.doc} → ${h.to}` : `${h.what} ${h.doc} → ${h.to}`)
+export interface Out { answer: string, wrote: string[], handed: Hand[] }
+const out = (answer: string, wrote: string[] = [], handed: Hand[] = []): Out => ({ answer, wrote, handed })
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x))
-/** a stand-in for a digest: the model needs equal for equal, nothing more */
-export const dig = (...parts: Array<string | number>): string => 'd(' + parts.join('|') + ')'
+/** a stand-in for a digest: the model needs equal for equal and different for different, nothing more */
+export const dig = (...parts: Array<string | number>): string => 'd' + JSON.stringify(parts)
+/** a channel and a message id as one key: two different pairs never give the same */
+export const pair = (label: string, mid: string): string => JSON.stringify([label, mid])
 
 // ── reading the stock ───────────────────────────────────────────────────
 
@@ -199,8 +205,8 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
   if (step.t === 'act') {
     // an act of another kind does the phone's work: here it stands for any of them, with one visible effect
     if (st.sends.some((x) => x.act === `phone-work ${step.name}`)) return done(out('same act'))
-    st.sends.push({ act: `phone-work ${step.name}`, contact: '-', digest: dig('work', step.name), mid: '-', label: '-', back: '-', target: 'the-peer', attempts: 1, retry: 'running' })
-    return done(out('done', [`send phone-work ${step.name}`], [`${step.name} ${dig('work', step.name)} → the-peer`]))
+    st.sends.push({ kind: 'work', act: `phone-work ${step.name}`, contact: '', digest: dig('work', step.name), mid: '', label: '', back: '', target: 'the-peer', attempts: 1, retry: 'running' })
+    return done(out('done', [`send phone-work ${step.name}`], [{ what: 'work', doc: dig('work', step.name), to: 'the-peer' }]))
   }
 
   if (step.t === 'stock') {
@@ -211,12 +217,15 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
       if (s.rev < st.stock.rev) return done(out('older'))
       if (s.rev === st.stock.rev) return done(out(same(s, st.stock) ? 'same' : 'conflict'))
     }
+    // a bound of the model's input, not a check of the rule: the phone does not take back that an encounter is
+    // finished (what a device would do with a send that runs on such a channel is not decided)
+    for (const r of st.stock?.rels ?? []) for (const c of r.channels) if (c.released && channelOfLabel(s, c.label)?.ch.released === false) return done(out('refused: a release is taken back'))
     st.stock = clone(s)
     const wrote = [`stock ${s.rev}`]
     // With the stock in place, every send it ends is ended in the same write, with its reason: a later stock
     // cannot bring the reason back or take it away. (In the library this is bounded work after the activation.)
     for (const x of st.sends) {
-      if (x.retry !== 'running' || x.label === '-') continue
+      if (x.retry !== 'running' || x.kind !== 'message') continue
       const at = channelOfLabel(s, x.label)
       const why = !contactOf(s, x.contact) ? 'the contact is gone' : !at || !at.ch.open ? 'the channel has ended' : at.rel.blocked ? 'blocked' : null
       if (why && checks.stop) { x.retry = `stopped: ${why}`; wrote.push(`send ${x.act} stopped: ${why}`) }
@@ -230,10 +239,10 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
     const c = choose(st, step.contact, checks)
     if (!c.ok) return done(out(`refused: ${c.why}`))
     const mid = dig('mid', step.act), digest = dig('message', step.act, c.ch.peerKey)
-    st.sends.push({ act: step.act, contact: step.contact, digest, mid, label: c.ch.label, back: c.ch.ownKey, target: c.ch.peerKey, attempts: 1, retry: 'running' })
+    st.sends.push({ kind: 'message', act: step.act, contact: step.contact, digest, mid, label: c.ch.label, back: c.ch.ownKey, target: c.ch.peerKey, attempts: 1, retry: 'running' })
     const p = place(), text = dig('text', step.text)
     st.entries.push({ kind: 'sent', place: p, act: step.act, digest, mid, label: c.ch.label, text })
-    return done(out('sent', [`send ${step.act}`, `entry ${p} sent`, ...content(text), `debt to the sister from ${st.toldTo + 1}`], [`message ${digest} → ${c.ch.peerKey}`]))
+    return done(out('sent', [`send ${step.act}`, `entry ${p} sent`, ...content(text), `debt to the sister from ${st.toldTo + 1}`], [{ what: 'message', doc: digest, to: c.ch.peerKey }]))
   }
 
   if (step.t === 'read') {
@@ -255,29 +264,35 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
   }
 
   if (step.t === 'resume') {
-    const wrote: string[] = [], handed: string[] = []
+    const wrote: string[] = [], handed: Hand[] = []
     // only the device's own: its running sends, the acknowledgements it owes, the releases it owes
-    for (const s of st.sends) if (s.retry === 'running') { s.attempts++; wrote.push(`send ${s.act} attempt ${s.attempts}`); handed.push(`${s.label === '-' ? s.act.replace('phone-work ', '') : 'message'} ${s.digest} → ${s.target}`) }
-    for (const o of st.owed) handed.push(`ack for ${o.digest} → ${o.to}`)
-    for (const t of st.tasks) { t.handed++; wrote.push(`task release ${t.fetch} given out ${t.handed}`); handed.push(`release ${t.fetch} ${t.digest}`) }
+    for (const s of st.sends) if (s.retry === 'running') { s.attempts++; wrote.push(`send ${s.act} attempt ${s.attempts}`); handed.push({ what: s.kind, doc: s.digest, to: s.target }) }
+    for (const o of st.owed) handed.push({ what: 'ack', doc: o.digest, to: o.to })
+    for (const t of st.tasks) { t.handed++; wrote.push(`task release ${t.fetch} given out ${t.handed}`); handed.push({ what: 'release', doc: t.digest, to: t.fetch }) }
     return done(out('resumed', wrote, handed))
   }
 
   // step.t === 'fetch': one pickup, one outcome, with what it rests on written in the same step; then, and only
   // then, the release of this pickup is given out for the first time
   const { fetch, doc } = step
-  const owe = (): { row: string, hand: string } => { st.tasks.push({ fetch, digest: doc.digest, handed: 1 }); return { row: `task release ${fetch} given out 1`, hand: `release ${fetch} ${doc.digest}` } }
+  // one release for one pickup of one document: the same pickup brought in again is the same task, given out again
+  const owe = (): { row: string, hand: Hand } => {
+    let t = st.tasks.find((x) => x.fetch === fetch && x.digest === doc.digest)
+    if (t) t.handed++; else { t = { fetch, digest: doc.digest, handed: 1 }; st.tasks.push(t) }
+    return { row: `task release ${fetch} given out ${t.handed}`, hand: { what: 'release', doc: doc.digest, to: fetch } }
+  }
+  const ackTo = (to: string): Hand => ({ what: 'ack', doc: doc.digest, to })
   if (st.seen[doc.digest] !== undefined) {
     // a document that had its outcome: its own way of repeating, and this pickup is released too
     const again = st.owed.find((o) => o.digest === doc.digest)
     const r = owe()
-    return done(out(`duplicate of: ${st.seen[doc.digest]}`, [r.row], [...(again ? [`ack for ${doc.digest} → ${again.to}`] : []), r.hand]))
+    return done(out(`duplicate of: ${st.seen[doc.digest]}`, [r.row], [...(again ? [ackTo(again.to)] : []), r.hand]))
   }
-  const settle = (answer: string, wrote: string[], handed: string[] = []): { state: State, out: Out } => { st.seen[doc.digest] = answer; const r = owe(); return done(out(answer, [...wrote, `outcome of ${doc.digest}`, r.row], [...handed, r.hand])) }
+  const settle = (answer: string, wrote: string[], handed: Hand[] = []): { state: State, out: Out } => { st.seen[doc.digest] = answer; const r = owe(); return done(out(answer, [...wrote, `outcome of ${doc.digest}`, r.row], [...handed, r.hand])) }
   const keep = (why: 'no ground' | 'not released' | 'the phone\'s'): { state: State, out: Out } => {
     // kept for another to decide: the original, where it came in and the release, in one write; no
     // acknowledgement, and no outcome for the document, so that it can be looked at again
-    st.held.push({ fetch, doc, why })
+    st.held.push({ fetch, doc: clone(doc), why })
     const r = owe()
     return done(out(`held: ${why}`, [`held ${fetch} ${doc.digest}`, `debt to the phone: ${doc.digest}`, r.row], [r.hand]))
   }
@@ -311,20 +326,20 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
   // a message: the channel it came in on, whether that may carry messages yet, then the message, then the block
   if (!at.ch.open) return settle('refused: the channel has ended', [])
   if (!at.ch.released && checks.released) return keep('not released')
-  const key = `${at.ch.label}|${doc.mid}`
+  const key = pair(at.ch.label, doc.mid)
   const known = st.done[key]
   const ack = (): string[] => { st.owed.push({ digest: doc.digest, to: doc.fromKey }); return [`ack owed for ${doc.digest}`] }
   if (known !== undefined) {
     if (known !== dig('body', doc.body) && checks.body) return settle('refused: the same message id with another body', [])
-    return settle('known: acknowledged anew, no second line', ack(), [`ack for ${doc.digest} → ${doc.fromKey}`])
+    return settle('known: acknowledged anew, no second line', ack(), [ackTo(doc.fromKey)])
   }
   st.done[key] = dig('body', doc.body)
-  if (at.rel.blocked && checks.blocked) return settle('taken, not shown: blocked', [`done ${key}`, ...ack()], [`ack for ${doc.digest} → ${doc.fromKey}`])
+  if (at.rel.blocked && checks.blocked) return settle('taken, not shown: blocked', [`done ${key}`, ...ack()], [ackTo(doc.fromKey)])
   const first = !st.earned.includes(at.ch.label)
   if (first) st.earned.push(at.ch.label)
   const p = place(), text = dig('text', doc.body)
   st.entries.push({ kind: 'got', place: p, digest: doc.digest, mid: doc.mid, label: at.ch.label, text, original: doc.digest })
-  return settle('taken', [`done ${key}`, `entry ${p} got`, ...content(text), ...content(doc.digest), ...ack(), ...(first ? [`earned ${at.ch.label}`] : []), `debt to the sister from ${st.toldTo + 1}`], [`ack for ${doc.digest} → ${doc.fromKey}`])
+  return settle('taken', [`done ${key}`, `entry ${p} got`, ...content(text), ...content(doc.digest), ...ack(), ...(first ? [`earned ${at.ch.label}`] : []), `debt to the sister from ${st.toldTo + 1}`], [ackTo(doc.fromKey)])
 }
 
 // ── the views ───────────────────────────────────────────────────────────
@@ -342,7 +357,7 @@ export function conversation (st: State, contact: string): Line[] {
   const found = new Set(st.entries.flatMap((e) => (e.kind === 'finding' ? [e.ref] : [])))
   const lines: Line[] = []
   for (const e of st.entries) {
-    if (e.kind === 'got' && labels.has(e.label)) lines.push({ way: 'in', id: `${e.label}|${e.mid}`, text: e.text, read: read.has(e.digest) })
+    if (e.kind === 'got' && labels.has(e.label)) lines.push({ way: 'in', id: pair(e.label, e.mid), text: e.text, read: read.has(e.digest) })
     if (e.kind === 'sent' && labels.has(e.label)) lines.push({ way: 'out', id: e.act, text: e.text, delivered: found.has(e.digest), retry: st.sends.find((s) => s.act === e.act)?.retry })
   }
   return lines
@@ -352,5 +367,5 @@ export function conversation (st: State, contact: string): Line[] {
  *  its contact or channel: a send to a contact that is gone is still here, with its stop and its finding. */
 export function sent (st: State): Array<{ act: string, contact: string, label: string, target: string, delivered: boolean, retry: string }> {
   const found = new Set(st.entries.flatMap((e) => (e.kind === 'finding' ? [e.ref] : [])))
-  return st.sends.filter((s) => s.label !== '-').map((s) => ({ act: s.act, contact: s.contact, label: s.label, target: s.target, delivered: found.has(s.digest), retry: s.retry }))
+  return st.sends.filter((s) => s.kind === 'message').map((s) => ({ act: s.act, contact: s.contact, label: s.label, target: s.target, delivered: found.has(s.digest), retry: s.retry }))
 }

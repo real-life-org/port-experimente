@@ -74,7 +74,9 @@ owes the sister is written as a debt and stays one.
 8. **A release** is a task: owed and first given out with the write of
    the pickup, given out again at every resume, ended by "released" or
    "not found" for this pickup and this document, kept by an answer that
-   was lost. An answer for another document ends nothing.
+   was lost. An answer for another document ends nothing. The same
+   pickup of the same document brought in again is the same task; another
+   pickup of that document is another.
 9. **The views.** The conversation with a contact is a function of the
    entries, the sends and the stock in place. Every send of the device
    can be read by what it was bound to when it was made, also when its
@@ -84,14 +86,28 @@ owes the sister is written as a debt and stays one.
 
 A case has a start and steps. For every step, the start's too, the case
 names the answer, the rows of the one write and what is handed to the
-carrier, whole and in order. The verdict is made from the record alone
-and holds the record to three more things, whatever a case expects:
+carrier, whole and in order. The record keeps, beside what the rule gave
+out, what changed in the durable state at each step, read from the state
+before and after. The verdict is made from the record and the case, asks
+the rule nothing, and holds the record to more than the expectations,
+whatever a case expects:
 
-- a step wrote rows exactly when the durable state changed;
-- after an acknowledgement was answered `delivered`, or a write said a
-  send was stopped, no later step hands that message out;
-- every transition a case says it is about is carried by one of its
-  steps.
+- the record follows the case: each line is the step at its place, with
+  its whole input;
+- what a step says it wrote is what changed in the durable state, row
+  for row;
+- a stock that is taken ends every running send whose contact is gone,
+  whose channel has ended or whose contact is blocked. The verdict works
+  that out by itself, from the stock and the key the send went to, and
+  the change of state must show the stop;
+- after an acknowledgement was answered `delivered`, or a stock ended a
+  send, no later step hands that message out;
+- every transition a case says it is about is carried by exactly one of
+  its steps.
+
+Which cases there are, which transitions each carries and the sequence
+of the whole run are fixed in the test, apart from the cases: a page
+written anew cannot make one of them go.
 
 The words of a case (`about`, the text of a transition) are what the
 author meant; what is checked is the observation at the step. Each check
@@ -106,24 +122,24 @@ step, in a named field, with a named value.
 
 Meant (the author's words, not checked): a following device from an empty store: made, a stock, a send, its acknowledgement, a message, the mark as read, a restart.
 
-Verdict of the record: every step as expected, the start's too, and every transition carried.
+Verdict of the record: every step as expected, the start's too, and every transition named by one step.
 
-| Step | Done | Answer | Wrote in its one write | Handed to the carrier, in order | Durable state changed | Carries |
+| Step | Done | Answer | Wrote in its one write | Handed to the carrier, in order | The write is the change of state | Carries |
 |---|---|---|---|---|---|---|
 | step 0 | open as inst-L of adm-1/1 (following) | made | installation inst-L of adm-1/1 as following | nothing | yes | made |
-| step 1 | stock 1: 1 contact(s), r-F [pair/1 open] | applied | stock 1 | nothing | yes |  |
-| step 2 | send a1 to c-F: "hi" | sent | send a1; entry 1 sent; content d(text\|hi); debt to the sister from 1 | message d(message\|a1\|peer-1) → peer-1 | yes | send |
-| step 3 | fetch f1: ack d(ack\|a1\|1) for own-1 from peer-1 naming d(message\|a1\|peer-1) | delivered | entry 2 finding; content d(ack\|a1\|1); send a1 ended: delivered; debt to the sister from 1; outcome of d(ack\|a1\|1); task release f1 given out 1 | release f1 d(ack\|a1\|1) | yes | finding |
-| step 4 | fetch f2: message d(doc\|m1\|hello\|1\|1) for own-1 from peer-1 (m1: "hello") | taken | done pair/1\|m1; entry 3 got; content d(text\|hello); content d(doc\|m1\|hello\|1\|1); ack owed for d(doc\|m1\|hello\|1\|1); earned pair/1; debt to the sister from 1; outcome of d(doc\|m1\|hello\|1\|1); task release f2 given out 1 | ack for d(doc\|m1\|hello\|1\|1) → peer-1; release f2 d(doc\|m1\|hello\|1\|1) | yes | taken |
-| step 5 | the release of f1 d(ack\|a1\|1) is answered: released | released | task release f1 done | nothing | yes |  |
-| step 6 | the release of f2 d(doc\|m1\|hello\|1\|1) is answered: lost | still owed | nothing | nothing | no | lost |
-| step 7 | the release of f2 d(ack\|a1\|1) is answered: not_found | no such release | nothing | nothing | no | other |
-| step 8 | read a2: d(doc\|m1\|hello\|1\|1) | marked | entry 4 read; debt to the sister from 1 | nothing | yes |  |
-| step 9 | restart | down | nothing | nothing | no |  |
-| step 10 | send a3 to c-F: "x" | not open | nothing | nothing | no |  |
-| step 11 | open as inst-L of adm-1/1 (following) | opened | nothing | nothing | no |  |
-| step 12 | resume | resumed | task release f2 given out 2 | ack for d(doc\|m1\|hello\|1\|1) → peer-1; release f2 d(doc\|m1\|hello\|1\|1) | yes | again |
-| step 13 | the release of f2 d(doc\|m1\|hello\|1\|1) is answered: not_found | released | task release f2 done | nothing | yes | notFound |
+| step 1 | stock 1: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 open] | applied | stock 1 | nothing | yes |  |
+| step 2 | send a1 to c-F: "hi" | sent | send a1; entry 1 sent; content d["text","hi"]; debt to the sister from 1 | message d["message","a1","peer-1"] → peer-1 | yes | send |
+| step 3 | fetch f1: ack d["ack","a1",1] for own-1 from peer-1 naming d["message","a1","peer-1"] | delivered | entry 2 finding; content d["ack","a1",1]; send a1 ended: delivered; debt to the sister from 1; outcome of d["ack","a1",1]; task release f1 given out 1 | release of pickup f1 (d["ack","a1",1]) | yes | finding |
+| step 4 | fetch f2: message d["doc","m1","hello",1,1] for own-1 from peer-1 (m1: "hello") | taken | done ["pair/1","m1"]; entry 3 got; content d["text","hello"]; content d["doc","m1","hello",1,1]; ack owed for d["doc","m1","hello",1,1]; earned pair/1; debt to the sister from 1; outcome of d["doc","m1","hello",1,1]; task release f2 given out 1 | ack for d["doc","m1","hello",1,1] → peer-1; release of pickup f2 (d["doc","m1","hello",1,1]) | yes | taken |
+| step 5 | the release of f1 d["ack","a1",1] is answered: released | released | task release f1 done | nothing | yes |  |
+| step 6 | the release of f2 d["doc","m1","hello",1,1] is answered: lost | still owed | nothing | nothing | yes | lost |
+| step 7 | the release of f2 d["ack","a1",1] is answered: not_found | no such release | nothing | nothing | yes | other |
+| step 8 | read a2: d["doc","m1","hello",1,1] | marked | entry 4 read; debt to the sister from 1 | nothing | yes |  |
+| step 9 | restart | down | nothing | nothing | yes |  |
+| step 10 | send a3 to c-F: "x" | not open | nothing | nothing | yes |  |
+| step 11 | open as inst-L of adm-1/1 (following) | opened | nothing | nothing | yes |  |
+| step 12 | resume | resumed | task release f2 given out 2 | ack for d["doc","m1","hello",1,1] → peer-1; release of pickup f2 (d["doc","m1","hello",1,1]) | yes | again |
+| step 13 | the release of f2 d["doc","m1","hello",1,1] is answered: not_found | released | task release f2 done | nothing | yes | notFound |
 
 Transitions the case must carry (checked: a step of the case names each; the text is what is meant by it):
 
@@ -140,19 +156,19 @@ Transitions the case must carry (checked: a step of the case names each; the tex
 
 Meant (the author's words, not checked): two sends are open and one is acknowledged: after a restart exactly the other is handed out again.
 
-Verdict of the record: every step as expected, the start's too, and every transition carried.
+Verdict of the record: every step as expected, the start's too, and every transition named by one step.
 
-| Step | Done | Answer | Wrote in its one write | Handed to the carrier, in order | Durable state changed | Carries |
+| Step | Done | Answer | Wrote in its one write | Handed to the carrier, in order | The write is the change of state | Carries |
 |---|---|---|---|---|---|---|
 | start 0 | open as inst-L of adm-1/1 (following) | made | installation inst-L of adm-1/1 as following | nothing | yes |  |
-| start 1 | stock 1: 1 contact(s), r-F [pair/1 open] | applied | stock 1 | nothing | yes |  |
-| start 2 | send a1 to c-F: "hi" | sent | send a1; entry 1 sent; content d(text\|hi); debt to the sister from 1 | message d(message\|a1\|peer-1) → peer-1 | yes |  |
-| start 3 | send a2 to c-F: "ho" | sent | send a2; entry 2 sent; content d(text\|ho); debt to the sister from 1 | message d(message\|a2\|peer-1) → peer-1 | yes |  |
-| start 4 | fetch f1: ack d(ack\|a1\|1) for own-1 from peer-1 naming d(message\|a1\|peer-1) | delivered | entry 3 finding; content d(ack\|a1\|1); send a1 ended: delivered; debt to the sister from 1; outcome of d(ack\|a1\|1); task release f1 given out 1 | release f1 d(ack\|a1\|1) | yes |  |
-| start 5 | the release of f1 d(ack\|a1\|1) is answered: released | released | task release f1 done | nothing | yes |  |
-| start 6 | restart | down | nothing | nothing | no |  |
-| start 7 | open as inst-L of adm-1/1 (following) | opened | nothing | nothing | no |  |
-| step 0 | resume | resumed | send a2 attempt 2 | message d(message\|a2\|peer-1) → peer-1 | yes | one |
+| start 1 | stock 1: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 open] | applied | stock 1 | nothing | yes |  |
+| start 2 | send a1 to c-F: "hi" | sent | send a1; entry 1 sent; content d["text","hi"]; debt to the sister from 1 | message d["message","a1","peer-1"] → peer-1 | yes |  |
+| start 3 | send a2 to c-F: "ho" | sent | send a2; entry 2 sent; content d["text","ho"]; debt to the sister from 1 | message d["message","a2","peer-1"] → peer-1 | yes |  |
+| start 4 | fetch f1: ack d["ack","a1",1] for own-1 from peer-1 naming d["message","a1","peer-1"] | delivered | entry 3 finding; content d["ack","a1",1]; send a1 ended: delivered; debt to the sister from 1; outcome of d["ack","a1",1]; task release f1 given out 1 | release of pickup f1 (d["ack","a1",1]) | yes |  |
+| start 5 | the release of f1 d["ack","a1",1] is answered: released | released | task release f1 done | nothing | yes |  |
+| start 6 | restart | down | nothing | nothing | yes |  |
+| start 7 | open as inst-L of adm-1/1 (following) | opened | nothing | nothing | yes |  |
+| step 0 | resume | resumed | send a2 attempt 2 | message d["message","a2","peer-1"] → peer-1 | yes | one |
 
 Transitions the case must carry (checked: a step of the case names each; the text is what is meant by it):
 
@@ -162,14 +178,14 @@ Transitions the case must carry (checked: a step of the case names each; the tex
 
 Meant (the author's words, not checked): a following device is asked for an act that is the phone's.
 
-Verdict of the record: every step as expected, the start's too, and every transition carried.
+Verdict of the record: every step as expected, the start's too, and every transition named by one step.
 
-| Step | Done | Answer | Wrote in its one write | Handed to the carrier, in order | Durable state changed | Carries |
+| Step | Done | Answer | Wrote in its one write | Handed to the carrier, in order | The write is the change of state | Carries |
 |---|---|---|---|---|---|---|
 | start 0 | open as inst-L of adm-1/1 (following) | made | installation inst-L of adm-1/1 as following | nothing | yes |  |
-| start 1 | stock 1: 1 contact(s), r-F [pair/1 open] | applied | stock 1 | nothing | yes |  |
-| step 0 | act trust | following-device | nothing | nothing | no | refused |
-| step 1 | resume | resumed | nothing | nothing | no | quiet |
+| start 1 | stock 1: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 open] | applied | stock 1 | nothing | yes |  |
+| step 0 | act trust | following-device | nothing | nothing | yes | refused |
+| step 1 | resume | resumed | nothing | nothing | yes | quiet |
 
 Transitions the case must carry (checked: a step of the case names each; the text is what is meant by it):
 
@@ -180,16 +196,16 @@ Transitions the case must carry (checked: a step of the case names each; the tex
 
 Meant (the author's words, not checked): a contact the phone has scanned and not finished meeting, and the same contact blocked as well.
 
-Verdict of the record: every step as expected, the start's too, and every transition carried.
+Verdict of the record: every step as expected, the start's too, and every transition named by one step.
 
-| Step | Done | Answer | Wrote in its one write | Handed to the carrier, in order | Durable state changed | Carries |
+| Step | Done | Answer | Wrote in its one write | Handed to the carrier, in order | The write is the change of state | Carries |
 |---|---|---|---|---|---|---|
 | start 0 | open as inst-L of adm-1/1 (following) | made | installation inst-L of adm-1/1 as following | nothing | yes |  |
-| start 1 | stock 1: 1 contact(s), r-F [pair/1 open not released] | applied | stock 1 | nothing | yes |  |
-| step 0 | send a1 to c-F: "hi" | refused: not-released | nothing | nothing | no | noSend |
-| step 1 | fetch f1: message d(doc\|m1\|hello\|1\|1) for own-1 from peer-1 (m1: "hello") | held: not released | held f1 d(doc\|m1\|hello\|1\|1); debt to the phone: d(doc\|m1\|hello\|1\|1); task release f1 given out 1 | release f1 d(doc\|m1\|hello\|1\|1) | yes | kept |
-| step 2 | stock 2: 1 contact(s), r-F blocked [pair/1 open not released] | applied | stock 2; follow held | nothing | yes |  |
-| step 3 | fetch f2: message d(doc\|m2\|again\|1\|1) for own-1 from peer-1 (m2: "again") | held: not released | held f2 d(doc\|m2\|again\|1\|1); debt to the phone: d(doc\|m2\|again\|1\|1); task release f2 given out 1 | release f2 d(doc\|m2\|again\|1\|1) | yes | keptBlocked |
+| start 1 | stock 1: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 open not released] | applied | stock 1 | nothing | yes |  |
+| step 0 | send a1 to c-F: "hi" | refused: not-released | nothing | nothing | yes | noSend |
+| step 1 | fetch f1: message d["doc","m1","hello",1,1] for own-1 from peer-1 (m1: "hello") | held: not released | held f1 d["doc","m1","hello",1,1]; debt to the phone: d["doc","m1","hello",1,1]; task release f1 given out 1 | release of pickup f1 (d["doc","m1","hello",1,1]) | yes | kept |
+| step 2 | stock 2: contacts c-F→r-F; r-F blocked [pair/1 own-1/peer-1 open not released] | applied | stock 2; follow held | nothing | yes |  |
+| step 3 | fetch f2: message d["doc","m2","again",1,1] for own-1 from peer-1 (m2: "again") | held: not released | held f2 d["doc","m2","again",1,1]; debt to the phone: d["doc","m2","again",1,1]; task release f2 given out 1 | release of pickup f2 (d["doc","m2","again",1,1]) | yes | keptBlocked |
 
 Transitions the case must carry (checked: a step of the case names each; the text is what is meant by it):
 
@@ -201,14 +217,14 @@ Transitions the case must carry (checked: a step of the case names each; the tex
 
 Meant (the author's words, not checked): a message to a key the stock does not hold, and a document that is the phone's to decide.
 
-Verdict of the record: every step as expected, the start's too, and every transition carried.
+Verdict of the record: every step as expected, the start's too, and every transition named by one step.
 
-| Step | Done | Answer | Wrote in its one write | Handed to the carrier, in order | Durable state changed | Carries |
+| Step | Done | Answer | Wrote in its one write | Handed to the carrier, in order | The write is the change of state | Carries |
 |---|---|---|---|---|---|---|
 | start 0 | open as inst-L of adm-1/1 (following) | made | installation inst-L of adm-1/1 as following | nothing | yes |  |
-| start 1 | stock 1: 1 contact(s), r-F [pair/1 open] | applied | stock 1 | nothing | yes |  |
-| step 0 | fetch f1: message d(doc\|m9\|who\|9\|9) for own-9 from peer-9 (m9: "who") | held: no ground | held f1 d(doc\|m9\|who\|9\|9); debt to the phone: d(doc\|m9\|who\|9\|9); task release f1 given out 1 | release f1 d(doc\|m9\|who\|9\|9) | yes | kept |
-| step 1 | fetch f2: other d(star) for own-1 from peer-1 | held: the phone's | held f2 d(star); debt to the phone: d(star); task release f2 given out 1 | release f2 d(star) | yes | phones |
+| start 1 | stock 1: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 open] | applied | stock 1 | nothing | yes |  |
+| step 0 | fetch f1: message d["doc","m9","who",9,9] for own-9 from peer-9 (m9: "who") | held: no ground | held f1 d["doc","m9","who",9,9]; debt to the phone: d["doc","m9","who",9,9]; task release f1 given out 1 | release of pickup f1 (d["doc","m9","who",9,9]) | yes | kept |
+| step 1 | fetch f2: other d(star) for own-1 from peer-1 | held: the phone's | held f2 d(star); debt to the phone: d(star); task release f2 given out 1 | release of pickup f2 (d(star)) | yes | phones |
 
 Transitions the case must carry (checked: a step of the case names each; the text is what is meant by it):
 
@@ -219,18 +235,18 @@ Transitions the case must carry (checked: a step of the case names each; the tex
 
 Meant (the author's words, not checked): a contact the phone blocked.
 
-Verdict of the record: every step as expected, the start's too, and every transition carried.
+Verdict of the record: every step as expected, the start's too, and every transition named by one step.
 
-| Step | Done | Answer | Wrote in its one write | Handed to the carrier, in order | Durable state changed | Carries |
+| Step | Done | Answer | Wrote in its one write | Handed to the carrier, in order | The write is the change of state | Carries |
 |---|---|---|---|---|---|---|
 | start 0 | open as inst-L of adm-1/1 (following) | made | installation inst-L of adm-1/1 as following | nothing | yes |  |
-| start 1 | stock 1: 1 contact(s), r-F blocked [pair/1 open] | applied | stock 1 | nothing | yes |  |
-| step 0 | send a1 to c-F: "hi" | refused: blocked | nothing | nothing | no | noSend |
-| step 1 | fetch f1: message d(doc\|m1\|hello\|1\|1) for own-1 from peer-1 (m1: "hello") | taken, not shown: blocked | done pair/1\|m1; ack owed for d(doc\|m1\|hello\|1\|1); outcome of d(doc\|m1\|hello\|1\|1); task release f1 given out 1 | ack for d(doc\|m1\|hello\|1\|1) → peer-1; release f1 d(doc\|m1\|hello\|1\|1) | yes | quiet |
-| step 2 | fetch f2: message d(m1 again) for own-1 from peer-1 (m1: "hello") | known: acknowledged anew, no second line | ack owed for d(m1 again); outcome of d(m1 again); task release f2 given out 1 | ack for d(m1 again) → peer-1; release f2 d(m1 again) | yes | same |
-| step 3 | fetch f3: message d(doc\|m1\|another body\|1\|1) for own-1 from peer-1 (m1: "another body") | refused: the same message id with another body | outcome of d(doc\|m1\|another body\|1\|1); task release f3 given out 1 | release f3 d(doc\|m1\|another body\|1\|1) | yes | other |
-| step 4 | stock 2: 1 contact(s), r-F [pair/1 open] | applied | stock 2 | nothing | yes |  |
-| step 5 | fetch f4: message d(m1 a third time) for own-1 from peer-1 (m1: "hello") | known: acknowledged anew, no second line | ack owed for d(m1 a third time); outcome of d(m1 a third time); task release f4 given out 1 | ack for d(m1 a third time) → peer-1; release f4 d(m1 a third time) | yes | after |
+| start 1 | stock 1: contacts c-F→r-F; r-F blocked [pair/1 own-1/peer-1 open] | applied | stock 1 | nothing | yes |  |
+| step 0 | send a1 to c-F: "hi" | refused: blocked | nothing | nothing | yes | noSend |
+| step 1 | fetch f1: message d["doc","m1","hello",1,1] for own-1 from peer-1 (m1: "hello") | taken, not shown: blocked | done ["pair/1","m1"]; ack owed for d["doc","m1","hello",1,1]; outcome of d["doc","m1","hello",1,1]; task release f1 given out 1 | ack for d["doc","m1","hello",1,1] → peer-1; release of pickup f1 (d["doc","m1","hello",1,1]) | yes | quiet |
+| step 2 | fetch f2: message d(m1 again) for own-1 from peer-1 (m1: "hello") | known: acknowledged anew, no second line | ack owed for d(m1 again); outcome of d(m1 again); task release f2 given out 1 | ack for d(m1 again) → peer-1; release of pickup f2 (d(m1 again)) | yes | same |
+| step 3 | fetch f3: message d["doc","m1","another body",1,1] for own-1 from peer-1 (m1: "another body") | refused: the same message id with another body | outcome of d["doc","m1","another body",1,1]; task release f3 given out 1 | release of pickup f3 (d["doc","m1","another body",1,1]) | yes | other |
+| step 4 | stock 2: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 open] | applied | stock 2 | nothing | yes |  |
+| step 5 | fetch f4: message d(m1 a third time) for own-1 from peer-1 (m1: "hello") | known: acknowledged anew, no second line | ack owed for d(m1 a third time); outcome of d(m1 a third time); task release f4 given out 1 | ack for d(m1 a third time) → peer-1; release of pickup f4 (d(m1 a third time)) | yes | after |
 
 Transitions the case must carry (checked: a step of the case names each; the text is what is meant by it):
 
@@ -244,17 +260,17 @@ Transitions the case must carry (checked: a step of the case names each; the tex
 
 Meant (the author's words, not checked): documents that come in on a channel's key from someone who is not its peer, and an acknowledgement that names a send it does not fit.
 
-Verdict of the record: every step as expected, the start's too, and every transition carried.
+Verdict of the record: every step as expected, the start's too, and every transition named by one step.
 
-| Step | Done | Answer | Wrote in its one write | Handed to the carrier, in order | Durable state changed | Carries |
+| Step | Done | Answer | Wrote in its one write | Handed to the carrier, in order | The write is the change of state | Carries |
 |---|---|---|---|---|---|---|
 | start 0 | open as inst-L of adm-1/1 (following) | made | installation inst-L of adm-1/1 as following | nothing | yes |  |
-| start 1 | stock 1: 2 contact(s), r-F [pair/1 open], r-G [pair/2 open] | applied | stock 1 | nothing | yes |  |
-| start 2 | send a1 to c-F: "hi" | sent | send a1; entry 1 sent; content d(text\|hi); debt to the sister from 1 | message d(message\|a1\|peer-1) → peer-1 | yes |  |
-| step 0 | fetch f1: message d(doc\|m1\|hello\|1\|2) for own-1 from peer-2 (m1: "hello") | refused: not from the peer of this channel | outcome of d(doc\|m1\|hello\|1\|2); task release f1 given out 1 | release f1 d(doc\|m1\|hello\|1\|2) | yes | message |
-| step 1 | fetch f2: ack d(ack by G) for own-2 from peer-2 naming d(message\|a1\|peer-1) | a fact without a send of this device | entry 2 fact; content d(ack by G); debt to the sister from 1; outcome of d(ack by G); task release f2 given out 1 | release f2 d(ack by G) | yes | ack |
-| step 2 | fetch f3: ack d(ack of the sister's) for own-1 from peer-1 naming d(a send of the sister) | a fact without a send of this device | entry 3 fact; content d(ack of the sister's); debt to the sister from 1; outcome of d(ack of the sister's); task release f3 given out 1 | release f3 d(ack of the sister's) | yes | fact |
-| step 3 | resume | resumed | send a1 attempt 2; task release f1 given out 2; task release f2 given out 2; task release f3 given out 2 | message d(message\|a1\|peer-1) → peer-1; release f1 d(doc\|m1\|hello\|1\|2); release f2 d(ack by G); release f3 d(ack of the sister's) | yes | still |
+| start 1 | stock 1: contacts c-F→r-F, c-G→r-G; r-F [pair/1 own-1/peer-1 open], r-G [pair/2 own-2/peer-2 open] | applied | stock 1 | nothing | yes |  |
+| start 2 | send a1 to c-F: "hi" | sent | send a1; entry 1 sent; content d["text","hi"]; debt to the sister from 1 | message d["message","a1","peer-1"] → peer-1 | yes |  |
+| step 0 | fetch f1: message d["doc","m1","hello",1,2] for own-1 from peer-2 (m1: "hello") | refused: not from the peer of this channel | outcome of d["doc","m1","hello",1,2]; task release f1 given out 1 | release of pickup f1 (d["doc","m1","hello",1,2]) | yes | message |
+| step 1 | fetch f2: ack d(ack by G) for own-2 from peer-2 naming d["message","a1","peer-1"] | a fact without a send of this device | entry 2 fact; content d(ack by G); debt to the sister from 1; outcome of d(ack by G); task release f2 given out 1 | release of pickup f2 (d(ack by G)) | yes | ack |
+| step 2 | fetch f3: ack d(ack of the sister's) for own-1 from peer-1 naming d(a send of the sister) | a fact without a send of this device | entry 3 fact; content d(ack of the sister's); debt to the sister from 1; outcome of d(ack of the sister's); task release f3 given out 1 | release of pickup f3 (d(ack of the sister's)) | yes | fact |
+| step 3 | resume | resumed | send a1 attempt 2; task release f1 given out 2; task release f2 given out 2; task release f3 given out 2 | message d["message","a1","peer-1"] → peer-1; release of pickup f1 (d["doc","m1","hello",1,2]); release of pickup f2 (d(ack by G)); release of pickup f3 (d(ack of the sister's)) | yes | still |
 
 Transitions the case must carry (checked: a step of the case names each; the text is what is meant by it):
 
@@ -267,16 +283,16 @@ Transitions the case must carry (checked: a step of the case names each; the tex
 
 Meant (the author's words, not checked): a store that is a device's is opened as something else after a restart.
 
-Verdict of the record: every step as expected, the start's too, and every transition carried.
+Verdict of the record: every step as expected, the start's too, and every transition named by one step.
 
-| Step | Done | Answer | Wrote in its one write | Handed to the carrier, in order | Durable state changed | Carries |
+| Step | Done | Answer | Wrote in its one write | Handed to the carrier, in order | The write is the change of state | Carries |
 |---|---|---|---|---|---|---|
 | start 0 | open as inst-L of adm-1/1 (following) | made | installation inst-L of adm-1/1 as following | nothing | yes |  |
-| start 1 | stock 1: 1 contact(s), r-F [pair/1 open] | applied | stock 1 | nothing | yes |  |
-| start 2 | restart | down | nothing | nothing | no |  |
+| start 1 | stock 1: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 open] | applied | stock 1 | nothing | yes |  |
+| start 2 | restart | down | nothing | nothing | yes |  |
 | step 0 | open as a single holder | halted: a device's store, opened as a single holder | halt: a device's store, opened as a single holder | nothing | yes | single |
-| step 1 | open as inst-L of adm-1/1 (following) | halted: a device's store, opened as a single holder | nothing | nothing | no | halted |
-| step 2 | send a1 to c-F: "hi" | halted: a device's store, opened as a single holder | nothing | nothing | no |  |
+| step 1 | open as inst-L of adm-1/1 (following) | halted: a device's store, opened as a single holder | nothing | nothing | yes | halted |
+| step 2 | send a1 to c-F: "hi" | halted: a device's store, opened as a single holder | nothing | nothing | yes |  |
 
 Transitions the case must carry (checked: a step of the case names each; the text is what is meant by it):
 
@@ -287,16 +303,16 @@ Transitions the case must carry (checked: a step of the case names each; the tex
 
 Meant (the author's words, not checked): the same wrong opening while the holder is open and a send is running.
 
-Verdict of the record: every step as expected, the start's too, and every transition carried.
+Verdict of the record: every step as expected, the start's too, and every transition named by one step.
 
-| Step | Done | Answer | Wrote in its one write | Handed to the carrier, in order | Durable state changed | Carries |
+| Step | Done | Answer | Wrote in its one write | Handed to the carrier, in order | The write is the change of state | Carries |
 |---|---|---|---|---|---|---|
 | start 0 | open as inst-L of adm-1/1 (following) | made | installation inst-L of adm-1/1 as following | nothing | yes |  |
-| start 1 | stock 1: 1 contact(s), r-F [pair/1 open] | applied | stock 1 | nothing | yes |  |
-| start 2 | send a1 to c-F: "hi" | sent | send a1; entry 1 sent; content d(text\|hi); debt to the sister from 1 | message d(message\|a1\|peer-1) → peer-1 | yes |  |
+| start 1 | stock 1: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 open] | applied | stock 1 | nothing | yes |  |
+| start 2 | send a1 to c-F: "hi" | sent | send a1; entry 1 sent; content d["text","hi"]; debt to the sister from 1 | message d["message","a1","peer-1"] → peer-1 | yes |  |
 | step 0 | open as inst-other of adm-1/1 (following) | halted: another installation | halt: another installation | nothing | yes | halt |
-| step 1 | send a2 to c-F: "x" | halted: another installation | nothing | nothing | no | nothing |
-| step 2 | resume | halted: another installation | nothing | nothing | no | quiet |
+| step 1 | send a2 to c-F: "x" | halted: another installation | nothing | nothing | yes | nothing |
+| step 2 | resume | halted: another installation | nothing | nothing | yes | quiet |
 
 Transitions the case must carry (checked: a step of the case names each; the text is what is meant by it):
 
@@ -308,11 +324,11 @@ Transitions the case must carry (checked: a step of the case names each; the tex
 
 Meant (the author's words, not checked): an empty store and no installation to make.
 
-Verdict of the record: every step as expected, the start's too, and every transition carried.
+Verdict of the record: every step as expected, the start's too, and every transition named by one step.
 
-| Step | Done | Answer | Wrote in its one write | Handed to the carrier, in order | Durable state changed | Carries |
+| Step | Done | Answer | Wrote in its one write | Handed to the carrier, in order | The write is the change of state | Carries |
 |---|---|---|---|---|---|---|
-| step 0 | open as a single holder | refused: an empty store and no installation to make | nothing | nothing | no | refused |
+| step 0 | open as a single holder | refused: an empty store and no installation to make | nothing | nothing | yes | refused |
 | step 1 | open as inst-L of adm-1/1 (following) | made | installation inst-L of adm-1/1 as following | nothing | yes | then |
 
 Transitions the case must carry (checked: a step of the case names each; the text is what is meant by it):
@@ -324,17 +340,17 @@ Transitions the case must carry (checked: a step of the case names each; the tex
 
 Meant (the author's words, not checked): stocks that are not the next one.
 
-Verdict of the record: every step as expected, the start's too, and every transition carried.
+Verdict of the record: every step as expected, the start's too, and every transition named by one step.
 
-| Step | Done | Answer | Wrote in its one write | Handed to the carrier, in order | Durable state changed | Carries |
+| Step | Done | Answer | Wrote in its one write | Handed to the carrier, in order | The write is the change of state | Carries |
 |---|---|---|---|---|---|---|
 | start 0 | open as inst-L of adm-1/1 (following) | made | installation inst-L of adm-1/1 as following | nothing | yes |  |
-| start 1 | stock 5: 1 contact(s), r-F [pair/1 open] | applied | stock 5 | nothing | yes |  |
-| step 0 | stock 4: 1 contact(s), r-F blocked [pair/1 open] | older | nothing | nothing | no | older |
-| step 1 | stock 5: 1 contact(s), r-F [pair/1 open] | same | nothing | nothing | no |  |
-| step 2 | stock 5: 1 contact(s), r-F blocked [pair/1 open] | conflict | nothing | nothing | no | conflict |
-| step 3 | stock 6: 1 contact(s), r-F [pair/1 open] | incomplete: contact c-F names a relationship that is not in the stock | nothing | nothing | no | gap |
-| step 4 | send a1 to c-F: "hi" | sent | send a1; entry 1 sent; content d(text\|hi); debt to the sister from 1 | message d(message\|a1\|peer-1) → peer-1 | yes | stands |
+| start 1 | stock 5: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 open] | applied | stock 5 | nothing | yes |  |
+| step 0 | stock 4: contacts c-F→r-F; r-F blocked [pair/1 own-1/peer-1 open] | older | nothing | nothing | yes | older |
+| step 1 | stock 5: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 open] | same | nothing | nothing | yes |  |
+| step 2 | stock 5: contacts c-F→r-F; r-F blocked [pair/1 own-1/peer-1 open] | conflict | nothing | nothing | yes | conflict |
+| step 3 | stock 6: contacts c-F→r-F+r-G; r-F [pair/1 own-1/peer-1 open] | incomplete: contact c-F names a relationship that is not in the stock | nothing | nothing | yes | gap |
+| step 4 | send a1 to c-F: "hi" | sent | send a1; entry 1 sent; content d["text","hi"]; debt to the sister from 1 | message d["message","a1","peer-1"] → peer-1 | yes | stands |
 
 Transitions the case must carry (checked: a step of the case names each; the text is what is meant by it):
 
@@ -347,17 +363,17 @@ Transitions the case must carry (checked: a step of the case names each; the tex
 
 Meant (the author's words, not checked): a send is open when the phone's next stock retires its channel.
 
-Verdict of the record: every step as expected, the start's too, and every transition carried.
+Verdict of the record: every step as expected, the start's too, and every transition named by one step.
 
-| Step | Done | Answer | Wrote in its one write | Handed to the carrier, in order | Durable state changed | Carries |
+| Step | Done | Answer | Wrote in its one write | Handed to the carrier, in order | The write is the change of state | Carries |
 |---|---|---|---|---|---|---|
 | start 0 | open as inst-L of adm-1/1 (following) | made | installation inst-L of adm-1/1 as following | nothing | yes |  |
-| start 1 | stock 1: 1 contact(s), r-F [pair/1 open] | applied | stock 1 | nothing | yes |  |
-| start 2 | send a1 to c-F: "hi" | sent | send a1; entry 1 sent; content d(text\|hi); debt to the sister from 1 | message d(message\|a1\|peer-1) → peer-1 | yes |  |
-| step 0 | stock 2: 1 contact(s), r-F [pair/1 ended, pair/2 open] | applied | stock 2; send a1 stopped: the channel has ended | nothing | yes | stopped |
-| step 1 | resume | resumed | nothing | nothing | no | quiet |
-| step 2 | fetch f1: ack d(ack\|a1\|1) for own-1 from peer-1 naming d(message\|a1\|peer-1) | delivered | entry 2 finding; content d(ack\|a1\|1); debt to the sister from 1; outcome of d(ack\|a1\|1); task release f1 given out 1 | release f1 d(ack\|a1\|1) | yes | late |
-| step 3 | send a2 to c-F: "again" | sent | send a2; entry 3 sent; content d(text\|again); debt to the sister from 1 | message d(message\|a2\|peer-2) → peer-2 | yes | anew |
+| start 1 | stock 1: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 open] | applied | stock 1 | nothing | yes |  |
+| start 2 | send a1 to c-F: "hi" | sent | send a1; entry 1 sent; content d["text","hi"]; debt to the sister from 1 | message d["message","a1","peer-1"] → peer-1 | yes |  |
+| step 0 | stock 2: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 ended, pair/2 own-2/peer-2 open] | applied | stock 2; send a1 stopped: the channel has ended | nothing | yes | stopped |
+| step 1 | resume | resumed | nothing | nothing | yes | quiet |
+| step 2 | fetch f1: ack d["ack","a1",1] for own-1 from peer-1 naming d["message","a1","peer-1"] | delivered | entry 2 finding; content d["ack","a1",1]; debt to the sister from 1; outcome of d["ack","a1",1]; task release f1 given out 1 | release of pickup f1 (d["ack","a1",1]) | yes | late |
+| step 3 | send a2 to c-F: "again" | sent | send a2; entry 3 sent; content d["text","again"]; debt to the sister from 1 | message d["message","a2","peer-2"] → peer-2 | yes | anew |
 
 Transitions the case must carry (checked: a step of the case names each; the text is what is meant by it):
 
@@ -370,17 +386,17 @@ Transitions the case must carry (checked: a step of the case names each; the tex
 
 Meant (the author's words, not checked): a send is open when the phone blocks the contact, and the block is lifted again before the device resumes.
 
-Verdict of the record: every step as expected, the start's too, and every transition carried.
+Verdict of the record: every step as expected, the start's too, and every transition named by one step.
 
-| Step | Done | Answer | Wrote in its one write | Handed to the carrier, in order | Durable state changed | Carries |
+| Step | Done | Answer | Wrote in its one write | Handed to the carrier, in order | The write is the change of state | Carries |
 |---|---|---|---|---|---|---|
 | start 0 | open as inst-L of adm-1/1 (following) | made | installation inst-L of adm-1/1 as following | nothing | yes |  |
-| start 1 | stock 1: 1 contact(s), r-F [pair/1 open] | applied | stock 1 | nothing | yes |  |
-| start 2 | send a1 to c-F: "hi" | sent | send a1; entry 1 sent; content d(text\|hi); debt to the sister from 1 | message d(message\|a1\|peer-1) → peer-1 | yes |  |
-| step 0 | stock 2: 1 contact(s), r-F blocked [pair/1 open] | applied | stock 2; send a1 stopped: blocked | nothing | yes | stopped |
-| step 1 | stock 3: 1 contact(s), r-F [pair/1 open] | applied | stock 3 | nothing | yes | stays |
-| step 2 | resume | resumed | nothing | nothing | no | quiet |
-| step 3 | send a2 to c-F: "again" | sent | send a2; entry 2 sent; content d(text\|again); debt to the sister from 1 | message d(message\|a2\|peer-1) → peer-1 | yes | anew |
+| start 1 | stock 1: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 open] | applied | stock 1 | nothing | yes |  |
+| start 2 | send a1 to c-F: "hi" | sent | send a1; entry 1 sent; content d["text","hi"]; debt to the sister from 1 | message d["message","a1","peer-1"] → peer-1 | yes |  |
+| step 0 | stock 2: contacts c-F→r-F; r-F blocked [pair/1 own-1/peer-1 open] | applied | stock 2; send a1 stopped: blocked | nothing | yes | stopped |
+| step 1 | stock 3: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 open] | applied | stock 3 | nothing | yes | stays |
+| step 2 | resume | resumed | nothing | nothing | yes | quiet |
+| step 3 | send a2 to c-F: "again" | sent | send a2; entry 2 sent; content d["text","again"]; debt to the sister from 1 | message d["message","a2","peer-1"] → peer-1 | yes | anew |
 
 Transitions the case must carry (checked: a step of the case names each; the text is what is meant by it):
 
@@ -393,15 +409,15 @@ Transitions the case must carry (checked: a step of the case names each; the tex
 
 Meant (the author's words, not checked): a send is open when the phone lets the contact go.
 
-Verdict of the record: every step as expected, the start's too, and every transition carried.
+Verdict of the record: every step as expected, the start's too, and every transition named by one step.
 
-| Step | Done | Answer | Wrote in its one write | Handed to the carrier, in order | Durable state changed | Carries |
+| Step | Done | Answer | Wrote in its one write | Handed to the carrier, in order | The write is the change of state | Carries |
 |---|---|---|---|---|---|---|
 | start 0 | open as inst-L of adm-1/1 (following) | made | installation inst-L of adm-1/1 as following | nothing | yes |  |
-| start 1 | stock 1: 1 contact(s), r-F [pair/1 open] | applied | stock 1 | nothing | yes |  |
-| start 2 | send a1 to c-F: "hi" | sent | send a1; entry 1 sent; content d(text\|hi); debt to the sister from 1 | message d(message\|a1\|peer-1) → peer-1 | yes |  |
-| step 0 | stock 2: 0 contact(s), r-F [pair/1 ended] | applied | stock 2; send a1 stopped: the contact is gone | nothing | yes | stopped |
-| step 1 | fetch f1: ack d(ack\|a1\|1) for own-1 from peer-1 naming d(message\|a1\|peer-1) | delivered | entry 2 finding; content d(ack\|a1\|1); debt to the sister from 1; outcome of d(ack\|a1\|1); task release f1 given out 1 | release f1 d(ack\|a1\|1) | yes | late |
+| start 1 | stock 1: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 open] | applied | stock 1 | nothing | yes |  |
+| start 2 | send a1 to c-F: "hi" | sent | send a1; entry 1 sent; content d["text","hi"]; debt to the sister from 1 | message d["message","a1","peer-1"] → peer-1 | yes |  |
+| step 0 | stock 2: contacts none; r-F [pair/1 own-1/peer-1 ended] | applied | stock 2; send a1 stopped: the contact is gone | nothing | yes | stopped |
+| step 1 | fetch f1: ack d["ack","a1",1] for own-1 from peer-1 naming d["message","a1","peer-1"] | delivered | entry 2 finding; content d["ack","a1",1]; debt to the sister from 1; outcome of d["ack","a1",1]; task release f1 given out 1 | release of pickup f1 (d["ack","a1",1]) | yes | late |
 
 Transitions the case must carry (checked: a step of the case names each; the text is what is meant by it):
 
@@ -412,19 +428,19 @@ Transitions the case must carry (checked: a step of the case names each; the tex
 
 For each check: the case that then fails, the first step that differs, and what is seen there instead. "Also": later observations of the same run in which the unallowed effect itself shows.
 
-| Without | Case | First step that differs | Field | Seen there | Expected there | Also |
-|---|---|---|---|---|---|---|
-| role | role | step 0 | answer | done | following-device | step 0 handed: trust d(work\|trust) → the-peer / step 1 handed: trust d(work\|trust) → the-peer |
-| opening | opening | step 0 | answer | opened | halted: a device's store, opened as a single holder |  |
-| released | not-released | step 0 | answer | sent | refused: not-released | step 1 answer: taken / step 1 handed: ack for d(doc\|m1\|hello\|1\|1) → peer-1; release f1 d(doc\|m1\|hello\|1\|1) |
-| blocked | blocked | step 0 | answer | sent | refused: blocked | step 1 answer: taken |
-| monotone | stock | step 0 | answer | applied | older |  |
-| whole | stock | step 3 | answer | applied | incomplete: contact c-F names a relationship that is not in the stock |  |
-| stop | stop | step 0 | wrote | stock 2 | stock 2; send a1 stopped: the channel has ended | step 1 handed: message d(message\|a1\|peer-1) → peer-1 |
-| end | whole | step 3 | wrote | entry 2 finding; content d(ack\|a1\|1); debt to the sister from 1; outcome of d(ack\|a1\|1); task release f1 given out 1 | entry 2 finding; content d(ack\|a1\|1); send a1 ended: delivered; debt to the sister from 1; outcome of d(ack\|a1\|1); task release f1 given out 1 | step 12 handed: message d(message\|a1\|peer-1) → peer-1; ack for d(doc\|m1\|hello\|1\|1) → peer-1; release f2 d(doc\|m1\|hello\|1\|1) |
-| peer | peer | step 0 | answer | taken | refused: not from the peer of this channel | step 1 answer: delivered |
-| body | blocked | step 3 | answer | known: acknowledged anew, no second line | refused: the same message id with another body |  |
-| task | whole | step 7 | answer | released | no such release |  |
+| Without | Case | First step that differs | Field | Seen there | Expected there | Also | Other cases that fail |
+|---|---|---|---|---|---|---|---|
+| role | role | step 0 | answer | done | following-device | step 0 handed: work d["work","trust"] → the-peer / step 1 handed: work d["work","trust"] → the-peer | none |
+| opening | opening | step 0 | answer | opened | halted: a device's store, opened as a single holder |  | halt-open |
+| released | not-released | step 0 | answer | sent | refused: not-released | step 1 answer: taken / step 1 handed: ack for d["doc","m1","hello",1,1] → peer-1; release of pickup f1 (d["doc","m1","hello",1,1]) | none |
+| blocked | blocked | step 0 | answer | sent | refused: blocked | step 1 answer: taken | none |
+| monotone | stock | step 0 | answer | applied | older |  | none |
+| whole | stock | step 3 | answer | applied | incomplete: contact c-F names a relationship that is not in the stock |  | none |
+| stop | stop | step 0 | wrote | stock 2 | stock 2; send a1 stopped: the channel has ended | step 1 handed: message d["message","a1","peer-1"] → peer-1 | stop-block, stop-gone |
+| end | whole | step 3 | wrote | entry 2 finding; content d["ack","a1",1]; debt to the sister from 1; outcome of d["ack","a1",1]; task release f1 given out 1 | entry 2 finding; content d["ack","a1",1]; send a1 ended: delivered; debt to the sister from 1; outcome of d["ack","a1",1]; task release f1 given out 1 | step 12 handed: message d["message","a1","peer-1"] → peer-1; ack for d["doc","m1","hello",1,1] → peer-1; release of pickup f2 (d["doc","m1","hello",1,1]) | two-sends |
+| peer | peer | step 0 | answer | taken | refused: not from the peer of this channel | step 1 answer: delivered | none |
+| body | blocked | step 3 | answer | known: acknowledged anew, no second line | refused: the same message id with another body |  | none |
+| task | whole | step 7 | answer | released | no such release |  | none |
 
 <!-- /record -->
 
@@ -450,7 +466,10 @@ For each check: the case that then fails, the first step that differs, and what 
   stays.
 - **What the model takes as given of a stock.** One open channel leads a
   relationship; keys are unique; a label names one channel for good. `gap`
-  does not check these. Whether a leading channel whose key was let go
+  does not check these. A stock in which a channel is no longer released
+  that was released before is not taken in at all (`refused: a release is
+  taken back`): whether the phone can do that, and what a running send
+  then does, is not decided. Whether a leading channel whose key was let go
   can occur, and whether a first message of a blocked contact shows that
   the channel is ready (here it does not), are open.
 - **A fixed reading mark.** `read` marks the lines it names that the

@@ -7,14 +7,14 @@
 // in which one of them is missing fails the case, whatever else matches.
 // The words in `about` and in a transition's text say what is meant; what is
 // checked is the step's observation.
-import { dig, type Checks, type Doc, type Step, type Stock } from './own-rule'
+import { dig, pair, type Checks, type Doc, type Hand, type Step, type Stock } from './own-rule'
 
-export interface Seen { answer: string, wrote: string[], handed: string[] }
+export interface Seen { answer: string, wrote: string[], handed: Hand[] }
 export interface CaseStep { do: Step, see: Seen, the?: string }
 export interface Case { id: string, about: string, start: CaseStep[], steps: CaseStep[], needs: Record<string, string> }
 /** A check taken away: the case that must then fail, the first step that differs, the field that differs there
  *  and what it then is; `also`: later steps of the same case in which the unallowed effect itself shows. */
-export interface Mutation { without: keyof Checks, case: string, step: number, field: keyof Seen, value: string | string[], also?: Array<{ step: number, field: keyof Seen, value: string | string[] }> }
+export interface Mutation { without: keyof Checks, case: string, step: number, field: keyof Seen, value: Seen[keyof Seen], also?: Array<{ step: number, field: keyof Seen, value: Seen[keyof Seen] }> }
 
 const INSTALL = { installation: 'inst-L', admission: 'adm-1', generation: 1, role: 'following' as const }
 const ch = (n: number, over: Partial<{ open: boolean, released: boolean, ready: boolean, keyHeld: boolean }> = {}) => ({ label: `pair/${n}`, ownKey: `own-${n}`, peerKey: `peer-${n}`, open: true, released: true, ready: true, keyHeld: true, ...over })
@@ -22,11 +22,15 @@ const ch = (n: number, over: Partial<{ open: boolean, released: boolean, ready: 
 const stock = (rev: number, rel: Partial<{ blocked: boolean, channels: ReturnType<typeof ch>[] }> = {}, contacts = [{ id: 'c-F', aliases: [] as string[], rels: ['r-F'] }]): Stock => ({ admission: 'adm-1', generation: 1, rev, contacts, rels: [{ id: 'r-F', blocked: false, channels: [ch(1)], ...rel }] })
 const message = (mid: string, body: string, n = 1, from = n): Doc => ({ kind: 'message', digest: dig('doc', mid, body, n, from), toKey: `own-${n}`, fromKey: `peer-${from}`, mid, body })
 const ackOf = (act: string, n = 1, from = n): Doc => ({ kind: 'ack', digest: dig('ack', act, from), toKey: `own-${n}`, fromKey: `peer-${from}`, ref: dig('message', act, `peer-${n}`) })
-const msg = (act: string, n = 1): string => `message ${dig('message', act, `peer-${n}`)} → peer-${n}`
+const msg = (act: string, n = 1): Hand => ({ what: 'message', doc: dig('message', act, `peer-${n}`), to: `peer-${n}` })
+const ackFor = (digest: string, n = 1): Hand => ({ what: 'ack', doc: digest, to: `peer-${n}` })
+const relOf = (f: string, digest: string): Hand => ({ what: 'release', doc: digest, to: f })
+const work = (name: string): Hand => ({ what: 'work', doc: dig('work', name), to: 'the-peer' })
+const m1key = pair('pair/1', 'm1')
 const none: Seen = { answer: '', wrote: [], handed: [] }
-const say = (answer: string, wrote: string[] = [], handed: string[] = []): Seen => ({ ...none, answer, wrote, handed })
+const say = (answer: string, wrote: string[] = [], handed: Hand[] = []): Seen => ({ ...none, answer, wrote, handed })
 const task = (f: string): string => `task release ${f} given out 1`
-const rel = (f: string, d: Doc): string => `release ${f} ${d.digest}`
+const rel = (f: string, d: Doc): Hand => relOf(f, d.digest)
 const outc = (d: Doc): string => `outcome of ${d.digest}`
 const debt = 'debt to the sister from 1'
 const MADE: CaseStep = { do: { t: 'open', as: INSTALL }, see: say('made', ['installation inst-L of adm-1/1 as following']) }
@@ -54,7 +58,7 @@ export const CASES: Case[] = [
       STOCK1,
       { ...sendStep('a1', 'hi', 1), the: 'send' },
       { do: { t: 'fetch', fetch: 'f1', doc: a1 }, see: say('delivered', ['entry 2 finding', `content ${a1.digest}`, 'send a1 ended: delivered', debt, outc(a1), task('f1')], [rel('f1', a1)]), the: 'finding' },
-      { do: { t: 'fetch', fetch: 'f2', doc: m1 }, see: say('taken', ['done pair/1|m1', 'entry 3 got', `content ${dig('text', 'hello')}`, `content ${m1.digest}`, `ack owed for ${m1.digest}`, 'earned pair/1', debt, outc(m1), task('f2')], [`ack for ${m1.digest} → peer-1`, rel('f2', m1)]), the: 'taken' },
+      { do: { t: 'fetch', fetch: 'f2', doc: m1 }, see: say('taken', [`done ${m1key}`, 'entry 3 got', `content ${dig('text', 'hello')}`, `content ${m1.digest}`, `ack owed for ${m1.digest}`, 'earned pair/1', debt, outc(m1), task('f2')], [ackFor(m1.digest), rel('f2', m1)]), the: 'taken' },
       { do: { t: 'released', fetch: 'f1', digest: a1.digest, answer: 'released' }, see: say('released', ['task release f1 done']) },
       { do: { t: 'released', fetch: 'f2', digest: m1.digest, answer: 'lost' }, see: say('still owed'), the: 'lost' },
       { do: { t: 'released', fetch: 'f2', digest: a1.digest, answer: 'not_found' }, see: say('no such release'), the: 'other' },
@@ -62,7 +66,7 @@ export const CASES: Case[] = [
       { do: { t: 'restart' }, see: say('down') },
       { do: { t: 'send', act: 'a3', contact: 'c-F', text: 'x' }, see: say('not open') },
       { do: { t: 'open', as: INSTALL }, see: say('opened') },
-      { do: { t: 'resume' }, see: say('resumed', ['task release f2 given out 2'], [`ack for ${m1.digest} → peer-1`, rel('f2', m1)]), the: 'again' },
+      { do: { t: 'resume' }, see: say('resumed', ['task release f2 given out 2'], [ackFor(m1.digest), rel('f2', m1)]), the: 'again' },
       { do: { t: 'released', fetch: 'f2', digest: m1.digest, answer: 'not_found' }, see: say('released', ['task release f2 done']), the: 'notFound' },
     ],
   },
@@ -104,7 +108,7 @@ export const CASES: Case[] = [
     start: [MADE, STOCK1],
     steps: [
       { do: { t: 'fetch', fetch: 'f1', doc: message('m9', 'who', 9) }, see: say('held: no ground', [`held f1 ${message('m9', 'who', 9).digest}`, `debt to the phone: ${message('m9', 'who', 9).digest}`, task('f1')], [rel('f1', message('m9', 'who', 9))]), the: 'kept' },
-      { do: { t: 'fetch', fetch: 'f2', doc: { kind: 'other', digest: 'd(star)', toKey: 'own-1', fromKey: 'peer-1' } }, see: say('held: the phone\'s', ['held f2 d(star)', 'debt to the phone: d(star)', task('f2')], ['release f2 d(star)']), the: 'phones' },
+      { do: { t: 'fetch', fetch: 'f2', doc: { kind: 'other', digest: 'd(star)', toKey: 'own-1', fromKey: 'peer-1' } }, see: say('held: the phone\'s', ['held f2 d(star)', 'debt to the phone: d(star)', task('f2')], [relOf('f2', 'd(star)')]), the: 'phones' },
     ],
   },
   {
@@ -114,11 +118,11 @@ export const CASES: Case[] = [
     start: [MADE, { do: { t: 'stock', stock: stock(1, { blocked: true }) }, see: say('applied', ['stock 1']) }],
     steps: [
       { do: { t: 'send', act: 'a1', contact: 'c-F', text: 'hi' }, see: say('refused: blocked'), the: 'noSend' },
-      { do: { t: 'fetch', fetch: 'f1', doc: m1 }, see: say('taken, not shown: blocked', ['done pair/1|m1', `ack owed for ${m1.digest}`, outc(m1), task('f1')], [`ack for ${m1.digest} → peer-1`, rel('f1', m1)]), the: 'quiet' },
-      { do: { t: 'fetch', fetch: 'f2', doc: { ...m1, digest: 'd(m1 again)' } }, see: say('known: acknowledged anew, no second line', ['ack owed for d(m1 again)', 'outcome of d(m1 again)', task('f2')], ['ack for d(m1 again) → peer-1', 'release f2 d(m1 again)']), the: 'same' },
+      { do: { t: 'fetch', fetch: 'f1', doc: m1 }, see: say('taken, not shown: blocked', [`done ${m1key}`, `ack owed for ${m1.digest}`, outc(m1), task('f1')], [ackFor(m1.digest), rel('f1', m1)]), the: 'quiet' },
+      { do: { t: 'fetch', fetch: 'f2', doc: { ...m1, digest: 'd(m1 again)' } }, see: say('known: acknowledged anew, no second line', ['ack owed for d(m1 again)', 'outcome of d(m1 again)', task('f2')], [ackFor('d(m1 again)'), relOf('f2', 'd(m1 again)')]), the: 'same' },
       { do: { t: 'fetch', fetch: 'f3', doc: message('m1', 'another body') }, see: say('refused: the same message id with another body', [outc(message('m1', 'another body')), task('f3')], [rel('f3', message('m1', 'another body'))]), the: 'other' },
       { do: { t: 'stock', stock: stock(2) }, see: say('applied', ['stock 2']) },
-      { do: { t: 'fetch', fetch: 'f4', doc: { ...m1, digest: 'd(m1 a third time)' } }, see: say('known: acknowledged anew, no second line', ['ack owed for d(m1 a third time)', 'outcome of d(m1 a third time)', task('f4')], ['ack for d(m1 a third time) → peer-1', 'release f4 d(m1 a third time)']), the: 'after' },
+      { do: { t: 'fetch', fetch: 'f4', doc: { ...m1, digest: 'd(m1 a third time)' } }, see: say('known: acknowledged anew, no second line', ['ack owed for d(m1 a third time)', 'outcome of d(m1 a third time)', task('f4')], [ackFor('d(m1 a third time)'), relOf('f4', 'd(m1 a third time)')]), the: 'after' },
     ],
   },
   {
@@ -128,9 +132,9 @@ export const CASES: Case[] = [
     start: [MADE, { do: { t: 'stock', stock: { ...stock(1), rels: [{ id: 'r-F', blocked: false, channels: [ch(1)] }, { id: 'r-G', blocked: false, channels: [ch(2)] }], contacts: [{ id: 'c-F', aliases: [], rels: ['r-F'] }, { id: 'c-G', aliases: [], rels: ['r-G'] }] } }, see: say('applied', ['stock 1']) }, sendStep('a1', 'hi', 1)],
     steps: [
       { do: { t: 'fetch', fetch: 'f1', doc: message('m1', 'hello', 1, 2) }, see: say('refused: not from the peer of this channel', [outc(message('m1', 'hello', 1, 2)), task('f1')], [rel('f1', message('m1', 'hello', 1, 2))]), the: 'message' },
-      { do: { t: 'fetch', fetch: 'f2', doc: { kind: 'ack', digest: 'd(ack by G)', toKey: 'own-2', fromKey: 'peer-2', ref: dig('message', 'a1', 'peer-1') } }, see: say('a fact without a send of this device', ['entry 2 fact', 'content d(ack by G)', debt, 'outcome of d(ack by G)', task('f2')], ['release f2 d(ack by G)']), the: 'ack' },
-      { do: { t: 'fetch', fetch: 'f3', doc: { kind: 'ack', digest: 'd(ack of the sister\'s)', toKey: 'own-1', fromKey: 'peer-1', ref: 'd(a send of the sister)' } }, see: say('a fact without a send of this device', ['entry 3 fact', 'content d(ack of the sister\'s)', debt, 'outcome of d(ack of the sister\'s)', task('f3')], ['release f3 d(ack of the sister\'s)']), the: 'fact' },
-      { do: { t: 'resume' }, see: say('resumed', ['send a1 attempt 2', 'task release f1 given out 2', 'task release f2 given out 2', 'task release f3 given out 2'], [msg('a1'), rel('f1', message('m1', 'hello', 1, 2)), 'release f2 d(ack by G)', 'release f3 d(ack of the sister\'s)']), the: 'still' },
+      { do: { t: 'fetch', fetch: 'f2', doc: { kind: 'ack', digest: 'd(ack by G)', toKey: 'own-2', fromKey: 'peer-2', ref: dig('message', 'a1', 'peer-1') } }, see: say('a fact without a send of this device', ['entry 2 fact', 'content d(ack by G)', debt, 'outcome of d(ack by G)', task('f2')], [relOf('f2', 'd(ack by G)')]), the: 'ack' },
+      { do: { t: 'fetch', fetch: 'f3', doc: { kind: 'ack', digest: 'd(ack of the sister\'s)', toKey: 'own-1', fromKey: 'peer-1', ref: 'd(a send of the sister)' } }, see: say('a fact without a send of this device', ['entry 3 fact', 'content d(ack of the sister\'s)', debt, 'outcome of d(ack of the sister\'s)', task('f3')], [relOf('f3', 'd(ack of the sister\'s)')]), the: 'fact' },
+      { do: { t: 'resume' }, see: say('resumed', ['send a1 attempt 2', 'task release f1 given out 2', 'task release f2 given out 2', 'task release f3 given out 2'], [msg('a1'), rel('f1', message('m1', 'hello', 1, 2)), relOf('f2', 'd(ack by G)'), relOf('f3', 'd(ack of the sister\'s)')]), the: 'still' },
     ],
   },
   {
@@ -216,14 +220,14 @@ export const CASES: Case[] = [
 
 /** Each check taken away: the case that must then fail, and how. */
 export const MUTATIONS: Mutation[] = [
-  { without: 'role', case: 'role', step: 0, field: 'answer', value: 'done', also: [{ step: 0, field: 'handed', value: ['trust d(work|trust) → the-peer'] }, { step: 1, field: 'handed', value: ['trust d(work|trust) → the-peer'] }] },
+  { without: 'role', case: 'role', step: 0, field: 'answer', value: 'done', also: [{ step: 0, field: 'handed', value: [work('trust')] }, { step: 1, field: 'handed', value: [work('trust')] }] },
   { without: 'opening', case: 'opening', step: 0, field: 'answer', value: 'opened' },
-  { without: 'released', case: 'not-released', step: 0, field: 'answer', value: 'sent', also: [{ step: 1, field: 'answer', value: 'taken' }, { step: 1, field: 'handed', value: [`ack for ${m1.digest} → peer-1`, rel('f1', m1)] }] },
+  { without: 'released', case: 'not-released', step: 0, field: 'answer', value: 'sent', also: [{ step: 1, field: 'answer', value: 'taken' }, { step: 1, field: 'handed', value: [ackFor(m1.digest), rel('f1', m1)] }] },
   { without: 'blocked', case: 'blocked', step: 0, field: 'answer', value: 'sent', also: [{ step: 1, field: 'answer', value: 'taken' }] },
   { without: 'monotone', case: 'stock', step: 0, field: 'answer', value: 'applied' },
   { without: 'whole', case: 'stock', step: 3, field: 'answer', value: 'applied' },
   { without: 'stop', case: 'stop', step: 0, field: 'wrote', value: ['stock 2'], also: [{ step: 1, field: 'handed', value: [msg('a1')] }] },
-  { without: 'end', case: 'whole', step: 3, field: 'wrote', value: ['entry 2 finding', `content ${a1.digest}`, debt, outc(a1), task('f1')], also: [{ step: 12, field: 'handed', value: [msg('a1'), `ack for ${m1.digest} → peer-1`, rel('f2', m1)] }] },
+  { without: 'end', case: 'whole', step: 3, field: 'wrote', value: ['entry 2 finding', `content ${a1.digest}`, debt, outc(a1), task('f1')], also: [{ step: 12, field: 'handed', value: [msg('a1'), ackFor(m1.digest), rel('f2', m1)] }] },
   { without: 'peer', case: 'peer', step: 0, field: 'answer', value: 'taken', also: [{ step: 1, field: 'answer', value: 'delivered' }] },
   { without: 'body', case: 'blocked', step: 3, field: 'answer', value: 'known: acknowledged anew, no second line' },
   { without: 'task', case: 'whole', step: 7, field: 'answer', value: 'released' },
