@@ -22,7 +22,7 @@
 //     document that was taken or was known, and a kept original goes only
 //     when its document has an outcome (all read from the state);
 //   - every transition the case names is carried by exactly one of its steps.
-import { ALL, apply, durable, empty, showHand, type Checks, type Out, type State, type Step, type Stock } from './own-rule'
+import { ALL, apply, durable, empty, showHand, type Checks, type Out, type OwnKey, type State, type Step, type Stock } from './own-rule'
 import { type Case, type CaseStep, type Seen } from './own-cases'
 
 /** `stops`: the sends that went from running to stopped in this step, read from the state as values (a row is
@@ -57,12 +57,10 @@ export function rows (b: State, a: State): string[] {
   if (!eq(b.stock, a.stock)) r.push(a.stock ? `stock ${a.stock.rev}` : 'GONE stock')
   for (const s of a.sends) {
     const o = b.sends.find((x) => x.act === s.act)
-    if (!o) { r.push(`send ${s.act}`); continue }
+    if (!o) { r.push(s.again !== undefined ? `send ${s.act} again for ${s.again}` : `send ${s.act}`); continue }
     if (o.retry !== s.retry) r.push(`send ${s.act} ${s.retry}`)
     if (o.attempts !== s.attempts) r.push(`send ${s.act} attempt ${s.attempts}`)
-    if (o.backHeld !== s.backHeld) r.push(o.backHeld ? `send ${s.act} way back: the key was let go` : `GONE the loss of the way back of send ${s.act}`)
-    if (o.backLetGo !== s.backLetGo && !(s.backLetGo && o.backHeld && !s.backHeld)) r.push(`GONE or changed: what send ${s.act} saw of its key`)
-    if (!eq({ ...o, retry: 0, attempts: 0, backHeld: 0, backLetGo: 0 }, { ...s, retry: 0, attempts: 0, backHeld: 0, backLetGo: 0 })) r.push(`GONE the binding of send ${s.act}`)
+    if (!eq({ ...o, retry: 0, attempts: 0 }, { ...s, retry: 0, attempts: 0 })) r.push(`GONE the binding of send ${s.act}`)
   }
   for (const o of b.sends) if (!a.sends.some((x) => x.act === o.act)) r.push(`GONE send ${o.act}`)
   b.entries.forEach((e, i) => { if (!eq(e, a.entries[i])) r.push(`GONE entry ${e.place}`) })
@@ -74,6 +72,23 @@ export function rows (b: State, a: State): string[] {
   more('content', b.contents, a.contents)
   more('earned', b.earned, a.earned)
   more('the phone\'s work:', b.phones, a.phones)
+  // The register of own keys, worked out here apart from the rule: what it must be after the step, from what it
+  // was and from the stock, where the step took one. A key the stock names is known, with the channel and peer
+  // the stock gives it; held stays held unless the stock says it was let go, and let go stays let go. Without a
+  // new stock the register does not change. That it follows the stock has no row of its own (it is part of the
+  // row of the stock); a key that goes from held to let go has its row; anything else is a change no row names.
+  const due: OwnKey[] = b.keys.map((k) => ({ ...k }))
+  if (!eq(b.stock, a.stock)) {
+    for (const rel of a.stock?.rels ?? []) for (const ch of rel.channels) {
+      const k = due.find((x) => x.own === ch.ownKey)
+      if (!k) due.push({ own: ch.ownKey, peer: ch.peerKey, label: ch.label, held: ch.keyHeld })
+      else { k.peer = ch.peerKey; k.label = ch.label; k.held = k.held && ch.keyHeld }
+    }
+  }
+  for (const k of b.keys) if (k.held && due.find((x) => x.own === k.own)?.held === false) r.push(`key ${k.own} let go`)
+  if (!eq(a.keys, due)) r.push('GONE or wrong: the register of own keys')
+  // and a stock that came into place may not hold again a key the register had as let go
+  if (!eq(b.stock, a.stock)) for (const rel of a.stock?.rels ?? []) for (const ch of rel.channels) if (ch.keyHeld && b.keys.some((k) => k.own === ch.ownKey && !k.held)) r.push(`GONE or wrong: the stock in place holds the key ${ch.ownKey} that was let go`)
   // what is owed is compared whole: the document and the key the acknowledgement goes to
   b.owed.forEach((o, i) => { if (!eq(o, a.owed[i])) r.push(`GONE ack owed for ${o.digest} to ${o.to}`) })
   for (const o of a.owed.slice(b.owed.length)) r.push(`ack owed for ${o.digest}`)
@@ -130,7 +145,10 @@ export function record (c: Case, checks: Checks = ALL): { lines: Line[], end: St
   const lines: Line[] = []
   for (const { part, step, s } of plan(c)) {
     const r = apply(st, copy(s.do), checks)
-    lines.push({ case: c.id, part, step, did: copy(s.do), saw: seen(r.out), expected: copy(s.see), rows: rows(st, r.state), stops: stops(st, r.state), kept: kept(st, r.state), ...(s.the ? { the: s.the } : {}) })
+    const changed = rows(st, r.state)
+    // a stock that is taken is the stock that was given: the state holds it as it came
+    if (s.do.t === 'stock' && r.out.answer === 'applied' && !eq(r.state.stock, s.do.stock)) changed.push('GONE or wrong: the stock in place is not the stock that was taken')
+    lines.push({ case: c.id, part, step, did: copy(s.do), saw: seen(r.out), expected: copy(s.see), rows: changed, stops: stops(st, r.state), kept: kept(st, r.state), ...(s.the ? { the: s.the } : {}) })
     st = r.state
   }
   return { lines, end: st }
@@ -160,6 +178,8 @@ export function judge (c: Case, lines: Line[]): Fault[] {
   let stock: Stock | null = null                                                        // the stock in place, by the record: the last one answered "applied"
   const running = new Map<string, { act: string, contact: string, label: string | undefined }>()   // a message's digest → its send
   const ended = new Map<string, string>()                                               // a message's digest → why it is not handed out any more
+  const digestOf = new Map<string, string>()                                            // an act → the digest of its message
+  const tries: Array<Set<string>> = []                                                  // the acts made for one first send
   const outcome = new Map<string, string>()                                             // a document's digest → the outcome it got, for good
   const keptOpen = new Map<string, number>()                                            // a document's digest → how many originals of it are kept
   for (const [i, l] of lines.entries()) {
@@ -186,8 +206,27 @@ export function judge (c: Case, lines: Line[]): Fault[] {
     for (const d of l.kept.gone) keptOpen.set(d, (keptOpen.get(d) ?? 0) - 1)
     for (const [d, n] of keptOpen) if (n > 0 && outcome.has(d)) faults.push({ ...at, what: `the document ${d} has an outcome and an original of it is still kept` })
     for (const h of l.saw.handed) if (h.what === 'message' && ended.has(h.doc)) faults.push({ ...at, what: `a message was handed out that was ${ended.get(h.doc)}: ${showHand(h)}` })
-    if (l.did.t === 'send' && l.saw.answer === 'sent') for (const h of l.saw.handed) if (h.what === 'message') running.set(h.doc, { act: l.did.act, contact: l.did.contact, label: labelAt(stock, h.to) })
-    if (l.did.t === 'fetch' && l.did.doc.kind === 'ack' && l.saw.answer === 'delivered') { ended.set(l.did.doc.ref, 'delivered'); running.delete(l.did.doc.ref) }
+    if (l.did.t === 'send' && l.saw.answer === 'sent') {
+      for (const h of l.saw.handed) if (h.what === 'message') { running.set(h.doc, { act: l.did.act, contact: l.did.contact, label: labelAt(stock, h.to) }); digestOf.set(l.did.act, h.doc) }
+      // the tries made for one first send, from the inputs: a send made again joins the tries of the one it names
+      const fam = (l.did.again !== undefined ? tries.find((f) => f.has(l.did.t === 'send' ? l.did.again as string : '')) : undefined) ?? new Set<string>(l.did.again !== undefined ? [l.did.again] : [])
+      fam.add(l.did.act); if (!tries.includes(fam)) tries.push(fam)
+    }
+    if (l.did.t === 'fetch' && l.did.doc.kind === 'ack' && l.saw.answer === 'delivered') {
+      const ref = l.did.doc.ref
+      ended.set(ref, 'delivered'); running.delete(ref)
+      // the other tries of the same first send that still run are stopped by this finding, and the state shows it;
+      // a try that was stopped before is not stopped again, and no other send is touched
+      const act = [...digestOf].find(([, d]) => d === ref)?.[0]
+      const due: Array<{ act: string, why: string }> = []
+      for (const other of tries.find((f) => act !== undefined && f.has(act)) ?? []) {
+        const d = digestOf.get(other)
+        if (other === act || d === undefined || !running.has(d)) continue
+        running.delete(d); ended.set(d, 'stopped (another try was delivered)'); due.push({ act: other, why: 'another try was delivered' })
+      }
+      for (const x of due) if (!l.stops.some((y) => y.act === x.act && y.why === x.why)) faults.push({ ...at, what: `the finding ends the try ${x.act} and the durable state does not show the stop` })
+      for (const y of l.stops) if (!due.some((x) => x.act === y.act && x.why === y.why)) faults.push({ ...at, what: `the durable state shows a stop the finding gives no reason for: send ${y.act} stopped: ${y.why}` })
+    }
     if (l.did.t === 'stock' && l.saw.answer === 'applied') {
       stock = l.did.stock
       const due: Array<{ act: string, why: string }> = []
@@ -227,7 +266,7 @@ export function describe (s: Step): string {
   switch (s.t) {
     case 'open': return s.as ? `open as ${s.as.installation} of ${s.as.admission}/${s.as.generation} (${s.as.role})` : 'open as a single holder'
     case 'stock': return `stock ${s.stock.rev}: contacts ${s.stock.contacts.map((c) => `${c.id}${c.aliases.length ? ` (earlier ${c.aliases.join(', ')})` : ''}→${c.rels.join('+')}`).join(', ') || 'none'}; ${s.stock.rels.map((r) => `${r.id}${r.blocked ? ' blocked' : ''} [${r.channels.map((c) => `${c.label} ${c.ownKey}/${c.peerKey} ${c.open ? 'open' : 'ended'}${c.released ? '' : ' not released'}${c.ready ? '' : ' not ready'}${c.keyHeld ? '' : ' key let go'}`).join(', ')}]`).join(', ')}`
-    case 'send': return `send ${s.act} to ${s.contact}: "${s.text}"`
+    case 'send': return `send ${s.act} to ${s.contact}: "${s.text}"${s.again !== undefined ? `, again for ${s.again}` : ''}`
     case 'fetch': return `fetch ${s.fetch}: ${s.doc.kind} ${s.doc.digest} for ${s.doc.toKey} from ${s.doc.fromKey}${s.doc.kind === 'ack' ? ` naming ${s.doc.ref}` : s.doc.kind === 'message' ? ` (${s.doc.mid}: "${s.doc.body}")` : ''}`
     case 'released': return `the release of ${s.fetch} ${s.digest} is answered: ${s.answer}`
     case 'read': return `read ${s.act}: ${s.lines.join(', ')}`

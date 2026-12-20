@@ -320,10 +320,10 @@ export const CASES: Case[] = [
   {
     id: 'key-gone',
     about: 'the phone lets the key of an ended channel go, and then the relationship is gone from the stock',
-    needs: { letGo: 'a stock that names the key and says it was let go ends the send\'s way back, in the same write as the stop', stays: 'a later stock without the relationship does not bring it back', unopened: 'the late acknowledgement cannot be opened: no finding' },
+    needs: { letGo: 'a stock that names the key and says it was let go writes that, in the same write as the stop', stays: 'a later stock without the relationship does not bring it back', unopened: 'the late acknowledgement cannot be opened: no finding' },
     start: [MADE, applied(twoRels(1)), sendTo('a1', 'c-F', 'hi', 1, 1)],
     steps: [
-      { ...applied(stockOf(2, [{ id: 'r-1', channels: [ch(1, { open: false, keyHeld: false })] }, { id: 'r-2', channels: [ch(2)] }], [{ id: 'c-F', rels: ['r-1', 'r-2'] }]), 'send a1 stopped: the channel has ended', 'send a1 way back: the key was let go'), the: 'letGo' },
+      { ...applied(stockOf(2, [{ id: 'r-1', channels: [ch(1, { open: false, keyHeld: false })] }, { id: 'r-2', channels: [ch(2)] }], [{ id: 'c-F', rels: ['r-1', 'r-2'] }]), 'key own-1 let go', 'send a1 stopped: the channel has ended'), the: 'letGo' },
       { ...applied(stockOf(3, [{ id: 'r-2', channels: [ch(2)] }], [{ id: 'c-F', rels: ['r-2'] }])), the: 'stays' },
       { do: { t: 'fetch', fetch: 'f1', doc: a1 }, see: say('unopened: the key was let go', [outc(a1), task('f1')], [rel('f1', a1)]), the: 'unopened' },
     ],
@@ -365,6 +365,35 @@ export const CASES: Case[] = [
       { do: { t: 'resume' }, see: say('resumed', ['task release f1 given out 2', 'task release f2 given out 2'], [ackFor(m9.digest, 9), rel('f1', m9), relOf('f2', 'd(star)')]), the: 'out' },
     ],
   },
+  {
+    id: 'again',
+    about: 'the person sends again what was stopped: only then, with a mark that the friend may get it twice, and not once it is known to be delivered',
+    needs: { running: 'a send that still runs is not made again', anew: 'once it is stopped, it is made again as a send of its own on the channel that now leads, marked as made again', both: 'the late acknowledgement of the first is still a finding for the first, and the try that still runs is stopped: there is nothing more to deliver', enough: 'what is known to be delivered is not made again', none: 'and there is nothing to make again for an act that was no send' },
+    start: [MADE, STOCK1, sendStep('a1', 'hi', 1)],
+    steps: [
+      { do: { t: 'send', act: 'a2', contact: 'c-F', text: 'hi', again: 'a1' }, see: say('refused: it is still running'), the: 'running' },
+      applied(stock(2, { channels: [ch(1, { open: false }), ch(2)] }), 'send a1 stopped: the channel has ended'),
+      { do: { t: 'send', act: 'a2', contact: 'c-F', text: 'hi', again: 'a1' }, see: say('sent', ['send a2 again for a1', 'entry 2 sent', debt], [msg('a2', 2)]), the: 'anew' },
+      { do: { t: 'fetch', fetch: 'f1', doc: a1 }, see: say('delivered', ['entry 3 finding', `content ${a1.digest}`, 'send a2 stopped: another try was delivered', debt, outc(a1), task('f1')], [rel('f1', a1)]), the: 'both' },
+      { do: { t: 'send', act: 'a3', contact: 'c-F', text: 'hi', again: 'a1' }, see: say('refused: it was delivered'), the: 'enough' },
+      { do: { t: 'send', act: 'a4', contact: 'c-F', text: 'hi', again: 'a9' }, see: say('refused: no such send to make again'), the: 'none' },
+    ],
+  },
+  {
+    id: 'stop-restart',
+    about: 'a send is open when the phone blocks the contact; the device goes down, the block is lifted while it is down, and the acknowledgement comes late',
+    needs: { stopped: 'the block ends the send', stays: 'after the restart, the stock that lifts the block does not bring the send back', quiet: 'the resume hands out nothing of it', late: 'the late acknowledgement is a finding, and the reason of the stop stays', anew: 'a new send of the person goes out' },
+    start: [MADE, STOCK1, sendStep('a1', 'hi', 1)],
+    steps: [
+      { ...applied(stock(2, { blocked: true }), 'send a1 stopped: blocked'), the: 'stopped' },
+      { do: { t: 'restart' }, see: say('down') },
+      { do: { t: 'open', as: INSTALL }, see: say('opened') },
+      { ...applied(stock(3)), the: 'stays' },
+      { do: { t: 'resume' }, see: say('resumed'), the: 'quiet' },
+      { do: { t: 'fetch', fetch: 'f1', doc: a1 }, see: say('delivered', ['entry 2 finding', `content ${a1.digest}`, debt, outc(a1), task('f1')], [rel('f1', a1)]), the: 'late' },
+      { ...sendStep('a2', 'again', 3), the: 'anew' },
+    ],
+  },
 ]
 
 /** Each check taken away: the case that must then fail, and how. */
@@ -374,6 +403,7 @@ export const MUTATIONS: Mutation[] = [
   { without: 'released', case: 'not-released', step: 0, field: 'answer', value: 'sent', also: [{ step: 1, field: 'answer', value: 'taken' }, { step: 1, field: 'handed', value: [ackFor(m1.digest), rel('f1', m1)] }] },
   { without: 'blocked', case: 'blocked', step: 0, field: 'answer', value: 'sent', also: [{ step: 1, field: 'answer', value: 'taken' }] },
   { without: 'ready', case: 'earned', step: 0, field: 'answer', value: 'sent' },
+  { without: 'again', case: 'again', step: 0, field: 'answer', value: 'sent' },
   { without: 'monotone', case: 'stock', step: 0, field: 'answer', value: 'applied' },
   { without: 'whole', case: 'stock', step: 3, field: 'answer', value: 'applied' },
   { without: 'stop', case: 'stop', step: 0, field: 'wrote', value: ['stock 2'], also: [{ step: 1, field: 'handed', value: [msg('a1')] }] },

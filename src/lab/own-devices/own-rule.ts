@@ -40,7 +40,7 @@ export type Doc =
 export type Step =
   | { t: 'open', as: { installation: string, admission: string, generation: number, role: Role } | null }
   | { t: 'stock', stock: Stock }
-  | { t: 'send', act: string, contact: string, text: string }
+  | { t: 'send', act: string, contact: string, text: string, again?: string }
   | { t: 'fetch', fetch: string, doc: Doc }
   | { t: 'released', fetch: string, digest: string, answer: 'released' | 'not_found' | 'lost' }
   | { t: 'read', act: string, lines: string[] }
@@ -49,14 +49,15 @@ export type Step =
   | { t: 'restart' }
 
 /** A send of this device. `retry`: whether it is still handed out, and why not. A finding is another matter
- *  (an entry): a send that was stopped keeps its stop when its acknowledgement comes after all. `back`, `target`
- *  and `backHeld` are the send's own way back: the key its acknowledgement comes in on, the key it must come
- *  from, and whether the device can still open what comes in on that key (as the channel said when the send was made).
- *  The way back outlives the stock: a
- *  relationship that is gone from the stock does not say its key was let go; only a stock that names the key and
- *  says so does, and then for good (`backLetGo`: the device saw the key let go; a send made on a key that was
- *  not held then has no way back and saw nothing). */
-export interface Send { kind: 'message' | 'work', act: string, contact: string, digest: string, mid: string, label: string, back: string, target: string, backHeld: boolean, backLetGo: boolean, attempts: number, retry: 'running' | 'ended: delivered' | `stopped: ${string}` }
+ *  (an entry): a send that was stopped keeps its stop when its acknowledgement comes after all. `back` and
+ *  `target` are the send's own way back: the key its acknowledgement comes in on and the key it must come from.
+ *  Whether the device can still open what comes in on `back` is not the send's to know: it stands once, in the
+ *  device's register of its own keys. `again`: the send was made again for an earlier one that was stopped. */
+export interface Send { kind: 'message' | 'work', act: string, contact: string, digest: string, mid: string, label: string, back: string, target: string, attempts: number, retry: 'running' | 'ended: delivered' | `stopped: ${string}`, again?: string }
+/** One own key as the device knows it: the channel it stood for when a stock last named it, the peer's key, and
+ *  whether the key is still held. The register outlives the stock: a relationship that is gone from the stock
+ *  does not say its key was let go; only a stock that names the key and says so does, and then for good. */
+export interface OwnKey { own: string, peer: string, label: string, held: boolean }
 export type Entry =
   | { kind: 'sent', place: number, act: string, digest: string, mid: string, label: string, text: string }
   | { kind: 'got', place: number, digest: string, mid: string, label: string, text: string, original: string }
@@ -92,9 +93,11 @@ export interface State {
   /** documents seen to be the phone's work, by digest: every pickup of one is kept for the phone, whatever a
    *  later stock says of its key */
   phones: string[]
+  /** the device's own keys, as stocks named them */
+  keys: OwnKey[]
 }
 
-export const empty = (): State => ({ install: null, open: false, halted: null, stock: null, sends: [], done: [], seen: [], earned: [], owed: [], entries: [], contents: [], tasks: [], held: [], toldTo: 0, phones: [] })
+export const empty = (): State => ({ install: null, open: false, halted: null, stock: null, sends: [], done: [], seen: [], earned: [], owed: [], entries: [], contents: [], tasks: [], held: [], toldTo: 0, phones: [], keys: [] })
 /** what of a state is durable: all of it but whether the holder is open */
 export const durable = (st: State): string => JSON.stringify({ ...st, open: undefined })
 
@@ -105,6 +108,7 @@ export interface Checks {
   released: boolean      // nothing is sent on, and nothing shown from, a channel that is not released
   blocked: boolean       // nothing is sent to, and nothing shown from, a blocked contact
   ready: boolean         // nothing is sent on a channel that is not ready
+  again: boolean         // a send is made again only for one that was stopped and is not known to be delivered
   monotone: boolean      // a stock is taken only as a later revision
   whole: boolean         // a stock with a gap is not taken
   stop: boolean          // a stock ends the retries of a send whose channel ended, whose contact is gone or blocked
@@ -113,7 +117,7 @@ export interface Checks {
   body: boolean          // a message id that was completed is not taken again with another body
   task: boolean          // an answer ends only the release it answers: this pickup and this document
 }
-export const ALL: Checks = { role: true, opening: true, released: true, blocked: true, ready: true, monotone: true, whole: true, stop: true, end: true, peer: true, body: true, task: true }
+export const ALL: Checks = { role: true, opening: true, released: true, blocked: true, ready: true, again: true, monotone: true, whole: true, stop: true, end: true, peer: true, body: true, task: true }
 
 /** One thing handed to the carrier. `doc`: the digest of the document (for a release: of the document the pickup
  *  brought); `to`: the key it goes to (for a release: the pickup it releases). */
@@ -171,6 +175,9 @@ export function gap (s: Stock): string | null {
     const seen = new Set<string>()
     for (const r of s.rels) for (const ch of r.channels) { if (seen.has(ch[k])) return `${k} ${ch[k]} stands for two channels`; seen.add(ch[k]) }
   }
+  // an open channel has its key: one that could send and never be answered is no channel (a bound of the
+  // model's input; whether the phone can make such a stock is not known)
+  for (const r of s.rels) for (const ch of r.channels) if (ch.open && ch.keyHeld === false) return `channel ${ch.label} is open and its key is not held`
   for (const r of s.rels) if (r.channels.some((ch) => ch.open) && !s.contacts.some((c) => c.rels.includes(r.id))) return `relationship ${r.id} has an open channel and belongs to no contact`
   for (const r of s.rels) for (const ch of r.channels) for (const k of ['label', 'ownKey', 'peerKey', 'open', 'released', 'ready', 'keyHeld'] as const) if ((ch as any)[k] === undefined) return `channel of ${r.id} lacks ${k}`
   return null
@@ -178,6 +185,19 @@ export function gap (s: Stock): string | null {
 /** the content of a stock, with nothing that depends on how it was written down */
 const canon = (x: unknown): unknown => (Array.isArray(x) ? x.map(canon) : x && typeof x === 'object' ? Object.fromEntries(Object.keys(x as object).sort().map((k) => [k, canon((x as any)[k])])) : x)
 export const same = (a: Stock, b: Stock): boolean => JSON.stringify(canon(a)) === JSON.stringify(canon(b))
+
+/** every try made for the same first send as `one`: the first, and each send made again for one of them */
+function triesOf (st: State, one: Send): Send[] {
+  const tries = [one]
+  for (let grew = true; grew;) {
+    grew = false
+    for (const x of st.sends) {
+      if (tries.includes(x)) continue
+      if ((x.again !== undefined && tries.some((t) => t.act === x.again)) || tries.some((t) => t.again === x.act)) { tries.push(x); grew = true }
+    }
+  }
+  return tries
+}
 
 // ── the rule ────────────────────────────────────────────────────────────
 
@@ -260,41 +280,54 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
     if (st.phones.includes(doc.digest)) return keep('the phone\'s')
     // first the ground: the key, whether it still opens, and who the document is from
     const at = channelOfKey(st.stock, doc.toKey)
+    const ownKey = st.keys.find((k) => k.own === doc.toKey)
+    // An acknowledgement of a send of this device is held to the send: the key the send gave as its way back
+    // and the key it went to then. The peer the key has today does not shut it out (a stock may have given the
+    // key another peer since). This is for the acknowledgement of that send only: no message and no other
+    // document of an earlier peer is taken.
+    // The send an acknowledgement names is looked for once, among the messages of this device (the phone's
+    // work has no way back), and that one send is what the exception and the finding both go by.
+    const named = doc.kind === 'ack' ? st.sends.find((x) => x.kind === 'message' && x.digest === doc.ref) : undefined
+    const ofOwnSend = named !== undefined && named.back === doc.toKey && named.target === doc.fromKey
     if (!at) {
-      // no channel of the stock in place: the ways back of this device's own sends are a ground too, for their
-      // acknowledgements and for nothing else (no message is taken on them, and nothing is sent again)
-      const backs = st.sends.filter((x) => x.kind === 'message' && x.back === doc.toKey)
-      if (!backs.length) return keep('no ground')
-      if (!backs.some((x) => x.backHeld)) return settle('unopened: the key was let go', [])
-      if (checks.peer && !backs.some((x) => x.target === doc.fromKey)) return settle('refused: not from the peer of this channel', [])
+      // no channel of the stock in place: a key the device knows from an earlier stock is a ground too, for an
+      // acknowledgement and for nothing else (no message is taken on it, and nothing is sent again)
+      if (!ownKey) return keep('no ground')
+      if (!ownKey.held) return settle('unopened: the key was let go', [])
+      // What is no acknowledgement is kept, whoever it is from: the stock in place does not name the channel, so
+      // it cannot say that the sender is not its peer (a later stock may name the key with exactly that peer),
+      // and a refusal would be for good.
       if (doc.kind !== 'ack') return keep('no ground')
+      if (checks.peer && !ofOwnSend && doc.fromKey !== ownKey.peer) return settle('refused: not from the peer of this channel', [])
     } else {
       if (!at.ch.keyHeld) return settle('unopened: the key was let go', [])
-      if (checks.peer && doc.fromKey !== at.ch.peerKey) return settle('refused: not from the peer of this channel', [])
+      if (checks.peer && !ofOwnSend && doc.fromKey !== at.ch.peerKey) return settle('refused: not from the peer of this channel', [])
     }
     if (doc.kind === 'other') { st.phones.push(doc.digest); return keep('the phone\'s', [`the phone's work: ${doc.digest}`]) }
-    /** the label the document came in under: the channel's, or that of the send whose way back it used */
-    const label = at ? at.ch.label : st.sends.find((x) => x.kind === 'message' && x.back === doc.toKey)!.label
+    /** the label the document came in under: the channel's, or the one the key stood for when a stock last named it */
+    const label = at ? at.ch.label : ownKey!.label
 
     if (doc.kind === 'ack') {
       // an acknowledgement fits a send of this device where it names the send, comes in on the key the send gave
       // as its way back and comes from the key the send went to; a retired channel is no hindrance
-      const mine = st.sends.find((s) => s.digest === doc.ref)
-      // and the send itself has a way back: one made without a held key has none, whatever a later stock or
-      // another send on the same key holds
-      const fits = mine && mine.backHeld && (!checks.peer || (mine.back === doc.toKey && mine.target === doc.fromKey))
+      const mine = named
+      const fits = mine && (!checks.peer || ofOwnSend)
       const p = place()
       if (!mine || !fits) {
         // checked, and no send of this device it fits: kept as what it is, with its original; whose send it
         // acknowledges stays open
         st.entries.push({ kind: 'fact', place: p, ref: doc.ref, quittance: doc.digest, label, by: me })
-        return settle(mine && !mine.backHeld ? 'a fact: the send it names has no way back' : 'a fact without a send of this device', [`entry ${p} fact`, ...content(doc.digest), `debt to the sister from ${st.toldTo + 1}`])
+        return settle('a fact without a send of this device', [`entry ${p} fact`, ...content(doc.digest), `debt to the sister from ${st.toldTo + 1}`])
       }
       st.entries.push({ kind: 'finding', place: p, ref: doc.ref, act: mine.act, quittance: doc.digest, label: mine.label, by: me })
       // a send that runs ends here; one that was stopped keeps its stop, and the finding stands beside it
       const ends = mine.retry === 'running' && checks.end
       if (ends) mine.retry = 'ended: delivered'
-      return settle('delivered', [`entry ${p} finding`, ...content(doc.digest), ...(ends ? [`send ${mine.act} ended: delivered`] : []), `debt to the sister from ${st.toldTo + 1}`])
+      // the other tries made for the same first send have nothing more to do: one that still runs is stopped
+      // here, with that reason; delivered is the one that was acknowledged, and no other
+      const others: string[] = []
+      if (checks.end) for (const t of triesOf(st, mine)) if (t !== mine && t.retry === 'running') { t.retry = 'stopped: another try was delivered'; others.push(`send ${t.act} stopped: another try was delivered`) }
+      return settle('delivered', [`entry ${p} finding`, ...content(doc.digest), ...(ends ? [`send ${mine.act} ended: delivered`] : []), ...others, `debt to the sister from ${st.toldTo + 1}`])
     }
 
     if (!at) return keep('no ground')                  // (not reached: without a channel only an acknowledgement gets here)
@@ -322,7 +355,7 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
   if (step.t === 'act') {
     // an act of another kind does the phone's work: here it stands for any of them, with one visible effect
     if (st.sends.some((x) => x.act === `phone-work ${step.name}`)) return done(out('same act'))
-    st.sends.push({ kind: 'work', act: `phone-work ${step.name}`, contact: '', digest: dig('work', step.name), mid: '', label: '', back: '', target: 'the-peer', backHeld: false, backLetGo: false, attempts: 1, retry: 'running' })
+    st.sends.push({ kind: 'work', act: `phone-work ${step.name}`, contact: '', digest: dig('work', step.name), mid: '', label: '', back: '', target: 'the-peer', attempts: 1, retry: 'running' })
     return done(out('done', [`send phone-work ${step.name}`], [{ what: 'work', doc: dig('work', step.name), to: 'the-peer' }]))
   }
 
@@ -337,11 +370,19 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
     // a bound of the model's input, not a check of the rule: the phone does not take back that an encounter is
     // finished (what a device would do with a send that runs on such a channel is not decided)
     for (const r of st.stock?.rels ?? []) for (const c of r.channels) if (c.released && channelOfLabel(s, c.label)?.ch.released === false) return done(out('refused: a release is taken back'))
-    // a key this device knows to be let go (by the way back of one of its sends) is not held again: a stock that
-    // says so contradicts what was written, and is not taken; the stock in place stands
-    for (const x of st.sends) if (x.kind === 'message' && x.backLetGo && channelOfKey(s, x.back)?.ch.keyHeld) return done(out(`refused: the key ${x.back} was let go and the stock holds it again`))
+    // a key this device knows to be let go is not held again: a stock that says so contradicts what was written,
+    // and is not taken; the stock in place stands
+    for (const k of st.keys) if (!k.held && channelOfKey(s, k.own)?.ch.keyHeld) return done(out(`refused: the key ${k.own} was let go and the stock holds it again`))
     st.stock = clone(s)
     const wrote = [`stock ${s.rev}`]
+    // the register of own keys: every key the stock names is known from now on, with the channel and the peer
+    // the stock gives it; a key it says was let go is let go, for good
+    for (const r of s.rels) for (const ch of r.channels) {
+      const k = st.keys.find((x) => x.own === ch.ownKey)
+      if (!k) { st.keys.push({ own: ch.ownKey, peer: ch.peerKey, label: ch.label, held: ch.keyHeld }); continue }
+      k.peer = ch.peerKey; k.label = ch.label
+      if (k.held && !ch.keyHeld) { k.held = false; wrote.push(`key ${k.own} let go`) }
+    }
     // With the stock in place, every send it ends is ended in the same write, with its reason: a later stock
     // cannot bring the reason back or take it away. (In the library this is bounded work after the activation.)
     for (const x of st.sends) {
@@ -353,9 +394,6 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
         const why = !c ? 'the contact is gone' : !at || !at.ch.open || !c.rels.includes(at.rel.id) ? 'the channel has ended' : at.rel.blocked ? 'blocked' : null
         if (why && checks.stop) { x.retry = `stopped: ${why}`; wrote.push(`send ${x.act} stopped: ${why}`) }
       }
-      // the way back: a stock that names the key and says it was let go ends it, for good
-      const back = channelOfKey(s, x.back)
-      if (x.backHeld && back && !back.ch.keyHeld) { x.backHeld = false; x.backLetGo = true; wrote.push(`send ${x.act} way back: the key was let go`) }
     }
     // What this stock decides for what is kept is decided here, once, by the same checks as a pickup, and
     // written with the stock: the time of the next resume changes nothing, and no later stock changes it. The
@@ -374,13 +412,27 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
 
   if (step.t === 'send') {
     if (st.sends.some((x) => x.act === step.act)) return done(out('same act'))
+    if (step.again !== undefined && checks.again) {
+      // Made again for an earlier send: the same text to the same contact (by the ids the contact has today),
+      // and only when nothing of the earlier tries still runs and none of them is known to be delivered. The
+      // friend may have got an earlier one and then gets both; that is what the mark on the new send says.
+      const old = st.sends.find((x) => x.kind === 'message' && x.act === step.again)
+      if (!old) return done(out('refused: no such send to make again'))
+      const tries = triesOf(st, old)
+      if (tries.some((t) => st.entries.some((e) => e.kind === 'finding' && e.ref === t.digest))) return done(out('refused: it was delivered'))
+      if (tries.some((t) => t.retry === 'running')) return done(out('refused: it is still running'))
+      const whom = st.stock ? contactOf(st.stock, old.contact) : undefined
+      if (!whom || whom !== (st.stock ? contactOf(st.stock, step.contact) : undefined)) return done(out('refused: not the contact of the send to make again'))
+      const first = st.entries.find((e) => e.kind === 'sent' && e.act === old.act)
+      if (!first || first.kind !== 'sent' || first.text !== dig('text', step.text)) return done(out('refused: not the text of the send to make again'))
+    }
     const c = choose(st, step.contact, checks)
     if (!c.ok) return done(out(`refused: ${c.why}`))
     const mid = dig('mid', step.act), digest = dig('message', step.act, c.ch.peerKey)
-    st.sends.push({ kind: 'message', act: step.act, contact: step.contact, digest, mid, label: c.ch.label, back: c.ch.ownKey, target: c.ch.peerKey, backHeld: c.ch.keyHeld, backLetGo: false, attempts: 1, retry: 'running' })
+    st.sends.push({ kind: 'message', act: step.act, contact: step.contact, digest, mid, label: c.ch.label, back: c.ch.ownKey, target: c.ch.peerKey, attempts: 1, retry: 'running', ...(step.again !== undefined ? { again: step.again } : {}) })
     const p = place(), text = dig('text', step.text)
     st.entries.push({ kind: 'sent', place: p, act: step.act, digest, mid, label: c.ch.label, text })
-    return done(out('sent', [`send ${step.act}`, `entry ${p} sent`, ...content(text), `debt to the sister from ${st.toldTo + 1}`], [{ what: 'message', doc: digest, to: c.ch.peerKey }]))
+    return done(out('sent', [step.again !== undefined ? `send ${step.act} again for ${step.again}` : `send ${step.act}`, `entry ${p} sent`, ...content(text), `debt to the sister from ${st.toldTo + 1}`], [{ what: 'message', doc: digest, to: c.ch.peerKey }]))
   }
 
   if (step.t === 'read') {
@@ -404,7 +456,9 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
   if (step.t === 'resume') {
     const wrote: string[] = [], handed: Hand[] = []
     // only the device's own: its running sends, the acknowledgements it owes, the releases it owes
-    for (const s of st.sends) if (s.retry === 'running') { s.attempts++; wrote.push(`send ${s.act} attempt ${s.attempts}`); handed.push({ what: s.kind, doc: s.digest, to: s.target }) }
+    // the role once more, just before the hand-over: a following device hands out none of the phone's work,
+    // however it came to stand in its store
+    for (const s of st.sends) if (s.retry === 'running' && !(following && checks.role && s.kind === 'work')) { s.attempts++; wrote.push(`send ${s.act} attempt ${s.attempts}`); handed.push({ what: s.kind, doc: s.digest, to: s.target }) }
     for (const o of st.owed) handed.push({ what: 'ack', doc: o.digest, to: o.to })
     for (const t of st.tasks) { t.handed++; wrote.push(`task release ${t.fetch} given out ${t.handed}`); handed.push({ what: 'release', doc: t.digest, to: t.fetch }) }
     return done(out('resumed', wrote, handed))
@@ -417,7 +471,7 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
 
 // ── the views ───────────────────────────────────────────────────────────
 
-export interface Line { way: 'out' | 'in', id: string, text: string, read?: boolean, delivered?: boolean, retry?: string }
+export interface Line { way: 'out' | 'in', id: string, text: string, read?: boolean, delivered?: boolean, retry?: string, again?: string }
 
 /** The conversation with a contact as the stock in place has it: a function of the entries, the sends and the
  *  stock, and of nothing kept for it. A line received is one per channel and message id; a line sent is one per
@@ -431,14 +485,14 @@ export function conversation (st: State, contact: string): Line[] {
   const lines: Line[] = []
   for (const e of st.entries) {
     if (e.kind === 'got' && labels.has(e.label)) lines.push({ way: 'in', id: pair(e.label, e.mid), text: e.text, read: read.has(e.digest) })
-    if (e.kind === 'sent' && labels.has(e.label)) lines.push({ way: 'out', id: e.act, text: e.text, delivered: found.has(e.digest), retry: st.sends.find((s) => s.act === e.act)?.retry })
+    if (e.kind === 'sent' && labels.has(e.label)) lines.push({ way: 'out', id: e.act, text: e.text, delivered: found.has(e.digest), retry: st.sends.find((s) => s.act === e.act)?.retry, ...(st.sends.find((s) => s.act === e.act)?.again !== undefined ? { again: st.sends.find((s) => s.act === e.act)!.again } : {}) })
   }
   return lines
 }
 
 /** Every send of this device by what it was bound to when it was made, whatever the stock in place says of
  *  its contact or channel: a send to a contact that is gone is still here, with its stop and its finding. */
-export function sent (st: State): Array<{ act: string, contact: string, label: string, target: string, delivered: boolean, retry: string }> {
+export function sent (st: State): Array<{ act: string, contact: string, label: string, target: string, delivered: boolean, retry: string, again?: string }> {
   const found = new Set(st.entries.flatMap((e) => (e.kind === 'finding' ? [e.ref] : [])))
-  return st.sends.filter((s) => s.kind === 'message').map((s) => ({ act: s.act, contact: s.contact, label: s.label, target: s.target, delivered: found.has(s.digest), retry: s.retry }))
+  return st.sends.filter((s) => s.kind === 'message').map((s) => ({ act: s.act, contact: s.contact, label: s.label, target: s.target, delivered: found.has(s.digest), retry: s.retry, ...(s.again !== undefined ? { again: s.again } : {}) }))
 }
