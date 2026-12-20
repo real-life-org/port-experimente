@@ -1,6 +1,6 @@
 {
   "name": "departed-the-tuple-between",
-  "shows": "Three tuples. The counterpart has united the first and the second by this person's mapping; this person still holds all three apart and owes two more mappings that would join the third through the second. It departs the second. The counterpart fetches the mapping that was under way and holds all three in one relationship, its own mappings resting once the time has passed; here the first and the third stay two relationships, and nothing is left that would join them: a join made through a tuple that then left is not made on the side that left it.",
+  "shows": "Three tuples. The counterpart has united the first and the second by this person's mapping; this person still holds all three apart and owes two more mappings that would join the third through the second. It departs the second. The counterpart fetches the mapping that was under way and holds all three in one relationship, its own mappings resting once the time has passed; here the first and the third stay two relationships: a join made through a tuple that then left is not made on the side that left it. (A later tuple that each of the two is joined to would join them again.)",
   "setup": {
     "tuples": [
       "t1",

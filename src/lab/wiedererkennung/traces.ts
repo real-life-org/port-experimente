@@ -210,7 +210,15 @@ function departures (): Trace[] {
       { fetchMapping: 't1+t2', on: 'b1' }, { fetchMapping: 't1+t2', on: 'a1' },
       { depart: 't2', on: 'a1' }, { open: 't3', on: 'a1' }, { open: 't3', on: 'b1' },
     ]),
-    traceOf('departed-the-tuple-between', 'Three tuples. The counterpart has united the first and the second by this person\'s mapping; this person still holds all three apart and owes two more mappings that would join the third through the second. It departs the second. The counterpart fetches the mapping that was under way and holds all three in one relationship, its own mappings resting once the time has passed; here the first and the third stay two relationships, and nothing is left that would join them: a join made through a tuple that then left is not made on the side that left it.', three, [
+    traceOf('departed-before-the-answer-left', 'The counterpart of departed-with-a-mapping-under-way, and the other outcome of that race. A person verifies the counterpart\'s mapping over two tuples, unites them and owes its answer; then it departs the relationship. Its answer had not gone out: it is gone with the departure. The counterpart, which had not united the two, keeps them apart, with its own mapping acknowledged and nothing owed.', { ...two, ackApart: true }, [
+      { open: 't1', on: 'a1' }, { open: 't1', on: 'b1' }, { open: 't2', on: 'a1' }, { open: 't2', on: 'b1' }, { fetchProbe: 't2', on: 'a1' },
+      { fetchMapping: 't1+t2', on: 'b1' }, { fetchAck: 't1+t2', on: 'a1' }, { depart: 't1', on: 'b1' }, { lose: 't1+t2', of: 'b' },
+    ]),
+    traceOf('departed-after-the-answer-left', 'The schedule of departed-before-the-answer-left up to the departure; here the answer was under way already. The counterpart fetches it, verifies it and unites the two tuples: one relationship there, with nobody behind it, and nothing owed.', { ...two, ackApart: true }, [
+      { open: 't1', on: 'a1' }, { open: 't1', on: 'b1' }, { open: 't2', on: 'a1' }, { open: 't2', on: 'b1' }, { fetchProbe: 't2', on: 'a1' },
+      { fetchMapping: 't1+t2', on: 'b1' }, { fetchAck: 't1+t2', on: 'a1' }, { depart: 't1', on: 'b1' }, { fetchMapping: 't1+t2', on: 'a1' },
+    ]),
+    traceOf('departed-the-tuple-between', 'Three tuples. The counterpart has united the first and the second by this person\'s mapping; this person still holds all three apart and owes two more mappings that would join the third through the second. It departs the second. The counterpart fetches the mapping that was under way and holds all three in one relationship, its own mappings resting once the time has passed; here the first and the third stay two relationships: a join made through a tuple that then left is not made on the side that left it. (A later tuple that each of the two is joined to would join them again.)', three, [
       { open: 't1', on: 'a1' }, { open: 't2', on: 'a1' }, { open: 't3', on: 'a1' }, { open: 't1', on: 'b1' }, { open: 't2', on: 'b1' },
       { fetchProbe: 't2', on: 'a1' }, { fetchMapping: 't1+t2', on: 'b1' }, { open: 't3', on: 'b1' }, { fetchProbe: 't3', on: 'a1' },
       { depart: 't2', on: 'a1' }, { fetchMapping: 't2+t3', on: 'b1' }, { tick: 'b' },

@@ -1080,6 +1080,26 @@
       },
       "asExpected": false
     },
+    "departed-after-the-answer-left": {
+      "runnable": false,
+      "why": "the trace starts with what an earlier version left or delivers acknowledgements apart; this run has no such step",
+      "notFollowed": [],
+      "afterStep": [],
+      "differsAt": [],
+      "holds": [],
+      "holdsDifferAt": [],
+      "atRest": null,
+      "sameAtRest": false,
+      "contacts": {
+        "a": 0,
+        "b": 0
+      },
+      "expected": {
+        "a": 1,
+        "b": 0
+      },
+      "asExpected": false
+    },
     "departed-after-uniting": {
       "runnable": false,
       "why": "step 9 is a depart; this run has no such step",
@@ -1117,6 +1137,26 @@
       "expected": {
         "a": 1,
         "b": 2
+      },
+      "asExpected": false
+    },
+    "departed-before-the-answer-left": {
+      "runnable": false,
+      "why": "the trace starts with what an earlier version left or delivers acknowledgements apart; this run has no such step",
+      "notFollowed": [],
+      "afterStep": [],
+      "differsAt": [],
+      "holds": [],
+      "holdsDifferAt": [],
+      "atRest": null,
+      "sameAtRest": false,
+      "contacts": {
+        "a": 0,
+        "b": 0
+      },
+      "expected": {
+        "a": 2,
+        "b": 0
       },
       "asExpected": false
     },
@@ -7203,6 +7243,26 @@
       },
       "asExpected": false
     },
+    "departed-after-the-answer-left": {
+      "runnable": false,
+      "why": "the trace starts with what an earlier version left or delivers acknowledgements apart; this run has no such step",
+      "notFollowed": [],
+      "afterStep": [],
+      "differsAt": [],
+      "holds": [],
+      "holdsDifferAt": [],
+      "atRest": null,
+      "sameAtRest": false,
+      "contacts": {
+        "a": 0,
+        "b": 0
+      },
+      "expected": {
+        "a": 1,
+        "b": 0
+      },
+      "asExpected": false
+    },
     "departed-after-uniting": {
       "runnable": false,
       "why": "step 9 is a depart; this run has no such step",
@@ -7240,6 +7300,26 @@
       "expected": {
         "a": 1,
         "b": 2
+      },
+      "asExpected": false
+    },
+    "departed-before-the-answer-left": {
+      "runnable": false,
+      "why": "the trace starts with what an earlier version left or delivers acknowledgements apart; this run has no such step",
+      "notFollowed": [],
+      "afterStep": [],
+      "differsAt": [],
+      "holds": [],
+      "holdsDifferAt": [],
+      "atRest": null,
+      "sameAtRest": false,
+      "contacts": {
+        "a": 0,
+        "b": 0
+      },
+      "expected": {
+        "a": 2,
+        "b": 0
       },
       "asExpected": false
     },

@@ -309,43 +309,59 @@ acknowledged, resting, woken) and the acknowledgements on their way. What a
 tuple was opened with is history and stays as written: the candidates of a
 tuple that remains may still name one that left. Such a name gives no hit
 and no mapping, because both need the tuple held (R4, R6); a probe the
-person sends from then on lists only tuples it holds. Nothing else of the
+person sends from then on lists only tuples it holds (here a probe is sent
+at an opening and lists the heads held then; an implementation that sends a
+probe again later must leave out a candidate that left, which is its own
+test and not this model's). Nothing else of the
 person moves: no other relationship, no head, no pair of tuples that stay,
 and nothing that rests is woken or ended by it. The counterpart is told
 nothing and holds what it held.
 
-A mapping of the person that was under way when it left can still arrive:
-once, verified like any other (R6), and answered to nobody. The counterpart
-may unite two of its tuples by it and then owes an answer no one takes;
-when the time has passed that mapping rests (R14).
+A mapping the person still owed over a pair with an end that left has one
+of two fates, and both happen. It was **under way** already: it arrives at
+the counterpart once more, is verified like any other (R6) and answered to
+nobody; the counterpart may unite two of its tuples by it and then owes an
+answer no one takes, which rests when the time has passed (R14). Or it had
+**not gone out**: it is gone with the departure, and the counterpart keeps
+what it held.
 
 What follows, and is meant:
 
 - The person that left and its counterpart no longer hold the same. After a
   departure "the two people show the same relationships" (the walk without
-  departures) is not promised. What holds instead: nothing a person holds
-  names a tuple it left; at rest nothing is still owed; a departure changes
-  nothing of what the person keeps and nothing on the counterpart's devices.
+  departures) is not promised. What holds instead, at every departure and
+  against the state before it: exactly the relationship named leaves;
+  nothing the person keeps moves; nothing of the counterpart changes. And
+  in every state: nothing a person holds names a tuple it left; at rest
+  nothing is still owed.
 - Meeting again after the whole relationship left gives a new contact to
   the one that left. The counterpart lists its old tuple, which nobody
   there holds: no hit. It keeps the old relationship, with nobody behind
   it, beside the new one.
 - A join the counterpart made **through a tuple that then left** is not
   made on the side that left it: where a person held three tuples apart and
-  departs the one in the middle, the other two can stay two relationships
-  there while the counterpart holds all three as one. Nothing later joins
-  them unless the two tuples that stay admit each other directly.
+  departs the one in the middle, the other two stay two relationships there
+  while the counterpart holds all three as one. A later tuple that each of
+  the two is joined to joins them again; within the three, nothing does.
+- A departure does not undo what came before it. Where a mapping already
+  rests (R14), the two differ after a departure as they did before it.
 
 *Pinned by:* `traces/departed-and-met-again.json`,
 `traces/departed-with-a-mapping-under-way.json`,
-`traces/departed-after-uniting.json`,
+`traces/departed-before-the-answer-left.json` and
+`traces/departed-after-the-answer-left.json` (the two fates, one schedule up
+to the departure), `traces/departed-after-uniting.json`,
 `traces/departed-the-tuple-between.json`,
-`traces/departed-a-chain-carried-over.json`; the walk with departures
-(`enumerate.ts`, `walkDeparture`: every schedule of two and of three tuples,
-one device per person, each person departing at most one relationship at
-any moment, and of a chain carried over) finds none of the three statements
-broken and names the ends where the two differ on tuples neither left: only
-those of the tuple between.
+`traces/departed-a-chain-carried-over.json`.
+
+The walk with departures (`enumerate.ts`, `walkDeparture`; one device per
+person, each person departing at most one relationship, at any moment, a
+mapping under way delivered or lost) finds none of those statements broken:
+over two tuples and over a chain carried over, also with the time passing,
+an acknowledgement lost and a sign of life at any moment; over three tuples
+with no time passing before rest. In that last walk the two group tuples
+both still hold differently at exactly the ends of the tuple between. The
+walk's checks are tested with rules that depart wrongly.
 
 **Two devices.** A departure has to be a fact of the person that each of
 its devices applies before it acts. Syncing that only adds up cannot carry
@@ -357,6 +373,12 @@ way round) is not decided here: the relationship could leave as the
 departing device saw it, which can split a relationship on the sibling, or
 as the larger of the two, which removes more than the user saw. The model
 has departures with one device per person only.
+
+Not in the model of a departure: a third person (the model has two; that
+the relationships with others stay is the statement "nothing the person
+keeps moves", and an implementation tests it with a third holder); a
+departure by a person that still runs the earlier version; more than one
+departure per person in the walk.
 
 ## Read by a second implementation
 

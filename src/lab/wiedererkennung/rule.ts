@@ -97,9 +97,10 @@
 // candidates of a tuple that remains may name one that left, and such a name
 // gives no hit and no mapping (both need the tuple held). Nothing else of the
 // person moves: no other relationship, no head, no other pair. The counterpart
-// is told nothing. A mapping of the person that was already under way when it
-// left (`late`) can still arrive there once; it is verified like any other and
-// answered to nobody. The tuples that left are a fact of the person (`left`):
+// is told nothing. A mapping the person still owed over a pair with an end
+// that left may have been under way already (`late`): it either arrives at the
+// counterpart once more, verified like any other and answered to nobody, or it
+// never left the person and is gone with the departure (`lose`). Both happen. The tuples that left are a fact of the person (`left`):
 // each of its devices applies the departure before it acts, so a device that
 // was away cannot bring them back. The control run `additive` takes that
 // away: only the device that acted forgets, and a sync adds up as before.
@@ -174,6 +175,7 @@ export type Event =
   | { tick: Person }
   | { wake: Pair, of: Person }
   | { depart: Tuple, on: Device }
+  | { lose: Pair, of: Person }
 
 /** What one person starts with (`begin`), on its first device. */
 export type Side = {
@@ -332,6 +334,7 @@ export function rule (setup: Setup) {
     if ('tick' in e) return outstanding(s, e.tick).length > 0
     // with two devices per person a departure is in the model only as the control run: what it means on a sibling that
     // groups the tuples differently is not decided here
+    if ('lose' in e) return e.lose in s.people[e.of].late
     if ('depart' in e) return (setup.single === true || setup.additive === true) && !s.people[personOf(e.on)].old && s.devices[e.on].tuples.includes(e.depart)
     if ('wake' in e) return (s.people[e.of].dormant.includes(e.wake) || s.people[e.of].lapsed.includes(e.wake)) && !s.people[e.of].awake.includes(e.wake)
     if ('fetchAck' in e) return s.people[personOf(e.on)].ackWaiting.includes(e.fetchAck)
@@ -393,6 +396,7 @@ export function rule (setup: Setup) {
       for (const k of ['acknowledged', 'ackWaiting', 'dormant', 'lapsed', 'awake', 'found'] as const) mine[k] = mine[k].filter((p) => !ends(p))
       return { state: n, effect: true }
     }
+    if ('lose' in e) { delete n.people[e.of].late[e.lose]; return { state: n, effect: true } }
     if ('fetchMapping' in e && e.fetchMapping in s.people[otherPerson(personOf(e.on))].late) {
       // a mapping of a person that has left an end of the pair: delivered once, verified like any other, answered to nobody
       const me = personOf(e.on), dev = n.devices[e.on], [x, y] = tuplesOf(e.fetchMapping), sender = n.people[otherPerson(me)]
