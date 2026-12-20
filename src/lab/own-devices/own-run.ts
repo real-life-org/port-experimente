@@ -50,7 +50,8 @@ export function rows (b: State, a: State): string[] {
     if (!o) { r.push(`send ${s.act}`); continue }
     if (o.retry !== s.retry) r.push(`send ${s.act} ${s.retry}`)
     if (o.attempts !== s.attempts) r.push(`send ${s.act} attempt ${s.attempts}`)
-    if (!eq({ ...o, retry: 0, attempts: 0 }, { ...s, retry: 0, attempts: 0 })) r.push(`GONE the binding of send ${s.act}`)
+    if (o.backHeld !== s.backHeld) r.push(o.backHeld ? `send ${s.act} way back: the key was let go` : `GONE the loss of the way back of send ${s.act}`)
+    if (!eq({ ...o, retry: 0, attempts: 0, backHeld: 0 }, { ...s, retry: 0, attempts: 0, backHeld: 0 })) r.push(`GONE the binding of send ${s.act}`)
   }
   for (const o of b.sends) if (!a.sends.some((x) => x.act === o.act)) r.push(`GONE send ${o.act}`)
   b.entries.forEach((e, i) => { if (!eq(e, a.entries[i])) r.push(`GONE entry ${e.place}`) })
@@ -91,10 +92,12 @@ export function record (c: Case, checks: Checks = ALL): { lines: Line[], end: St
   return { lines, end: st }
 }
 
-/** why a stock ends a send that went to `target` for `contact`, or null: worked out from the stock alone */
+/** why a stock ends a send that went to `target` for `contact`, or null: worked out from the stock alone. The
+ *  channel counts only where its relationship is one of the contact's. */
 function endedBy (s: Stock, contact: string, target: string): string | null {
-  if (!s.contacts.some((c) => c.id === contact || c.aliases.includes(contact))) return 'the contact is gone'
-  for (const r of s.rels) for (const ch of r.channels) if (ch.peerKey === target && ch.open) return r.blocked ? 'blocked' : null
+  const c = s.contacts.find((x) => x.id === contact || x.aliases.includes(contact))
+  if (!c) return 'the contact is gone'
+  for (const r of s.rels) if (c.rels.includes(r.id)) for (const ch of r.channels) if (ch.peerKey === target && ch.open) return r.blocked ? 'blocked' : null
   return 'the channel has ended'
 }
 
@@ -116,12 +119,16 @@ export function judge (c: Case, lines: Line[]): Fault[] {
     if (l.did.t === 'send' && l.saw.answer === 'sent') for (const h of l.saw.handed) if (h.what === 'message') running.set(h.doc, { act: l.did.act, contact: l.did.contact, target: h.to })
     if (l.did.t === 'fetch' && l.did.doc.kind === 'ack' && l.saw.answer === 'delivered') { ended.set(l.did.doc.ref, 'delivered'); running.delete(l.did.doc.ref) }
     if (l.did.t === 'stock' && l.saw.answer === 'applied') {
+      const due: string[] = []
       for (const [digest, s] of running) {
         const why = endedBy(l.did.stock, s.contact, s.target)
         if (!why) continue
         running.delete(digest); ended.set(digest, `stopped (${why})`)
+        due.push(`send ${s.act} stopped: ${why}`)
         if (!l.rows.includes(`send ${s.act} stopped: ${why}`)) faults.push({ ...at, what: `the stock ends the send ${s.act} (${why}) and the durable state does not show the stop` })
       }
+      // and no other: a stop the stock gives no reason for is a fault as much as a missing one
+      for (const row of l.rows) if (/^send .* stopped: /.test(row) && !due.includes(row)) faults.push({ ...at, what: `the durable state shows a stop the stock gives no reason for: ${row}` })
     }
   }
   const carriers = p.filter((x) => x.part === 'step' && x.s.the).map((x) => x.s.the as string)
@@ -141,7 +148,7 @@ export function run (c: Case, checks: Checks = ALL): Verdict {
 export function describe (s: Step): string {
   switch (s.t) {
     case 'open': return s.as ? `open as ${s.as.installation} of ${s.as.admission}/${s.as.generation} (${s.as.role})` : 'open as a single holder'
-    case 'stock': return `stock ${s.stock.rev}: contacts ${s.stock.contacts.map((c) => `${c.id}→${c.rels.join('+')}`).join(', ') || 'none'}; ${s.stock.rels.map((r) => `${r.id}${r.blocked ? ' blocked' : ''} [${r.channels.map((c) => `${c.label} ${c.ownKey}/${c.peerKey} ${c.open ? 'open' : 'ended'}${c.released ? '' : ' not released'}${c.ready ? '' : ' not ready'}${c.keyHeld ? '' : ' key let go'}`).join(', ')}]`).join(', ')}`
+    case 'stock': return `stock ${s.stock.rev}: contacts ${s.stock.contacts.map((c) => `${c.id}${c.aliases.length ? ` (earlier ${c.aliases.join(', ')})` : ''}→${c.rels.join('+')}`).join(', ') || 'none'}; ${s.stock.rels.map((r) => `${r.id}${r.blocked ? ' blocked' : ''} [${r.channels.map((c) => `${c.label} ${c.ownKey}/${c.peerKey} ${c.open ? 'open' : 'ended'}${c.released ? '' : ' not released'}${c.ready ? '' : ' not ready'}${c.keyHeld ? '' : ' key let go'}`).join(', ')}]`).join(', ')}`
     case 'send': return `send ${s.act} to ${s.contact}: "${s.text}"`
     case 'fetch': return `fetch ${s.fetch}: ${s.doc.kind} ${s.doc.digest} for ${s.doc.toKey} from ${s.doc.fromKey}${s.doc.kind === 'ack' ? ` naming ${s.doc.ref}` : s.doc.kind === 'message' ? ` (${s.doc.mid}: "${s.doc.body}")` : ''}`
     case 'released': return `the release of ${s.fetch} ${s.digest} is answered: ${s.answer}`
