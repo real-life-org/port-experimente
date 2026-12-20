@@ -1273,7 +1273,7 @@ describe('the rule: time and room', () => {
     const i = lines.findIndex((l) => l.part === 'step' && l.step === 0)
     const k4 = (c.steps[0]!.do as Extract<Step, { t: 'fetch' }>).doc
     const released = lines.map((l, k) => (k === i ? { ...l, saw: { ...l.saw, handed: [{ what: 'release' as const, doc: k4.digest, to: 'f4' }] } } : l))
-    expect(judge(bent(c, released), agree(released)).map((f) => f.what)).toEqual([`a release was given out for a pickup whose document is neither kept nor has an outcome: release of pickup f4 (${k4.digest})`])
+    expect(judge(bent(c, released), agree(released)).map((f) => f.what)).toEqual([`a release went out for a pickup that owes none: release of pickup f4 (${k4.digest})`])
   })
 })
 
@@ -1314,9 +1314,16 @@ describe('the work a stock leaves, done in pieces', () => {
   test('no write has more rows than a write may have where the work is in pieces; the stock that does its work in its own step writes more (the case "room")', () => {
     let most = 0
     for (const c of CASES) for (const l of (c.pieces ? record(c).lines : inPieces(c).raw)) most = Math.max(most, l.rows.length)
-    expect(most).toBeLessThanOrEqual(LIMITS.rows)
     expect(most).toBe(11)
-    expect(Math.max(...record(the('room')).lines.map((l) => l.rows.length))).toBeGreaterThan(LIMITS.rows)
+    // what a write costs: its rows, the entries of the register of keys it brought in or changed, and its head
+    let cost = 0
+    for (const c of CASES) for (const l of (c.pieces ? record(c).lines : inPieces(c).raw)) cost = Math.max(cost, l.more!.cost)
+    expect(cost).toBe(12)
+    expect(cost).toBeLessThanOrEqual(LIMITS.rows)
+    expect(Math.max(...record(the('room')).lines.map((l) => l.more!.cost))).toBeGreaterThan(LIMITS.rows)
+    // a piece for a key writes little and still costs: the entry of the register and the head
+    const keyPiece = record(the('pieces-keys')).lines.find((l) => l.did.t === 'work' && l.work!.before!.phase === 'keys')!
+    expect([keyPiece.rows.length, keyPiece.more!.cost]).toEqual([1, 3])
   })
   test('pieces: what is taken shows at once, the mark of reading took the line that was there, and while the work is not done the device says so', () => {
     const c = the('pieces')
@@ -1407,6 +1414,65 @@ describe('the work a stock leaves, done in pieces', () => {
     expect(cut.state.sends.map((x) => x.attempts)).toEqual([3, 2])
     expect(cut.state.tour).toBeNull()
   })
+  test('a stock that comes into place in the middle of a resume\'s round holds back the messages the round has still to look at: nothing of them goes out, and the stop that is written is the stock\'s, on day 31 too', () => {
+    const c = the('pieces-stop')
+    const base = inP([{ t: 'send', act: 'b1', contact: 'c-F', text: 'ho' }], through([], record({ ...c, steps: [] }).end).state).state     // a1 and b1 running
+    const blocked = (c.steps[0]!.do as Extract<Step, { t: 'stock' }>).stock, lifted = (c.steps[3]!.do as Extract<Step, { t: 'stock' }>).stock
+    for (const late of [false, true]) {
+      const r = inP([{ t: 'resume' }, ...(late ? [{ t: 'clock', to: 31 } as Step] : []), { t: 'stock', stock: blocked }, { t: 'stock', stock: lifted }, { t: 'resume' }], base)
+      expect(r.answers[0], `day 31: ${late}`).toBe('resumed: more to look at')
+      expect(r.answers.at(-1)).toBe('resumed in part: the messages wait for the work on the stock')
+      expect(r.outs.at(-1)).toMatchObject({ wrote: [], handed: [] })
+      expect(drain(r.state).sends.map((x) => [x.act, x.attempts, x.retry])).toEqual([['a1', 2, 'stopped: blocked'], ['b1', 1, 'stopped: blocked']])
+    }
+  })
+  test('the phone\'s work on a main device goes on while work on a stock is left: a resume gives it out, also after a restart, and however many acts are made the work on the stock gets done', () => {
+    const MAIN = { installation: 'inst-P', admission: 'adm-1', generation: 1, role: 'main' as const }
+    const stock1 = (the('main').start[1]!.do as Extract<Step, { t: 'stock' }>).stock
+    const r = inP([{ t: 'open', as: MAIN }, { t: 'stock', stock: stock1 }, { t: 'act', name: 'X' }, { t: 'resume' }, { t: 'restart' }, { t: 'open', as: MAIN }, { t: 'resume' }])
+    expect(syncing(r.state)).toBe(true)
+    expect(r.outs[3]!.handed).toEqual([{ what: 'work', doc: dig('work', 'X'), to: 'the-peer' }])
+    expect(r.outs[6]!.handed).toEqual([{ what: 'work', doc: dig('work', 'X'), to: 'the-peer' }])
+    // a message kept, then a stock that releases it, then an act before every piece: the work ends and the message is taken
+    const notReleased = (the('scan').start[1]!.do as Extract<Step, { t: 'stock' }>).stock, released = (the('scan').steps[0]!.do as Extract<Step, { t: 'stock' }>).stock
+    let st = inP([{ t: 'open', as: MAIN }, { t: 'stock', stock: notReleased }, { t: 'work' }, (the('scan').start[2]!.do), { t: 'stock', stock: released }]).state
+    let n = 0
+    for (; syncing(st) && n < 50; n++) st = inP([{ t: 'act', name: `w${n}` }, { t: 'work' }], st).state
+    expect(n).toBeLessThan(5)
+    expect(st.entries.map((e) => e.kind)).toEqual(['got'])
+    expect(st.sends).toHaveLength(n)
+  })
+  test('the verdict for a run in pieces, tried with records that are wrong: a release for a pickup that owes none, an acknowledgement owed from another day, a check with another day; two sends past their life stopped in two steps of one round pass', () => {
+    const c = the('pieces')
+    const lines = record(c).lines
+    const at = (step: number): number => lines.findIndex((l) => l.part === 'step' && l.step === step)
+    const what = (ls: Line[]): string[] => judge(bent(c, ls), agree(ls)).map((f) => f.what)
+    const phantom = lines.map((l, k) => (k === at(7) ? { ...l, saw: { ...l.saw, handed: [{ what: 'release' as const, doc: l.saw.handed[0]!.doc, to: 'phantom' }] } } : l))
+    expect(what(phantom)[0]).toContain('a release went out for a pickup that owes none: release of pickup phantom')
+    const day = lines.map((l, k) => (k === at(4) ? { ...l, more: { ...l.more!, owedAt: l.more!.owedAt.map((o) => ({ ...o, at: 7 })) } } : l))
+    expect(what(day)[0]).toContain('is owed from day 7, and its message was taken by day 0')
+    const cs = the('pieces-stop')
+    const ls = record(cs).lines
+    const i = ls.findIndex((l) => l.part === 'step' && l.step === 9)
+    const proof = ls.map((l, k) => (k === i ? { ...l, more: { ...l.more!, proofAt: [9] } } : l))
+    expect(judge(bent(cs, proof), agree(proof)).map((f) => f.what)).toEqual(['a check carries day 9, and it was made on day 0'])
+    // two sends, day 31, the round in two steps: each stop in its own step
+    const two = the('two-sends')
+    const st = through([...two.start.slice(0, 4).map((s) => s.do), { t: 'clock', to: 31 }]).state
+    const steps = inP([{ t: 'resume' }, { t: 'resume' }], st)
+    expect(steps.outs.map((o) => o.wrote)).toEqual([['send a1 stopped: past its life'], ['send a2 stopped: past its life']])
+    const pc: Case = { id: 'two-late', pieces: true, about: 'two sends past their life, a round in two steps', needs: { both: 'each is stopped in its own step' }, start: [...two.start.slice(0, 4).map((x) => (x.do.t === 'stock' ? { do: x.do, see: { answer: 'applied', wrote: ['stock 1', 'work on stock 1 to do'], handed: [] } } : x)).flatMap((x) => (x.do.t === 'stock' ? [x, { do: { t: 'work' } as Step, see: { answer: 'worked', wrote: ['work on stock 1 done'], handed: [] } }] : [x])), { do: { t: 'clock', to: 31 }, see: { answer: 'day 31', wrote: [], handed: [] } }], steps: [{ do: { t: 'resume' }, see: { answer: 'resumed: more to look at', wrote: ['send a1 stopped: past its life'], handed: [] } }, { do: { t: 'resume' }, see: { answer: 'resumed', wrote: ['send a2 stopped: past its life'], handed: [] }, the: 'both' }] }
+    expect(run(pc).faults).toEqual([])
+    expect(between(run(pc).lines)).toEqual([])
+  })
+  test('a piece is for its one unit: where the first kept original goes and the record of the piece shows nothing of it, the checks between the pieces fail', () => {
+    const p = inPieces(the('room'))
+    const k = p.raw.findIndex((l) => l.did.t === 'work' && l.work!.before!.phase === 'kept' && l.work!.held[0] === 3)
+    const emptied = p.raw.map((l, n) => (n === k ? { ...l, rows: [], saw: { ...l.saw, wrote: [] }, kept: { added: [], gone: [], outcomes: [] } } : l))
+    expect(between(emptied)[0]).toContain('what is kept went from 3 to 2, and the record names 0 kept and 0 gone')
+    const other = p.raw.map((l, n) => (n === k ? { ...l, kept: { ...l.kept, gone: ['D-other'] } } : l))
+    expect(between(other).some((f) => f.includes('and others went'))).toBe(true)
+  })
   test('the checks between the pieces, tried with records that are wrong: a pickup that did not wait, a message that went out while work was left, a piece that went two units on, a piece that stayed where it was, a write with too many rows, work left at the end', () => {
     const c = the('pieces')
     const lines = record(c).lines
@@ -1416,7 +1482,7 @@ describe('the work a stock leaves, done in pieces', () => {
     expect(change(6, (l) => ({ ...l, saw: { ...l.saw, handed: [{ what: 'message', doc: 'D', to: 'peer-1' }] } }))[0]).toContain('a message went out while work on a stock was not done')
     expect(change(3, (l) => ({ ...l, work: { ...l.work!, after: { ...l.work!.after!, phase: 'kept', i: 1 } } }))[0]).toContain('went to kept 1, not to kept 0')
     expect(change(3, (l) => ({ ...l, work: { ...l.work!, after: l.work!.before } }))[0]).toContain('went to keys 0, not to kept 0')
-    expect(change(4, (l) => ({ ...l, rows: Array(13).fill('x') }))[0]).toContain('a write of 13 rows')
+    expect(change(4, (l) => ({ ...l, more: { ...l.more!, cost: 15 } }))[0]).toContain('a write that costs 15, and a write may cost 14')
     expect(between(lines.slice(0, at(9)))).toEqual(['at the end work on a stock is left'])
   })
   test('the verdict for a run in pieces: the stop a stock owes must be written by the time its work is done, and by no other piece; with the stop taken away and every expectation bent it fails where the work on that stock ends', () => {

@@ -29,10 +29,27 @@ import { type Case, type CaseStep, type Seen } from './own-cases'
 
 /** `stops`: the sends that went from running to stopped in this step, read from the state as values (a row is
  *  text, and an act may be called anything). */
-export interface Line { case: string, part: 'start' | 'step', step: number, did: Step, saw: Seen, expected: Seen, rows: string[], stops: Array<{ act: string, why: string }>, kept: Kept, took: Took[], the?: string, work?: Work }
+export interface Line { case: string, part: 'start' | 'step', step: number, did: Step, saw: Seen, expected: Seen, rows: string[], stops: Array<{ act: string, why: string }>, kept: Kept, took: Took[], the?: string, work?: Work, more?: More }
 /** where the work on stocks stood around a step, read from the state: the oldest stock in work before and after
  *  (null: none), how many originals were kept and how many sends there were, and how many stocks were in work */
-export interface Work { before: Transition | null, after: Transition | null, held: [number, number], sends: number, waiting: number }
+export interface Work { before: Transition | null, after: Transition | null, held: [number, number], sends: number, waiting: number, unit: string | null }
+/** more of what a step changed, as values from the state: the releases that came to be owed and those that were
+ *  answered (pickup and document); the acknowledgements that came to be owed, with the day they are owed from;
+ *  the days of the checks of the findings and facts that were written; and what the write costs (its rows, the
+ *  entries of the register of keys it brought in or changed, and its head) */
+export interface More { opened: Array<[string, string]>, closed: Array<[string, string]>, owedAt: Array<{ digest: string, at: number }>, proofAt: number[], cost: number }
+export function more (b: State, a: State): More {
+  const has = (xs: State['tasks'], t: State['tasks'][number]): boolean => xs.some((x) => x.fetch === t.fetch && x.digest === t.digest)
+  const changed = rows(b, a).length
+  const keys = a.keys.filter((k) => { const o = b.keys.find((x) => x.own === k.own); return !o || o.peer !== k.peer || o.label !== k.label || o.held !== k.held }).length
+  return {
+    opened: a.tasks.filter((t) => !has(b.tasks, t)).map((t) => [t.fetch, t.digest]),
+    closed: b.tasks.filter((t) => !has(a.tasks, t)).map((t) => [t.fetch, t.digest]),
+    owedAt: a.owed.filter((o) => !b.owed.some((x) => x.digest === o.digest && x.to === o.to)).map((o) => ({ digest: o.digest, at: o.at })),
+    proofAt: a.entries.slice(b.entries.length).flatMap((e) => (e.kind === 'finding' || e.kind === 'fact' ? [e.proof.at] : [])),
+    cost: changed + keys ? changed + keys + 1 : 0,
+  }
+}
 /** what the state shows the carrier took in a step, as values: an attempt of a send (by the digest of its message
  *  and the attempt's number), or an acknowledgement (by its document and the key it goes to) */
 export type Took = { what: 'send', doc: string, n: number } | { what: 'ack', doc: string, to: string }
@@ -186,7 +203,17 @@ const line = (c: Case, part: 'start' | 'step', step: number, s: CaseStep, st: St
   const changed = rows(st, r.state)
   // a stock that is taken is the stock that was given: the state holds it as it came
   if (s.do.t === 'stock' && r.out.answer === 'applied' && !eq(r.state.stock, s.do.stock)) changed.push('GONE or wrong: the stock in place is not the stock that was taken')
-  return { case: c.id, part, step, did: copy(s.do), saw: seen(r.out), expected: copy(s.see), rows: changed, stops: stops(st, r.state), kept: kept(st, r.state), took: took(st, r.state), ...(s.the ? { the: s.the } : {}), work: { before: copy(st.pending[0] ?? null), after: copy(r.state.pending[0] ?? null), held: [st.held.length, r.state.held.length], sends: st.sends.length, waiting: st.pending.length } }
+  return { case: c.id, part, step, did: copy(s.do), saw: seen(r.out), expected: copy(s.see), rows: changed, stops: stops(st, r.state), kept: kept(st, r.state), took: took(st, r.state), ...(s.the ? { the: s.the } : {}), work: { before: copy(st.pending[0] ?? null), after: copy(r.state.pending[0] ?? null), held: [st.held.length, r.state.held.length], sends: st.sends.filter((x) => x.kind === 'message').length, waiting: st.pending.length, unit: unitOf(st) }, more: more(st, r.state) }
+}
+/** the unit the oldest stock in work stands at: the own key of a channel, the act of a message, or the pickup and
+ *  document of a kept original */
+function unitOf (st: State): string | null {
+  const t = st.pending[0]
+  if (!t) return null
+  if (t.phase === 'keys') return t.stock.rels.flatMap((r) => r.channels)[t.i]?.ownKey ?? null
+  if (t.phase === 'stops') return st.sends.filter((x) => x.kind === 'message')[t.i]?.act ?? null
+  const h = st.held[t.i]
+  return h ? JSON.stringify([h.fetch, h.doc.digest]) : null
 }
 
 /** The record of a case: every step applied, nothing judged. Inputs and expectations are copied into it. */
@@ -217,12 +244,19 @@ export function inPieces (c: Case, checks: Checks = ALL, restartAfter = -1): { r
     const go = (did: Step): { state: State, out: Out } => { const r = apply(st, copy(did), checks, true); const l = line(c, part, step, { ...s, do: did }, st, r); mine.push(l); raw.push(l); st = r.state; return r }
     let r = go(s.do)
     if (s.do.t === 'stock') {
-      for (let n = 0; st.pending.length && n < 10_000; n++) {
+      // no more pieces than there are units: the channels of the stocks in work, and for each of them the messages
+      // and what is kept
+      const bound = st.pending.reduce((n, t) => n + t.stock.rels.flatMap((x) => x.channels).length + st.sends.length + st.held.length + 1, 0)
+      for (let n = 0; st.pending.length; n++) {
+        if (n >= bound) throw new Error(`the work on a stock was not done after ${bound} pieces (case ${c.id})`)
         go({ t: 'work' }); pieces++
         if (pieces === restartAfter && st.open && st.install) { go({ t: 'restart' }); go({ t: 'open', as: st.install }) }
       }
     }
-    if (s.do.t === 'resume') for (let n = 0; r.out.answer === 'resumed: more to look at' && n < 10_000; n++) r = go({ t: 'resume' })
+    if (s.do.t === 'resume') {
+      const bound = st.sends.length + st.owed.length + st.tasks.length + 1
+      for (let n = 0; r.out.answer === 'resumed: more to look at'; n++) { if (n >= bound) throw new Error(`a resume did not end its round after ${bound} steps (case ${c.id})`); r = go({ t: 'resume' }) }
+    }
     const first = mine[0] as Line, last = mine.at(-1) as Line
     const own = mine.filter((l) => l.did.t !== 'restart' && l.did.t !== 'open' || l === first)
     const uniq = (xs: string[]): string[] => [...new Set(xs)]
@@ -244,7 +278,9 @@ export function between (raw: Line[]): string[] {
   for (const [n, l] of raw.entries()) {
     const w = l.work as Work
     const where = `line ${n} (${l.did.t})`
-    if (l.rows.length > LIMITS.rows) faults.push(`${where}: a write of ${l.rows.length} rows, and a write has ${LIMITS.rows} at most`)
+    const cost = (l.more as More).cost
+    if (cost > LIMITS.rows) faults.push(`${where}: a write that costs ${cost}, and a write may cost ${LIMITS.rows}`)
+    if (w.held[1] - w.held[0] !== l.kept.added.length - l.kept.gone.length) faults.push(`${where}: what is kept went from ${w.held[0]} to ${w.held[1]}, and the record names ${l.kept.added.length} kept and ${l.kept.gone.length} gone`)
     if (w.waiting > 0) {
       const mustWait = l.did.t === 'fetch' || l.did.t === 'send' || (l.did.t === 'carry' && l.did.hand.what === 'message')
       if (mustWait && (l.saw.answer !== 'busy' || l.rows.length || l.saw.handed.length || (l.saw.called ?? []).length)) faults.push(`${where}: work on a stock was not done, and the step did not wait: ${l.saw.answer}`)
@@ -262,6 +298,14 @@ export function between (raw: Line[]): string[] {
       if (!eq(a, next)) faults.push(`${where}: the work on stock ${b.rev} stood at ${b.phase} ${b.i} and went to ${a ? `${a.phase} ${a.i}` : 'done'}, not to ${next ? `${next.phase} ${next.i}` : 'done'}`)
       if (b.phase !== 'kept' && w.held[0] !== w.held[1]) faults.push(`${where}: a piece that is not for what is kept changed what is kept`)
       if (b.phase !== 'stops' && l.stops.length) faults.push(`${where}: a piece that is not for the stops stopped a send`)
+      // the piece is for the one unit it stood at: that send, that original, and no other
+      if (b.phase === 'stops' && l.stops.some((x) => x.act !== w.unit)) faults.push(`${where}: the piece stood at the send ${w.unit} and stopped ${l.stops.map((x) => x.act).join(', ')}`)
+      if (b.phase === 'kept') {
+        const [f, d] = JSON.parse(w.unit ?? '["", ""]') as [string, string]
+        if (l.kept.gone.some((x) => x !== d) || l.kept.gone.length > 1) faults.push(`${where}: the piece stood at the original of pickup ${f} and others went`)
+        if (l.kept.gone.length === 1 && !l.rows.includes(`held ${f} ${d} done`)) faults.push(`${where}: the original of pickup ${f} went and its row is not written`)
+        if (l.kept.outcomes.some((o) => o.digest !== d)) faults.push(`${where}: the piece stood at the original of pickup ${f} and another document got an outcome`)
+      }
     }
     if (l.did.t === 'work' && l.saw.answer === 'nothing to do' && w.waiting > 0) faults.push(`${where}: there was work and the step said there was none`)
   }
@@ -297,6 +341,8 @@ export function judge (c: Case, lines: Line[]): Fault[] {
   const offered: Array<{ key: string, n: number }> = []                                 // given out since the holder was opened and not yet called
   const given = new Map<string, number>()                                               // a thing → how often it was given out, over the whole record
   const answered = new Set<string>()                                                    // releases whose answer came: pickup and document
+ let round: Set<string> | null = null                                                  // the sends a resume's round has still to stop
+  const openPairs = new Set<string>()                                                   // the releases that are owed: pickup and document
   let clock = 0                                                                         // the day, by the record's clock steps
   let keptCount = 0
   const writtenAt = new Map<string, number>()                                           // a message's digest → the day it was written, from the pickup that brought it
@@ -322,6 +368,7 @@ export function judge (c: Case, lines: Line[]): Fault[] {
     const at = { part: l.part, step: l.step }
     // outcomes are taken from every line, also one that is out of its place: what the state showed, it showed
     for (const o of l.kept.outcomes) { if (outcome.has(o.digest)) faults.push({ ...at, what: `the document ${o.digest} got a second outcome` }); else outcome.set(o.digest, o.outcome) }
+    for (const [f, d] of (l.more?.opened ?? [])) openPairs.add(JSON.stringify([f, d]))
     const want = p[i]
     if (!want || l.case !== c.id || l.part !== want.part || l.step !== want.step || !eq(l.did, want.s.do) || !eq(l.expected, want.s.see) || l.the !== want.s.the) { faults.push({ ...at, what: `line ${i} of the record is not ${want ? `${want.part} ${want.step}` : 'a step'} of the case "${c.id}" as the case has it` }); continue }
     const d = differ(l.saw, want.s.see)
@@ -355,11 +402,24 @@ export function judge (c: Case, lines: Line[]): Fault[] {
     const day = l.did.t === 'work' && queue.length ? (queue[0] as { at: number }).at : clock
     for (const o of l.kept.outcomes) if (/^(taken|known)/.test(o.outcome) && day > (writtenAt.get(o.digest) ?? day) + LIMITS.life) faults.push({ ...at, what: `the message ${o.digest} was taken past its life` })
     // a resume stops the sends that are past their life, each once, with that reason; and no other
-    if (l.did.t === 'resume' && l.saw.answer === 'resumed') {
-      const due: string[] = []
-      for (const [digest, s] of running) if (clock > (madeAt.get(digest) ?? clock) + LIMITS.life) { running.delete(digest); ended.set(digest, 'stopped (past its life)'); due.push(s.act) }
-      for (const act of due) if (l.stops.filter((x) => x.act === act && x.why === 'past its life').length !== 1) faults.push({ ...at, what: `the send ${act} is past its life at this resume and the durable state does not show the stop once` })
-      for (const x of l.stops) if (!(x.why === 'past its life' && due.includes(x.act))) faults.push({ ...at, what: `the durable state shows a stop the resume gives no reason for: send ${x.act} stopped: ${x.why}` })
+    // A resume makes a round, in one step or in several. At its beginning the sends past their life are due to
+    // be stopped (none while a stock is in work: then the messages are left alone); each is stopped once, in
+    // some step of the round, and nothing else is stopped by a resume.
+    if (l.did.t === 'restart') round = null
+    if (l.did.t === 'resume' && l.saw.answer.startsWith('resumed')) {
+      if (!round) { round = new Set(); if (!queue.length) for (const [digest, s] of running) if (clock > (madeAt.get(digest) ?? clock) + LIMITS.life) round.add(s.act) }
+      for (const x of l.stops) {
+        if (x.why !== 'past its life' || !round.has(x.act)) { faults.push({ ...at, what: `the durable state shows a stop the resume gives no reason for: send ${x.act} stopped: ${x.why}` }); continue }
+        round.delete(x.act)
+        const digest = digestOf.get(x.act)
+        if (digest !== undefined) { running.delete(digest); ended.set(digest, 'stopped (past its life)') }
+        if (l.rows.filter((row) => row === `send ${x.act} stopped: past its life`).length !== 1) faults.push({ ...at, what: `the stop is in the state and its row is not written once: send ${x.act} stopped: past its life` })
+      }
+      if (l.saw.answer !== 'resumed: more to look at') {
+        // (a stock that came into place in the middle of the round leaves the rest of the messages alone)
+        if (!queue.length) for (const act of round) faults.push({ ...at, what: `the send ${act} is past its life at this resume and the durable state does not show the stop once` })
+        round = null
+      }
     }
     if (l.did.t === 'send' && l.saw.answer === 'sent') for (const h of l.saw.handed) if (h.what === 'message') madeAt.set(h.doc, clock)
     for (const o of l.kept.outcomes) if (!takenAt.has(o.digest)) takenAt.set(o.digest, day)
@@ -369,7 +429,11 @@ export function judge (c: Case, lines: Line[]): Fault[] {
     }
     keptCount += l.kept.added.length - l.kept.gone.length
     if (keptCount > LIMITS.kept) faults.push({ ...at, what: `${keptCount} originals are kept, and there is room for ${LIMITS.kept}` })
-    for (const h of l.saw.handed) if (h.what === 'release' && !outcome.has(h.doc) && !(keptOpen.get(h.doc) ?? 0) && !l.kept.added.includes(h.doc)) faults.push({ ...at, what: `a release was given out for a pickup whose document is neither kept nor has an outcome: ${showHand(h)}` })
+    for (const h of [...l.saw.handed, ...(l.saw.called ?? [])]) if (h.what === 'release' && !openPairs.has(JSON.stringify([h.to, h.doc]))) faults.push({ ...at, what: `a release went out for a pickup that owes none: ${showHand(h)}` })
+    for (const [f, d] of (l.more?.closed ?? [])) openPairs.delete(JSON.stringify([f, d]))
+    // the day an acknowledgement is owed from is the day its message could first be taken; the day of a check is the day it was made
+    for (const o of (l.more?.owedAt ?? [])) if (o.at !== day) faults.push({ ...at, what: `the acknowledgement for ${o.digest} is owed from day ${o.at}, and its message was taken by day ${day}` })
+    for (const d of (l.more?.proofAt ?? [])) if (d !== clock) faults.push({ ...at, what: `a check carries day ${d}, and it was made on day ${clock}` })
     // Calls at the carrier, apart from what was given out. Every giving out is counted here, per thing, over the
     // whole record; a call is made only for a giving out since the holder was last opened, by its number, and
     // once; once the carrier took an acknowledgement, the other givings out of it are void. No message is taken
@@ -453,11 +517,14 @@ export function judge (c: Case, lines: Line[]): Fault[] {
           if (k < 0) faults.push({ ...at, what: `the durable state shows a stop the stock in work gives no reason for: send ${x.act} stopped: ${x.why}` })
           else { tr.due.splice(k, 1); if (l.rows.filter((row) => row === `send ${x.act} stopped: ${x.why}`).length !== 1) faults.push({ ...at, what: `the stop is in the state and its row is not written once: send ${x.act} stopped: ${x.why}` }) }
         }
+        // the stops are written in the phase that is for them: by its end none is owed any more
+        const w = l.work
+        const left = w && w.before && w.before.phase === 'stops' && !(w.after && w.after.rev === w.before.rev && w.after.phase === 'stops')
+        if (left || l.rows.includes(`work on stock ${tr.rev} done`)) { for (const d of tr.due) faults.push({ ...at, what: `the work on stock ${tr.rev} is done, and the stop it owed is not written: send ${d.act} stopped: ${d.why}` }); tr.due.length = 0 }
         if (l.rows.includes(`work on stock ${tr.rev} done`)) {
-          for (const d of tr.due) faults.push({ ...at, what: `the work on stock ${tr.rev} is done, and the stop it owed is not written: send ${d.act} stopped: ${d.why}` })
           queue.shift()
-          // with no stock left in work, no document that has an outcome is still kept
-          if (!queue.length) for (const [d, n] of keptOpen) if (n > 0 && outcome.has(d)) faults.push({ ...at, what: `the document ${d} has an outcome and an original of it is still kept` })
+          // with the work on a stock done, no document that has an outcome is still kept: each stock goes through all that is kept
+          for (const [d, n] of keptOpen) if (n > 0 && outcome.has(d)) faults.push({ ...at, what: `the document ${d} has an outcome and an original of it is still kept` })
         }
       }
     }

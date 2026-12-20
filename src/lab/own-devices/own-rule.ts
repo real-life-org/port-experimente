@@ -42,8 +42,9 @@ export type Doc =
  *  clock. `life`: how long after it was written a message is taken, and how long after it was made a send is
  *  handed out. `ack`: how long after a message was taken its acknowledgement is still given out. `kept`: how
  *  many originals the device keeps for another to decide. `text`: the characters of a message's text. `rows`:
- *  the most rows one write has where the work is done in pieces (the largest single unit: a message taken). */
-export const LIMITS = { life: 30, ack: 30, kept: 3, text: 4096, rows: 12 } as const
+ *  what one write may cost where the work is done in pieces, set before any run: the rows it writes, the entries of
+ *  the register of keys it brings in, and its head (the largest single unit seen, a message taken, costs 12). */
+export const LIMITS = { life: 30, ack: 30, kept: 3, text: 4096, rows: 14 } as const
 
 export type Step =
   | { t: 'open', as: { installation: string, admission: string, generation: number, role: Role } | null }
@@ -129,7 +130,7 @@ export interface State {
   pending: Transition[]
   /** the round a resume is making, where it goes in pieces: what it has still to look at. Not durable: after a
    *  restart a resume starts its round anew */
-  tour: Duty[] | null
+  tour: { left: Duty[], part: boolean } | null
 }
 /** A stock that is in place and whose work for what the device has is not done yet: its revision, the day it
  *  came into place, the stock itself, and how far the work is. The work goes in three phases, each unit by unit:
@@ -463,7 +464,11 @@ export function apply (before: State, step: Step, checks: Checks = ALL, pieces =
   }
 
   /** how many units a phase of the work on a stock has, as things stand */
-  const units = (tr: Transition): number => (tr.phase === 'keys' ? channelsOf(tr.stock).length : tr.phase === 'stops' ? st.sends.length : st.held.length)
+  /** the sends a stock can stop: the messages, in the order they were made. While work is left no message is
+   *  made, so this list stands still under the work; the phone's work, which a main device goes on doing, is not
+   *  in it and so cannot keep the work from getting on */
+  const messages = (): Send[] => st.sends.filter((x) => x.kind === 'message')
+  const units = (tr: Transition): number => (tr.phase === 'keys' ? channelsOf(tr.stock).length : tr.phase === 'stops' ? messages().length : st.held.length)
   /** brings a transition to its next unit: past the phases that have none left. False: nothing is left of it. */
   const settle = (tr: Transition): boolean => {
     while (tr.i >= units(tr)) { if (tr.phase === 'kept') return false; tr.phase = tr.phase === 'keys' ? 'stops' : 'kept'; tr.i = 0 }
@@ -482,8 +487,8 @@ export function apply (before: State, step: Step, checks: Checks = ALL, pieces =
       tr.i++
     } else if (tr.phase === 'stops') {
       // every send it ends is ended with its reason: a later stock cannot bring the reason back or take it away
-      const x = st.sends[tr.i] as Send
-      const why = x.kind === 'message' && x.retry === 'running' ? stopWhy(S, x) : null
+      const x = messages()[tr.i] as Send
+      const why = x.retry === 'running' ? stopWhy(S, x) : null
       if (why && checks.stop) { x.retry = `stopped: ${why}`; rows.push(`send ${x.act} stopped: ${why}`) }
       tr.i++
     } else {
@@ -635,12 +640,15 @@ export function apply (before: State, step: Step, checks: Checks = ALL, pieces =
     // One thing a resume looks at, and only the device's own, each only if it is still owed, by the one check:
     // a send (one that is past its life is stopped here, with that reason, and is not handed out any more; one
     // that runs is given out), an acknowledgement it owes and the carrier has not taken, a release that has no
-    // answer.
-    const look = (d: Duty): void => {
+    // answer. While the work on a stock is not done a message is left alone, stop and all: that is asked when
+    // the message is looked at, not when the round begins, so a stock that comes into place in the middle of a
+    // round holds back what the round has still to look at. Returns whether it left a message alone.
+    const look = (d: Duty): boolean => {
       if (d.k === 'send') {
         const x = st.sends.find((y) => y.act === d.act)
-        if (!x) return
-        if (checks.life && x.kind === 'message' && x.retry === 'running' && pastLife(st.now, x.at)) { x.retry = 'stopped: past its life'; wrote.push(`send ${x.act} stopped: past its life`); return }
+        if (!x) return false
+        if (x.kind === 'message' && busy()) return true
+        if (checks.life && x.kind === 'message' && x.retry === 'running' && pastLife(st.now, x.at)) { x.retry = 'stopped: past its life'; wrote.push(`send ${x.act} stopped: past its life`); return false }
         const h: Hand = { what: x.kind, doc: x.digest, to: x.target }
         if (owes(h) === null) { x.attempts++; wrote.push(`send ${x.act} attempt ${x.attempts}`); handed.push(h) }
       } else if (d.k === 'ack') {
@@ -652,25 +660,27 @@ export function apply (before: State, step: Step, checks: Checks = ALL, pieces =
         const h: Hand = { what: 'release', doc: d.digest, to: d.fetch }
         if (t && owes(h) === null) { t.handed++; wrote.push(`task release ${t.fetch} given out ${t.handed}`); handed.push(h) }
       }
+      return false
     }
-    // the round: the sends first (all of them: stops before attempts, as they stand), then acknowledgements, then
-    // releases. While the work on a stock is not done the messages wait, stops and all.
-    const waits = busy()
+    // the round: the sends first (those past their life before the others, as they stand), then acknowledgements,
+    // then releases
+    const late = (x: Send): boolean => checks.life && x.kind === 'message' && x.retry === 'running' && pastLife(st.now, x.at)
     const round = (): Duty[] => [
-      ...(waits ? [] : [...st.sends.filter((x) => checks.life && x.kind === 'message' && x.retry === 'running' && pastLife(st.now, x.at)), ...st.sends.filter((x) => !(checks.life && x.kind === 'message' && x.retry === 'running' && pastLife(st.now, x.at)))].map((x): Duty => ({ k: 'send', act: x.act }))),
+      ...[...st.sends.filter(late), ...st.sends.filter((x) => !late(x))].map((x): Duty => ({ k: 'send', act: x.act })),
       ...st.owed.map((o): Duty => ({ k: 'ack', digest: o.digest, to: o.to })),
       ...st.tasks.map((t): Duty => ({ k: 'task', fetch: t.fetch, digest: t.digest })),
     ]
-    const whole = waits ? 'resumed in part: the messages wait for the work on the stock' : 'resumed'
-    if (!pieces) { for (const d of round()) look(d); return done(out(whole, wrote, handed)) }
-    // in pieces: one thing at a time, through what was there when the round began; a resume after a restart
-    // begins its round anew
-    if (!st.tour) st.tour = round()
-    const d = st.tour.shift()
-    if (d) look(d)
-    if (st.tour.length) return done(out('resumed: more to look at', wrote, handed))
+    const said = (part: boolean): string => (part ? 'resumed in part: the messages wait for the work on the stock' : 'resumed')
+    if (!pieces) { let part = false; for (const d of round()) part = look(d) || part; return done(out(said(part), wrote, handed)) }
+    // in pieces: one thing at a time, through what was there when the round began; that a message was left
+    // alone is remembered to the end of the round; a resume after a restart begins its round anew
+    if (!st.tour) st.tour = { left: round(), part: false }
+    const d = st.tour.left.shift()
+    if (d && look(d)) st.tour.part = true
+    if (st.tour.left.length) return done(out('resumed: more to look at', wrote, handed))
+    const part = st.tour.part
     st.tour = null
-    return done(out(whole, wrote, handed))
+    return done(out(said(part), wrote, handed))
   }
 
   if (step.t === 'carry') {

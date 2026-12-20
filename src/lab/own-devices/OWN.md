@@ -36,9 +36,12 @@ owes the sister is written as a debt and stays one.
    empty store with no installation to make is refused, not halted.
 3. **A stock** is taken whole, only as a later revision of the same
    admission and generation; the same revision with other content is a
-   conflict. The write that puts it in place also ends every running
-   send of the device whose contact is gone, whose channel has ended or
-   whose contact is blocked, with that reason. A channel counts for a
+   conflict. The stock that comes into place ends every running send of
+   the device whose contact is gone, whose channel has ended or whose
+   contact is blocked, with that reason: it is ended for everything that
+   goes out from that moment on, and the stop is written by the work the
+   stock leaves (rule 12; in the stock's own step where it does its work
+   at once). A channel counts for a
    send only as a channel of the send's contact. A later stock does not
    bring such a send back: the person sends anew. A relationship with an
    open channel that belongs to no contact is a gap, and so is a label,
@@ -82,13 +85,14 @@ owes the sister is written as a debt and stays one.
    answer again and its release given out again, also after a later
    stock and also when another pickup of the same document was taken
    meanwhile.
-   **What a stock decides for what is kept is decided when the stock is
-   taken**, once, by the same checks as a pickup, and written with the
-   stock; no second pickup is made for it. The kept originals are gone
+   **What a stock decides for what is kept is decided by the stock and
+   the day it came into place**, once, by the same checks as a pickup,
+   and written by the work the stock leaves (rule 12; with the stock,
+   where it does its work at once); no second pickup is made for it. The kept originals are gone
    through in the order they were kept. One that now has an outcome
    (taken, taken and not shown, refused, unopened, a finding, or the
    outcome another pickup of the same document came to) is settled in
-   that write and is no longer kept; the duty to the phone for it ends
+   the write of its unit and is no longer kept; the duty to the phone for it ends
    there. One that is still to be kept stays, with its reason as it now
    is. A document has one outcome, for every pickup of it; no later
    stock changes it, and the time of the next resume changes nothing:
@@ -285,19 +289,33 @@ The cases written for a stock that does its work in its own step are
 also run with the work in pieces, by the same rule: after every stock
 one piece at a time until none is left, and every resume one thing at a
 time. Each step, made of its pieces, is then held to the case as it is
-written, by the same verdict; the durable end is the same; and the same
-again with the holder going down and being opened after any one piece.
+written, by the same verdict, and the durable end is the same. With the
+holder going down and being opened again after any one piece, what is
+compared is less: the durable end, and what holds between the pieces
+(what was given out before a restart is gone, so a later step that
+would carry it answers otherwise, and rightly).
 Between the pieces the record is held to more: what must wait got
 "busy" and wrote nothing; no message went out while work was left; each
-piece moved the work on by its one unit, to the unit that follows; no
-write had more rows than a write may have (`LIMITS.rows`, the largest
-single unit; the stock that does its work at once writes more); and no
-work was left at the end. Four cases are written in pieces, with things
+piece moved the work on by its one unit to the unit that follows, and
+changed that unit and no other (that channel, that send, that
+original); no write cost more than a write may. That cost is the rows
+of the write, the entries of the register of keys it brought in or
+changed, and its head; the budget (`LIMITS.rows`) was set before the
+runs and is 14, the most seen is 12 (a message taken, as a piece), and
+the stock that does its work at once costs more. And no work was left
+at the end. Four cases are written in pieces, with things
 asked of the device in between. For those the verdict lets a stock's
-stops be written by its pieces, each once, by the time its work is
-done, forbids everything that goes out from the moment the stock is in
+stops be written by its pieces, each once, in the phase that is for
+them, forbids everything that goes out from the moment the stock is in
 place, and counts a kept message's time by the day its stock came into
-place.
+place. While a stock is in work, a document that just got its outcome
+may still have a further original waiting for its piece; with the work
+on that stock done, none may. A resume's round is followed step by
+step: the sends past their life when it began are stopped once each,
+and nothing else. A release goes out only for a pickup that owes one,
+by pickup and document. The day an acknowledgement is owed from is the
+day its message could first be taken, and the day a check carries is
+the day it was made.
 
 Which cases there are, which transitions each carries, and the sequence
 of the whole run with exactly what it gives out for the carrier are fixed in
@@ -1108,7 +1126,7 @@ Verdict of the record: every step as expected, the start's too, and every transi
 | step 5 | read r1: d["doc","k1","kept 1",1,1], d["doc","k2","kept 2",1,1] | marked | entry 2 read; debt to the sister from 1 | nothing |  | yes | visible |
 | step 6 | resume | resumed: more to look at | ack for d["doc","k1","kept 1",1,1] given out 1 | ack for d["doc","k1","kept 1",1,1] → peer-1 |  | yes | ackGoes |
 | step 7 | resume | resumed: more to look at | task release f1 given out 2 | release of pickup f1 (d["doc","k1","kept 1",1,1]) |  | yes |  |
-| step 8 | resume | resumed in part: the messages wait for the work on the stock | task release f2 given out 2 | release of pickup f2 (d["doc","k2","kept 2",1,1]) |  | yes | part |
+| step 8 | resume | resumed | task release f2 given out 2 | release of pickup f2 (d["doc","k2","kept 2",1,1]) |  | yes | part |
 | step 9 | one piece of the work a stock left | worked | done ["pair/1","k2"]; entry 3 got; content d["text","kept 2"]; content d["doc","k2","kept 2",1,1]; ack owed for d["doc","k2","kept 2",1,1]; debt to the sister from 1; outcome of d["doc","k2","kept 2",1,1]; held f2 d["doc","k2","kept 2",1,1] done; debt to the phone ended: f2 d["doc","k2","kept 2",1,1]; work on stock 2 done | nothing |  | yes | second |
 | step 10 | fetch f3: message d["doc","k3","kept 3",1,1] for own-1 from peer-1 (k3: "kept 3") | taken | done ["pair/1","k3"]; entry 4 got; content d["text","kept 3"]; content d["doc","k3","kept 3",1,1]; ack owed for d["doc","k3","kept 3",1,1]; debt to the sister from 1; outcome of d["doc","k3","kept 3",1,1]; task release f3 given out 1 | ack for d["doc","k3","kept 3",1,1] → peer-1; release of pickup f3 (d["doc","k3","kept 3",1,1]) |  | yes | goes |
 
@@ -1120,7 +1138,7 @@ Transitions the case must carry (checked: a step of the case names each; the tex
 - `first`: a piece takes the first kept message; its place among the kept is the next one's
 - `visible`: what is taken is there to be read at once: the mark of reading takes the line that is there and not the one still kept
 - `ackGoes`: what is owed for it goes out while the work goes on, one thing of the round at a time
-- `part`: and the round says that the messages wait
+- `part`: the round ends whole: it had no message to leave alone
 - `second`: the last piece takes the second and ends the work, in one write
 - `goes`: then the pickup that waited is taken
 
