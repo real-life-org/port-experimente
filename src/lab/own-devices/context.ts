@@ -83,9 +83,9 @@ export async function settle (people: Person[], outbound: any[] = []): Promise<v
 }
 
 /** Two persons meet: the whole ceremony, settled. Returns each side's contact id. */
-export async function met (A: Person, B: Person): Promise<{ a: string, b: string }> {
-  const shown = ok(await B.h.show(at({ name: 'Bea' })))
-  const sc = ok(await A.h.scan(ev(shown, 'encounter.shown')[0].card, at({ name: 'Al' })))
+export async function met (A: Person, B: Person, carrier?: { a: any, b: any }): Promise<{ a: string, b: string }> {
+  const shown = ok(await B.h.show(at({ name: 'Bea', ...(carrier ? { carrier: carrier.b } : {}) })))
+  const sc = ok(await A.h.scan(ev(shown, 'encounter.shown')[0].card, at({ name: 'Al', ...(carrier ? { carrier: carrier.a } : {}) })))
   const bundle = sc.outbound.find((o: any) => short(o.type).startsWith('encounter-bundle/'))
   const got = await B.h.receive(bundle.envelope, tick())
   const prompt = (await B.h.prompts()).find((p: any) => p.kind === 'encounter-confirm')
@@ -123,16 +123,14 @@ export function set (o: any, path: string, v: any): void {
   x[last] = v
 }
 
-/** `whole`: read as the contact stock (every part of STOCK). A stock read with other paths is a trial stock,
- *  for the runs that take parts away. */
-export interface Stock { rev: bigint, parts: Record<string, any>, whole?: boolean }
+export interface Stock { rev: bigint, parts: Record<string, any> }
 
 /** The phone's contact stock as it stands, read in one reading of its store.
  *  Its revision is the phone's commit sequence at that reading: it rises with
  *  every commit of the phone and never falls. */
 export async function stockOf (phone: Person, paths: readonly string[] = STOCK): Promise<Stock> {
   const st = await phone.read()
-  return { rev: BigInt(st.commitSeq), parts: Object.fromEntries(paths.map((p) => [p, clone(get(st, p))])), whole: paths === STOCK }
+  return { rev: BigInt(st.commitSeq), parts: Object.fromEntries(paths.map((p) => [p, clone(get(st, p))])) }
 }
 
 export type Taken = 'applied' | 'older' | 'same' | 'conflict' | 'incomplete'
@@ -185,9 +183,11 @@ export class Laptop {
   /** Opens the holder anew over the same store: a restart of the holder. */
   async reopen (): Promise<void> { this.h = (await over(this.fill, this.store)).h }
 
-  /** `lostAfterStore`: the process ends after the store was written and before the note was. */
-  async take (stock: Stock, opts: { force?: boolean, lostAfterStore?: boolean } = {}): Promise<Taken> {
-    if (stock.whole && STOCK.some((p) => !Object.hasOwn(stock.parts, p))) return 'incomplete'
+  /** A stock that lacks a part of STOCK is not taken, before anything else is asked of it. `trial`: a stock
+   *  of other parts, for the runs that take parts away. `lostAfterStore`: the process ends after the store was
+   *  written and before the note was. */
+  async take (stock: Stock, opts: { force?: boolean, trial?: boolean, lostAfterStore?: boolean } = {}): Promise<Taken> {
+    if (!opts.trial && STOCK.some((p) => !Object.hasOwn(stock.parts, p))) return 'incomplete'
     const text = JSON.stringify(sorted(stock.parts))
     if (!opts.force && this.rev !== null) {
       if (stock.rev < this.rev) return 'older'

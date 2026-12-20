@@ -163,60 +163,95 @@ With that stock the same acknowledgement cannot be opened at the laptop
 
 ## Further runs
 
-States of the phone the runs above did not reach
-(`tests/own-devices-context-bounds.test.ts`).
+States of the phone the runs above did not reach, and what the laptop
+keeps about the stock in place (`tests/own-devices-context-bounds.test.ts`).
 
 **A stock read right after the phone scanned a card.** The contact is in
 it and its channel is not ready: the phone and the laptop both refuse to
 write (`not-ready`). The ceremony then ends between the phone and the new
-contact. With the stock from before, the laptop takes the new contact's
-first message, holds the channel as ready from then on and can write. So a
-laptop can come to write to a contact on a stock in which the phone had
-not finished meeting it.
+contact, outside the laptop's stock. With the stock from before, the
+laptop takes the new contact's first message, holds the channel as ready
+from then on and writes. The run does not show an encounter the phone
+refuses, and the stock says nothing of whether the phone has finished
+meeting the contact.
 
-**A block and a second meeting.** The block stays on the one relationship
-through the union. With that stock the laptop refuses to write under
-either id and shows nothing of the friend.
+**A block and a second meeting with the same person.** Two ids, one
+relationship, the block on it as before. With that stock the laptop
+refuses to write under either id; a message of the friend is taken and
+acknowledged, raises nothing and adds nothing to the inbox.
+
+**A blocked contact merged with another.** One contact, two relationships,
+both blocked. Under either id the phone and the laptop refuse to write,
+and a message of either person raises nothing on either device.
 
 **The phone lets a contact go.** With the next stock the laptop refuses to
 write to it (`unknown-contact`) and a message of it ends `failed`
 (`validation-failed`). A send the laptop had open for it stays
 `submitted` and is handed out again when due, to the key it was made for.
 
-**Two contacts merged into one, with two relationships.** Under either id
-the laptop writes to the key the phone writes to. The choice among
-channels comes with the stock.
+**Two contacts merged, and the chosen relationship let go.** Under either
+id the laptop writes to the key the phone writes to. The phone then lets
+the chosen relationship go: its key for the contact changes without any
+meeting. The laptop keeps writing to the old key until the next stock,
+then to the new one.
 
-**A second meeting, moment by moment.** The stock was read after every
-document the phone or the friend took while the two settled. At each of
-these moments a laptop with that stock wrote to the friend as the friend
-then stood, and took or refused the friend's message exactly as the phone
-did at that moment. Where the phone retires the first channel before the
-friend does, it refuses a message the friend still writes on it, and so
-does the laptop; whether such a moment occurs depends on the order in
-which the two settle.
+**A second meeting, moment by moment.** The stock, the phone and the
+friend were kept after every step: the scan, the friend taking the
+bundle, the friend's acceptance, and every document either side took
+after that, acknowledgements included, once in the order the documents
+came and once with the phone's first. For each moment, one laptop with
+that stock wrote to a copy of the friend of that moment: it went, at
+every moment. Another laptop with that stock and a copy of the phone of
+that moment were given, at the same time, a message the friend of that
+moment wrote, one for each contact the friend then held: the laptop's
+answer was the phone's, every time. With the phone's documents first
+there are moments in which the phone has retired the first channel and
+the friend still writes on it; both devices refuse that message
+(`validation-failed`), and a refusal occurred only for an envelope to the
+key of a channel the stock of that moment holds as retired.
 
-**The old key let go, in both orders.** The late acknowledgement before
-the stock: `delivered`. The stock before the acknowledgement: the
-acknowledgement cannot be opened and the message stays `submitted`. Here
-the order decides, and the device has no document that tells the two
-apart afterwards. After the key was let go, an older stock that still
-names it does nothing, and the key does not come back.
+**The old key let go, both orders from one send.** The acknowledgement
+for a message sent over the first channel goes to a key the phone still
+holds after the second meeting and has let go a hundred days later. Two
+laptops branch from the same disk. Acknowledgement, then the stock:
+`delivered`. The stock, then the acknowledgement: it cannot be opened
+(`decryption-failed`) and the message stays `submitted`. After a restart
+from the disk each still holds the send in its outbox with its digest and
+the key it was made for, and an older stock does nothing. Whether a
+device keeps a proof of the delivery that another device could check is
+not asked here.
+
+**The carrier.** Shown and scanned with a carrier offer, the phone's view
+of the relationship names its carrier nonce (generation 1) and the
+friend's delivery hints. A laptop with the stock has neither. With the
+phone's `register` and `encounter` records as well it has both. So the
+six parts do not carry what a device needs to reach the carrier; the
+hints here are made up, and no carrier is in the run.
+
+**A send prepared before a stock with a block.** The laptop's
+`sendMessage` is stopped at its write; the stock with the block is put in
+place; the write then meets the store as the stock left it (`conflict`),
+the holder decides anew, and the send ends `blocked` with nothing in the
+outbox.
 
 **What the laptop keeps about the stock in place.**
 
-- A stock that lacks any one of its six parts is not taken, and the stock
-  in place stays.
-- After the process is lost the laptop starts from its disk alone: the
-  revision in place, the comparison with the stock last taken and the
-  readiness it earned are there again.
-- The process is lost between the write of the store and the note beside
-  it: the laptop comes back with the new stock in its store and the old
-  revision in its note. It works with what is in the store, takes the
-  same stock again when it is offered, and ends where it would have. The
-  order of the two writes makes that harmless here; the other order would
-  leave a laptop that believes it has a stock it does not have. One write
-  for both is what the library needs.
+- A stock that lacks any one of its six parts is not taken, at a later,
+  the same and an earlier revision, and neither the store nor the note
+  changes.
+- A new laptop object over the same store and note has the revision in
+  place and the comparison with the stock last taken again, and readiness
+  the laptop earned before stays over a later stock. (The seed and the
+  lineage log come from outside; nothing here ends a process.)
+- The store is written and the note is not (the bench stops between its
+  two writes). Offered the same two stocks again, the laptop does nothing
+  with the old one, takes the new one again and ends where it would have.
+- **That is not safe.** With the store ahead of the note, a stock from
+  between the two is taken as new and puts the laptop back. In the run a
+  block that was already in the laptop's store is gone after it, and the
+  laptop writes to the blocked contact again. Two writes cannot hold
+  this; the stock, what it is compared with, the bound and what the
+  laptop earned have to stand in one write.
 
 ## What the library needs
 
@@ -231,8 +266,19 @@ names it does nothing, and the key does not come back.
   and hints, which the bench does not reach.
 - **A device's own parts apart from the stock**, in the state and where
   the state is kept, with a rule for the one part both write (readiness).
-- **The revision with the stock, in one write**, together with the
-  admission and the bound of entries it belongs to.
+- **The revision with the stock, in one write**, together with what the
+  stock is compared with, what the laptop earned itself, the admission and
+  the bound of entries it belongs to. With two writes a stock from
+  between them undoes a block ("Further runs").
+- **When a contact is released for messages.** A laptop that takes a new
+  contact's first message holds the channel as ready, whatever the phone
+  has decided since. The stock has to say from when a relationship and
+  its channel are admitted for messages; what the laptop takes itself may
+  add readiness to an admitted channel and nothing else.
+- **The proof of a delivery, kept.** Whether a late acknowledgement can
+  still be opened depends on the order in which it and a stock arrive.
+  What was checked once has to be kept with its origin, so that both
+  devices can show the same.
 - **A role.** A holder on a second device must not do the phone's work
   from the phone's stock.
 - **An answer for a document the laptop cannot open yet.** A message of a
@@ -245,22 +291,20 @@ names it does nothing, and the key does not come back.
 ## How it was checked
 
 `npx vitest run tests/own-devices-context.test.ts
-tests/own-devices-context-bounds.test.ts` (27 tests, about a minute). The assertions were written from runs: where the library
+tests/own-devices-context-bounds.test.ts` (32 tests, about a minute and
+a half). The assertions were written from runs: where the library
 refuses, the code or reason it gave is asserted; where an envelope is said
 to go over a channel, its receiver key is compared with the key the phone
 holds for that channel.
 
 ## What this does not show
 
-- **That the stock is complete.** Not tried: a contact with several
-  channels of which the chosen one changes without a second meeting; a
-  union of two contacts of which one is blocked; a send prepared before a
-  change of the stock and committed after it (the holder gives no way to
-  stop between the two).
-- **The carrier.** Envelopes are handed from holder to holder. The phone's
-  state here holds no carrier entry, no nonce of a relationship at a
-  carrier and no delivery hints, so what the laptop needs to reach the
-  carrier cannot be shown in this bench.
+- **That the stock is complete.** It is not: the carrier's nonce and the
+  delivery hints are outside it ("Further runs"). Not tried: an encounter
+  the phone refuses after the laptop took the stock; a contact let go
+  while the laptop has taken a message of it that the phone has not.
+- **The carrier itself.** Envelopes are handed from holder to holder; no
+  mediator, no registration, no reachability.
 - **Other acts than messages.**
 - **The phone's side of what the laptop does.** Nothing of the laptop's
   goes back to the phone here ([CUSTODY.md](CUSTODY.md),
