@@ -20,6 +20,7 @@
 //   fulfilled                 every observation the model's step asks for was made and is the same
 //   differs                   an observation was made and is another
 //   not executable there      the library has no way to do the step, or a part of it; the parts seen are named
+import { digestDoc } from 'rltp-context'
 import { CASES } from './own-cases'
 import { run as runModel, type Line } from './own-run'
 import { dig, pair, showHand, type Hand, type Step } from './own-rule'
@@ -82,6 +83,7 @@ export async function runLib (tamper: Tamper = {}): Promise<{ lines: LibLine[] }
 
   let step = -1
   let calls: Call[] = []
+  const lastArgs = new Map<string, any[]>()        // what a holder's method was really given, last time
   /** every call at a holder's own method is noted where it is made, with what it really gave */
   const watch = (h: any, on: 'laptop' | 'friend'): any => {
     const w: any = {}
@@ -90,6 +92,7 @@ export async function runLib (tamper: Tamper = {}): Promise<{ lines: LibLine[] }
       if (typeof v !== 'function') { Object.defineProperty(w, prop, { get: () => h[prop] }); continue }
       w[prop] = async (...args: any[]) => {
         const given = tamper.args ? tamper.args(on, prop, args) : args
+        lastArgs.set(`${on}.${prop}`, given)
         try {
           let r = await v.apply(h, given)
           calls.push({ on, call: prop, gave: brief(prop, r) })
@@ -133,30 +136,34 @@ export async function runLib (tamper: Tamper = {}): Promise<{ lines: LibLine[] }
   /** Which message of the friend an acknowledgement is for, found apart from where it came out: a copy of the
    *  friend is given the envelope, and the message that then reads as delivered there, and did not before, is
    *  the one. The friend itself is not touched. */
-  const acknowledges = async (envelope: any): Promise<string> => {
+  const acknowledges = async (envelope: any, digest: string): Promise<string> => {
     const copy = await copyOf(friend)
     const mine = [...reals].filter(([model]) => model.startsWith('d["doc"'))
-    const status = async (real: string): Promise<string | undefined> => (await copy.h.deliveryStatus(real)).items?.[0]?.status
+    const status = async (real: string): Promise<string | undefined> => { const items = (await copy.h.deliveryStatus(real)).items ?? []; return items.length === 1 && items[0].digest === real ? items[0].status : undefined }
     const before = new Map<string, string | undefined>()
     for (const [, real] of mine) before.set(real, await status(real))
     const got = await copy.h.receive(envelope, tick())
     calls.push({ on: 'bench', call: 'a copy of the friend is given the acknowledgement', gave: got.disposition })
     const now: string[] = []
     for (const [model, real] of mine) if (before.get(real) !== 'delivered' && (await status(real)) === 'delivered') now.push(model)
+    if (got.digest !== digest) return 'a document with another digest than the one it was given out under'
     return got.disposition === 'unique' && now.length === 1 ? now[0]! : 'no message of the friend that the bench knows'
   }
   const hand = async (o: any): Promise<Hand> => {
     const type = short(o.type), n = name(o.digest)
     if (type.startsWith('delivery-ack/')) {
       // two things must agree: what the friend's copy takes it for, and the name its digest was given from the state
-      const doc = await acknowledges(o.envelope)
+      const doc = await acknowledges(o.envelope, o.digest)
       return { what: 'ack', doc: n === `the acknowledgement for ${doc}` ? doc : `${doc}, under a digest that stands for ${n}`, to: key(o.envelope.rkid) }
     }
     if (type.startsWith('message/')) return { what: 'message', doc: n, to: key(o.envelope.rkid) }
     return { what: 'work', doc: `${type} ${n}`, to: key(o.envelope.rkid) }
   }
-  const sentEnvelope = new Map<string, { envelope: any, text: string, act: string }>()   // the model's digest of a message of this device
+  const sentEnvelope = new Map<string, { envelope: any, text: string, act: string, mid: string }>()   // the model's digest of a message of this device
   const all = (...oks: boolean[]): boolean => oks.every(Boolean)
+  /** the holder was really asked to send what the model's step says */
+  const asked = (d: Extract<Step, { t: 'send' }>): { what: string, ok: boolean } => { const a = lastArgs.get('laptop.sendMessage') ?? []; return { what: `the holder was asked to send "${d.text}" to ${d.contact}`, ok: a[0] === (d.contact === 'c-F' ? ids.a : d.contact) && a[1] === d.text } }
+  let line4: { id: string, mid: string, contactId: string, text: string, blocked: boolean } | undefined
 
   const lines: LibLine[] = []
   for (const [i, s] of whole.steps.entries()) {
@@ -173,7 +180,7 @@ export async function runLib (tamper: Tamper = {}): Promise<{ lines: LibLine[] }
         const inbox = await H.inbox()
         for (const [model, real] of reals) {
           if (model.startsWith('the acknowledgement for ')) { const doc = reals.get(model.slice('the acknowledgement for '.length))!; line.kept.push({ what: `the acknowledgement owed for ${model.slice('the acknowledgement for '.length)} is still owed`, ok: st.effects?.[doc]?.ack?.digest === real && st.effects[doc].ack.sent === false }) }
-          if (model.startsWith('d["doc"')) line.kept.push({ what: `the line of ${model} is still in the inbox`, ok: inbox.filter((x: any) => x.id === real).length === 1 })
+          if (model.startsWith('d["doc"')) { const now = inbox.filter((x: any) => x.id === real); line.kept.push({ what: `the line of ${model} is in the inbox once, as it was taken`, ok: now.length === 1 && line4?.id === real && all(now[0].mid === line4.mid, now[0].contactId === line4.contactId, now[0].text === line4.text, now[0].blocked === line4.blocked) }) }
           if (model.startsWith('d["message"')) { const ds = await H.deliveryStatus(real); line.kept.push({ what: `the send ${model} still reads as delivered`, ok: ds.items?.length === 1 && ds.items[0].digest === real && ds.items[0].status === 'delivered' }) }
         }
       }
@@ -193,54 +200,65 @@ export async function runLib (tamper: Tamper = {}): Promise<{ lines: LibLine[] }
         // the one exception the run expects: a holder that is down
         if ((e as Error).message !== 'the holder was closed') throw e
         line.answer = 'not open'; line.handed = []
+        line.kept.push(asked(d))
         line.kept.push({ what: 'nothing was written while the holder was down', ok: !calls.some((c) => c.on === 'laptop store') })
       }
+      if (r) line.kept.push(asked(d))
       if (r && !r.ok) { line.answer = `refused: ${r.code}`; line.handed = [] } else if (r) {
         const model = dig('message', d.act, 'peer-1')
         const sent = ev(r, 'message.sent'), o = r.outbound
         // one message, the one the event names, to the key of the channel, and held in the outbox under its digest
-        const one = all(sent.length === 1, o.length === 1, o[0]?.digest === sent[0]?.digest, o[0]?.recipient?.contactId === ids.a) && bind(sent[0].digest, model)
+        const one = all(sent.length === 1, o.length === 1, o[0]?.digest === sent[0]?.digest, sent[0]?.contactId === ids.a, typeof sent[0]?.mid === 'string', o[0]?.recipient?.contactId === ids.a) && bind(sent[0].digest, model)
         line.answer = one ? 'sent' : 'sent, but not as one message the event and the outbound agree on'
         line.handed = await Promise.all(o.map(hand))
-        if (one) sentEnvelope.set(model, { envelope: o[0].envelope, text: d.text, act: d.act })
+        if (one) sentEnvelope.set(model, { envelope: o[0].envelope, text: d.text, act: d.act, mid: sent[0].mid })
         if (one && Object.hasOwn((await read()).outbox, sent[0].digest)) line.rows.push(`send ${d.act}`)
       }
     } else if (d.t === 'fetch' && d.doc.kind === 'ack') {
       const doc = d.doc
       // the input is made by the real counterpart: the friend takes the message and acknowledges it
-      const mine = sentEnvelope.get(doc.ref); if (!mine) throw new Error('the bench has no message of this device for this acknowledgement')
-      const real = reals.get(doc.ref)!
-      const g = await F.receive(mine.envelope, tick())
-      const got = (await F.inbox()).filter((x: any) => x.id === real)
-      const ack = (g.outbound ?? []).filter((o: any) => short(o.type).startsWith('delivery-ack/'))
-      // the friend got this message with this text, and its one acknowledgement comes back on the channel's own key
-      const input = all(g.disposition === 'unique', g.digest === real, got.length === 1, got[0]?.text === mine.text, got[0]?.contactId === ids.b, ack.length === 1, ack[0]?.envelope.rkid === ground!.ownKey) && bind(ack[0].digest, doc.digest)
-      line.kept.push({ what: `the friend took ${doc.ref} with the text the model sent and acknowledged it to own-1`, ok: input })
-      if (!input) { line.answer = 'no acknowledgement of this message to try'; line.handed = [] } else {
-        const r = await H.receive(ack[0].envelope, tick())
-        const status = ev(r, 'delivery.status').filter((e: any) => e.digest === real)
-        line.answer = all(r.disposition === 'unique', r.digest === ack[0].digest, status.length === 1, status[0]?.status === 'delivered') ? 'delivered' : `${r.disposition}, with no report that this message was delivered`
-        if (line.answer === 'delivered') line.delivered = doc.ref
-        { line.handed = []; for (const x of r.outbound ?? []) line.handed.push(await hand(x)) }
-        const ds = await H.deliveryStatus(real)
-        if (ds.items?.length === 1 && ds.items[0].digest === real && ds.items[0].status === 'delivered') line.rows.push(`send ${mine.act} ended: delivered`)
-        line.kept.push({ what: `a trace of the document ${doc.digest} is kept`, ok: Object.hasOwn((await read()).effects ?? {}, ack[0].digest) })
+      const mine = sentEnvelope.get(doc.ref)
+      if (!mine) {
+        // the send did not come to a message the bench could name: there is nothing to acknowledge
+        line.kept.push({ what: `the friend took ${doc.ref} with the text the model sent and acknowledged it to own-1`, ok: false })
+        line.answer = 'no acknowledgement of this message to try'; line.handed = []
+      } else {
+        const real = reals.get(doc.ref)!
+        const g = await F.receive(mine.envelope, tick())
+        const got = (await F.inbox()).filter((x: any) => x.id === real)
+        const ack = (g.outbound ?? []).filter((o: any) => short(o.type).startsWith('delivery-ack/'))
+        // the friend got this message with this text, and its one acknowledgement comes back on the channel's own key
+        const input = all(g.disposition === 'unique', g.digest === real, got.length === 1, got[0]?.text === mine.text, got[0]?.mid === mine.mid, got[0]?.contactId === ids.b, ack.length === 1, ack[0]?.envelope.rkid === ground!.ownKey) && bind(ack[0].digest, doc.digest)
+        line.kept.push({ what: `the friend took ${doc.ref} with the text the model sent and acknowledged it to own-1`, ok: input })
+        if (!input) { line.answer = 'no acknowledgement of this message to try'; line.handed = [] } else {
+          const r = await H.receive(ack[0].envelope, tick())
+          const status = ev(r, 'delivery.status').filter((e: any) => e.digest === real)
+          line.answer = all(r.disposition === 'unique', r.digest === ack[0].digest, status.length === 1, status[0]?.status === 'delivered') ? 'delivered' : `${r.disposition}, with no report that this message was delivered`
+          if (line.answer === 'delivered') line.delivered = doc.ref
+          { line.handed = []; for (const x of r.outbound ?? []) line.handed.push(await hand(x)) }
+          const ds = await H.deliveryStatus(real)
+          if (ds.items?.length === 1 && ds.items[0].digest === real && ds.items[0].status === 'delivered') line.rows.push(`send ${mine.act} ended: delivered`)
+          line.kept.push({ what: `a trace of the document ${doc.digest} is kept`, ok: Object.hasOwn((await read()).effects ?? {}, ack[0].digest) })
+        }
       }
     } else if (d.t === 'fetch' && d.doc.kind === 'message') {
       const doc = d.doc
       const m = await F.sendMessage(ids.b, doc.body, at())
       const sent = m.ok ? ev(m, 'message.sent') : []
-      if (!m.ok || sent.length !== 1 || m.outbound.length !== 1 || m.outbound[0].envelope.rkid !== ground!.ownKey || !bind(sent[0].digest, doc.digest)) throw new Error('the friend could not make the message for the laptop\'s channel')
+      if (!m.ok || sent.length !== 1 || m.outbound.length !== 1 || m.outbound[0].digest !== sent[0].digest || sent[0].contactId !== ids.b || m.outbound[0].envelope.rkid !== ground!.ownKey || !bind(sent[0].digest, doc.digest)) throw new Error('the friend could not make the message for the laptop\'s channel')
       const real = sent[0].digest
       const r = await H.receive(m.outbound[0].envelope, tick())
       const shown = ev(r, 'message.received')
       const inbox = (await H.inbox()).filter((x: any) => x.id === real)
       const st = await read()
-      const record = inbox[0] ? st.messages.records?.[ground!.label]?.[inbox[0].mid] : undefined
+      const entry = st.messages.inbox?.[real]
+      const record = st.messages.records?.[ground!.label]?.[sent[0].mid]
       // taken: this document, shown once for this contact, with the friend's text, not blocked
-      line.answer = all(r.disposition === 'unique', r.digest === real, shown.length === 1, shown[0]?.inboxId === real, shown[0]?.contactId === ids.a, inbox.length === 1, inbox[0]?.contactId === ids.a, inbox[0]?.text === doc.body, inbox[0]?.blocked === false) ? 'taken' : `${r.disposition}, but not shown as this message of this contact`
+      line.answer = all(r.disposition === 'unique', r.digest === real, shown.length === 1, shown[0]?.inboxId === real, shown[0]?.contactId === ids.a, inbox.length === 1, inbox[0]?.contactId === ids.a, inbox[0]?.text === doc.body, inbox[0]?.mid === sent[0].mid, inbox[0]?.blocked === false) ? 'taken' : `${r.disposition}, but not shown as this message of this contact`
       // the completion: a record under the channel and the message's id; the id is named once
-      if (record?.bodyDigest && bind(`mid ${inbox[0].mid}`, `mid ${doc.mid}`)) line.rows.push(`done ${pair('pair/1', doc.mid)}`)
+      // of the body the inbox holds for this document, on this channel, with the id the friend's send named
+      if (record && entry && all(entry.tuple === ground!.label, entry.mid === sent[0].mid, entry.body?.mid === sent[0].mid, record.bodyDigest === await digestDoc(entry.body), record.sentAt === Date.parse(entry.body.sentAt)) && bind(`mid ${sent[0].mid}`, `mid ${doc.mid}`)) line.rows.push(`done ${pair('pair/1', doc.mid)}`)
+      if (inbox.length === 1) line4 = { id: inbox[0].id, mid: inbox[0].mid, contactId: inbox[0].contactId, text: inbox[0].text, blocked: inbox[0].blocked }
       // the acknowledgement owed: kept with the document, the one that was given out, not yet reported as sent
       const owed = st.effects?.[real]?.ack
       const out = (r.outbound ?? []).filter((o: any) => short(o.type).startsWith('delivery-ack/'))

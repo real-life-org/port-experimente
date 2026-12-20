@@ -17,14 +17,14 @@ const A1 = 'd["message","a1","peer-1"]', ACK = 'd["ack","a1",1]', M1 = 'd["doc",
 const EXPECTED: Array<[Verdict, string[]]> = [
   [N, []],                                                                   // made as a following device
   [N, []],                                                                   // the stock
-  [N, ['answer: sent', `handed: message ${A1} → peer-1`, 'wrote: send a1']],
+  [N, ['answer: sent', `handed: message ${A1} → peer-1`, 'wrote: send a1', 'kept: the holder was asked to send "hi" to c-F']],
   [N, ['answer: delivered', 'handed: nothing', 'wrote: send a1 ended: delivered', `kept: the friend took ${A1} with the text the model sent and acknowledged it to own-1`, `kept: a trace of the document ${ACK} is kept`]],
   [N, ['answer: taken', `handed: ack for ${M1} → peer-1`, 'wrote: done ["pair/1","m1"]', `wrote: ack owed for ${M1}`, `kept: a trace of the document ${M1} is kept`]],
   [N, []], [N, []], [N, []],                                                 // the three answers to releases
   [N, []],                                                                   // the mark of reading
   [F, ['answer: down']],
-  [F, ['answer: not open', 'handed: nothing', 'kept: nothing was written while the holder was down']],
-  [F, ['answer: opened', `kept: the send ${A1} still reads as delivered`, `kept: the line of ${M1} is still in the inbox`, `kept: the acknowledgement owed for ${M1} is still owed`]],
+  [F, ['answer: not open', 'handed: nothing', 'kept: the holder was asked to send "x" to c-F', 'kept: nothing was written while the holder was down']],
+  [F, ['answer: opened', `kept: the send ${A1} still reads as delivered`, `kept: the line of ${M1} is in the inbox once, as it was taken`, `kept: the acknowledgement owed for ${M1} is still owed`]],
   [N, ['answer: resumed', `handed: ack for ${M1} → peer-1`]],
   [N, []],
 ]
@@ -94,8 +94,10 @@ describe('the whole run at the published library', () => {
 
 describe('the bench, tried with runs bent at the holder\'s border', () => {
   const bent = (t: Tamper) => compared(t)
-  test('the laptop holder is given another text than the model\'s: the friend\'s line shows it at the acknowledgement', async () => {
-    expect(firstThatDiffers(await bent({ args: (on, call, args) => (on === 'laptop' && call === 'sendMessage' && args[1] === 'hi' ? [args[0], 'wrong', args[2]] : args) }))).toBe(3)
+  test('the laptop holder is given another text than the model\'s: it shows at the send, and at the friend\'s line', async () => {
+    const x = await bent({ args: (on, call, args) => (on === 'laptop' && call === 'sendMessage' && args[1] === 'hi' ? [args[0], 'wrong', args[2]] : args) })
+    expect(firstThatDiffers(x)).toBe(2)
+    expect(x.steps[3]!.aspects.filter((a) => a.verdict === 'differs').map((a) => a.what)).toContain('kept')
   }, 60_000)
   test('the delivery status names another message', async () => {
     expect(firstThatDiffers(await bent({ gave: (on, call, r) => (on === 'laptop' && call === 'deliveryStatus' && r.items?.[0] ? { ...r, items: [{ ...r.items[0], digest: 'other' }] } : r) }))).toBe(3)
@@ -140,6 +142,39 @@ describe('the bench, tried with runs bent at the holder\'s border', () => {
     expect(x.steps[4]!.aspects.find((a) => a.what === 'handed' && a.verdict === 'differs')!.lib).toContain('no message of the friend that the bench knows')
     expect(x.steps[12]!.verdict).toBe('differs')
   }, 60_000)
+  test('the acknowledgement is for the right message and is given out, and read as owed, under a made-up digest', async () => {
+    const x = await bent({
+      gave: (on, call, r, step) => (on === 'laptop' && ((call === 'receive' && step === 4) || call === 'resume') ? { ...r, outbound: r.outbound.map((o: any) => ({ ...o, digest: 'made-up' })) } : r),
+      state: (step, st) => { if (step >= 4) for (const e of Object.values(st.effects ?? {}) as any[]) if (e.ack) e.ack.digest = 'made-up'; return st },
+    })
+    expect(firstThatDiffers(x)).toBe(4)
+    expect(x.steps[4]!.aspects.find((a) => a.what === 'handed' && a.verdict === 'differs')!.lib).toContain('another digest than the one it was given out under')
+    expect(x.steps[12]!.verdict).toBe('differs')
+  }, 60_000)
+  test('at the reopening the line has the same id and another text, blocked', async () => {
+    const x = await bent({ gave: (on, call, r, step) => (on === 'laptop' && call === 'inbox' && step === 11 ? r.map((l: any) => ({ ...l, text: 'lost', blocked: true })) : r) })
+    expect(firstThatDiffers(x)).toBe(11)
+  }, 60_000)
+  test('the send\'s event names another contact', async () => {
+    const x = await bent({ gave: (on, call, r, step) => (on === 'laptop' && call === 'sendMessage' && step === 2 ? { ...r, events: r.events.map((e: any) => ({ ...e, contactId: 'c-other' })) } : r) })
+    expect(firstThatDiffers(x)).toBe(2)
+  }, 60_000)
+  test('the friend\'s send names another message id than the line that arrives; and a friend whose outbound and event disagree is an error of the bench', async () => {
+    const x = await bent({ gave: (on, call, r, step) => (on === 'friend' && call === 'sendMessage' && step === 4 ? { ...r, events: r.events.map((e: any) => ({ ...e, mid: 'another-mid' })) } : r) })
+    expect(firstThatDiffers(x)).toBe(4)
+    expect(x.steps[4]!.aspects.filter((a) => a.verdict === 'differs').map((a) => a.model)).toEqual(['taken', 'done ["pair/1","m1"]'])
+    await expect(bent({ gave: (on, call, r, step) => (on === 'friend' && call === 'sendMessage' && step === 4 ? { ...r, outbound: r.outbound.map((o: any) => ({ ...o, digest: 'changed' })) } : r) })).rejects.toThrow('the friend could not make the message')
+  }, 60_000)
+  test('the completion holds a body digest that is not the digest of the body in the inbox', async () => {
+    const x = await bent({ state: (step, st) => { if (step === 4) for (const byMid of Object.values(st.messages.records) as any[]) for (const rec of Object.values(byMid) as any[]) rec.bodyDigest = 'unrelated'; return st } })
+    expect(firstThatDiffers(x)).toBe(4)
+    expect(x.steps[4]!.aspects.filter((a) => a.verdict === 'differs').map((a) => a.model)).toEqual(['done ["pair/1","m1"]'])
+  }, 60_000)
+  test('the closed holder is asked for another text to another contact: the same exception, and the step differs', async () => {
+    const x = await bent({ args: (on, call, args) => (on === 'laptop' && call === 'sendMessage' && args[1] === 'x' ? ['c-someone', 'oops', args[2]] : args) })
+    expect(firstThatDiffers(x)).toBe(10)
+    expect(x.lib[10]!.answer).toBe('not open')
+  }, 60_000)
   test('at the resume the acknowledgement goes to another key of the same friend', async () => {
     const x = await bent({ gave: (on, call, r) => { if (on === 'laptop' && call === 'resume') for (const o of r.outbound) o.envelope = { ...o.envelope, rkid: 'another-key-of-the-friend' }; return r } })
     expect(firstThatDiffers(x)).toBe(12)
@@ -165,7 +200,7 @@ describe('the bench, tried with runs bent at the holder\'s border', () => {
       await laptop.store.commit(cur.version, next)
     } })
     expect(firstThatDiffers(x)).toBe(11)
-    expect(x.steps[11]!.aspects.filter((a) => a.verdict === 'differs').map((a) => a.model)).toEqual([`the line of ${M1} is still in the inbox`])
+    expect(x.steps[11]!.aspects.filter((a) => a.verdict === 'differs').map((a) => a.model)).toEqual([`the line of ${M1} is in the inbox once, as it was taken`])
   }, 60_000)
   test('an exception the run does not expect is an error of the bench, not a verdict', async () => {
     await expect(bent({ gave: (on, call, r) => { if (on === 'laptop' && call === 'close') throw new Error('close failed after closing'); return r } })).rejects.toThrow('close failed after closing')
