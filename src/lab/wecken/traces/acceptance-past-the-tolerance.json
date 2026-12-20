@@ -1,6 +1,6 @@
 {
   "name": "acceptance-past-the-tolerance",
-  "shows": "The tolerance after the end of the invitation passes too before the acceptance is marked: no request (D1).",
+  "shows": "The tolerance after the end of the invitation passes too before the mark: nothing is spent, no request (D1). Compare acceptance-tolerance-after-the-mark, where it passes after the mark.",
   "setup": {
     "acts": [
       "accept"
@@ -40,6 +40,14 @@
       }
     },
     {
+      "expire": true,
+      "effect": {},
+      "status": {
+        "accept0>b1": "open",
+        "issue0>b1": "open"
+      }
+    },
+    {
       "write": 0,
       "effect": {
         "frame": {
@@ -58,24 +66,6 @@
     {
       "mark": "q1",
       "effect": {
-        "spent": "0>b1 by q1"
-      },
-      "status": {
-        "accept0>b1": "open",
-        "issue0>b1": "open"
-      }
-    },
-    {
-      "expire": true,
-      "effect": {},
-      "status": {
-        "accept0>b1": "open",
-        "issue0>b1": "open"
-      }
-    },
-    {
-      "ask": "q1",
-      "effect": {
         "ended": "without effect"
       },
       "status": {
@@ -86,12 +76,7 @@
   ],
   "rest": {
     "requests": [],
-    "spent": {
-      "0>b1": {
-        "qid": "q1",
-        "written": 1
-      }
-    },
+    "spent": {},
     "frames": [
       {
         "qid": "q1",

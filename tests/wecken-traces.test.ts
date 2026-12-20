@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
-import type { Event } from '../src/lab/wecken/rule'
-import { build, replay, restOf, type Trace } from '../src/lab/wecken/traces'
+import { MUTANTS, TRACE_BLIND } from '../src/lab/wecken/mutants'
+import type { Event, Mutation } from '../src/lab/wecken/rule'
+import { build, fails, replay, restOf, type Trace } from '../src/lab/wecken/traces'
 
 const dir = new URL('../src/lab/wecken/traces/', import.meta.url)
 const files = readdirSync(dir).filter((f) => f.endsWith('.json')).sort()
@@ -22,7 +23,7 @@ test('the trace files are what the walk gives today', () => {
 
 test('the page names every trace, and only traces that exist', () => {
   const page = readFileSync(new URL('../src/lab/wecken/WAKING.md', import.meta.url), 'utf8')
-  const named = [...new Set([...page.matchAll(/traces\/([a-z-]+\.json)/g)].map((m) => m[1] as string))].sort()
+  const named = [...new Set([...page.matchAll(/traces\/([A-Za-z-]+\.json)/g)].map((m) => m[1] as string))].sort()
   expect(named).toEqual(files)
 })
 
@@ -43,15 +44,9 @@ test.each(['delivered-with-no-answer', 'refused-for-its-proof', 'answered-twice'
   expect(Object.values((t.steps[t.steps.length - 1] as Trace['steps'][number]).status).every((v) => v === 'receipt')).toBe(true)
 })
 
-// A trace binds only if a wrong player fails it. Each of these traces, replayed by a rule with one fault, gives
-// another step or another end.
-test.each([
-  ['mark-fails', 'noJobAfterFailedMark'], ['session-ends-between-mark-and-request', 'askWhenDown'],
-  ['contact-request-deadline-after-the-mark', 'askLate'], ['acceptance-tolerance-after-the-mark', 'askLate'],
-] as const)('trace %s fails a player with the fault %s', (name, mutate) => {
-  const t = traces.find((x) => x.name === name) as Trace
-  let same = true
-  try { const run = replay({ ...t.setup, mutate }, t.steps as Event[]); same = JSON.stringify(run.steps) === JSON.stringify(t.steps) && JSON.stringify(restOf(run.state)) === JSON.stringify(t.rest) } catch { same = false }
-  expect(same).toBe(false)
-  expect(() => replay(t.setup, t.steps as Event[])).not.toThrow()
+// A trace binds only if a wrong player fails it: every faulty player of mutants.ts fails at least one exported trace,
+// or is named in TRACE_BLIND with the reason.
+test.each(Object.keys(MUTANTS) as Mutation[])('a player that %s fails an exported trace', (m) => {
+  expect(traces.some((t) => fails(t, m)) || m in TRACE_BLIND).toBe(true)
+  if (m in TRACE_BLIND) expect(traces.some((t) => fails(t, m))).toBe(false)
 })

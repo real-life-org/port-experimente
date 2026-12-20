@@ -56,9 +56,9 @@ one write each and one session, so that Z3 sees a second delivery held back.
 | S1: the right comes about at the act and outlives intermediate states and restarts until it is spent. | a right exists from the act; only the durable mark spends it | traces `counter-document-later`, `counter-restart-before-the-thread`, `restart-before-the-mark`, `trust-taken-back-before-the-mapping`; mutations `missing`, `noJobAfterFailedMark` |
 | S2: at most one request per act and mailbox; the mark is durable before the request; a restart costs at most one wake, never a second request. | `mark`: check and spend in one step; `ask` only after it | the walk: N2, and every request just sent finds its right spent; mutations `twice`, `askBeforeMark`, `stall`; traces `restart-between-mark-and-request`, `restart-after-the-request`, `two-writes-before-the-mark` |
 | S2: the request names the queue id of exactly the bytes written; a repacking or a resend opens no new right. | the job carries the frame's queue id | mutations `wrongQid`, `staleQid`; trace `resent-after-the-request` |
-| S3: the request goes to the mediator of the deposit, over the session the frame went over; if that session ended, the request is dropped, also when a new session to the same mediator is open. | `holds`: same mediator, same session, checked at the mark and again right before the send | mutations `newSession`, `askWhenDown`, `homeMediator`, `markInDeadSession`; traces `session-ends-before-the-mark`, `session-ends-after-the-mark`, `session-ends-between-mark-and-request`, `guest-at-a-foreign-mediator` |
+| S3: the request goes to the mediator of the deposit, over the session the frame went over; if that session ended, the request is dropped, also when a new session to the same mediator is open. | `holds`: same mediator, same session, checked at the mark and again right before the send | mutations `newSession`, `askWhenDown`, `markWhenDown`, `homeMediator`, `markInDeadSession`; traces `session-ends-before-the-mark`, `session-ends-after-the-mark`, `session-ends-between-mark-and-request`, `guest-at-a-foreign-mediator` |
 | S4: nothing follows from an answer, its absence, a refusal, a late or a doubled one; the wake path holds no delivery back and changes no status. | answers are kept for diagnosis only | Z3 in every state, also with two mailboxes and with the acceptance batch (`twoFull`, `acceptFull`); mutations `waitAnswer`, `heldAfterRefusal`; traces `delivered-with-no-answer`, `refused-for-its-proof`, `answered-twice`, `one-mailbox-refused`, `acceptance-refused-issue-delivered` |
-| D1: a contact request wakes while the code it answers holds (`_exp`); an acceptance while the own invitation holds, with the app's 60 s tolerance (`proposalValidUntil`, App `acts.ts:62-66,89-96,274-280`). The sender checks only what it knows; a block or a refusal by the recipient is the mediator's access list or flow C. | `inTime`, read at the act, at the mark and before the send | the walk: a contact request asks after its deadline; traces `contact-request-past-its-code`, `contact-request-deadline-after-the-mark`, `acceptance-within-the-tolerance`, `acceptance-past-the-tolerance`, `acceptance-tolerance-after-the-mark`; mutation `askLate` |
+| D1: a contact request wakes while the code it answers holds (`_exp`); an acceptance while the own invitation holds, with the app's 60 s tolerance (`proposalValidUntil`, App `acts.ts:62-66,89-96,274-280`). The sender checks only what it knows; a block or a refusal by the recipient is the mediator's access list or flow C. | `inTime`, read at the act, at the mark and before the send | the walk: a contact request asks after its deadline; traces `contact-request-past-its-code`, `contact-request-deadline-after-the-mark`, `acceptance-within-the-tolerance`, `acceptance-past-the-tolerance`, `acceptance-tolerance-after-the-mark`; mutations `askLate`, `markLate` |
 
 **Which document carries the right.** Each act has exactly one bearer:
 
@@ -97,6 +97,8 @@ requests sent are part of the state):
   allowed);
 - a request sent before its right is marked spent, or naming another queue id
   than the one that spent it (S2);
+- a right spent outside the open session of its frame (S3), or after its
+  deadline (D1): every new mark is checked against the state it was made in;
 - a request for an act that does not wake;
 - a contact request or acceptance that asks after its deadline (D1).
 
@@ -117,29 +119,30 @@ marks, answers and lapses leave delivery as it is. Status and receipts come
 from delivery alone, so a request never makes anything "delivered" (N6) and
 nothing waits on it (N3).
 
-## Mutations
+## Mutations: faulty players
 
-Each breaks the rule at one place; `tests/wecken-mutations.test.ts` walks it
-and expects the words the oracle says there. The first six are the mandatory ones of the brief.
+Every mutation of the rule is a faulty player, listed once in `mutants.ts`
+with the setup it is walked in and its fault: the six of the brief, and
+those from the reviews (#229, Astra 24 to 26), among them the ways a player
+can hold delivery back on the wake path. For each:
 
-| Mutation | What it breaks | The oracle says |
-|---|---|---|
-| `never` | the request is never sent | a first write in a lasting session has 0 requests |
-| `twice` | the mark does not look whether the right is spent | two requests for one act and mailbox (N2) |
-| `wrongQid` | the queue id of a fresh packing, not of the bytes written | a request names no frame that was written |
-| `swapTargets` | the request names the other mailbox | a request names another mailbox than the one its frame went to |
-| `newSession` | sent over a new session to the same mediator | a request goes over another session than its frame |
-| `waitAnswer` | the outbox waits for the answer | the wake path holds delivery back: write |
-| `askBeforeMark` | the mark after the request | a request is sent before its right is marked spent (S2) |
-| `markInDeadSession` | the mark does not check the session | a first write in a lasting session has 0 requests |
-| `homeMediator` | the request goes to the home mediator | a request goes to another mediator than the one of the deposit |
-| `askWhenDown` | the send checks the session's generation, not that it is open | a request goes over another session than its frame |
-| `staleQid` | the request names the queue id of an earlier frame of the same output | a request names another queue id than the one that spent its right (S2) |
-| `heldAfterRefusal` | after a refused request no further frame is written | the wake path holds delivery back: write (in `twoFull` and `acceptFull`) |
-| `missing` | a resend makes no job (Astra's variant) | a first write in a lasting session has 0 requests |
-| `noJobAfterFailedMark` | no job once a mark failed | a first write in a lasting session has 0 requests |
-| `askLate` | the send does not look at the deadline (D1) | a contact request asks after its deadline (D1), for the code and for the tolerance |
-| `stall` | a second job is never asked | the wake work does not finish without the world |
+- the walk over every state of its setup must report it, with the words
+  `mutants.ts` names (`tests/wecken-mutations.test.ts`), or it is named in
+  `WALK_BLIND` with the reason;
+- a player with that fault must fail at least one exported trace (a step it
+  cannot take, another step, or another end; `tests/wecken-traces.test.ts`),
+  or it is named in `TRACE_BLIND` with the reason.
+
+Where no named trace catches a mutant, the export searches pairs of states
+of the rule and the mutant, breadth first, for the shortest schedule on
+which they differ in what a trace shows, runs the rule's own work to its
+end, and writes it as `traces/catches-<mutant>.json`.
+
+Today: 30 mutants. All 30 fail an exported trace: 24 a named trace, 6 a
+generated one; `TRACE_BLIND` is empty. The walk reports 28;
+`WALK_BLIND` names two, `trustRestart` and `knownThread`: the document never
+comes about, and the walk judges only the frames written. A trace shows the
+document and its request.
 
 ## Traces
 
@@ -155,12 +158,7 @@ receipt must come after the request (`delivered-with-no-answer`,
 `acceptance-refused-issue-delivered`). `build` replays them and checks that
 they end as they say, order included.
 
-A trace binds only if a wrong player fails it. `tests/wecken-traces.test.ts`
-replays four of them with one fault each and expects another step or end:
-`mark-fails` with no job after a failed mark, `session-ends-between-mark-and-request`
-with a send that ignores a closed session, and the two deadline traces with a
-send that ignores the deadline. The earlier traces let all four faults
-through. Every step carries its effect: the frame
+A trace binds only if a wrong player fails it: see "Mutations: faulty players" above. Every step carries its effect: the frame
 written, the right spent, the request sent (mailbox, queue id, mediator,
 session), or a wake job that ended without effect. At the end: the requests
 with what the mediator did, the spent rights, the frames and their fate, the
@@ -199,6 +197,12 @@ receipts.
 - `traces/acceptance-within-the-tolerance.json`
 - `traces/acceptance-past-the-tolerance.json`
 - `traces/acceptance-tolerance-after-the-mark.json`
+- `traces/catches-knownThread.json`
+- `traces/catches-lostTrust.json`
+- `traces/catches-markWhenDown.json`
+- `traces/catches-trustRestart.json`
+- `traces/catches-waitAfterRefusal.json`
+- `traces/catches-waitSibling.json`
 - `traces/acceptance-batch-interrupted.json`
 
 ## What flow A hands to C

@@ -20,7 +20,7 @@ building it found, and what stays open.
 | `acceptFull` | the acceptance batch, one write each, with verdict, storage and receipts | 5 718 | 19 121 | 4 908 | 588 / 4 320 / 0 |
 | all | | 773 100 | 2 773 261 | 279 334 | |
 
-No problem in any setup. 34 traces are exported (`traces/`), 24 picked by the walk and 10 written by hand.
+No problem in any setup. 40 traces are exported (`traces/`): 24 picked by the walk, 10 written by hand, 6 found by the search for a faulty player (`catches-*`).
 
 `walk.expected.json` pins them (`tests/wecken-walk.test.ts`). A state is
 counted once; a transition is every event that can happen in a reached
@@ -68,6 +68,18 @@ oracle checks what must happen. `requests`: at rest, how many states hold
   walking the sender alone, a delivery held back after a refusal went
   unseen. `twoFull` and `acceptFull` walk verdict, storage and receipts with
   two mailboxes and with the acceptance batch (mutation `heldAfterRefusal`).
+
+- **Every mutant is a faulty player** (Astra 26). Three faulty players
+  passed all 34 traces while the walk found them: a mark in a session that
+  had ended, a mark after a deadline (the two tolerance traces were the same
+  schedule), and a player that holds the next document of the act back
+  until the answer. Closed by the build, not trace by trace: `mutants.ts`
+  lists 30 mutants; each must fail an exported trace, and where no named one
+  catches it, the export searches the shortest schedule on which it differs
+  from the rule (`catches-*`). The rule's every new mark is also checked
+  against the state it was made in. Two mutants are seen only by traces
+  (`WALK_BLIND`): a counter document that never comes about when the thread
+  was known, and a trust duty a restart drops. Both were "later" in Astra 26.
 
 ## Open
 

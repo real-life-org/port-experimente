@@ -32,9 +32,23 @@ export type Kind = 'message' | 'trust' | 'reissue' | 'receipt' | 'profile' | 'co
 /** S1: the acts that wake. `propose` and `accept` under D1, each to its own deadline (`clock`). */
 export const WAKING: readonly Kind[] = ['message', 'trust', 'confirm', 'propose', 'accept']
 export const INVITED: readonly Kind[] = ['propose', 'accept']
-/** Mutations of the rule: each must turn the oracle red (tests/wecken-mutations.test.ts). */
-export type Mutation = 'never' | 'twice' | 'wrongQid' | 'swapTargets' | 'newSession' | 'waitAnswer' | 'askBeforeMark' | 'markInDeadSession'
-  | 'homeMediator' | 'askWhenDown' | 'staleQid' | 'heldAfterRefusal' | 'missing' | 'noJobAfterFailedMark' | 'stall' | 'askLate'
+/** Mutations of the rule, each a faulty player (mutants.ts): the walk or a trace must catch every one. */
+export type Mutation = 'never' | 'twice' | 'wrongQid' | 'swapTargets' | 'newSession' | 'askBeforeMark' | 'markInDeadSession' | 'markWhenDown'
+  | 'markLate' | 'homeMediator' | 'askWhenDown' | 'staleQid' | 'missing' | 'noJobAfterFailedMark' | 'stall' | 'askLate' | 'acceptIssue'
+  | 'answerStatus' | 'trustRestart' | 'knownThread' | 'knownCounter' | 'lostTrust' | HoldBack
+/** Faulty players that hold a write back on the wake path (Z3, N3). */
+export type HoldBack = 'waitAnswer' | 'heldAfterRefusal' | 'waitSibling' | 'waitAfterRefusal' | 'waitOther' | 'waitNew' | 'waitBatch' | 'noRetryAfterRefusal'
+const unanswered = (r: Request): boolean => r.answers.length === 0, refused = (r: Request): boolean => r.answers.includes('refused')
+const HOLD: Record<HoldBack, (s: State, en: Entry, m: string) => boolean> = {
+  waitAnswer: (s, en, m) => s.requests.some((r) => r.m === m && unanswered(r)),
+  heldAfterRefusal: (s) => s.requests.some((r) => r.at === 'refused'),
+  waitSibling: (s, en) => !en.writes && s.requests.some((r) => r.act === outOf(s, en.out).act && unanswered(r)),
+  waitAfterRefusal: (s, en) => en.writes > 0 && s.requests.some(refused),
+  waitOther: (s, en) => s.requests.some((r) => r.to !== en.to && unanswered(r)),
+  waitNew: (s, en) => !en.writes && s.requests.some(unanswered),
+  waitBatch: (s, en) => s.requests.some((r) => r.to === en.to && unanswered(r) && frameOf(s, r.qid).out !== en.out),
+  noRetryAfterRefusal: (s, en) => s.requests.some((r) => r.to === en.to && refused(r)),
+}
 /** `to`: the recipient's mailboxes and the mediator each lives at; `wake: false` takes the whole wake path away (Z3) */
 export type Setup = { acts: Kind[], to: Record<string, string>, limit?: Partial<typeof LIMIT>, wake?: false, mutate?: Mutation }
 /** The bounds of the walk: writes per outbox entry, sessions per mediator, what the world may do once; `fates: 0` leaves
@@ -89,8 +103,8 @@ const outOf = (s: State, id: string): Out => s.outs.find((o) => o.id === id) as 
 function outputs (setup: Setup, s: State, i: number): Out[] {
   const k = kindOf(setup, i)
   if (k === 'trust') { s.duties = Object.keys(setup.to); return [] }
-  if (k === 'confirm') return s.threads > 0 ? [{ id: `counter${i}`, act: i, bears: true }] : []
-  if (k === 'accept') return [{ id: `accept${i}`, act: i, bears: true }, { id: `issue${i}`, act: i, bears: false }]
+  if (k === 'confirm') return s.threads > 0 && setup.mutate !== 'knownThread' ? [{ id: `counter${i}`, act: i, bears: setup.mutate !== 'knownCounter' }] : []
+  if (k === 'accept') { const swap = setup.mutate === 'acceptIssue'; return [{ id: `accept${i}`, act: i, bears: !swap }, { id: `issue${i}`, act: i, bears: swap }] }
   return [{ id: `${k}${i}`, act: i, bears: WAKING.includes(k) }]
 }
 const emit = (setup: Setup, s: State, outs: Out[]): void => {
@@ -101,8 +115,8 @@ const emit = (setup: Setup, s: State, outs: Out[]): void => {
  *  it went over, and an invited act is still in time. */
 function holds (setup: Setup, s: State, f: Frame, at: 'mark' | 'ask'): boolean {
   const ses = s.sessions[f.m] as State['sessions'][string], mut = setup.mutate
-  const session = (ses.up || (at === 'ask' && mut === 'askWhenDown')) && (mut === 'newSession' || ses.gen === f.gen)
-  const timely = inTime(kindOf(setup, outOf(s, f.out).act), s.clock) || (at === 'ask' && mut === 'askLate')
+  const session = (ses.up || (at === 'ask' ? mut === 'askWhenDown' : mut === 'markWhenDown')) && (mut === 'newSession' || ses.gen === f.gen)
+  const timely = inTime(kindOf(setup, outOf(s, f.out).act), s.clock) || (at === 'ask' ? mut === 'askLate' : mut === 'markLate')
   return timely && (session || (at === 'mark' && mut === 'markInDeadSession'))
 }
 /** The mediator's evaluation of an accepted request (source: rule 2, arming up to 120 s), as far as A sees it: stored and
@@ -130,7 +144,7 @@ export function step (setup: Setup, prev: State, e: Event): State | null {
     if (!setup.acts.includes('confirm') || s.threads >= LIMIT.threads) return null
     s.threads++
     // the bundle arrives: a record waiting for its thread issues its document; a second arrival is known and issues none
-    for (const i of s.acted) if (kindOf(setup, i) === 'confirm' && !s.outs.some((o) => o.act === i)) emit(setup, s, [{ id: `counter${i}`, act: i, bears: true }])
+    for (const i of s.acted) if (kindOf(setup, i) === 'confirm' && !s.outs.some((o) => o.act === i)) emit(setup, s, [{ id: `counter${i}`, act: i, bears: mut !== 'knownCounter' }])
   } else if ('issue' in e) {
     if (!s.duties.includes(e.issue)) return null
     s.duties = s.duties.filter((d) => d !== e.issue)
@@ -150,6 +164,7 @@ export function step (setup: Setup, prev: State, e: Event): State | null {
   } else if ('crash' in e) {
     if (s.crashes >= LIMIT.crashes) return null
     s.crashes++; s.jobs = []
+    if (mut === 'trustRestart') s.duties = []
     for (const ses of Object.values(s.sessions)) ses.up = false
   } else if ('expire' in e) {
     if (s.clock >= 2 || !setup.acts.some((k) => INVITED.includes(k))) return null
@@ -158,13 +173,13 @@ export function step (setup: Setup, prev: State, e: Event): State | null {
     const en = s.outbox[e.write]
     if (!en || en.receipt || en.writes >= LIMIT.writes) return null
     const m = setup.to[en.to] as string, ses = s.sessions[m] as State['sessions'][string]
-    if (!ses.up || (mut === 'waitAnswer' && s.requests.some((r) => r.m === m && r.answers.length === 0))) return null
-    if (mut === 'heldAfterRefusal' && s.requests.some((r) => r.at === 'refused')) return null
+    if (!ses.up || (mut && mut in HOLD && HOLD[mut as HoldBack](s, en, m))) return null
     const qid = `q${s.frames.length + 1}`, o = outOf(s, en.out)
     en.writes++
     s.frames.push({ qid, out: en.out, to: en.to, m, gen: ses.gen, fate: 'flight' })
     // `missing` (Astra 24/25): a resend makes no job; `noJobAfterFailedMark`: none once a mark failed
-    if (wake && o.bears && (mut !== 'missing' || en.writes === 1) && (mut !== 'noJobAfterFailedMark' || !s.markFailed.length)) s.jobs.push({ qid, stage: mut === 'askBeforeMark' ? 'ask' : 'mark' })
+    if (wake && o.bears && (mut !== 'missing' || en.writes === 1) && (mut !== 'noJobAfterFailedMark' || !s.markFailed.length)
+      && (mut !== 'lostTrust' || !s.crashes || kindOf(setup, o.act) !== 'trust')) s.jobs.push({ qid, stage: mut === 'askBeforeMark' ? 'ask' : 'mark' })
   } else if ('store' in e || 'drop' in e) {
     const f = s.frames.find((x) => x.qid === ('store' in e ? e.store : e.drop))
     if (!f || f.fate !== 'flight') return null
@@ -211,6 +226,7 @@ export function step (setup: Setup, prev: State, e: Event): State | null {
     const r = s.requests[e.answer]
     if (!r || r.at === 'sent' || r.answers.length >= LIMIT.answers) return null
     r.answers.push(r.at === 'refused' ? 'refused' : '{}')   // kept for a local diagnosis; nothing reads it (S4)
+    if (mut === 'answerStatus' && s.outbox[0]) s.outbox[0].receipt = true
   } else if ('lapse' in e) {
     const r = s.requests[e.lapse]
     if (!r || r.at !== 'held') return null

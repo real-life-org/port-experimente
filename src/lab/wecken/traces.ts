@@ -3,10 +3,13 @@
 // step by step with the effect of each step (frame written, right spent,
 // request sent, to whom, with which queue id) and the state at rest. A trace
 // is data (traces/*.json): an implementation replays the steps and compares.
-// `build` recomputes them; the test fails when a file is stale.
-import { walk } from './enumerate'
+// `build` recomputes them; the test fails when a file is stale. Every
+// faulty player (mutants.ts) must fail one of them: where no named trace
+// catches a mutant, `build` adds the shortest one that does.
+import { keyOf, walk } from './enumerate'
+import { MUTANTS } from './mutants'
 import { SETUPS, type Name } from './setups'
-import { start, step, type Event, type Frame, type Request, type Setup, type State } from './rule'
+import { events, start, step, type Event, type Frame, type Mutation, type Request, type Setup, type State } from './rule'
 
 export type Effect = { frame?: Omit<Frame, 'fate'>, spent?: string, request?: Omit<Request, 'answers' | 'at'>, ended?: 'without effect' }
 /** `status`: after the step, per outbox entry (output>mailbox), whether its receipt came: what delivery holds */
@@ -76,9 +79,43 @@ export const CASES: Case[] = [
   { name: 'contact-request-deadline-after-the-mark', setup: 'propose', shows: 'The code passes its end between the mark and the request: the request is dropped (D1, checked again right before the send). The right is spent.', want: (x, s) => req(s, 0) && s.crashes === 0 && s.frames.length === 1 && Object.keys(s.spent).length === 1 && at(x, 'mark') < at(x, 'expire') },
   { name: 'acceptance-tolerance-after-the-mark', setup: 'accept', shows: 'The tolerance after the end of the invitation passes between the mark and the request: the request is dropped (D1). The right is spent.', want: (x, s) => req(s, 0) && s.crashes === 0 && s.clock === 2 && Object.keys(s.spent).length === 1 && at(x, 'mark') < at(x, 'expire', at(x, 'expire') + 1) },
   { name: 'acceptance-within-the-tolerance', setup: 'accept', shows: 'The own invitation passes its end after the acceptance; within the 60 s tolerance the acceptance still asks (D1, acts.ts proposalValidUntil).', want: (x, s) => req(s, 1) && s.clock === 1 && at(x, 'expire') < at(x, 'mark') },
-  { name: 'acceptance-past-the-tolerance', setup: 'accept', shows: 'The tolerance after the end of the invitation passes too before the acceptance is marked: no request (D1).', want: (x, s) => req(s, 0) && s.clock === 2 && s.crashes === 0 && s.frames.some((f) => f.out === 'accept0') && at(x, 'write') < at(x, 'expire', at(x, 'expire') + 1) },
+  { name: 'acceptance-past-the-tolerance', setup: 'accept', shows: 'The tolerance after the end of the invitation passes too before the mark: nothing is spent, no request (D1). Compare acceptance-tolerance-after-the-mark, where it passes after the mark.', want: (x, s) => req(s, 0) && s.clock === 2 && s.crashes === 0 && !Object.keys(s.spent).length && s.frames.some((f) => f.out === 'accept0') && at(x, 'expire', at(x, 'expire') + 1) < at(x, 'mark') },
   { name: 'acceptance-batch-interrupted', setup: 'accept', shows: 'An acceptance yields the acceptance and the issue; the acceptance carries the right. The process ends after the acceptance is written and before its mark, mid-batch. After the restart the outbox sends both again; the acceptance asks once.', want: (x, s) => req(s, 1) && s.frames[0]?.out === 'accept0' && at(x, 'write') < at(x, 'crash') && at(x, 'crash') < at(x, 'mark') && at(x, 'end') < 0 && s.frames.some((f) => f.out === 'issue0') },
 ]
+
+/** Whether a player with the fault `mutate` fails the trace: a step it cannot take, another step, or another end. */
+export function fails (t: Trace, mutate: Mutation): boolean {
+  try {
+    const run = replay({ ...t.setup, mutate }, t.steps as Event[])
+    return JSON.stringify(run.steps) !== JSON.stringify(t.steps) || JSON.stringify(restOf(run.state)) !== JSON.stringify(t.rest)
+  } catch { return true }
+}
+/** The shortest schedule on which the rule and the mutant differ in what a trace shows, then the rule's own work to its
+ *  end. Breadth first over pairs of states; null if they never differ where a trace can see it. */
+function catcher (setup: Setup, mutate: Mutation): Event[] | null {
+  const bad = { ...setup, mutate }, first = start(setup), seen = new Set([keyOf(first) + keyOf(first)])
+  const todo: [State, State, Event[]][] = [[first, first, []]]
+  const view = (p: State, n: State, e: Event): string => JSON.stringify([effectOf(p, n, e), statusOf(n), restOf(n)])
+  for (let i = 0; i < todo.length; i++) {
+    const [c, d, x] = todo[i] as [State, State, Event[]]
+    for (const e of events(setup, c)) {
+      const c2 = step(setup, c, e)
+      if (!c2) continue
+      const d2 = step(bad, d, e)
+      if (!d2 || view(c, c2, e) !== view(d, d2, e)) {
+        const out = [...x, e]
+        for (let cur = c2; cur.jobs.length;) {
+          const j = cur.jobs[0] as State['jobs'][number], f: Event = j.stage === 'mark' ? { mark: j.qid } : { ask: j.qid }
+          out.push(f); cur = step(setup, cur, f) as State
+        }
+        return out
+      }
+      const k = keyOf(c2) + keyOf(d2)
+      if (!seen.has(k)) { seen.add(k); todo.push([c2, d2, [...x, e]]) }
+    }
+  }
+  return null
+}
 
 export function build (): Trace[] {
   const out: Trace[] = []
@@ -92,6 +129,14 @@ export function build (): Trace[] {
       if (!c.want(x, run.state) || run.state.jobs.length) throw new Error(`${c.name} does not end as it says`)
       out.push({ name: c.name, shows: c.shows, setup, steps: run.steps, rest: restOf(run.state) })
     }
+  }
+  for (const [m, { setup, fault }] of Object.entries(MUTANTS) as [Mutation, typeof MUTANTS[Mutation]][]) {
+    if (out.some((t) => fails(t, m))) continue
+    const x = catcher(SETUPS[setup], m)
+    if (!x) continue
+    const run = replay(SETUPS[setup], x), t: Trace = { name: `catches-${m}`, shows: `The shortest schedule a player fails that ${fault}.`, setup: SETUPS[setup], steps: run.steps, rest: restOf(run.state) }
+    if (!fails(t, m)) throw new Error(`catches-${m} does not catch it`)
+    out.push(t)
   }
   return out
 }

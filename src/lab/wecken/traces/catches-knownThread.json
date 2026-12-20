@@ -1,0 +1,37 @@
+{
+  "name": "catches-knownThread",
+  "shows": "The shortest schedule a player fails that no counter document when the thread was known at the confirmation.",
+  "setup": {
+    "acts": [
+      "confirm"
+    ],
+    "to": {
+      "b1": "M"
+    },
+    "limit": {
+      "answers": 0,
+      "markFails": 0,
+      "fates": 0
+    }
+  },
+  "steps": [
+    {
+      "thread": true,
+      "effect": {},
+      "status": {}
+    },
+    {
+      "act": 0,
+      "effect": {},
+      "status": {
+        "counter0>b1": "open"
+      }
+    }
+  ],
+  "rest": {
+    "requests": [],
+    "spent": {},
+    "frames": [],
+    "receipts": []
+  }
+}

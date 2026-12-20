@@ -6,9 +6,12 @@
 // without the wake path (Z3), and from every state the rule's own work is run
 // to its end with nothing else happening: it must end, and then what must
 // happen is checked.
-import { WAKE_ONLY, WAKING, events, inTime, kindOf, rightOf, start, step, type Event, type Setup, type State } from './rule'
+import { WAKE_ONLY, WAKING, events, inTime, kindOf, rightOf, start, step, type Event, type Out, type Setup, type State } from './rule'
 
 export const keyOf = (s: State): string => JSON.stringify(s)
+/** The oracle's own word on which output carries a right (S1), not the rule's flag: every output of a waking act but the
+ *  inviter's issue that rides with an acceptance. */
+export const carries = (setup: Setup, o: Out): boolean => WAKING.includes(kindOf(setup, o.act)) && !o.id.startsWith('issue')
 /** The state without the wake path: what delivery holds (outputs, outbox and its status, frames and their fate at the
  *  mediator, sessions, restarts). */
 export const strip = (s: State): State => ({ ...s, spent: {}, jobs: [], requests: [], markFailed: [] })
@@ -21,7 +24,7 @@ export function never (setup: Setup, prev: State, next: State): string[] {
     const f = next.frames.find((x) => x.qid === r.qid), o = f && next.outs.find((x) => x.id === f.out)
     if (!f || !o) { out.push('a request names no frame that was written'); continue }
     if (!WAKING.includes(kindOf(setup, r.act))) out.push('a request for an act that does not wake')
-    if (!o.bears || o.act !== r.act) out.push('a request names a frame that does not carry its act')
+    if (!carries(setup, o) || o.act !== r.act) out.push('a request names a frame that does not carry its act')
     if (f.to !== r.to) out.push('a request names another mailbox than the one its frame went to')
     if (f.m !== r.m) out.push('a request goes to another mediator than the one of the deposit')
     if (f.gen !== r.gen) out.push('a request goes over another session than its frame')
@@ -36,6 +39,13 @@ export function never (setup: Setup, prev: State, next: State): string[] {
     else if (by.qid !== r.qid) out.push('a request names another queue id than the one that spent its right (S2)')
     if (!inTime(kindOf(setup, r.act), prev.clock)) out.push('a contact request asks after its deadline (D1)')
   }
+  // a right just spent, against the state it was spent from: the frame's session open and the same, the act in time
+  for (const [right, by] of Object.entries(next.spent)) {
+    const f = prev.frames.find((x) => x.qid === by.qid), ses = f && prev.sessions[f.m], o = f && prev.outs.find((x) => x.id === f.out)
+    if (right in prev.spent || !f || !o) continue
+    if (!ses?.up || ses.gen !== f.gen) out.push('a right is spent outside the open session of its frame (S3)')
+    if (!inTime(kindOf(setup, o.act), prev.clock)) out.push('a right is spent after its deadline (D1)')
+  }
   return out
 }
 
@@ -47,7 +57,7 @@ export function owed (setup: Setup, s: State): string[] {
   const out: string[] = [], num = (q: string): number => Number(q.slice(1))
   for (const f of s.frames) {
     const o = s.outs.find((x) => x.id === f.out), ses = s.sessions[f.m]
-    if (!o?.bears || !WAKING.includes(kindOf(setup, o.act)) || !ses?.up || ses.gen !== f.gen || s.markFailed.includes(f.qid)) continue
+    if (!o || !carries(setup, o) || !ses?.up || ses.gen !== f.gen || s.markFailed.includes(f.qid)) continue
     const by = s.spent[rightOf(o.act, f.to)]
     if (!inTime(kindOf(setup, o.act), s.clock) || (by !== undefined && by.written < num(f.qid))) continue
     const n = s.requests.filter((r) => r.act === o.act && r.to === f.to).length
