@@ -261,7 +261,7 @@ describe('the verdict, tried with records that are wrong', () => {
     const lines = record(c).lines
     const i = lines.findIndex((l) => l.part === 'step' && l.step === 0)
     const row = 'send a1 stopped: the contact is gone'
-    lines[i] = { ...lines[i]!, saw: { ...lines[i]!.saw, wrote: [...lines[i]!.saw.wrote, row] }, rows: [...lines[i]!.rows, row] }
+    lines[i] = { ...lines[i]!, saw: { ...lines[i]!.saw, wrote: [...lines[i]!.saw.wrote, row] }, rows: [...lines[i]!.rows, row], stops: [...lines[i]!.stops, { act: 'a1', why: 'the contact is gone' }] }
     expect(judge(bent(c, lines), agree(lines)).map((f) => f.what)).toContain(`the durable state shows a stop the stock gives no reason for: ${row}`)
   })
   test('a stop shown twice fails, also where the case was bent to expect it', () => {
@@ -269,8 +269,18 @@ describe('the verdict, tried with records that are wrong', () => {
     const lines = record(c).lines
     const i = lines.findIndex((l) => l.part === 'step' && l.step === 4)
     const row = 'send a1 stopped: the channel has ended'
-    lines[i] = { ...lines[i]!, saw: { ...lines[i]!.saw, wrote: [...lines[i]!.saw.wrote, row] }, rows: [...lines[i]!.rows, row] }
+    lines[i] = { ...lines[i]!, saw: { ...lines[i]!.saw, wrote: [...lines[i]!.saw.wrote, row] }, rows: [...lines[i]!.rows, row], stops: [...lines[i]!.stops, { act: 'a1', why: 'the channel has ended' }] }
     expect(judge(bent(c, lines), agree(lines)).map((f) => f.what)).toContain(`the durable state shows a stop more than once: ${row}`)
+  })
+  test('an act may be called anything: with the act of "key-gone" called "a stopped: b" the case passes, and its stop is still missed when it is left out', () => {
+    const c = the('key-gone')
+    const renamed: Case = JSON.parse(JSON.stringify(c).split('a1').join('a stopped: b'))
+    const v = run(renamed)
+    expect(v.faults).toEqual([])
+    expect(v.lines.find((l) => l.part === 'step' && l.step === 0)!.stops).toEqual([{ act: 'a stopped: b', why: 'the channel has ended' }])
+    expect(v.lines.find((l) => l.part === 'step' && l.step === 0)!.saw.wrote).toContain('send a stopped: b way back: the key was let go')
+    const off = record(renamed, { ...ALL, stop: false }).lines
+    expect(judge(bent(renamed, off), agree(off)).map((f) => f.what)).toContain('the stock ends the send a stopped: b (the channel has ended) and the durable state does not show the stop')
   })
   test('two sends open, one acknowledged: after the restart exactly the other goes (the control for the rule above)', () => {
     const v = run(the('two-sends'))

@@ -21,7 +21,9 @@
 import { ALL, apply, durable, empty, showHand, type Checks, type Out, type State, type Step, type Stock } from './own-rule'
 import { type Case, type CaseStep, type Seen } from './own-cases'
 
-export interface Line { case: string, part: 'start' | 'step', step: number, did: Step, saw: Seen, expected: Seen, rows: string[], the?: string }
+/** `stops`: the sends that went from running to stopped in this step, read from the state as values (a row is
+ *  text, and an act may be called anything). */
+export interface Line { case: string, part: 'start' | 'step', step: number, did: Step, saw: Seen, expected: Seen, rows: string[], stops: Array<{ act: string, why: string }>, the?: string }
 export interface Fault { part: 'start' | 'step', step: number, what: string }
 export interface Verdict { case: string, passed: boolean, faults: Fault[], first?: Fault, lines: Line[], end: State }
 
@@ -78,6 +80,16 @@ export function rows (b: State, a: State): string[] {
   return r
 }
 
+/** the sends that stand as stopped after a step and did not before, with the reason */
+export function stops (b: State, a: State): Array<{ act: string, why: string }> {
+  const out: Array<{ act: string, why: string }> = []
+  for (const s of a.sends) {
+    const o = b.sends.find((x) => x.act === s.act)
+    if (s.retry.startsWith('stopped: ') && o?.retry !== s.retry) out.push({ act: s.act, why: s.retry.slice('stopped: '.length) })
+  }
+  return out
+}
+
 const plan = (c: Case): Array<{ part: 'start' | 'step', step: number, s: CaseStep }> => [...c.start.map((s, step) => ({ part: 'start' as const, step, s })), ...c.steps.map((s, step) => ({ part: 'step' as const, step, s }))]
 
 /** The record of a case: every step applied, nothing judged. Inputs and expectations are copied into it. */
@@ -86,7 +98,7 @@ export function record (c: Case, checks: Checks = ALL): { lines: Line[], end: St
   const lines: Line[] = []
   for (const { part, step, s } of plan(c)) {
     const r = apply(st, copy(s.do), checks)
-    lines.push({ case: c.id, part, step, did: copy(s.do), saw: seen(r.out), expected: copy(s.see), rows: rows(st, r.state), ...(s.the ? { the: s.the } : {}) })
+    lines.push({ case: c.id, part, step, did: copy(s.do), saw: seen(r.out), expected: copy(s.see), rows: rows(st, r.state), stops: stops(st, r.state), ...(s.the ? { the: s.the } : {}) })
     st = r.state
   }
   return { lines, end: st }
@@ -119,20 +131,21 @@ export function judge (c: Case, lines: Line[]): Fault[] {
     if (l.did.t === 'send' && l.saw.answer === 'sent') for (const h of l.saw.handed) if (h.what === 'message') running.set(h.doc, { act: l.did.act, contact: l.did.contact, target: h.to })
     if (l.did.t === 'fetch' && l.did.doc.kind === 'ack' && l.saw.answer === 'delivered') { ended.set(l.did.doc.ref, 'delivered'); running.delete(l.did.doc.ref) }
     if (l.did.t === 'stock' && l.saw.answer === 'applied') {
-      const due: string[] = []
+      const due: Array<{ act: string, why: string }> = []
       for (const [digest, s] of running) {
         const why = endedBy(l.did.stock, s.contact, s.target)
         if (!why) continue
         running.delete(digest); ended.set(digest, `stopped (${why})`)
-        due.push(`send ${s.act} stopped: ${why}`)
-        if (!l.rows.includes(`send ${s.act} stopped: ${why}`)) faults.push({ ...at, what: `the stock ends the send ${s.act} (${why}) and the durable state does not show the stop` })
+        due.push({ act: s.act, why })
+        if (!l.stops.some((x) => x.act === s.act && x.why === why)) faults.push({ ...at, what: `the stock ends the send ${s.act} (${why}) and the durable state does not show the stop` })
       }
       // and no other, and each once: a stop the stock gives no reason for is a fault as much as a missing one
-      const shown = l.rows.filter((row) => /^send .* stopped: /.test(row))
-      for (const row of new Set(shown)) {
-        if (!due.includes(row)) faults.push({ ...at, what: `the durable state shows a stop the stock gives no reason for: ${row}` })
-        else if (shown.filter((x) => x === row).length !== 1) faults.push({ ...at, what: `the durable state shows a stop more than once: ${row}` })
-      }
+      const text = (x: { act: string, why: string }): string => `send ${x.act} stopped: ${x.why}`
+      const same = (x: { act: string, why: string }, y: { act: string, why: string }): boolean => x.act === y.act && x.why === y.why
+      l.stops.forEach((x, i) => {
+        if (!due.some((d) => same(d, x))) faults.push({ ...at, what: `the durable state shows a stop the stock gives no reason for: ${text(x)}` })
+        else if (l.stops.findIndex((y) => same(x, y)) !== i) faults.push({ ...at, what: `the durable state shows a stop more than once: ${text(x)}` })
+      })
     }
   }
   const carriers = p.filter((x) => x.part === 'step' && x.s.the).map((x) => x.s.the as string)
