@@ -7,7 +7,7 @@ import { describe, expect, test } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { ALL, apply, conversation, dig, empty, pair, sent, type Hand, type State, type Step, type Stock } from '../src/lab/own-devices/own-rule'
 import { CASES, MUTATIONS, type Case, type Seen } from '../src/lab/own-devices/own-cases'
-import { judge, record, run, type Line } from '../src/lab/own-devices/own-run'
+import { judge, record, rows, run, type Line } from '../src/lab/own-devices/own-run'
 import { table } from '../src/lab/own-devices/write-own'
 
 const the = (id: string): Case => { const c = CASES.find((x) => x.id === id); if (!c) throw new Error(`no case ${id}`); return c }
@@ -235,6 +235,19 @@ describe('the verdict, tried with records that are wrong', () => {
     expect(tamper(3, (w) => [...w, 'content d["made up"]'])).toHaveLength(1)
     expect(tamper(6, () => ['task release f2 done'])).toEqual(['6: the step says it wrote [task release f2 done]'])
     expect(tamper(1, () => [])).toEqual(['1: the step says it wrote []'])
+  })
+  test('the change of state is read whole: the same step with the key of an owed acknowledgement changed beside it is another change, and so is one taken away', () => {
+    const lines = record(whole).lines
+    const before = through(whole.steps.slice(0, 12).map((s) => s.do)).state          // an acknowledgement owed, the release of f2 owed
+    const after = apply(before, { t: 'resume' }).state
+    expect(rows(before, after)).toEqual(lines[12]!.rows)
+    expect(rows(before, after)).toEqual(['task release f2 given out 2'])
+    const other: State = JSON.parse(JSON.stringify(after)); other.owed[0]!.to = 'peer-2'
+    expect(rows(before, other)).toEqual([`GONE ack owed for ${other.owed[0]!.digest} to peer-1`, 'task release f2 given out 2'])
+    const none: State = JSON.parse(JSON.stringify(after)); none.owed = []
+    expect(rows(before, none)).toEqual([`GONE ack owed for ${after.owed[0]!.digest} to peer-1`, 'task release f2 given out 2'])
+    lines[12] = { ...lines[12]!, rows: rows(before, other) }
+    expect(judge(whole, lines).map((f) => f.step)).toEqual([12])
   })
   test('two sends open, one acknowledged: after the restart exactly the other goes (the control for the rule above)', () => {
     const v = run(the('two-sends'))

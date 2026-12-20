@@ -18,7 +18,7 @@
 //   - once an acknowledgement for a message was answered "delivered", or a
 //     stock ended its send, no later step hands that message out;
 //   - every transition the case names is carried by exactly one of its steps.
-import { ALL, apply, durable, empty, same, showHand, type Checks, type Out, type State, type Step, type Stock } from './own-rule'
+import { ALL, apply, durable, empty, showHand, type Checks, type Out, type State, type Step, type Stock } from './own-rule'
 import { type Case, type CaseStep, type Seen } from './own-cases'
 
 export interface Line { case: string, part: 'start' | 'step', step: number, did: Step, saw: Seen, expected: Seen, rows: string[], the?: string }
@@ -62,7 +62,9 @@ export function rows (b: State, a: State): string[] {
   more('content', b.contents, a.contents)
   more('earned', b.earned, a.earned)
   more('follow', b.follow, a.follow)
-  more('ack owed for', b.owed.map((o) => o.digest), a.owed.map((o) => o.digest))
+  // what is owed is compared whole: the document and the key the acknowledgement goes to
+  b.owed.forEach((o, i) => { if (!eq(o, a.owed[i])) r.push(`GONE ack owed for ${o.digest} to ${o.to}`) })
+  for (const o of a.owed.slice(b.owed.length)) r.push(`ack owed for ${o.digest}`)
   for (const [what, was, is] of [['done', b.done.map((x) => [x.key, x.body]), a.done.map((x) => [x.key, x.body])], ['outcome of', b.seen.map((x) => [x.digest, x.outcome]), a.seen.map((x) => [x.digest, x.outcome])]] as const) {
     was.forEach((x, i) => { if (!eq(x, is[i])) r.push(`GONE ${what} ${x[0]}`) })
     for (const x of is.slice(was.length)) r.push(`${what} ${x[0]}`)
