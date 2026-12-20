@@ -93,5 +93,5 @@ oracle checks what must happen. `requests`: at rest, how many states hold
 
 ## Open
 
-- Decisions (a) and (c): `WAKING.md`, "Open decisions for Anton".
+- Decisions (a) and (c) are decided as D10 and D11 (Anton, 20 December 2026): `WAKING.md`, "Decided".
 - Z4c (the gateway's removal deadline) is B's, an open promise.

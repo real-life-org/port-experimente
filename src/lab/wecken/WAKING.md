@@ -5,7 +5,7 @@ showing). A small model, not the library and not a norm: `rule.ts` is the
 rule, `enumerate.ts` walks every schedule of the setups in `setups.ts`,
 `traces.ts` writes the traces under `traces/`. The model is the oracle.
 It rests on the decisions in `rltp/design/push-wecken/modell-wecken-2026-12-19.md`
-(version 3: D1-D9, rules S1-S4, never N1-N8, promises Z1-Z5) and on what
+(version 3 with D10 and D11: D1-D11, rules S1-S4, never N1-N8, promises Z1-Z5) and on what
 trust-protocol `binding/README.md` ("Waking", "Waking, part 2") measured
 at mediator v0.66.0 and the gateway at `a29632a`.
 
@@ -244,14 +244,16 @@ answers. Each step of a trace carries the status of every outbox entry
 after it (`status`), so a delivery held back by the wake path shows at the
 step it happens; in the answer traces the receipt comes after the request.
 
-## Open decisions for Anton
+## Decided
 
-- **(a) Does the acceptance of a contact request wake?** S1 and D1 name the
-  request. The model says yes (`accept` in `WAKING`), read from the brief.
-- **(c) Does an unspent right outlive a restart?** S1 says it outlives
-  intermediate states; S2 would also allow losing it, and D1 keeps technical
-  repetitions silent. The model says yes: a frame resent after a restart
-  before the mark asks (`restart-before-the-mark`).
+- **D10: the acceptance of a contact request wakes** (Anton, 20 December
+  2026). The inviting side is woken when the acceptance arrives; the
+  deadline is the contact request's (the own invitation, with the app's 60 s
+  tolerance). The model had read it so from the brief: `accept` in `WAKING`.
+- **D11: an unspent right outlives a restart** (Anton, 20 December 2026). A
+  frame resent after a restart before the mark asks: that is the first
+  request, late, not a repetition (`restart-before-the-mark`). A right
+  already spent stays spent (S2).
 
 ## What the model leaves out
 
