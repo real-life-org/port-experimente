@@ -52,7 +52,7 @@ describe('the contact stock: the parts a message needs', () => {
     const why: Record<string, string> = {}
     for (const part of NEEDED) {
       const L = await Laptop.start(P.fill)
-      why[part] = await trial(async () => { await L.take(await stockOf(P, NEEDED.filter((p) => p !== part))); return exchange(L, cF, await copyOf(F), 'x') })
+      why[part] = await trial(async () => { await L.take(await stockOf(P, NEEDED.filter((p) => p !== part)), { trial: true }); return exchange(L, cF, await copyOf(F), 'x') })
     }
     expect(why).toEqual({
       contacts: 'refused: unknown-contact',
@@ -71,7 +71,7 @@ describe('the contact stock: the parts a message needs', () => {
       const L = await Laptop.start(P.fill)
       const Fc = await copyOf(F)
       const stages: Array<[string, () => Promise<Exchange>]> = [
-        ['out', async () => { await L.take(await stockOf(P, parts)); return exchange(L, cF, Fc, 'out') }],
+        ['out', async () => { await L.take(await stockOf(P, parts), { trial: true }); return exchange(L, cF, Fc, 'out') }],
         ['in', () => exchange(Fc, cP, L, 'in')],
         ['out after a restart', async () => { await L.reopen(); return exchange(L, cF, Fc, 'out again') }],
         ['in after a restart', () => exchange(Fc, cP, L, 'in again')],
@@ -299,7 +299,7 @@ describe('the contact stock: where it does not carry as the bench cuts it', () =
     expect([atPhone.disposition, ev(atPhone, 'message.received').length, atPhone.outbound.filter(isAck).length]).toEqual(['unique', 0, 1])
 
     const bare = await Laptop.start(P.fill)
-    await bare.take(await stockOf(P, NEEDED))
+    await bare.take(await stockOf(P, NEEDED), { trial: true })
     expect((await bare.h.sendMessage(cF, 'x', at())).ok).toBe(true)
     const shown = await bare.h.receive(fromBlocked, tick())
     expect([shown.disposition, ev(shown, 'message.received').length]).toEqual(['unique', 1])

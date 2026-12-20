@@ -83,9 +83,9 @@ export async function settle (people: Person[], outbound: any[] = []): Promise<v
 }
 
 /** Two persons meet: the whole ceremony, settled. Returns each side's contact id. */
-export async function met (A: Person, B: Person): Promise<{ a: string, b: string }> {
-  const shown = ok(await B.h.show(at({ name: 'Bea' })))
-  const sc = ok(await A.h.scan(ev(shown, 'encounter.shown')[0].card, at({ name: 'Al' })))
+export async function met (A: Person, B: Person, carrier?: { a: any, b: any }): Promise<{ a: string, b: string }> {
+  const shown = ok(await B.h.show(at({ name: 'Bea', ...(carrier ? { carrier: carrier.b } : {}) })))
+  const sc = ok(await A.h.scan(ev(shown, 'encounter.shown')[0].card, at({ name: 'Al', ...(carrier ? { carrier: carrier.a } : {}) })))
   const bundle = sc.outbound.find((o: any) => short(o.type).startsWith('encounter-bundle/'))
   const got = await B.h.receive(bundle.envelope, tick())
   const prompt = (await B.h.prompts()).find((p: any) => p.kind === 'encounter-confirm')
@@ -133,7 +133,12 @@ export async function stockOf (phone: Person, paths: readonly string[] = STOCK):
   return { rev: BigInt(st.commitSeq), parts: Object.fromEntries(paths.map((p) => [p, clone(get(st, p))])) }
 }
 
-export type Taken = 'applied' | 'older' | 'same' | 'conflict'
+export type Taken = 'applied' | 'older' | 'same' | 'conflict' | 'incomplete'
+
+/** What the laptop keeps beside its store about the stock in place. The bench writes it after the store, as a
+ *  second write: a process that ends between the two finds the store ahead of this note. */
+export interface Note { rev: string, held: string, heldReady: string[] }
+export interface Disk { store: InMemoryStore, note: Note | null }
 
 /** key order is no difference */
 export function sorted (x: any): any {
@@ -155,26 +160,34 @@ const openLabels = (parts: Record<string, any>): Set<string> => new Set(Object.v
  *     channel, as long as the new stock still holds the channel open; it is
  *     never passed on to another channel;
  *   - `force` is there only to show what the rule prevents.
- *  The revision in place is kept in memory beside the store: the bench does
- *  not show that the rule survives the loss of the process. */
+ *  The revision in place, the stock last taken and with it what the laptop
+ *  earned are noted beside the store, in a second write after the store's. */
 export class Laptop {
   h: any
   rev: bigint | null = null
   private held: string | null = null
   private heldReady: string[] = []
-  private constructor (readonly fill: number, readonly store: InMemoryStore, h: any) { this.h = h }
-
-  static async start (fill: number): Promise<Laptop> {
-    const store = new InMemoryStore()
-    return new Laptop(fill, store, (await over(fill, store)).h)
+  readonly store: InMemoryStore
+  private constructor (readonly fill: number, readonly disk: Disk, h: any) {
+    this.h = h; this.store = disk.store
+    if (disk.note) { this.rev = BigInt(disk.note.rev); this.held = disk.note.held; this.heldReady = [...disk.note.heldReady] }
   }
+
+  static async start (fill: number): Promise<Laptop> { return Laptop.over(fill, { store: new InMemoryStore(), note: null }) }
+
+  /** A laptop over what is on its disk: after the process was lost, this is all there is. */
+  static async over (fill: number, disk: Disk): Promise<Laptop> { return new Laptop(fill, disk, (await over(fill, disk.store)).h) }
 
   read = async (): Promise<any> => ((await this.store.read()) as any).state
 
   /** Opens the holder anew over the same store: a restart of the holder. */
   async reopen (): Promise<void> { this.h = (await over(this.fill, this.store)).h }
 
-  async take (stock: Stock, opts: { force?: boolean } = {}): Promise<Taken> {
+  /** A stock that lacks a part of STOCK is not taken, before anything else is asked of it. `trial`: a stock
+   *  of other parts, for the runs that take parts away. `lostAfterStore`: the process ends after the store was
+   *  written and before the note was. */
+  async take (stock: Stock, opts: { force?: boolean, trial?: boolean, lostAfterStore?: boolean } = {}): Promise<Taken> {
+    if (!opts.trial && STOCK.some((p) => !Object.hasOwn(stock.parts, p))) return 'incomplete'
     const text = JSON.stringify(sorted(stock.parts))
     if (!opts.force && this.rev !== null) {
       if (stock.rev < this.rev) return 'older'
@@ -192,7 +205,9 @@ export class Laptop {
     }
     const c = await this.store.commit(cur.version, next)
     if ((c as any).ok === false) throw new Error('the bench could not write the laptop\'s store')
+    if (opts.lostAfterStore) return 'applied'
     this.rev = stock.rev; this.held = text; this.heldReady = [...(stock.parts['messages.ready'] ?? [])]
+    this.disk.note = { rev: String(this.rev), held: text, heldReady: [...this.heldReady] }
     await this.reopen()
     return 'applied'
   }
