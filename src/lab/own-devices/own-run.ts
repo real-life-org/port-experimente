@@ -127,8 +127,12 @@ export function judge (c: Case, lines: Line[]): Fault[] {
         due.push(`send ${s.act} stopped: ${why}`)
         if (!l.rows.includes(`send ${s.act} stopped: ${why}`)) faults.push({ ...at, what: `the stock ends the send ${s.act} (${why}) and the durable state does not show the stop` })
       }
-      // and no other: a stop the stock gives no reason for is a fault as much as a missing one
-      for (const row of l.rows) if (/^send .* stopped: /.test(row) && !due.includes(row)) faults.push({ ...at, what: `the durable state shows a stop the stock gives no reason for: ${row}` })
+      // and no other, and each once: a stop the stock gives no reason for is a fault as much as a missing one
+      const shown = l.rows.filter((row) => /^send .* stopped: /.test(row))
+      for (const row of new Set(shown)) {
+        if (!due.includes(row)) faults.push({ ...at, what: `the durable state shows a stop the stock gives no reason for: ${row}` })
+        else if (shown.filter((x) => x === row).length !== 1) faults.push({ ...at, what: `the durable state shows a stop more than once: ${row}` })
+      }
     }
   }
   const carriers = p.filter((x) => x.part === 'step' && x.s.the).map((x) => x.s.the as string)

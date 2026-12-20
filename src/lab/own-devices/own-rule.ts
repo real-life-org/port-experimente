@@ -51,7 +51,8 @@ export type Step =
 /** A send of this device. `retry`: whether it is still handed out, and why not. A finding is another matter
  *  (an entry): a send that was stopped keeps its stop when its acknowledgement comes after all. `back`, `target`
  *  and `backHeld` are the send's own way back: the key its acknowledgement comes in on, the key it must come
- *  from, and whether the device can still open what comes in on that key. The way back outlives the stock: a
+ *  from, and whether the device can still open what comes in on that key (as the channel said when the send was made).
+ *  The way back outlives the stock: a
  *  relationship that is gone from the stock does not say its key was let go; only a stock that names the key and
  *  says so does, and then for good. */
 export interface Send { kind: 'message' | 'work', act: string, contact: string, digest: string, mid: string, label: string, back: string, target: string, backHeld: boolean, attempts: number, retry: 'running' | 'ended: delivered' | `stopped: ${string}` }
@@ -228,6 +229,9 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
     // a bound of the model's input, not a check of the rule: the phone does not take back that an encounter is
     // finished (what a device would do with a send that runs on such a channel is not decided)
     for (const r of st.stock?.rels ?? []) for (const c of r.channels) if (c.released && channelOfLabel(s, c.label)?.ch.released === false) return done(out('refused: a release is taken back'))
+    // a key this device knows to be let go (by the way back of one of its sends) is not held again: a stock that
+    // says so contradicts what was written, and is not taken; the stock in place stands
+    for (const x of st.sends) if (x.kind === 'message' && !x.backHeld && channelOfKey(s, x.back)?.ch.keyHeld) return done(out(`refused: the key ${x.back} was let go and the stock holds it again`))
     st.stock = clone(s)
     const wrote = [`stock ${s.rev}`]
     // With the stock in place, every send it ends is ended in the same write, with its reason: a later stock
@@ -254,7 +258,7 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
     const c = choose(st, step.contact, checks)
     if (!c.ok) return done(out(`refused: ${c.why}`))
     const mid = dig('mid', step.act), digest = dig('message', step.act, c.ch.peerKey)
-    st.sends.push({ kind: 'message', act: step.act, contact: step.contact, digest, mid, label: c.ch.label, back: c.ch.ownKey, target: c.ch.peerKey, backHeld: true, attempts: 1, retry: 'running' })
+    st.sends.push({ kind: 'message', act: step.act, contact: step.contact, digest, mid, label: c.ch.label, back: c.ch.ownKey, target: c.ch.peerKey, backHeld: c.ch.keyHeld, attempts: 1, retry: 'running' })
     const p = place(), text = dig('text', step.text)
     st.entries.push({ kind: 'sent', place: p, act: step.act, digest, mid, label: c.ch.label, text })
     return done(out('sent', [`send ${step.act}`, `entry ${p} sent`, ...content(text), `debt to the sister from ${st.toldTo + 1}`], [{ what: 'message', doc: digest, to: c.ch.peerKey }]))

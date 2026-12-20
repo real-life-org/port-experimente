@@ -264,6 +264,14 @@ describe('the verdict, tried with records that are wrong', () => {
     lines[i] = { ...lines[i]!, saw: { ...lines[i]!.saw, wrote: [...lines[i]!.saw.wrote, row] }, rows: [...lines[i]!.rows, row] }
     expect(judge(bent(c, lines), agree(lines)).map((f) => f.what)).toContain(`the durable state shows a stop the stock gives no reason for: ${row}`)
   })
+  test('a stop shown twice fails, also where the case was bent to expect it', () => {
+    const c = the('union')
+    const lines = record(c).lines
+    const i = lines.findIndex((l) => l.part === 'step' && l.step === 4)
+    const row = 'send a1 stopped: the channel has ended'
+    lines[i] = { ...lines[i]!, saw: { ...lines[i]!.saw, wrote: [...lines[i]!.saw.wrote, row] }, rows: [...lines[i]!.rows, row] }
+    expect(judge(bent(c, lines), agree(lines)).map((f) => f.what)).toContain(`the durable state shows a stop more than once: ${row}`)
+  })
   test('two sends open, one acknowledged: after the restart exactly the other goes (the control for the rule above)', () => {
     const v = run(the('two-sends'))
     expect(stepsOf(v)[0]!.saw.handed).toEqual([{ what: 'message', doc: dig('message', 'a2', 'peer-1'), to: 'peer-1' }])
@@ -469,10 +477,30 @@ describe('the rule: contacts with more than one relationship, and the device\'s 
     const v = run(the('key-gone'))
     expect(v.end.sends.map((s) => [s.act, s.backHeld, s.retry])).toEqual([['a1', false, 'stopped: the channel has ended']])
     expect(sent(v.end)[0]).toMatchObject({ delivered: false })
-    // a stock that names the key again as held does not bring the way back
-    const again = apply(v.end, { t: 'stock', stock: (the('key-gone').start[1]!.do as Extract<Step, { t: 'stock' }>).stock && { ...(the('key-gone').start[1]!.do as Extract<Step, { t: 'stock' }>).stock, rev: 9 } })
-    expect(again.out.answer).toBe('applied')
-    expect(again.state.sends[0]!.backHeld).toBe(false)
+  })
+  test('a stock that holds again a key the device knows to be let go is not taken, with the channel ended or open; the first acknowledgement after it stays unopened and no message is taken', () => {
+    const c = the('key-gone')
+    const before = through([...c.start, ...c.steps.slice(0, 2)].map((s) => s.do)).state          // let go, then the relationship gone; no pickup yet
+    const letGo = (c.steps[0]!.do as Extract<Step, { t: 'stock' }>).stock
+    for (const open of [false, true]) {
+      const back: Stock = JSON.parse(JSON.stringify(letGo)); back.rev = 4; Object.assign(back.rels[0]!.channels[0]!, { keyHeld: true, open })
+      const r = apply(before, { t: 'stock', stock: back })
+      expect(r.out, `open ${open}`).toEqual({ answer: 'refused: the key own-1 was let go and the stock holds it again', wrote: [], handed: [] })
+      expect(r.state.stock?.rev).toBe(3)
+      const after = through([{ t: 'restart' }, { t: 'open', as: INSTALL }, c.steps[2]!.do, { t: 'fetch', fetch: 'f2', doc: { kind: 'message', digest: 'D-m', toKey: 'own-1', fromKey: 'peer-1', mid: 'm', body: 'b' } }, { t: 'resume' }], r.state)
+      expect(after.answers.slice(2)).toEqual(['unopened: the key was let go', 'unopened: the key was let go', 'resumed'])
+      expect(sent(after.state)).toEqual([{ act: 'a1', contact: 'c-F', label: 'pair/1', target: 'peer-1', delivered: false, retry: 'stopped: the channel has ended' }])
+      expect(after.state.owed).toEqual([])
+    }
+  })
+  test('a send made on a channel whose key the stock does not call held has no way back: dropping the relationship does not make one', () => {
+    const c = the('rel-gone')
+    const first: Stock = JSON.parse(JSON.stringify((c.start[1]!.do as Extract<Step, { t: 'stock' }>).stock)); first.rels[0]!.channels[0]!.keyHeld = false
+    const sentThere = through([c.start[0]!.do, { t: 'stock', stock: first }, c.start[2]!.do])
+    expect(sentThere.state.sends.map((s) => [s.act, s.back, s.backHeld])).toEqual([['a1', 'own-1', false]])
+    const ack = c.steps[5]!.do
+    expect(apply(sentThere.state, ack).out.answer).toBe('unopened: the key was let go')
+    expect(through([c.steps[0]!.do, ack], sentThere.state).answers).toEqual(['applied', 'unopened: the key was let go'])
   })
   test('a relationship with an open channel that belongs to no contact is not a whole stock', () => {
     const c = the('rel-gone')

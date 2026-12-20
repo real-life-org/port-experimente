@@ -85,7 +85,10 @@ owes the sister is written as a debt and stays one.
    from. That a relationship is gone from the stock does not say its key
    was let go. Only a stock that names the key and says so ends the way
    back, in its write and for good; what then comes in stays unopened.
-   A way back takes no message and sends nothing again.
+   A later stock that holds such a key again contradicts what the device
+   wrote and is not taken; the stock in place stands. A send made on a
+   channel whose key the stock does not call held has no way back from
+   the start. A way back takes no message and sends nothing again.
 8. **A release** is a task: owed and first given out with the write of
    the pickup, given out again at every resume, ended by "released" or
    "not found" for this pickup and this document, kept by an answer that
@@ -760,7 +763,9 @@ model's names; the real keys, ids and digests differ from run to run.
   relationship that moves from one contact to another that is not its
   union, and a contact that is split again.
 - **How long a way back lasts.** The model keeps it until a stock says
-  the key was let go. How the device learns of a key let go for a
+  the key was let go. The device knows a key to be let go only through
+  the way back of a send of its own; a key with no send on it that is let
+  go and comes back held is not caught. How the device learns of a key let go for a
   relationship that is no longer in the stock, and whether a way back
   ends by time, is not in the model.
 - **The published library** beyond the whole run: the other cases are
