@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { draw, endOf, walk, walkCarried } from '../src/lab/wiedererkennung/enumerate'
+import { draw, endOf, walk, walkCarried, walkDeparture } from '../src/lab/wiedererkennung/enumerate'
 import { rule, start, type Setup, type Side } from '../src/lab/wiedererkennung/rule'
 
 // Every schedule of two people with two devices each and two tuples
@@ -133,4 +133,56 @@ test('carried over, both chained: the schedule to the end with one head holds th
   let s = start(setup)
   for (const e of schedule.slice(0, 2)) s = r.apply(s, e).state
   expect(endOf(setup, s)).toBe('a: px head x owes p+x | b: px head x owes p+x')
+})
+
+// A relationship departs (R15), one device per person: every schedule of the walk, and each person may depart one of
+// its relationships at any moment. What is checked in the walk itself (enumerate.ts, `walkDeparture`): a departure
+// changes nothing of what the person keeps and nothing on the counterpart's devices; nothing a person holds names a
+// tuple it left; at rest, once the time has passed for what cannot be delivered, nothing is still owed.
+test('departures, two tuples: nothing a person keeps moves, nothing names a tuple that left, nothing stays owed; the two agree on the tuples neither left', () => {
+  const o = walkDeparture({ tuples: ['t1', 't2'], single: true })
+  expect(o.problems).toEqual([])
+  expect([o.states, o.judged, Object.keys(o.ends).length]).toEqual([932, 618, 23])
+  expect(o.apart).toEqual({})
+  // both left everything; one left everything; one left the older tuple and the counterpart's mapping rests
+  expect(o.ends).toMatchObject({ 'a: - left t1t2 | b: - left t1t2': 3, 'a: - left t1t2 | b: t1t2': 26, 'a: t2 left t1 | b: t1t2 rests t1+t2': 38 })
+}, 240_000)
+
+test('departures, three tuples: the same; the two differ on tuples neither left only where one departed the tuple through which the other had joined them', () => {
+  const o = walkDeparture({ tuples: ['t1', 't2', 't3'], single: true })
+  expect(o.problems).toEqual([])
+  expect([o.states, o.judged, Object.keys(o.ends).length]).toEqual([387403, 307803, 223])
+  expect(o.apart).toEqual({
+    'a: t1 t3 left t2 | b: t1t2t3 rests t1+t2 t2+t3': 320,
+    'a: t1 t2 left t3 | b: t1t2t3 rests t1+t3 t2+t3': 284,
+    'a: t1t2t3 rests t1+t2 t2+t3 | b: t1 t3 left t2': 320,
+    'a: t1t2t3 rests t1+t3 t2+t3 | b: t1 t2 left t3': 284,
+  })
+}, 900_000)
+
+test('departures from a chain carried over: the chain leaves whole, the counterpart keeps its own, and its mapping rests where it could not be answered', () => {
+  const o = walkDeparture({ tuples: ['p', 'x'], rank: ['x', 'p'], single: true, ackApart: true, begin: { a: CHAIN, b: CHAIN } })
+  expect(o.problems).toEqual([])
+  expect(o.states).toBe(40)
+  expect(o.ends).toEqual({ 'a: - left px | b: px rests p+x': 4, 'a: px rests p+x | b: - left px': 4, 'a: - left px | b: px': 6, 'a: px | b: - left px': 6, 'a: - left px | b: - left px': 4 })
+  expect(o.apart).toEqual({})
+}, 240_000)
+
+test('a departure with two devices per person is in the model only as the control run: without it the event cannot happen', () => {
+  const two = rule({ tuples: ['t1'] }), ctl = rule({ tuples: ['t1'], additive: true })
+  let s = start()
+  for (const e of [{ open: 't1', on: 'a1' }, { open: 't1', on: 'b1' }] as const) s = two.apply(s, e).state
+  expect([two.possible(s, { depart: 't1', on: 'a1' }), ctl.possible(s, { depart: 't1', on: 'a1' }), rule({ tuples: ['t1'], single: true }).possible(s, { depart: 't1', on: 'a1' })]).toEqual([false, true, true])
+})
+
+// The checks of the walk are checks: a rule that leaves something behind is found.
+test('the walk with departures finds a rule that forgets too little', () => {
+  const setup = { tuples: ['t1', 't2'], single: true } as const
+  const r = rule({ ...setup, tuples: [...setup.tuples] })
+  let s = start()
+  for (const e of [{ open: 't1', on: 'a1' }, { open: 't1', on: 'b1' }, { open: 't2', on: 'a1' }, { open: 't2', on: 'b1' }, { fetchProbe: 't2', on: 'a1' }, { depart: 't1', on: 'a1' }] as const) s = r.apply(s, e).state
+  expect(r.named(s, 'a')).toEqual(['t2'])
+  // the same state with the owed pair left in place names the tuple that left
+  const kept = { ...s, devices: { ...s.devices, a1: { ...s.devices.a1, owed: ['t1+t2'] } } }
+  expect(r.named(kept, 'a')).toEqual(['t1', 't2'])
 })

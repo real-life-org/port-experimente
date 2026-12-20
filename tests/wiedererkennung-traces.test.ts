@@ -19,6 +19,7 @@ test.each(traces.map((t) => [t.name, t] as const))('trace %s replays to what it 
   expect({ a: r.outstanding(run.state, 'a'), b: r.outstanding(run.state, 'b') }).toEqual(t.expect.stillOwed)
   if (t.expect.heads) for (const p of ['a', 'b'] as const) expect(r.heads(run.state.devices[`${p}1`], run.state.people[p].acknowledged)).toEqual(t.expect.heads[p])
   if (t.expect.closed) for (const p of ['a', 'b'] as const) expect({ dormant: run.state.people[p].dormant, lapsed: run.state.people[p].lapsed }).toEqual(t.expect.closed[p])
+  expect({ a: run.state.people.a.left, b: run.state.people.b.left }).toEqual(t.expect.left ?? { a: [], b: [] })
   if (t.control) {
     const c = { ...t.setup, [t.control.without]: true }, end = rule(c).settle(replay(c, t.steps as Event[], true).state).state
     for (const d of DEVICES) expect(groupsOf(end.devices[d])).toEqual(t.control.relationships[d])

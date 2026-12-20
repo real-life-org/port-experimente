@@ -286,12 +286,77 @@ of the counterpart and was opened with a candidate.
 *Pinned by:* `traces/crossed-before-the-upgrade.json` and its `noReprobe`
 outcome (two relationships on both sides).
 
-Not in the model: a relationship's departure; a restart between two steps
+Not in the model: a restart between two steps
 (a step is one commit here); keys dropped over time; the new probe where
 only one direction would hit and that direction is not sent; a walk with
 three tuples or with more than one tick per person; what a mapping names on
 the wire (`entry` or `prior`). A person that upgrades between a mapping and
 its acknowledgement is in the walk.
+
+## A relationship departs
+
+One device per person. Status: there to settle how the library is to be
+built (trust-protocol#271); the library refuses a departure while it keeps
+the register.
+
+A fifth kind of step, **depart**: a person names one of its relationships
+on a device, and that relationship leaves the person.
+
+R15. **Departure.** The tuples of the relationship leave the person, all of
+them. Its devices forget them and everything that names one of them: the
+probes kept on them, every pair with such an end (united, owed, chained,
+acknowledged, resting, woken) and the acknowledgements on their way. What a
+tuple was opened with is history and stays as written: the candidates of a
+tuple that remains may still name one that left. Such a name gives no hit
+and no mapping, because both need the tuple held (R4, R6); a probe the
+person sends from then on lists only tuples it holds. Nothing else of the
+person moves: no other relationship, no head, no pair of tuples that stay,
+and nothing that rests is woken or ended by it. The counterpart is told
+nothing and holds what it held.
+
+A mapping of the person that was under way when it left can still arrive:
+once, verified like any other (R6), and answered to nobody. The counterpart
+may unite two of its tuples by it and then owes an answer no one takes;
+when the time has passed that mapping rests (R14).
+
+What follows, and is meant:
+
+- The person that left and its counterpart no longer hold the same. After a
+  departure "the two people show the same relationships" (the walk without
+  departures) is not promised. What holds instead: nothing a person holds
+  names a tuple it left; at rest nothing is still owed; a departure changes
+  nothing of what the person keeps and nothing on the counterpart's devices.
+- Meeting again after the whole relationship left gives a new contact to
+  the one that left. The counterpart lists its old tuple, which nobody
+  there holds: no hit. It keeps the old relationship, with nobody behind
+  it, beside the new one.
+- A join the counterpart made **through a tuple that then left** is not
+  made on the side that left it: where a person held three tuples apart and
+  departs the one in the middle, the other two can stay two relationships
+  there while the counterpart holds all three as one. Nothing later joins
+  them unless the two tuples that stay admit each other directly.
+
+*Pinned by:* `traces/departed-and-met-again.json`,
+`traces/departed-with-a-mapping-under-way.json`,
+`traces/departed-after-uniting.json`,
+`traces/departed-the-tuple-between.json`,
+`traces/departed-a-chain-carried-over.json`; the walk with departures
+(`enumerate.ts`, `walkDeparture`: every schedule of two and of three tuples,
+one device per person, each person departing at most one relationship at
+any moment, and of a chain carried over) finds none of the three statements
+broken and names the ends where the two differ on tuples neither left: only
+those of the tuple between.
+
+**Two devices.** A departure has to be a fact of the person that each of
+its devices applies before it acts. Syncing that only adds up cannot carry
+it: a sibling that was away brings the tuple back
+(`traces/departure-undone-by-a-sibling.json`, the control run `additive`).
+What a departure means on a sibling that groups the tuples differently (it
+united the tuple with others the departing device holds apart, or the other
+way round) is not decided here: the relationship could leave as the
+departing device saw it, which can split a relationship on the sibling, or
+as the larger of the two, which removes more than the user saw. The model
+has departures with one device per person only.
 
 ## Read by a second implementation
 

@@ -87,6 +87,22 @@
 // probe that has just arrived hits it; a kept probe read again does not. Back
 // means owed like any other pair, at once and until the time passes again;
 // what a sign of life had permitted before is void then.
+//
+// A departure (`depart`) is a person's act: it names a relationship on one of
+// its devices, and the tuples of that relationship leave the person. Every
+// device of the person forgets them, and with them everything that names one
+// of them: the probes kept on them, every pair with such an end (united,
+// owed, chained, acknowledged, resting, woken), the acknowledgements on their
+// way. What a tuple was opened with is history and stays as written: the
+// candidates of a tuple that remains may name one that left, and such a name
+// gives no hit and no mapping (both need the tuple held). Nothing else of the
+// person moves: no other relationship, no head, no other pair. The counterpart
+// is told nothing. A mapping of the person that was already under way when it
+// left (`late`) can still arrive there once; it is verified like any other and
+// answered to nobody. The tuples that left are a fact of the person (`left`):
+// each of its devices applies the departure before it acts, so a device that
+// was away cannot bring them back. The control run `additive` takes that
+// away: only the device that acted forgets, and a sync adds up as before.
 
 export type Device = 'a1' | 'a2' | 'b1' | 'b2'
 export type Person = 'a' | 'b'
@@ -140,6 +156,10 @@ export type PersonState = {
   found: Pair[]
   /** runs the earlier version: keeps probes, reads none, understands no mapping */
   old: boolean
+  /** tuples of the relationships the person departed: held by none of its devices any more */
+  left: Tuple[]
+  /** own mappings over a pair with an end that left, under way when the person departed, each with the tuple it travels on */
+  late: Record<Pair, Tuple>
 }
 export type State = { devices: Record<Device, DeviceState>, people: Record<Person, PersonState> }
 
@@ -153,6 +173,7 @@ export type Event =
   | { upgrade: Person }
   | { tick: Person }
   | { wake: Pair, of: Person }
+  | { depart: Tuple, on: Device }
 
 /** What one person starts with (`begin`), on its first device. */
 export type Side = {
@@ -187,6 +208,8 @@ export type Setup = {
   ackApart?: boolean
   /** control run: an upgrade sends no new probe */
   noReprobe?: boolean
+  /** control run: a departure is no fact of the person; only the device that acted forgets, and a sync adds up */
+  additive?: boolean
 }
 
 const add = <T>(xs: T[], x: T): T[] => (xs.includes(x) ? xs : [...xs, x].sort())
@@ -194,7 +217,7 @@ const union = <T>(xs: T[], ys: T[]): T[] => [...new Set([...xs, ...ys])].sort()
 const sameSet = <T>(xs: T[], ys: T[]): boolean => xs.length === ys.length && xs.every((x) => ys.includes(x))
 const within = <T>(xs: T[], ys: T[]): boolean => xs.every((x) => ys.includes(x))
 
-const noPerson = (): PersonState => ({ opened: [], candidates: {}, waiting: [], acknowledged: [], ackWaiting: [], dormant: [], lapsed: [], awake: [], found: [], old: false })
+const noPerson = (): PersonState => ({ opened: [], candidates: {}, waiting: [], acknowledged: [], ackWaiting: [], dormant: [], lapsed: [], awake: [], found: [], old: false, left: [], late: {} })
 export const start = (setup?: Setup): State => {
   const s: State = {
     devices: Object.fromEntries(DEVICES.map((d) => [d, { tuples: [], probes: [], united: [], owed: [], via: {}, legacy: [], fallback: [], gone: [] }])) as unknown as State['devices'],
@@ -307,6 +330,9 @@ export function rule (setup: Setup) {
     if (setup.single && ('sync' in e || ('on' in e && (e.on === 'a2' || e.on === 'b2')))) return false
     if ('upgrade' in e) return s.people[e.upgrade].old
     if ('tick' in e) return outstanding(s, e.tick).length > 0
+    // with two devices per person a departure is in the model only as the control run: what it means on a sibling that
+    // groups the tuples differently is not decided here
+    if ('depart' in e) return (setup.single === true || setup.additive === true) && !s.people[personOf(e.on)].old && s.devices[e.on].tuples.includes(e.depart)
     if ('wake' in e) return (s.people[e.of].dormant.includes(e.wake) || s.people[e.of].lapsed.includes(e.wake)) && !s.people[e.of].awake.includes(e.wake)
     if ('fetchAck' in e) return s.people[personOf(e.on)].ackWaiting.includes(e.fetchAck)
     if ('dropAck' in e) return s.people[personOf(e.on)].ackWaiting.includes(e.dropAck)
@@ -319,6 +345,8 @@ export function rule (setup: Setup) {
     if ('fetchProbe' in e) return s.people[personOf(e.on)].waiting.includes(e.fetchProbe) && s.devices[e.on].tuples.includes(e.fetchProbe)
     if ('fetchMapping' in e) {
       const sender = otherPerson(personOf(e.on))
+      // also one the sender no longer owes: it was under way when the sender departed an end of it
+      if (e.fetchMapping in s.people[sender].late) return s.devices[e.on].tuples.includes(s.people[sender].late[e.fetchMapping] as Tuple)
       return outstanding(s, sender).includes(e.fetchMapping) && s.devices[e.on].tuples.includes(travelsOn(s, sender, e.fetchMapping))
     }
     if (e.to !== siblingOf(e.sync)) return false
@@ -335,7 +363,8 @@ export function rule (setup: Setup) {
       n.people[me].candidates[e.open] = heads(dev, n.people[me].acknowledged)
       n.people[me].opened = add(n.people[me].opened, e.open)
       dev.tuples = add(dev.tuples, e.open)
-      n.people[otherPerson(me)].waiting = add(n.people[otherPerson(me)].waiting, e.open)   // its probe leaves for the counterpart
+      // its probe leaves for the counterpart; one for a tuple the counterpart left waits for nobody
+      if (!n.people[otherPerson(me)].left.includes(e.open)) n.people[otherPerson(me)].waiting = add(n.people[otherPerson(me)].waiting, e.open)
       if (!setup.readOnce) read(n, e.on)
       return { state: n, effect: true }
     }
@@ -344,6 +373,37 @@ export function rule (setup: Setup) {
       n.people[me].waiting = n.people[me].waiting.filter((t) => t !== e.fetchProbe)
       dev.probes = add(dev.probes, e.fetchProbe)
       read(n, e.on, setup.readOnce ? e.fetchProbe : undefined, e.fetchProbe)
+      return { state: n, effect: true }
+    }
+    if ('depart' in e) {
+      const me = personOf(e.on), mine = n.people[me]
+      const gone = groupsOf(s.devices[e.on]).find((g) => g.includes(e.depart)) as Tuple[]
+      const ends = (p: Pair): boolean => tuplesOf(p).some((t) => gone.includes(t))
+      // what the person still owed over a pair with such an end may be on its way already: it can arrive once more
+      for (const p of outstanding(s, me)) if (ends(p)) mine.late[p] = travelsOn(s, me, p)
+      mine.left = union(mine.left, gone)
+      for (const d of setup.additive ? [e.on] : both(me)) {
+        const dev = n.devices[d]
+        dev.tuples = dev.tuples.filter((t) => !gone.includes(t)); dev.probes = dev.probes.filter((t) => !gone.includes(t))
+        dev.gone = dev.gone.filter((t) => !gone.includes(t)); dev.fallback = dev.fallback.filter((t) => !gone.includes(t))
+        dev.united = dev.united.filter((p) => !ends(p)); dev.owed = dev.owed.filter((p) => !ends(p)); dev.legacy = dev.legacy.filter((p) => !ends(p))
+        dev.via = Object.fromEntries(Object.entries(dev.via).filter(([p]) => !ends(p)))
+      }
+      mine.waiting = mine.waiting.filter((t) => !gone.includes(t))
+      for (const k of ['acknowledged', 'ackWaiting', 'dormant', 'lapsed', 'awake', 'found'] as const) mine[k] = mine[k].filter((p) => !ends(p))
+      return { state: n, effect: true }
+    }
+    if ('fetchMapping' in e && e.fetchMapping in s.people[otherPerson(personOf(e.on))].late) {
+      // a mapping of a person that has left an end of the pair: delivered once, verified like any other, answered to nobody
+      const me = personOf(e.on), dev = n.devices[e.on], [x, y] = tuplesOf(e.fetchMapping), sender = n.people[otherPerson(me)]
+      const on = sender.late[e.fetchMapping] as Tuple
+      delete sender.late[e.fetchMapping]
+      const owedHere = !setup.noProvenHead && dev.owed.includes(e.fetchMapping)
+      if (n.people[me].old || !dev.tuples.includes(x) || !dev.tuples.includes(y) || dev.gone.includes(x) || dev.gone.includes(y) || !(admitted(s, me, x, y) || owedHere)) return { state: n, effect: true }
+      dev.united = add(dev.united, e.fetchMapping)
+      owe(dev, e.fetchMapping, on)
+      back(n.people[me], e.fetchMapping)
+      if (!setup.noProvenHead && !setup.readOnce) read(n, e.on)
       return { state: n, effect: true }
     }
     if ('fetchMapping' in e) {
@@ -384,7 +444,7 @@ export function rule (setup: Setup) {
         // a chained pair is owed as a mapping where both keys are there; a hit of the earlier version on a pair it did not chain is owed too
         for (const p of [...dev.legacy, ...(d.endsWith('1') ? me.found : [])]) if (tuplesOf(p).every((t) => dev.tuples.includes(t) && !dev.gone.includes(t))) owe(dev, p, dev.via[p] as Tuple)
         // a head without a kept probe of the counterpart, opened with candidates: its probe goes out once more
-        if (!setup.noReprobe) for (const h of heads(dev, me.acknowledged)) if (!dev.gone.includes(h) && !dev.probes.includes(h) && (me.candidates[h] ?? []).length) other.waiting = add(other.waiting, h)
+        if (!setup.noReprobe) for (const h of heads(dev, me.acknowledged)) if (!dev.gone.includes(h) && !dev.probes.includes(h) && (me.candidates[h] ?? []).length && !other.left.includes(h)) other.waiting = add(other.waiting, h)
         if (!setup.readOnce) read(n, d)
       }
       return { state: n, effect: true }
@@ -417,7 +477,7 @@ export function rule (setup: Setup) {
       const me = personOf(d)
       if (openings) for (const t of setup.tuples) if (possible(s, { open: t, on: d })) yield { open: t, on: d }
       for (const t of setup.tuples) if (possible(s, { fetchProbe: t, on: d })) yield { fetchProbe: t, on: d }
-      for (const p of outstanding(s, otherPerson(me))) if (possible(s, { fetchMapping: p, on: d })) yield { fetchMapping: p, on: d }
+      for (const p of [...outstanding(s, otherPerson(me)), ...Object.keys(s.people[otherPerson(me)].late).sort()]) if (possible(s, { fetchMapping: p, on: d })) yield { fetchMapping: p, on: d }
       if (possible(s, { sync: d, to: siblingOf(d) })) yield { sync: d, to: siblingOf(d) }
       if (d.endsWith('1')) for (const p of s.people[me].ackWaiting) yield { fetchAck: p, on: d }
     }
@@ -448,5 +508,19 @@ export function rule (setup: Setup) {
   }
   const allOpen = (s: State): boolean => sameSet(s.people.a.opened, setup.tuples) && sameSet(s.people.b.opened, setup.tuples)
 
-  return { possible, apply, events, settle, expected, outstanding, travelsOn, allOpen, heads, admitted }
+  /** Every tuple a person's devices and its lists still name, apart from what its tuples were opened with (history)
+   *  and what it left: after a departure none of them is a tuple that left. */
+  const named = (s: State, p: Person): Tuple[] => {
+    const me = s.people[p], out = new Set<Tuple>()
+    for (const d of both(p)) {
+      const dev = s.devices[d]
+      for (const t of [...dev.tuples, ...dev.probes, ...dev.gone, ...dev.fallback, ...Object.values(dev.via)]) out.add(t)
+      for (const x of [...dev.united, ...dev.owed, ...dev.legacy, ...Object.keys(dev.via)]) for (const t of tuplesOf(x)) out.add(t)
+    }
+    for (const t of me.waiting) out.add(t)
+    for (const x of [...me.acknowledged, ...me.ackWaiting, ...me.dormant, ...me.lapsed, ...me.awake, ...me.found]) for (const t of tuplesOf(x)) out.add(t)
+    return [...out].sort()
+  }
+
+  return { possible, apply, events, settle, expected, outstanding, travelsOn, allOpen, heads, admitted, named }
 }
