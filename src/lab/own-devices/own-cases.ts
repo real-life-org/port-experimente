@@ -38,6 +38,19 @@ const STOCK1: CaseStep = { do: { t: 'stock', stock: stock(1) }, see: say('applie
 const sendStep = (act: string, text: string, place: number, n = 1): CaseStep => ({ do: { t: 'send', act, contact: 'c-F', text }, see: say('sent', [`send ${act}`, `entry ${place} sent`, `content ${dig('text', text)}`, debt], [msg(act, n)]) })
 const m1 = message('m1', 'hello'), a1 = ackOf('a1')
 
+const MAIN = { installation: 'inst-P', admission: 'adm-1', generation: 1, role: 'main' as const }
+/** a stock of any shape: relationships with their channels, contacts with their relationships in the phone's order */
+const stockOf = (rev: number, rels: Array<{ id: string, blocked?: boolean, channels: ReturnType<typeof ch>[] }>, contacts: Array<{ id: string, aliases?: string[], rels: string[] }>): Stock => ({ admission: 'adm-1', generation: 1, rev, contacts: contacts.map((c) => ({ aliases: [], ...c })), rels: rels.map((r) => ({ blocked: false, ...r })) })
+const sendTo = (act: string, contact: string, text: string, place: number, n: number): CaseStep => ({ do: { t: 'send', act, contact, text }, see: say('sent', [`send ${act}`, `entry ${place} sent`, `content ${dig('text', text)}`, debt], [msg(act, n)]) })
+/** a message taken as the first on its channel `n`, at entry `place`, from pickup `f` */
+const taken = (f: string, d: Extract<Doc, { kind: 'message' }>, place: number, n = 1): CaseStep => ({ do: { t: 'fetch', fetch: f, doc: d }, see: say('taken', [`done ${pair(`pair/${n}`, d.mid)}`, `entry ${place} got`, `content ${dig('text', d.body)}`, `content ${d.digest}`, `ack owed for ${d.digest}`, `earned pair/${n}`, debt, outc(d), task(f)], [ackFor(d.digest, n), rel(f, d)]) })
+const applied = (s: Stock, ...more: string[]): CaseStep => ({ do: { t: 'stock', stock: s }, see: say('applied', [`stock ${s.rev}`, ...more]) })
+const twoRels = (rev: number, first: Partial<Parameters<typeof ch>[1]> = {}): Stock => stockOf(rev, [{ id: 'r-1', channels: [ch(1, first)] }, { id: 'r-2', channels: [ch(2)] }], [{ id: 'c-F', rels: ['r-1', 'r-2'] }])
+const twoContacts = (rev: number): Stock => stockOf(rev, [{ id: 'r-F', channels: [ch(1)] }, { id: 'r-G', channels: [ch(2)] }], [{ id: 'c-F', rels: ['r-F'] }, { id: 'c-G', rels: ['r-G'] }])
+const m2nd = message('m1', 'hello', 2) as Extract<Doc, { kind: 'message' }>
+const m1m = m1 as Extract<Doc, { kind: 'message' }>
+const a1on2 = ackOf('a1', 2)
+
 export const CASES: Case[] = [
   {
     id: 'whole',
@@ -82,11 +95,12 @@ export const CASES: Case[] = [
   {
     id: 'role',
     about: 'a following device is asked for an act that is the phone\'s',
-    needs: { refused: 'the act is refused before anything is written or handed out', quiet: 'and nothing of it comes at the next resume' },
+    needs: { refused: 'the act is refused before anything is written or handed out', quiet: 'and nothing of it comes at the next resume', again: 'asked again, it is refused for the role, not answered as an act that was done' },
     start: [MADE, STOCK1],
     steps: [
       { do: { t: 'act', name: 'trust' }, see: say('following-device'), the: 'refused' },
       { do: { t: 'resume' }, see: say('resumed'), the: 'quiet' },
+      { do: { t: 'act', name: 'trust' }, see: say('following-device'), the: 'again' },
     ],
   },
   {
@@ -216,6 +230,84 @@ export const CASES: Case[] = [
       { do: { t: 'fetch', fetch: 'f1', doc: a1 }, see: say('delivered', ['entry 2 finding', `content ${a1.digest}`, debt, outc(a1), task('f1')], [rel('f1', a1)]), the: 'late' },
     ],
   },
+  {
+    id: 'main',
+    about: 'the first device of a person does the phone\'s work, once per act, and is not opened as a following device',
+    needs: { done: 'a main device does the act the following device refuses', once: 'the same act again does nothing', again: 'its work runs and is handed out again at a resume', role: 'the store of a main device is not opened as a following one' },
+    start: [{ do: { t: 'open', as: MAIN }, see: say('made', ['installation inst-P of adm-1/1 as main']) }, STOCK1],
+    steps: [
+      { do: { t: 'act', name: 'trust' }, see: say('done', ['send phone-work trust'], [work('trust')]), the: 'done' },
+      { do: { t: 'act', name: 'trust' }, see: say('same act'), the: 'once' },
+      { do: { t: 'resume' }, see: say('resumed', ['send phone-work trust attempt 2'], [work('trust')]), the: 'again' },
+      { do: { t: 'open', as: { ...MAIN, role: 'following' } }, see: say('halted: another role', ['halt: another role']), the: 'role' },
+    ],
+  },
+  {
+    id: 'no-stock',
+    about: 'a device that was made and has no stock yet, across a restart',
+    needs: { noContact: 'without a stock there is no contact to send to', kept: 'a message that comes in is kept: there is no ground for it', noted: 'the first stock notes that what is kept is to be looked at again', still: 'the kept pickup stays the kept one after the stock', taken: 'another pickup of the same message is taken on the ground the stock gave' },
+    start: [MADE],
+    steps: [
+      { do: { t: 'restart' }, see: say('down') },
+      { do: { t: 'open', as: INSTALL }, see: say('opened') },
+      { do: { t: 'send', act: 'a1', contact: 'c-F', text: 'hi' }, see: say('refused: unknown-contact'), the: 'noContact' },
+      { do: { t: 'fetch', fetch: 'f1', doc: m1 }, see: say('held: no ground', [`held f1 ${m1.digest}`, `debt to the phone: ${m1.digest}`, task('f1')], [rel('f1', m1)]), the: 'kept' },
+      { ...applied(stock(1), 'follow held'), the: 'noted' },
+      { do: { t: 'fetch', fetch: 'f1', doc: m1 }, see: say('held: no ground', ['task release f1 given out 2'], [rel('f1', m1)]), the: 'still' },
+      { ...taken('f2', m1m, 1), the: 'taken' },
+    ],
+  },
+  {
+    id: 'two-rels',
+    about: 'a contact with two relationships, the first of which is not ready at first',
+    needs: { second: 'the send goes to the first relationship that is ready, here the second', first: 'once the first is ready a new send goes there, in the phone\'s order', both: 'the earlier send stays on its channel and both run', back: 'its acknowledgement comes in on the second channel\'s key and is a finding' },
+    start: [MADE, applied(twoRels(1, { ready: false }))],
+    steps: [
+      { ...sendTo('a1', 'c-F', 'hi', 1, 2), the: 'second' },
+      applied(twoRels(2)),
+      { ...sendTo('a2', 'c-F', 'ho', 2, 1), the: 'first' },
+      { do: { t: 'resume' }, see: say('resumed', ['send a1 attempt 2', 'send a2 attempt 2'], [msg('a1', 2), msg('a2', 1)]), the: 'both' },
+      { do: { t: 'fetch', fetch: 'f1', doc: a1on2 }, see: say('delivered', ['entry 3 finding', `content ${a1on2.digest}`, 'send a1 ended: delivered', debt, outc(a1on2), task('f1')], [rel('f1', a1on2)]), the: 'back' },
+    ],
+  },
+  {
+    id: 'earned',
+    about: 'a channel the stock does not call ready: the device earns readiness by taking a message on it, for that channel only',
+    needs: { notYet: 'no send on a channel that is not ready', earns: 'a message taken on it makes it ready for this device', now: 'then the send goes', stays: 'a later stock that still does not call it ready takes nothing away', newHead: 'a new leading channel ends the sends on the old one', notPassed: 'and what was earned on the old channel is not passed on to the new one' },
+    start: [MADE, applied(stock(1, { channels: [ch(1, { ready: false })] }))],
+    steps: [
+      { do: { t: 'send', act: 'a1', contact: 'c-F', text: 'hi' }, see: say('refused: not-ready'), the: 'notYet' },
+      { ...taken('f1', m1m, 1), the: 'earns' },
+      { ...sendTo('a1', 'c-F', 'hi', 2, 1), the: 'now' },
+      applied(stock(2, { channels: [ch(1, { ready: false })] })),
+      { ...sendTo('a2', 'c-F', 'ho', 3, 1), the: 'stays' },
+      { ...applied(stock(3, { channels: [ch(1, { open: false, ready: false }), ch(3, { ready: false })] }), 'send a1 stopped: the channel has ended', 'send a2 stopped: the channel has ended'), the: 'newHead' },
+      { do: { t: 'send', act: 'a3', contact: 'c-F', text: 'hu' }, see: say('refused: not-ready'), the: 'notPassed' },
+    ],
+  },
+  {
+    id: 'union',
+    about: 'two contacts become one: the second is now an earlier id of the first',
+    needs: { kept: 'a send to the contact that became an earlier id is not stopped', runs: 'and runs on its channel', alias: 'a send to the earlier id goes to the one contact, by the phone\'s order of its relationships', line: 'a message on the second relationship\'s channel is taken' },
+    start: [MADE, applied(twoContacts(1)), sendTo('a1', 'c-G', 'hi', 1, 2)],
+    steps: [
+      { ...applied(stockOf(2, [{ id: 'r-F', channels: [ch(1)] }, { id: 'r-G', channels: [ch(2)] }], [{ id: 'c-F', aliases: ['c-G'], rels: ['r-F', 'r-G'] }])), the: 'kept' },
+      { do: { t: 'resume' }, see: say('resumed', ['send a1 attempt 2'], [msg('a1', 2)]), the: 'runs' },
+      { ...sendTo('a2', 'c-G', 'ho', 2, 1), the: 'alias' },
+      { ...taken('f1', m2nd, 3, 2), the: 'line' },
+    ],
+  },
+  {
+    id: 'rel-gone',
+    about: 'a contact keeps one of its two relationships; the other is gone from the stock with its channel and key',
+    needs: { stopped: 'the send on the relationship that is gone is stopped', other: 'a new send goes on the relationship that is left', late: 'a late acknowledgement on a key the stock no longer holds is kept for the phone: it is no finding here' },
+    start: [MADE, applied(twoRels(1)), sendTo('a1', 'c-F', 'hi', 1, 1)],
+    steps: [
+      { ...applied(stockOf(2, [{ id: 'r-2', channels: [ch(2)] }], [{ id: 'c-F', rels: ['r-2'] }]), 'send a1 stopped: the channel has ended'), the: 'stopped' },
+      { ...sendTo('a2', 'c-F', 'ho', 2, 2), the: 'other' },
+      { do: { t: 'fetch', fetch: 'f1', doc: a1 }, see: say('held: no ground', [`held f1 ${a1.digest}`, `debt to the phone: ${a1.digest}`, task('f1')], [rel('f1', a1)]), the: 'late' },
+    ],
+  },
 ]
 
 /** Each check taken away: the case that must then fail, and how. */
@@ -224,6 +316,7 @@ export const MUTATIONS: Mutation[] = [
   { without: 'opening', case: 'opening', step: 0, field: 'answer', value: 'opened' },
   { without: 'released', case: 'not-released', step: 0, field: 'answer', value: 'sent', also: [{ step: 1, field: 'answer', value: 'taken' }, { step: 1, field: 'handed', value: [ackFor(m1.digest), rel('f1', m1)] }] },
   { without: 'blocked', case: 'blocked', step: 0, field: 'answer', value: 'sent', also: [{ step: 1, field: 'answer', value: 'taken' }] },
+  { without: 'ready', case: 'earned', step: 0, field: 'answer', value: 'sent' },
   { without: 'monotone', case: 'stock', step: 0, field: 'answer', value: 'applied' },
   { without: 'whole', case: 'stock', step: 3, field: 'answer', value: 'applied' },
   { without: 'stop', case: 'stop', step: 0, field: 'wrote', value: ['stock 2'], also: [{ step: 1, field: 'handed', value: [msg('a1')] }] },

@@ -90,7 +90,7 @@ describe('the rule: a check taken away', () => {
 const REQUIRED: Record<string, string[]> = {
   whole: ['again', 'finding', 'lost', 'made', 'notFound', 'other', 'send', 'taken'],
   'two-sends': ['one'],
-  role: ['quiet', 'refused'],
+  role: ['again', 'quiet', 'refused'],
   'not-released': ['kept', 'keptBlocked', 'noSend'],
   'no-ground': ['kept', 'phones'],
   blocked: ['after', 'noSend', 'other', 'quiet', 'same'],
@@ -102,6 +102,12 @@ const REQUIRED: Record<string, string[]> = {
   stop: ['anew', 'late', 'quiet', 'stopped'],
   'stop-block': ['anew', 'quiet', 'stays', 'stopped'],
   'stop-gone': ['late', 'stopped'],
+  main: ['again', 'done', 'once', 'role'],
+  'no-stock': ['kept', 'noContact', 'noted', 'still', 'taken'],
+  'two-rels': ['back', 'both', 'first', 'second'],
+  earned: ['earns', 'newHead', 'notPassed', 'notYet', 'now', 'stays'],
+  union: ['alias', 'kept', 'line', 'runs'],
+  'rel-gone': ['late', 'other', 'stopped'],
 }
 
 describe('the cases M1 is made of', () => {
@@ -162,9 +168,9 @@ describe('the verdict, tried with records that are wrong', () => {
     expect(v.faults).toHaveLength(Object.keys(whole.needs).length - 1)
   })
   test('a step that names a transition the case does not need fails, a transition carried twice fails, and so does a case that needs none', () => {
-    const c = the('role')
+    const c = the('empty')
     expect(run({ ...c, steps: c.steps.map((s, i) => (i === 0 ? { ...s, the: 'something' } : s)) }).faults.map((f) => f.what)).toEqual(['no step carries the transition "refused"', 'a step names the transition "something", which the case does not need'])
-    expect(run({ ...c, steps: c.steps.map((s) => ({ ...s, the: 'quiet' })) }).faults.map((f) => f.what)).toEqual(['no step carries the transition "refused"', '2 steps carry the transition "quiet"'])
+    expect(run({ ...c, steps: c.steps.map((s) => ({ ...s, the: 'then' })) }).faults.map((f) => f.what)).toEqual(['no step carries the transition "refused"', '2 steps carry the transition "then"'])
     expect(run({ ...c, needs: {}, steps: c.steps.map(({ the: _, ...s }) => s) }).faults.map((f) => f.what)).toEqual(['the case names no transition it is about'])
   })
   test('a start that does not go as written fails the case at the start', () => {
@@ -396,6 +402,54 @@ describe('the rule: what stands in the state, by identity', () => {
     expect(r.answers.slice(-3)).toEqual(['applied', 'delivered', 'applied'])
     expect(sent(r.state)).toEqual([{ act: 'a1', contact: 'c-F', label: 'pair/1', target: 'peer-1', delivered: true, retry: 'stopped: blocked' }])
     expect(apply(r.state, { t: 'resume' }).out.handed.filter((h) => h.what === 'message')).toEqual([])
+  })
+})
+
+describe('the rule: contacts with more than one relationship, and the device\'s own readiness', () => {
+  test('two-rels: each send keeps the channel it was made on; the first is delivered, the second runs', () => {
+    const v = run(the('two-rels'))
+    expect(sent(v.end)).toEqual([
+      { act: 'a1', contact: 'c-F', label: 'pair/2', target: 'peer-2', delivered: true, retry: 'ended: delivered' },
+      { act: 'a2', contact: 'c-F', label: 'pair/1', target: 'peer-1', delivered: false, retry: 'running' },
+    ])
+    expect(conversation(v.end, 'c-F').map((l) => l.id)).toEqual(['a1', 'a2'])
+  })
+  test('earned: readiness stands for the channel it was earned on and for no other; the two sends on it are stopped by the new leading channel', () => {
+    const v = run(the('earned'))
+    expect(v.end.earned).toEqual(['pair/1'])
+    expect(v.end.stock?.rels[0]?.channels.map((c) => [c.label, c.open, c.ready])).toEqual([['pair/1', false, false], ['pair/3', true, false]])
+    expect(sent(v.end).map((s) => [s.act, s.label, s.retry])).toEqual([['a1', 'pair/1', 'stopped: the channel has ended'], ['a2', 'pair/1', 'stopped: the channel has ended']])
+    // a message taken on the new channel earns it for that channel
+    const m = { kind: 'message' as const, digest: 'D3', toKey: 'own-3', fromKey: 'peer-3', mid: 'm3', body: 'new' }
+    const r = through([{ t: 'fetch', fetch: 'f9', doc: m }, { t: 'send', act: 'a3', contact: 'c-F', text: 'hu' }], v.end)
+    expect(r.answers).toEqual(['taken', 'sent'])
+    expect(r.state.earned).toEqual(['pair/1', 'pair/3'])
+    expect(sent(r.state).at(-1)).toMatchObject({ act: 'a3', label: 'pair/3', target: 'peer-3' })
+  })
+  test('union: the one contact has the lines of both relationships, under its id and under its earlier id; the send made to the earlier contact is still to be seen as made to it', () => {
+    const v = run(the('union'))
+    const ids = ['a1', 'a2', pair('pair/2', 'm1')]
+    expect(conversation(v.end, 'c-F').map((l) => l.id)).toEqual(ids)
+    expect(conversation(v.end, 'c-G').map((l) => l.id)).toEqual(ids)
+    expect(sent(v.end).map((s) => [s.act, s.contact, s.label, s.retry])).toEqual([['a1', 'c-G', 'pair/2', 'running'], ['a2', 'c-G', 'pair/1', 'running']])
+  })
+  test('rel-gone: the acknowledgement on the key that is gone is kept and the stopped send does not read as delivered', () => {
+    const v = run(the('rel-gone'))
+    expect(v.end.held.map((h) => [h.fetch, h.why])).toEqual([['f1', 'no ground']])
+    expect(sent(v.end).map((s) => [s.act, s.delivered, s.retry])).toEqual([['a1', false, 'stopped: the channel has ended'], ['a2', false, 'running']])
+    expect(v.end.entries.map((e) => e.kind)).toEqual(['sent', 'sent'])
+  })
+  test('no-stock: one original kept for pickup f1, one line from pickup f2, one acknowledgement owed', () => {
+    const v = run(the('no-stock'))
+    expect(v.end.held.map((h) => [h.fetch, h.why])).toEqual([['f1', 'no ground']])
+    expect(v.end.entries.map((e) => e.kind)).toEqual(['got'])
+    expect(v.end.owed).toHaveLength(1)
+    expect(v.end.follow).toEqual(['held'])
+  })
+  test('main: the work stands once, and the halt for the wrong role closes the holder', () => {
+    const v = run(the('main'))
+    expect(v.end.sends.map((s) => [s.kind, s.act, s.attempts])).toEqual([['work', 'phone-work trust', 2]])
+    expect([v.end.open, v.end.halted, v.end.install?.role]).toEqual([false, 'another role', 'main'])
   })
 })
 

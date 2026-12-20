@@ -97,6 +97,7 @@ export interface Checks {
   opening: boolean       // a store is opened only as the installation it is
   released: boolean      // nothing is sent on, and nothing shown from, a channel that is not released
   blocked: boolean       // nothing is sent to, and nothing shown from, a blocked contact
+  ready: boolean         // nothing is sent on a channel that is not ready
   monotone: boolean      // a stock is taken only as a later revision
   whole: boolean         // a stock with a gap is not taken
   stop: boolean          // a stock ends the retries of a send whose channel ended, whose contact is gone or blocked
@@ -105,7 +106,7 @@ export interface Checks {
   body: boolean          // a message id that was completed is not taken again with another body
   task: boolean          // an answer ends only the release it answers: this pickup and this document
 }
-export const ALL: Checks = { role: true, opening: true, released: true, blocked: true, monotone: true, whole: true, stop: true, end: true, peer: true, body: true, task: true }
+export const ALL: Checks = { role: true, opening: true, released: true, blocked: true, ready: true, monotone: true, whole: true, stop: true, end: true, peer: true, body: true, task: true }
 
 /** One thing handed to the carrier. `doc`: the digest of the document (for a release: of the document the pickup
  *  brought); `to`: the key it goes to (for a release: the pickup it releases). */
@@ -148,7 +149,7 @@ export function choose (st: State, contact: string, checks: Checks = ALL): { ok:
   if (!free.length) return { ok: false, why: 'blocked' }
   const let_ = free.filter((x) => !checks.released || x.ch.released)
   if (!let_.length) return { ok: false, why: 'not-released' }
-  const ready = let_.find((x) => x.ch.ready || st.earned.includes(x.ch.label))
+  const ready = let_.find((x) => !checks.ready || x.ch.ready || st.earned.includes(x.ch.label))
   return ready ? { ok: true, ...ready } : { ok: false, why: 'not-ready' }
 }
 

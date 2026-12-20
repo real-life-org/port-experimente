@@ -40,8 +40,11 @@ owes the sister is written as a debt and stays one.
 4. **A send** goes to the first of the contact's relationships, in the
    phone's order, whose leading channel is not blocked, released for
    messages and ready; ready is what the stock says or a message this
-   device took and showed on exactly that channel. It keeps the key it
-   went to and the key it gave as its way back.
+   device took and showed on exactly that channel. What the device earned
+   so stays when a later stock still does not say "ready", and is never
+   passed on to another channel. A send keeps the channel it was made on,
+   the key it went to and the key it gave as its way back; a send to an
+   earlier id of a contact is a send to that contact.
 5. **Every pickup has one outcome**, written with what it rests on, and
    the release of the pickup is given out after that write and not
    before. The checks, in this order:
@@ -191,11 +194,13 @@ Verdict of the record: every step as expected, the start's too, and every transi
 | start 1 | stock 1: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 open] | applied | stock 1 | nothing | yes |  |
 | step 0 | act trust | following-device | nothing | nothing | yes | refused |
 | step 1 | resume | resumed | nothing | nothing | yes | quiet |
+| step 2 | act trust | following-device | nothing | nothing | yes | again |
 
 Transitions the case must carry (checked: a step of the case names each; the text is what is meant by it):
 
 - `refused`: the act is refused before anything is written or handed out
 - `quiet`: and nothing of it comes at the next resume
+- `again`: asked again, it is refused for the role, not answered as an act that was done
 
 ### not-released
 
@@ -429,6 +434,147 @@ Transitions the case must carry (checked: a step of the case names each; the tex
 - `stopped`: the stock ends the send
 - `late`: a late acknowledgement on the key the device still holds is a finding
 
+### main
+
+Meant (the author's words, not checked): the first device of a person does the phone's work, once per act, and is not opened as a following device.
+
+Verdict of the record: every step as expected, the start's too, and every transition named by one step.
+
+| Step | Done | Answer | Wrote in its one write | Handed to the carrier, in order | The write is the change of state | Carries |
+|---|---|---|---|---|---|---|
+| start 0 | open as inst-P of adm-1/1 (main) | made | installation inst-P of adm-1/1 as main | nothing | yes |  |
+| start 1 | stock 1: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 open] | applied | stock 1 | nothing | yes |  |
+| step 0 | act trust | done | send phone-work trust | work d["work","trust"] → the-peer | yes | done |
+| step 1 | act trust | same act | nothing | nothing | yes | once |
+| step 2 | resume | resumed | send phone-work trust attempt 2 | work d["work","trust"] → the-peer | yes | again |
+| step 3 | open as inst-P of adm-1/1 (following) | halted: another role | halt: another role | nothing | yes | role |
+
+Transitions the case must carry (checked: a step of the case names each; the text is what is meant by it):
+
+- `done`: a main device does the act the following device refuses
+- `once`: the same act again does nothing
+- `again`: its work runs and is handed out again at a resume
+- `role`: the store of a main device is not opened as a following one
+
+### no-stock
+
+Meant (the author's words, not checked): a device that was made and has no stock yet, across a restart.
+
+Verdict of the record: every step as expected, the start's too, and every transition named by one step.
+
+| Step | Done | Answer | Wrote in its one write | Handed to the carrier, in order | The write is the change of state | Carries |
+|---|---|---|---|---|---|---|
+| start 0 | open as inst-L of adm-1/1 (following) | made | installation inst-L of adm-1/1 as following | nothing | yes |  |
+| step 0 | restart | down | nothing | nothing | yes |  |
+| step 1 | open as inst-L of adm-1/1 (following) | opened | nothing | nothing | yes |  |
+| step 2 | send a1 to c-F: "hi" | refused: unknown-contact | nothing | nothing | yes | noContact |
+| step 3 | fetch f1: message d["doc","m1","hello",1,1] for own-1 from peer-1 (m1: "hello") | held: no ground | held f1 d["doc","m1","hello",1,1]; debt to the phone: d["doc","m1","hello",1,1]; task release f1 given out 1 | release of pickup f1 (d["doc","m1","hello",1,1]) | yes | kept |
+| step 4 | stock 1: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 open] | applied | stock 1; follow held | nothing | yes | noted |
+| step 5 | fetch f1: message d["doc","m1","hello",1,1] for own-1 from peer-1 (m1: "hello") | held: no ground | task release f1 given out 2 | release of pickup f1 (d["doc","m1","hello",1,1]) | yes | still |
+| step 6 | fetch f2: message d["doc","m1","hello",1,1] for own-1 from peer-1 (m1: "hello") | taken | done ["pair/1","m1"]; entry 1 got; content d["text","hello"]; content d["doc","m1","hello",1,1]; ack owed for d["doc","m1","hello",1,1]; earned pair/1; debt to the sister from 1; outcome of d["doc","m1","hello",1,1]; task release f2 given out 1 | ack for d["doc","m1","hello",1,1] → peer-1; release of pickup f2 (d["doc","m1","hello",1,1]) | yes | taken |
+
+Transitions the case must carry (checked: a step of the case names each; the text is what is meant by it):
+
+- `noContact`: without a stock there is no contact to send to
+- `kept`: a message that comes in is kept: there is no ground for it
+- `noted`: the first stock notes that what is kept is to be looked at again
+- `still`: the kept pickup stays the kept one after the stock
+- `taken`: another pickup of the same message is taken on the ground the stock gave
+
+### two-rels
+
+Meant (the author's words, not checked): a contact with two relationships, the first of which is not ready at first.
+
+Verdict of the record: every step as expected, the start's too, and every transition named by one step.
+
+| Step | Done | Answer | Wrote in its one write | Handed to the carrier, in order | The write is the change of state | Carries |
+|---|---|---|---|---|---|---|
+| start 0 | open as inst-L of adm-1/1 (following) | made | installation inst-L of adm-1/1 as following | nothing | yes |  |
+| start 1 | stock 1: contacts c-F→r-1+r-2; r-1 [pair/1 own-1/peer-1 open not ready], r-2 [pair/2 own-2/peer-2 open] | applied | stock 1 | nothing | yes |  |
+| step 0 | send a1 to c-F: "hi" | sent | send a1; entry 1 sent; content d["text","hi"]; debt to the sister from 1 | message d["message","a1","peer-2"] → peer-2 | yes | second |
+| step 1 | stock 2: contacts c-F→r-1+r-2; r-1 [pair/1 own-1/peer-1 open], r-2 [pair/2 own-2/peer-2 open] | applied | stock 2 | nothing | yes |  |
+| step 2 | send a2 to c-F: "ho" | sent | send a2; entry 2 sent; content d["text","ho"]; debt to the sister from 1 | message d["message","a2","peer-1"] → peer-1 | yes | first |
+| step 3 | resume | resumed | send a1 attempt 2; send a2 attempt 2 | message d["message","a1","peer-2"] → peer-2; message d["message","a2","peer-1"] → peer-1 | yes | both |
+| step 4 | fetch f1: ack d["ack","a1",2] for own-2 from peer-2 naming d["message","a1","peer-2"] | delivered | entry 3 finding; content d["ack","a1",2]; send a1 ended: delivered; debt to the sister from 1; outcome of d["ack","a1",2]; task release f1 given out 1 | release of pickup f1 (d["ack","a1",2]) | yes | back |
+
+Transitions the case must carry (checked: a step of the case names each; the text is what is meant by it):
+
+- `second`: the send goes to the first relationship that is ready, here the second
+- `first`: once the first is ready a new send goes there, in the phone's order
+- `both`: the earlier send stays on its channel and both run
+- `back`: its acknowledgement comes in on the second channel's key and is a finding
+
+### earned
+
+Meant (the author's words, not checked): a channel the stock does not call ready: the device earns readiness by taking a message on it, for that channel only.
+
+Verdict of the record: every step as expected, the start's too, and every transition named by one step.
+
+| Step | Done | Answer | Wrote in its one write | Handed to the carrier, in order | The write is the change of state | Carries |
+|---|---|---|---|---|---|---|
+| start 0 | open as inst-L of adm-1/1 (following) | made | installation inst-L of adm-1/1 as following | nothing | yes |  |
+| start 1 | stock 1: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 open not ready] | applied | stock 1 | nothing | yes |  |
+| step 0 | send a1 to c-F: "hi" | refused: not-ready | nothing | nothing | yes | notYet |
+| step 1 | fetch f1: message d["doc","m1","hello",1,1] for own-1 from peer-1 (m1: "hello") | taken | done ["pair/1","m1"]; entry 1 got; content d["text","hello"]; content d["doc","m1","hello",1,1]; ack owed for d["doc","m1","hello",1,1]; earned pair/1; debt to the sister from 1; outcome of d["doc","m1","hello",1,1]; task release f1 given out 1 | ack for d["doc","m1","hello",1,1] → peer-1; release of pickup f1 (d["doc","m1","hello",1,1]) | yes | earns |
+| step 2 | send a1 to c-F: "hi" | sent | send a1; entry 2 sent; content d["text","hi"]; debt to the sister from 1 | message d["message","a1","peer-1"] → peer-1 | yes | now |
+| step 3 | stock 2: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 open not ready] | applied | stock 2 | nothing | yes |  |
+| step 4 | send a2 to c-F: "ho" | sent | send a2; entry 3 sent; content d["text","ho"]; debt to the sister from 1 | message d["message","a2","peer-1"] → peer-1 | yes | stays |
+| step 5 | stock 3: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 ended not ready, pair/3 own-3/peer-3 open not ready] | applied | stock 3; send a1 stopped: the channel has ended; send a2 stopped: the channel has ended | nothing | yes | newHead |
+| step 6 | send a3 to c-F: "hu" | refused: not-ready | nothing | nothing | yes | notPassed |
+
+Transitions the case must carry (checked: a step of the case names each; the text is what is meant by it):
+
+- `notYet`: no send on a channel that is not ready
+- `earns`: a message taken on it makes it ready for this device
+- `now`: then the send goes
+- `stays`: a later stock that still does not call it ready takes nothing away
+- `newHead`: a new leading channel ends the sends on the old one
+- `notPassed`: and what was earned on the old channel is not passed on to the new one
+
+### union
+
+Meant (the author's words, not checked): two contacts become one: the second is now an earlier id of the first.
+
+Verdict of the record: every step as expected, the start's too, and every transition named by one step.
+
+| Step | Done | Answer | Wrote in its one write | Handed to the carrier, in order | The write is the change of state | Carries |
+|---|---|---|---|---|---|---|
+| start 0 | open as inst-L of adm-1/1 (following) | made | installation inst-L of adm-1/1 as following | nothing | yes |  |
+| start 1 | stock 1: contacts c-F→r-F, c-G→r-G; r-F [pair/1 own-1/peer-1 open], r-G [pair/2 own-2/peer-2 open] | applied | stock 1 | nothing | yes |  |
+| start 2 | send a1 to c-G: "hi" | sent | send a1; entry 1 sent; content d["text","hi"]; debt to the sister from 1 | message d["message","a1","peer-2"] → peer-2 | yes |  |
+| step 0 | stock 2: contacts c-F→r-F+r-G; r-F [pair/1 own-1/peer-1 open], r-G [pair/2 own-2/peer-2 open] | applied | stock 2 | nothing | yes | kept |
+| step 1 | resume | resumed | send a1 attempt 2 | message d["message","a1","peer-2"] → peer-2 | yes | runs |
+| step 2 | send a2 to c-G: "ho" | sent | send a2; entry 2 sent; content d["text","ho"]; debt to the sister from 1 | message d["message","a2","peer-1"] → peer-1 | yes | alias |
+| step 3 | fetch f1: message d["doc","m1","hello",2,2] for own-2 from peer-2 (m1: "hello") | taken | done ["pair/2","m1"]; entry 3 got; content d["text","hello"]; content d["doc","m1","hello",2,2]; ack owed for d["doc","m1","hello",2,2]; earned pair/2; debt to the sister from 1; outcome of d["doc","m1","hello",2,2]; task release f1 given out 1 | ack for d["doc","m1","hello",2,2] → peer-2; release of pickup f1 (d["doc","m1","hello",2,2]) | yes | line |
+
+Transitions the case must carry (checked: a step of the case names each; the text is what is meant by it):
+
+- `kept`: a send to the contact that became an earlier id is not stopped
+- `runs`: and runs on its channel
+- `alias`: a send to the earlier id goes to the one contact, by the phone's order of its relationships
+- `line`: a message on the second relationship's channel is taken
+
+### rel-gone
+
+Meant (the author's words, not checked): a contact keeps one of its two relationships; the other is gone from the stock with its channel and key.
+
+Verdict of the record: every step as expected, the start's too, and every transition named by one step.
+
+| Step | Done | Answer | Wrote in its one write | Handed to the carrier, in order | The write is the change of state | Carries |
+|---|---|---|---|---|---|---|
+| start 0 | open as inst-L of adm-1/1 (following) | made | installation inst-L of adm-1/1 as following | nothing | yes |  |
+| start 1 | stock 1: contacts c-F→r-1+r-2; r-1 [pair/1 own-1/peer-1 open], r-2 [pair/2 own-2/peer-2 open] | applied | stock 1 | nothing | yes |  |
+| start 2 | send a1 to c-F: "hi" | sent | send a1; entry 1 sent; content d["text","hi"]; debt to the sister from 1 | message d["message","a1","peer-1"] → peer-1 | yes |  |
+| step 0 | stock 2: contacts c-F→r-2; r-2 [pair/2 own-2/peer-2 open] | applied | stock 2; send a1 stopped: the channel has ended | nothing | yes | stopped |
+| step 1 | send a2 to c-F: "ho" | sent | send a2; entry 2 sent; content d["text","ho"]; debt to the sister from 1 | message d["message","a2","peer-2"] → peer-2 | yes | other |
+| step 2 | fetch f1: ack d["ack","a1",1] for own-1 from peer-1 naming d["message","a1","peer-1"] | held: no ground | held f1 d["ack","a1",1]; debt to the phone: d["ack","a1",1]; task release f1 given out 1 | release of pickup f1 (d["ack","a1",1]) | yes | late |
+
+Transitions the case must carry (checked: a step of the case names each; the text is what is meant by it):
+
+- `stopped`: the send on the relationship that is gone is stopped
+- `other`: a new send goes on the relationship that is left
+- `late`: a late acknowledgement on a key the stock no longer holds is kept for the phone: it is no finding here
+
 ### A check taken away
 
 For each check: the case that then fails, the first step that differs, and what is seen there instead. "Also": later observations of the same run in which the unallowed effect itself shows.
@@ -436,13 +582,14 @@ For each check: the case that then fails, the first step that differs, and what 
 | Without | Case | First step that differs | Field | Seen there | Expected there | Also | Other cases that fail |
 |---|---|---|---|---|---|---|---|
 | role | role | step 0 | answer | done | following-device | step 0 handed: work d["work","trust"] → the-peer / step 1 handed: work d["work","trust"] → the-peer | none |
-| opening | opening | step 0 | answer | opened | halted: a device's store, opened as a single holder |  | halt-open |
+| opening | opening | step 0 | answer | opened | halted: a device's store, opened as a single holder |  | halt-open, main |
 | released | not-released | step 0 | answer | sent | refused: not-released | step 1 answer: taken / step 1 handed: ack for d["doc","m1","hello",1,1] → peer-1; release of pickup f1 (d["doc","m1","hello",1,1]) | none |
 | blocked | blocked | step 0 | answer | sent | refused: blocked | step 1 answer: taken | none |
+| ready | earned | step 0 | answer | sent | refused: not-ready |  | two-rels |
 | monotone | stock | step 0 | answer | applied | older |  | none |
 | whole | stock | step 3 | answer | applied | incomplete: contact c-F names a relationship that is not in the stock |  | none |
-| stop | stop | step 0 | wrote | stock 2 | stock 2; send a1 stopped: the channel has ended | step 1 handed: message d["message","a1","peer-1"] → peer-1 | stop-block, stop-gone |
-| end | whole | step 3 | wrote | entry 2 finding; content d["ack","a1",1]; debt to the sister from 1; outcome of d["ack","a1",1]; task release f1 given out 1 | entry 2 finding; content d["ack","a1",1]; send a1 ended: delivered; debt to the sister from 1; outcome of d["ack","a1",1]; task release f1 given out 1 | step 12 handed: message d["message","a1","peer-1"] → peer-1; ack for d["doc","m1","hello",1,1] → peer-1; release of pickup f2 (d["doc","m1","hello",1,1]) | two-sends |
+| stop | stop | step 0 | wrote | stock 2 | stock 2; send a1 stopped: the channel has ended | step 1 handed: message d["message","a1","peer-1"] → peer-1 | stop-block, stop-gone, earned, rel-gone |
+| end | whole | step 3 | wrote | entry 2 finding; content d["ack","a1",1]; debt to the sister from 1; outcome of d["ack","a1",1]; task release f1 given out 1 | entry 2 finding; content d["ack","a1",1]; send a1 ended: delivered; debt to the sister from 1; outcome of d["ack","a1",1]; task release f1 given out 1 | step 12 handed: message d["message","a1","peer-1"] → peer-1; ack for d["doc","m1","hello",1,1] → peer-1; release of pickup f2 (d["doc","m1","hello",1,1]) | two-sends, two-rels |
 | peer | peer | step 0 | answer | taken | refused: not from the peer of this channel | step 1 answer: delivered | none |
 | body | blocked | step 3 | answer | known: acknowledged anew, no second line | refused: the same message id with another body |  | none |
 | task | whole | step 7 | answer | released | no such release |  | none |
@@ -568,6 +715,15 @@ model's names; the real keys, ids and digests differ from run to run.
   the channel is ready (here it does not), are open.
 - **A fixed reading mark.** `read` marks the lines it names that the
   device has; it is no mark up to a place.
-- **Several relationships of one contact**, aliases, a union of contacts.
+- **More about contacts.** A contact with two relationships, an earlier
+  id and a union of two contacts are cases now. Not in the model: a
+  relationship that moves from one contact to another that is not its
+  union, and a contact that is split again.
+- **A late acknowledgement on a key the stock no longer holds.** The
+  case `rel-gone` shows what the rule does today: it is kept for the
+  phone and the stopped send does not read as delivered, other than in
+  `stop-gone`, where the ended channel is still in the stock. Whether the
+  device should keep the keys of its own sends beyond the stock is for
+  the library's design to say.
 - **The published library** beyond the whole run: the other cases are
   not run against it yet.
