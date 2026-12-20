@@ -449,6 +449,71 @@ For each check: the case that then fails, the first step that differs, and what 
 
 <!-- /record -->
 
+## The whole run against the published library
+
+`own-lib.ts` tries the case `whole` step by step against the published
+library (`rltp-context`, @real-life/trust-protocol 0.51.0), with real
+holders: a phone and a friend who met and wrote each other once, and a
+laptop holder over the phone's seed with a store of its own. The library
+has no second device. The bench of [CONTEXT.md](CONTEXT.md) writes the
+phone's contact stock into the laptop's store from outside; that is the
+bench's doing and is marked so.
+
+For each step the model's observations are looked for at the library:
+the answer, what goes to the carrier in order (a hand-over is what the
+holder gives out, no carrier takes it), and the rows of the write where
+the state shows them. Real digests and keys are put into the model's
+names only from what the calls returned. The verdict of a step:
+
+- **fulfilled**: every observation the step asks for was made and is the
+  same;
+- **differs**: an observation was made and is another;
+- **not executable there**: the library has no way to do the step or a
+  part of it; what was seen of it is named.
+
+<!-- lib -->
+
+| Step | Done in the model | At the library | Verdict | Seen and the same | Seen and another | No way there |
+|---|---|---|---|---|---|---|
+| 0 | open as inst-L of adm-1/1 (following) | bench: createHolder over an empty store, with the phone's seed → a holder | not executable there |  |  | answer: made; wrote: installation inst-L of adm-1/1 as following |
+| 1 | stock 1: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 open] | bench: the phone's stock written into the laptop's store, the holder opened anew → applied | not executable there |  |  | answer: applied; wrote: stock 1 |
+| 2 | send a1 to c-F: "hi" | laptop: sendMessage → ok, 1 outbound | not executable there (3 of 6 seen) | answer: sent; handed: message d["message","a1","peer-1"] → peer-1; wrote: send a1 |  | wrote: entry 1 sent; wrote: content d["text","hi"]; wrote: debt to the sister from 1 |
+| 3 | fetch f1: ack d["ack","a1",1] for own-1 from peer-1 naming d["message","a1","peer-1"] | friend: receive (the message of this device) → unique; laptop: receive → unique, events: delivery.status delivered; laptop: deliveryStatus → delivered | not executable there (3 of 9 seen) | answer: delivered; handed: nothing; wrote: send a1 ended: delivered |  | handed: release of pickup f1 (d["ack","a1",1]); wrote: entry 2 finding; wrote: content d["ack","a1",1]; wrote: debt to the sister from 1; wrote: outcome of d["ack","a1",1]; wrote: task release f1 given out 1 |
+| 4 | fetch f2: message d["doc","m1","hello",1,1] for own-1 from peer-1 (m1: "hello") | friend: sendMessage → ok; laptop: receive → unique, events: message.received; laptop: inbox → 1 line(s) | not executable there (3 of 12 seen) | answer: taken; handed: ack for d["doc","m1","hello",1,1] → peer-1; wrote: done ["pair/1","m1"] |  | handed: release of pickup f2 (d["doc","m1","hello",1,1]); wrote: entry 3 got; wrote: content d["text","hello"]; wrote: content d["doc","m1","hello",1,1]; wrote: ack owed for d["doc","m1","hello",1,1]; wrote: earned pair/1; wrote: debt to the sister from 1; wrote: outcome of d["doc","m1","hello",1,1]; wrote: task release f2 given out 1 |
+| 5 | the release of f1 d["ack","a1",1] is answered: released | nothing to call | not executable there |  |  | answer: released; wrote: task release f1 done |
+| 6 | the release of f2 d["doc","m1","hello",1,1] is answered: lost | nothing to call | not executable there |  |  | answer: still owed |
+| 7 | the release of f2 d["ack","a1",1] is answered: not_found | nothing to call | not executable there |  |  | answer: no such release |
+| 8 | read a2: d["doc","m1","hello",1,1] | nothing to call | not executable there |  |  | answer: marked; wrote: entry 4 read; wrote: debt to the sister from 1 |
+| 9 | restart | laptop: close → closed | fulfilled | answer: down |  |  |
+| 10 | send a3 to c-F: "x" | laptop: sendMessage → threw: the holder was closed | fulfilled | answer: not open; handed: nothing |  |  |
+| 11 | open as inst-L of adm-1/1 (following) | laptop: createHolder over the same store → a holder | fulfilled | answer: opened |  |  |
+| 12 | resume | laptop: resume → 1 outbound | not executable there (2 of 4 seen) | answer: resumed; handed: ack for d["doc","m1","hello",1,1] → peer-1 |  | handed: release of pickup f2 (d["doc","m1","hello",1,1]); wrote: task release f2 given out 2 |
+| 13 | the release of f2 d["doc","m1","hello",1,1] is answered: not_found | nothing to call | not executable there |  |  | answer: released; wrote: task release f2 done |
+
+Why there is no way, as the bench has it:
+
+- the library has no installation, admission or role: a holder opens over an empty store as what it is
+- the library has no import of a contact stock; the bench wrote the laptop's store from outside (CONTEXT.md)
+- the library keeps no numbered entries of the device's own
+- the library keeps no contents by their digest
+- the library knows no sister device to owe anything
+- the holder knows no pickup and no release; the mediator's answer is the adapter's
+- not to be read from the holder; a second receive would show it and would be another step
+- not read from the state here; whether it is handed out again shows at the resume
+- the library holds readiness as one list: what the device earned itself cannot be told from what the stock said
+- the library has no mark of reading over lines that stay; taking messages removes them from the inbox
+
+Held to the library's record by itself: no message of the device was handed out after it was answered "delivered". Identities that could not be put into the model's names: none.
+
+<!-- /lib -->
+
+What this says and does not say: where the library can run a step of the
+whole run, it does what the model says. What a second device adds
+(installation and role, the stock as an import, entries with places,
+findings, the release as a task, the mark of reading, the debt to the
+sister) is not there to be compared. The blocks, the stops, the kept
+documents and the wrong openings are other cases and are not tried here.
+
 ## What the model leaves out
 
 - **The sister.** No entry, content or finding reaches another device.
@@ -480,5 +545,5 @@ For each check: the case that then fails, the first step that differs, and what 
 - **A fixed reading mark.** `read` marks the lines it names that the
   device has; it is no mark up to a place.
 - **Several relationships of one contact**, aliases, a union of contacts.
-- **The published library.** No case is run against it yet; which cases
-  it carries today and which it cannot run is the next step.
+- **The published library** beyond the whole run: the other cases are
+  not run against it yet.
