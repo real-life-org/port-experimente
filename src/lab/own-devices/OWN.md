@@ -114,7 +114,10 @@ owes the sister is written as a debt and stays one.
    key again contradicts what the device wrote and is not taken. A key
    the device knows and that is no channel of the stock in place takes
    an acknowledgement and nothing else: no new message is taken on it
-   and no send is handed out again for it. Acknowledgements the device
+   and no send is handed out again for it. What comes in on it and is no
+   acknowledgement is kept, whoever it is from: the stock in place does
+   not name the channel and so cannot say who its peer is, and a later
+   stock decides. Acknowledgements the device
    already owes still go to the peer they are owed to. This holds for
    every own key, with or without a send of the device on it.
    An acknowledgement of a send of this device is held to the send:
@@ -751,12 +754,12 @@ Verdict of the record: every step as expected, the start's too, and every transi
 | start 0 | open as inst-L of adm-1/1 (following) | made | installation inst-L of adm-1/1 as following | nothing | yes |  |
 | start 1 | stock 1: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 open] | applied | stock 1 | nothing | yes |  |
 | start 2 | send a1 to c-F: "hi" | sent | send a1; entry 1 sent; content d["text","hi"]; debt to the sister from 1 | message d["message","a1","peer-1"] → peer-1 | yes |  |
-| step 0 | send a2 to c-F: "hi" | refused: it is still running | nothing | nothing | yes | running |
+| step 0 | send a2 to c-F: "hi", again for a1 | refused: it is still running | nothing | nothing | yes | running |
 | step 1 | stock 2: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 ended, pair/2 own-2/peer-2 open] | applied | stock 2; send a1 stopped: the channel has ended | nothing | yes |  |
-| step 2 | send a2 to c-F: "hi" | sent | send a2 again for a1; entry 2 sent; debt to the sister from 1 | message d["message","a2","peer-2"] → peer-2 | yes | anew |
+| step 2 | send a2 to c-F: "hi", again for a1 | sent | send a2 again for a1; entry 2 sent; debt to the sister from 1 | message d["message","a2","peer-2"] → peer-2 | yes | anew |
 | step 3 | fetch f1: ack d["ack","a1",1] for own-1 from peer-1 naming d["message","a1","peer-1"] | delivered | entry 3 finding; content d["ack","a1",1]; send a2 stopped: another try was delivered; debt to the sister from 1; outcome of d["ack","a1",1]; task release f1 given out 1 | release of pickup f1 (d["ack","a1",1]) | yes | both |
-| step 4 | send a3 to c-F: "hi" | refused: it was delivered | nothing | nothing | yes | enough |
-| step 5 | send a4 to c-F: "hi" | refused: no such send to make again | nothing | nothing | yes | none |
+| step 4 | send a3 to c-F: "hi", again for a1 | refused: it was delivered | nothing | nothing | yes | enough |
+| step 5 | send a4 to c-F: "hi", again for a9 | refused: no such send to make again | nothing | nothing | yes | none |
 
 Transitions the case must carry (checked: a step of the case names each; the text is what is meant by it):
 

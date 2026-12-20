@@ -178,6 +178,8 @@ export function judge (c: Case, lines: Line[]): Fault[] {
   let stock: Stock | null = null                                                        // the stock in place, by the record: the last one answered "applied"
   const running = new Map<string, { act: string, contact: string, label: string | undefined }>()   // a message's digest → its send
   const ended = new Map<string, string>()                                               // a message's digest → why it is not handed out any more
+  const digestOf = new Map<string, string>()                                            // an act → the digest of its message
+  const tries: Array<Set<string>> = []                                                  // the acts made for one first send
   const outcome = new Map<string, string>()                                             // a document's digest → the outcome it got, for good
   const keptOpen = new Map<string, number>()                                            // a document's digest → how many originals of it are kept
   for (const [i, l] of lines.entries()) {
@@ -204,8 +206,27 @@ export function judge (c: Case, lines: Line[]): Fault[] {
     for (const d of l.kept.gone) keptOpen.set(d, (keptOpen.get(d) ?? 0) - 1)
     for (const [d, n] of keptOpen) if (n > 0 && outcome.has(d)) faults.push({ ...at, what: `the document ${d} has an outcome and an original of it is still kept` })
     for (const h of l.saw.handed) if (h.what === 'message' && ended.has(h.doc)) faults.push({ ...at, what: `a message was handed out that was ${ended.get(h.doc)}: ${showHand(h)}` })
-    if (l.did.t === 'send' && l.saw.answer === 'sent') for (const h of l.saw.handed) if (h.what === 'message') running.set(h.doc, { act: l.did.act, contact: l.did.contact, label: labelAt(stock, h.to) })
-    if (l.did.t === 'fetch' && l.did.doc.kind === 'ack' && l.saw.answer === 'delivered') { ended.set(l.did.doc.ref, 'delivered'); running.delete(l.did.doc.ref) }
+    if (l.did.t === 'send' && l.saw.answer === 'sent') {
+      for (const h of l.saw.handed) if (h.what === 'message') { running.set(h.doc, { act: l.did.act, contact: l.did.contact, label: labelAt(stock, h.to) }); digestOf.set(l.did.act, h.doc) }
+      // the tries made for one first send, from the inputs: a send made again joins the tries of the one it names
+      const fam = (l.did.again !== undefined ? tries.find((f) => f.has(l.did.t === 'send' ? l.did.again as string : '')) : undefined) ?? new Set<string>(l.did.again !== undefined ? [l.did.again] : [])
+      fam.add(l.did.act); if (!tries.includes(fam)) tries.push(fam)
+    }
+    if (l.did.t === 'fetch' && l.did.doc.kind === 'ack' && l.saw.answer === 'delivered') {
+      const ref = l.did.doc.ref
+      ended.set(ref, 'delivered'); running.delete(ref)
+      // the other tries of the same first send that still run are stopped by this finding, and the state shows it;
+      // a try that was stopped before is not stopped again, and no other send is touched
+      const act = [...digestOf].find(([, d]) => d === ref)?.[0]
+      const due: Array<{ act: string, why: string }> = []
+      for (const other of tries.find((f) => act !== undefined && f.has(act)) ?? []) {
+        const d = digestOf.get(other)
+        if (other === act || d === undefined || !running.has(d)) continue
+        running.delete(d); ended.set(d, 'stopped (another try was delivered)'); due.push({ act: other, why: 'another try was delivered' })
+      }
+      for (const x of due) if (!l.stops.some((y) => y.act === x.act && y.why === x.why)) faults.push({ ...at, what: `the finding ends the try ${x.act} and the durable state does not show the stop` })
+      for (const y of l.stops) if (!due.some((x) => x.act === y.act && x.why === y.why)) faults.push({ ...at, what: `the durable state shows a stop the finding gives no reason for: send ${y.act} stopped: ${y.why}` })
+    }
     if (l.did.t === 'stock' && l.saw.answer === 'applied') {
       stock = l.did.stock
       const due: Array<{ act: string, why: string }> = []
@@ -245,7 +266,7 @@ export function describe (s: Step): string {
   switch (s.t) {
     case 'open': return s.as ? `open as ${s.as.installation} of ${s.as.admission}/${s.as.generation} (${s.as.role})` : 'open as a single holder'
     case 'stock': return `stock ${s.stock.rev}: contacts ${s.stock.contacts.map((c) => `${c.id}${c.aliases.length ? ` (earlier ${c.aliases.join(', ')})` : ''}→${c.rels.join('+')}`).join(', ') || 'none'}; ${s.stock.rels.map((r) => `${r.id}${r.blocked ? ' blocked' : ''} [${r.channels.map((c) => `${c.label} ${c.ownKey}/${c.peerKey} ${c.open ? 'open' : 'ended'}${c.released ? '' : ' not released'}${c.ready ? '' : ' not ready'}${c.keyHeld ? '' : ' key let go'}`).join(', ')}]`).join(', ')}`
-    case 'send': return `send ${s.act} to ${s.contact}: "${s.text}"`
+    case 'send': return `send ${s.act} to ${s.contact}: "${s.text}"${s.again !== undefined ? `, again for ${s.again}` : ''}`
     case 'fetch': return `fetch ${s.fetch}: ${s.doc.kind} ${s.doc.digest} for ${s.doc.toKey} from ${s.doc.fromKey}${s.doc.kind === 'ack' ? ` naming ${s.doc.ref}` : s.doc.kind === 'message' ? ` (${s.doc.mid}: "${s.doc.body}")` : ''}`
     case 'released': return `the release of ${s.fetch} ${s.digest} is answered: ${s.answer}`
     case 'read': return `read ${s.act}: ${s.lines.join(', ')}`

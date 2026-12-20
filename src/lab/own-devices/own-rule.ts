@@ -294,8 +294,11 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
       // acknowledgement and for nothing else (no message is taken on it, and nothing is sent again)
       if (!ownKey) return keep('no ground')
       if (!ownKey.held) return settle('unopened: the key was let go', [])
-      if (checks.peer && !ofOwnSend && doc.fromKey !== ownKey.peer) return settle('refused: not from the peer of this channel', [])
+      // What is no acknowledgement is kept, whoever it is from: the stock in place does not name the channel, so
+      // it cannot say that the sender is not its peer (a later stock may name the key with exactly that peer),
+      // and a refusal would be for good.
       if (doc.kind !== 'ack') return keep('no ground')
+      if (checks.peer && !ofOwnSend && doc.fromKey !== ownKey.peer) return settle('refused: not from the peer of this channel', [])
     } else {
       if (!at.ch.keyHeld) return settle('unopened: the key was let go', [])
       if (checks.peer && !ofOwnSend && doc.fromKey !== at.ch.peerKey) return settle('refused: not from the peer of this channel', [])
