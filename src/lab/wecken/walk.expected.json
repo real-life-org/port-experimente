@@ -1,0 +1,124 @@
+{
+  "message": {
+    "states": 35068,
+    "transitions": 141208,
+    "atRest": 20680,
+    "requests": {
+      "0": 2276,
+      "1": 18404
+    },
+    "problems": []
+  },
+  "answers": {
+    "states": 15646,
+    "transitions": 53988,
+    "atRest": 7346,
+    "requests": {
+      "0": 510,
+      "1": 6836
+    },
+    "problems": []
+  },
+  "guest": {
+    "states": 35068,
+    "transitions": 141208,
+    "atRest": 20680,
+    "requests": {
+      "0": 2276,
+      "1": 18404
+    },
+    "problems": []
+  },
+  "propose": {
+    "states": 108412,
+    "transitions": 507388,
+    "atRest": 64144,
+    "requests": {
+      "0": 8932,
+      "1": 55212
+    },
+    "problems": []
+  },
+  "two": {
+    "states": 478072,
+    "transitions": 1598070,
+    "atRest": 94280,
+    "requests": {
+      "0": 4196,
+      "1": 20892,
+      "2": 69192
+    },
+    "problems": []
+  },
+  "nonwaking": {
+    "states": 186,
+    "transitions": 333,
+    "atRest": 186,
+    "requests": {
+      "0": 186
+    },
+    "problems": []
+  },
+  "trust": {
+    "states": 1300,
+    "transitions": 2578,
+    "atRest": 976,
+    "requests": {
+      "0": 436,
+      "1": 540
+    },
+    "problems": []
+  },
+  "confirm": {
+    "states": 1132,
+    "transitions": 3088,
+    "atRest": 508,
+    "requests": {
+      "0": 172,
+      "1": 336
+    },
+    "problems": []
+  },
+  "accept": {
+    "states": 29752,
+    "transitions": 89030,
+    "atRest": 12420,
+    "requests": {
+      "0": 3312,
+      "1": 9108
+    },
+    "problems": []
+  },
+  "twoFull": {
+    "states": 62746,
+    "transitions": 217249,
+    "atRest": 53206,
+    "requests": {
+      "0": 376,
+      "1": 4230,
+      "2": 48600
+    },
+    "problems": []
+  },
+  "acceptFull": {
+    "states": 5718,
+    "transitions": 19121,
+    "atRest": 4908,
+    "requests": {
+      "0": 588,
+      "1": 4320
+    },
+    "problems": []
+  },
+  "twoActs": {
+    "states": 983,
+    "transitions": 1678,
+    "atRest": 631,
+    "requests": {
+      "0": 55,
+      "1": 144,
+      "2": 432
+    },
+    "problems": []
+  }
+}

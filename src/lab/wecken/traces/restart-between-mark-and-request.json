@@ -1,0 +1,118 @@
+{
+  "name": "restart-between-mark-and-request",
+  "shows": "The process ends after the mark and before the request. The right is spent: the outbox sends again and nothing asks. The restart cost one wake, never a second one.",
+  "setup": {
+    "acts": [
+      "message"
+    ],
+    "to": {
+      "b1": "M"
+    }
+  },
+  "steps": [
+    {
+      "act": 0,
+      "effect": {},
+      "status": {
+        "message0>b1": "open"
+      }
+    },
+    {
+      "connect": "M",
+      "effect": {},
+      "status": {
+        "message0>b1": "open"
+      }
+    },
+    {
+      "write": 0,
+      "effect": {
+        "frame": {
+          "qid": "q1",
+          "out": "message0",
+          "to": "b1",
+          "m": "M",
+          "gen": 1
+        }
+      },
+      "status": {
+        "message0>b1": "open"
+      }
+    },
+    {
+      "mark": "q1",
+      "effect": {
+        "spent": "0>b1 by q1"
+      },
+      "status": {
+        "message0>b1": "open"
+      }
+    },
+    {
+      "crash": true,
+      "effect": {},
+      "status": {
+        "message0>b1": "open"
+      }
+    },
+    {
+      "connect": "M",
+      "effect": {},
+      "status": {
+        "message0>b1": "open"
+      }
+    },
+    {
+      "write": 0,
+      "effect": {
+        "frame": {
+          "qid": "q2",
+          "out": "message0",
+          "to": "b1",
+          "m": "M",
+          "gen": 2
+        }
+      },
+      "status": {
+        "message0>b1": "open"
+      }
+    },
+    {
+      "mark": "q2",
+      "effect": {
+        "ended": "without effect"
+      },
+      "status": {
+        "message0>b1": "open"
+      }
+    }
+  ],
+  "rest": {
+    "requests": [],
+    "spent": {
+      "0>b1": {
+        "qid": "q1",
+        "written": 1
+      }
+    },
+    "frames": [
+      {
+        "qid": "q1",
+        "out": "message0",
+        "to": "b1",
+        "m": "M",
+        "gen": 1,
+        "fate": "flight"
+      },
+      {
+        "qid": "q2",
+        "out": "message0",
+        "to": "b1",
+        "m": "M",
+        "gen": 2,
+        "fate": "flight"
+      }
+    ],
+    "receipts": []
+  }
+}

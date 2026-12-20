@@ -1,0 +1,99 @@
+{
+  "name": "receipt-and-profile",
+  "shows": "A receipt and a profile change are written. Neither wakes: no right, no request.",
+  "setup": {
+    "acts": [
+      "receipt",
+      "profile"
+    ],
+    "to": {
+      "b1": "M"
+    },
+    "limit": {
+      "answers": 0,
+      "markFails": 0,
+      "fates": 0,
+      "writes": 1
+    }
+  },
+  "steps": [
+    {
+      "act": 0,
+      "effect": {},
+      "status": {
+        "receipt0>b1": "open"
+      }
+    },
+    {
+      "act": 1,
+      "effect": {},
+      "status": {
+        "receipt0>b1": "open",
+        "profile1>b1": "open"
+      }
+    },
+    {
+      "connect": "M",
+      "effect": {},
+      "status": {
+        "receipt0>b1": "open",
+        "profile1>b1": "open"
+      }
+    },
+    {
+      "write": 0,
+      "effect": {
+        "frame": {
+          "qid": "q1",
+          "out": "receipt0",
+          "to": "b1",
+          "m": "M",
+          "gen": 1
+        }
+      },
+      "status": {
+        "receipt0>b1": "open",
+        "profile1>b1": "open"
+      }
+    },
+    {
+      "write": 1,
+      "effect": {
+        "frame": {
+          "qid": "q2",
+          "out": "profile1",
+          "to": "b1",
+          "m": "M",
+          "gen": 1
+        }
+      },
+      "status": {
+        "receipt0>b1": "open",
+        "profile1>b1": "open"
+      }
+    }
+  ],
+  "rest": {
+    "requests": [],
+    "spent": {},
+    "frames": [
+      {
+        "qid": "q1",
+        "out": "receipt0",
+        "to": "b1",
+        "m": "M",
+        "gen": 1,
+        "fate": "flight"
+      },
+      {
+        "qid": "q2",
+        "out": "profile1",
+        "to": "b1",
+        "m": "M",
+        "gen": 1,
+        "fate": "flight"
+      }
+    ],
+    "receipts": []
+  }
+}

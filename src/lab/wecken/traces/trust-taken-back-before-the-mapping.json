@@ -1,0 +1,37 @@
+{
+  "name": "trust-taken-back-before-the-mapping",
+  "shows": "Trust given and taken back before its duty is done: no mapping is issued, nothing asks.",
+  "setup": {
+    "acts": [
+      "trust",
+      "reissue"
+    ],
+    "to": {
+      "b1": "M"
+    },
+    "limit": {
+      "answers": 0,
+      "markFails": 0,
+      "fates": 0,
+      "writes": 1
+    }
+  },
+  "steps": [
+    {
+      "act": 0,
+      "effect": {},
+      "status": {}
+    },
+    {
+      "revoke": true,
+      "effect": {},
+      "status": {}
+    }
+  ],
+  "rest": {
+    "requests": [],
+    "spent": {},
+    "frames": [],
+    "receipts": []
+  }
+}

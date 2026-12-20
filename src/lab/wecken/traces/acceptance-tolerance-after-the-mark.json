@@ -1,0 +1,107 @@
+{
+  "name": "acceptance-tolerance-after-the-mark",
+  "shows": "The tolerance after the end of the invitation passes between the mark and the request: the request is dropped (D1). The right is spent.",
+  "setup": {
+    "acts": [
+      "accept"
+    ],
+    "to": {
+      "b1": "M"
+    },
+    "limit": {
+      "answers": 0,
+      "markFails": 0,
+      "fates": 0
+    }
+  },
+  "steps": [
+    {
+      "act": 0,
+      "effect": {},
+      "status": {
+        "accept0>b1": "open",
+        "issue0>b1": "open"
+      }
+    },
+    {
+      "connect": "M",
+      "effect": {},
+      "status": {
+        "accept0>b1": "open",
+        "issue0>b1": "open"
+      }
+    },
+    {
+      "expire": true,
+      "effect": {},
+      "status": {
+        "accept0>b1": "open",
+        "issue0>b1": "open"
+      }
+    },
+    {
+      "write": 0,
+      "effect": {
+        "frame": {
+          "qid": "q1",
+          "out": "accept0",
+          "to": "b1",
+          "m": "M",
+          "gen": 1
+        }
+      },
+      "status": {
+        "accept0>b1": "open",
+        "issue0>b1": "open"
+      }
+    },
+    {
+      "mark": "q1",
+      "effect": {
+        "spent": "0>b1 by q1"
+      },
+      "status": {
+        "accept0>b1": "open",
+        "issue0>b1": "open"
+      }
+    },
+    {
+      "expire": true,
+      "effect": {},
+      "status": {
+        "accept0>b1": "open",
+        "issue0>b1": "open"
+      }
+    },
+    {
+      "ask": "q1",
+      "effect": {
+        "ended": "without effect"
+      },
+      "status": {
+        "accept0>b1": "open",
+        "issue0>b1": "open"
+      }
+    }
+  ],
+  "rest": {
+    "requests": [],
+    "spent": {
+      "0>b1": {
+        "qid": "q1",
+        "written": 1
+      }
+    },
+    "frames": [
+      {
+        "qid": "q1",
+        "out": "accept0",
+        "to": "b1",
+        "m": "M",
+        "gen": 1,
+        "fate": "flight"
+      }
+    ],
+    "receipts": []
+  }
+}

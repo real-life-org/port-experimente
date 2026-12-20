@@ -1,0 +1,107 @@
+{
+  "name": "counter-document-later",
+  "shows": "A verification is confirmed before the thread is known; its document comes about when the bundle arrives. The right holds from the act and asks for that document.",
+  "setup": {
+    "acts": [
+      "confirm"
+    ],
+    "to": {
+      "b1": "M"
+    },
+    "limit": {
+      "answers": 0,
+      "markFails": 0,
+      "fates": 0
+    }
+  },
+  "steps": [
+    {
+      "act": 0,
+      "effect": {},
+      "status": {}
+    },
+    {
+      "thread": true,
+      "effect": {},
+      "status": {
+        "counter0>b1": "open"
+      }
+    },
+    {
+      "connect": "M",
+      "effect": {},
+      "status": {
+        "counter0>b1": "open"
+      }
+    },
+    {
+      "write": 0,
+      "effect": {
+        "frame": {
+          "qid": "q1",
+          "out": "counter0",
+          "to": "b1",
+          "m": "M",
+          "gen": 1
+        }
+      },
+      "status": {
+        "counter0>b1": "open"
+      }
+    },
+    {
+      "mark": "q1",
+      "effect": {
+        "spent": "0>b1 by q1"
+      },
+      "status": {
+        "counter0>b1": "open"
+      }
+    },
+    {
+      "ask": "q1",
+      "effect": {
+        "request": {
+          "act": 0,
+          "to": "b1",
+          "qid": "q1",
+          "m": "M",
+          "gen": 1
+        }
+      },
+      "status": {
+        "counter0>b1": "open"
+      }
+    }
+  ],
+  "rest": {
+    "requests": [
+      {
+        "act": 0,
+        "to": "b1",
+        "qid": "q1",
+        "m": "M",
+        "gen": 1,
+        "at": "sent",
+        "answers": []
+      }
+    ],
+    "spent": {
+      "0>b1": {
+        "qid": "q1",
+        "written": 1
+      }
+    },
+    "frames": [
+      {
+        "qid": "q1",
+        "out": "counter0",
+        "to": "b1",
+        "m": "M",
+        "gen": 1,
+        "fate": "flight"
+      }
+    ],
+    "receipts": []
+  }
+}

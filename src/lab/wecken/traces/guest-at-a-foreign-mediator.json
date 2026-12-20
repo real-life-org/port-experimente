@@ -1,0 +1,97 @@
+{
+  "name": "guest-at-a-foreign-mediator",
+  "shows": "The recipient lives at a foreign mediator (Keyring); the sender deposits as a guest. The request goes to that mediator over the guest session, never to the home mediator.",
+  "setup": {
+    "acts": [
+      "message"
+    ],
+    "to": {
+      "k": "K"
+    }
+  },
+  "steps": [
+    {
+      "act": 0,
+      "effect": {},
+      "status": {
+        "message0>k": "open"
+      }
+    },
+    {
+      "connect": "K",
+      "effect": {},
+      "status": {
+        "message0>k": "open"
+      }
+    },
+    {
+      "write": 0,
+      "effect": {
+        "frame": {
+          "qid": "q1",
+          "out": "message0",
+          "to": "k",
+          "m": "K",
+          "gen": 1
+        }
+      },
+      "status": {
+        "message0>k": "open"
+      }
+    },
+    {
+      "mark": "q1",
+      "effect": {
+        "spent": "0>k by q1"
+      },
+      "status": {
+        "message0>k": "open"
+      }
+    },
+    {
+      "ask": "q1",
+      "effect": {
+        "request": {
+          "act": 0,
+          "to": "k",
+          "qid": "q1",
+          "m": "K",
+          "gen": 1
+        }
+      },
+      "status": {
+        "message0>k": "open"
+      }
+    }
+  ],
+  "rest": {
+    "requests": [
+      {
+        "act": 0,
+        "to": "k",
+        "qid": "q1",
+        "m": "K",
+        "gen": 1,
+        "at": "sent",
+        "answers": []
+      }
+    ],
+    "spent": {
+      "0>k": {
+        "qid": "q1",
+        "written": 1
+      }
+    },
+    "frames": [
+      {
+        "qid": "q1",
+        "out": "message0",
+        "to": "k",
+        "m": "K",
+        "gen": 1,
+        "fate": "flight"
+      }
+    ],
+    "receipts": []
+  }
+}

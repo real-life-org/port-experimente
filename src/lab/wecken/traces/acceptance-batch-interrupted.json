@@ -1,0 +1,171 @@
+{
+  "name": "acceptance-batch-interrupted",
+  "shows": "An acceptance yields the acceptance and the issue; the acceptance carries the right. The process ends after the acceptance is written and before its mark, mid-batch. After the restart the outbox sends both again; the acceptance asks once.",
+  "setup": {
+    "acts": [
+      "accept"
+    ],
+    "to": {
+      "b1": "M"
+    },
+    "limit": {
+      "answers": 0,
+      "markFails": 0,
+      "fates": 0
+    }
+  },
+  "steps": [
+    {
+      "act": 0,
+      "effect": {},
+      "status": {
+        "accept0>b1": "open",
+        "issue0>b1": "open"
+      }
+    },
+    {
+      "connect": "M",
+      "effect": {},
+      "status": {
+        "accept0>b1": "open",
+        "issue0>b1": "open"
+      }
+    },
+    {
+      "write": 0,
+      "effect": {
+        "frame": {
+          "qid": "q1",
+          "out": "accept0",
+          "to": "b1",
+          "m": "M",
+          "gen": 1
+        }
+      },
+      "status": {
+        "accept0>b1": "open",
+        "issue0>b1": "open"
+      }
+    },
+    {
+      "crash": true,
+      "effect": {},
+      "status": {
+        "accept0>b1": "open",
+        "issue0>b1": "open"
+      }
+    },
+    {
+      "connect": "M",
+      "effect": {},
+      "status": {
+        "accept0>b1": "open",
+        "issue0>b1": "open"
+      }
+    },
+    {
+      "write": 0,
+      "effect": {
+        "frame": {
+          "qid": "q2",
+          "out": "accept0",
+          "to": "b1",
+          "m": "M",
+          "gen": 2
+        }
+      },
+      "status": {
+        "accept0>b1": "open",
+        "issue0>b1": "open"
+      }
+    },
+    {
+      "write": 1,
+      "effect": {
+        "frame": {
+          "qid": "q3",
+          "out": "issue0",
+          "to": "b1",
+          "m": "M",
+          "gen": 2
+        }
+      },
+      "status": {
+        "accept0>b1": "open",
+        "issue0>b1": "open"
+      }
+    },
+    {
+      "mark": "q2",
+      "effect": {
+        "spent": "0>b1 by q2"
+      },
+      "status": {
+        "accept0>b1": "open",
+        "issue0>b1": "open"
+      }
+    },
+    {
+      "ask": "q2",
+      "effect": {
+        "request": {
+          "act": 0,
+          "to": "b1",
+          "qid": "q2",
+          "m": "M",
+          "gen": 2
+        }
+      },
+      "status": {
+        "accept0>b1": "open",
+        "issue0>b1": "open"
+      }
+    }
+  ],
+  "rest": {
+    "requests": [
+      {
+        "act": 0,
+        "to": "b1",
+        "qid": "q2",
+        "m": "M",
+        "gen": 2,
+        "at": "sent",
+        "answers": []
+      }
+    ],
+    "spent": {
+      "0>b1": {
+        "qid": "q2",
+        "written": 3
+      }
+    },
+    "frames": [
+      {
+        "qid": "q1",
+        "out": "accept0",
+        "to": "b1",
+        "m": "M",
+        "gen": 1,
+        "fate": "flight"
+      },
+      {
+        "qid": "q2",
+        "out": "accept0",
+        "to": "b1",
+        "m": "M",
+        "gen": 2,
+        "fate": "flight"
+      },
+      {
+        "qid": "q3",
+        "out": "issue0",
+        "to": "b1",
+        "m": "M",
+        "gen": 2,
+        "fate": "flight"
+      }
+    ],
+    "receipts": []
+  }
+}

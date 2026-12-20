@@ -1,0 +1,44 @@
+{
+  "name": "catches-trustRestart",
+  "shows": "The shortest schedule a player fails that a restart drops the open trust duty.",
+  "setup": {
+    "acts": [
+      "trust",
+      "reissue"
+    ],
+    "to": {
+      "b1": "M"
+    },
+    "limit": {
+      "answers": 0,
+      "markFails": 0,
+      "fates": 0,
+      "writes": 1
+    }
+  },
+  "steps": [
+    {
+      "act": 0,
+      "effect": {},
+      "status": {}
+    },
+    {
+      "crash": true,
+      "effect": {},
+      "status": {}
+    },
+    {
+      "issue": "b1",
+      "effect": {},
+      "status": {
+        "trust0>b1>b1": "open"
+      }
+    }
+  ],
+  "rest": {
+    "requests": [],
+    "spent": {},
+    "frames": [],
+    "receipts": []
+  }
+}

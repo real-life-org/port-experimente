@@ -1,0 +1,251 @@
+{
+  "name": "one-mailbox-refused",
+  "shows": "Two mailboxes. The request for the first is refused; the second mailbox is written to, its request accepted, and both receipts arrive. A refusal holds no delivery back.",
+  "setup": {
+    "acts": [
+      "message"
+    ],
+    "to": {
+      "b1": "M",
+      "b2": "M"
+    },
+    "limit": {
+      "sessions": 1,
+      "crashes": 0,
+      "writes": 1,
+      "markFails": 0
+    }
+  },
+  "steps": [
+    {
+      "act": 0,
+      "effect": {},
+      "status": {
+        "message0>b1": "open",
+        "message0>b2": "open"
+      }
+    },
+    {
+      "connect": "M",
+      "effect": {},
+      "status": {
+        "message0>b1": "open",
+        "message0>b2": "open"
+      }
+    },
+    {
+      "write": 0,
+      "effect": {
+        "frame": {
+          "qid": "q1",
+          "out": "message0",
+          "to": "b1",
+          "m": "M",
+          "gen": 1
+        }
+      },
+      "status": {
+        "message0>b1": "open",
+        "message0>b2": "open"
+      }
+    },
+    {
+      "mark": "q1",
+      "effect": {
+        "spent": "0>b1 by q1"
+      },
+      "status": {
+        "message0>b1": "open",
+        "message0>b2": "open"
+      }
+    },
+    {
+      "ask": "q1",
+      "effect": {
+        "request": {
+          "act": 0,
+          "to": "b1",
+          "qid": "q1",
+          "m": "M",
+          "gen": 1
+        }
+      },
+      "status": {
+        "message0>b1": "open",
+        "message0>b2": "open"
+      }
+    },
+    {
+      "verdict": 0,
+      "ok": false,
+      "effect": {},
+      "status": {
+        "message0>b1": "open",
+        "message0>b2": "open"
+      }
+    },
+    {
+      "answer": 0,
+      "effect": {},
+      "status": {
+        "message0>b1": "open",
+        "message0>b2": "open"
+      }
+    },
+    {
+      "write": 1,
+      "effect": {
+        "frame": {
+          "qid": "q2",
+          "out": "message0",
+          "to": "b2",
+          "m": "M",
+          "gen": 1
+        }
+      },
+      "status": {
+        "message0>b1": "open",
+        "message0>b2": "open"
+      }
+    },
+    {
+      "mark": "q2",
+      "effect": {
+        "spent": "0>b2 by q2"
+      },
+      "status": {
+        "message0>b1": "open",
+        "message0>b2": "open"
+      }
+    },
+    {
+      "ask": "q2",
+      "effect": {
+        "request": {
+          "act": 0,
+          "to": "b2",
+          "qid": "q2",
+          "m": "M",
+          "gen": 1
+        }
+      },
+      "status": {
+        "message0>b1": "open",
+        "message0>b2": "open"
+      }
+    },
+    {
+      "verdict": 1,
+      "ok": true,
+      "effect": {},
+      "status": {
+        "message0>b1": "open",
+        "message0>b2": "open"
+      }
+    },
+    {
+      "store": "q1",
+      "effect": {},
+      "status": {
+        "message0>b1": "open",
+        "message0>b2": "open"
+      }
+    },
+    {
+      "store": "q2",
+      "effect": {},
+      "status": {
+        "message0>b1": "open",
+        "message0>b2": "open"
+      }
+    },
+    {
+      "collect": "b1",
+      "effect": {},
+      "status": {
+        "message0>b1": "open",
+        "message0>b2": "open"
+      }
+    },
+    {
+      "collect": "b2",
+      "effect": {},
+      "status": {
+        "message0>b1": "open",
+        "message0>b2": "open"
+      }
+    },
+    {
+      "receipt": 0,
+      "effect": {},
+      "status": {
+        "message0>b1": "receipt",
+        "message0>b2": "open"
+      }
+    },
+    {
+      "receipt": 1,
+      "effect": {},
+      "status": {
+        "message0>b1": "receipt",
+        "message0>b2": "receipt"
+      }
+    }
+  ],
+  "rest": {
+    "requests": [
+      {
+        "act": 0,
+        "to": "b1",
+        "qid": "q1",
+        "m": "M",
+        "gen": 1,
+        "at": "refused",
+        "answers": [
+          "refused"
+        ]
+      },
+      {
+        "act": 0,
+        "to": "b2",
+        "qid": "q2",
+        "m": "M",
+        "gen": 1,
+        "at": "candidate when stored",
+        "answers": []
+      }
+    ],
+    "spent": {
+      "0>b1": {
+        "qid": "q1",
+        "written": 1
+      },
+      "0>b2": {
+        "qid": "q2",
+        "written": 2
+      }
+    },
+    "frames": [
+      {
+        "qid": "q1",
+        "out": "message0",
+        "to": "b1",
+        "m": "M",
+        "gen": 1,
+        "fate": "collected"
+      },
+      {
+        "qid": "q2",
+        "out": "message0",
+        "to": "b2",
+        "m": "M",
+        "gen": 1,
+        "fate": "collected"
+      }
+    ],
+    "receipts": [
+      "message0>b1",
+      "message0>b2"
+    ]
+  }
+}

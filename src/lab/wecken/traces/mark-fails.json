@@ -1,0 +1,127 @@
+{
+  "name": "mark-fails",
+  "shows": "Writing the mark fails: nothing is spent and nothing asks for that frame. The outbox then sends the message again, and that frame asks. One request.",
+  "setup": {
+    "acts": [
+      "message"
+    ],
+    "to": {
+      "b1": "M"
+    }
+  },
+  "steps": [
+    {
+      "act": 0,
+      "effect": {},
+      "status": {
+        "message0>b1": "open"
+      }
+    },
+    {
+      "connect": "M",
+      "effect": {},
+      "status": {
+        "message0>b1": "open"
+      }
+    },
+    {
+      "write": 0,
+      "effect": {
+        "frame": {
+          "qid": "q1",
+          "out": "message0",
+          "to": "b1",
+          "m": "M",
+          "gen": 1
+        }
+      },
+      "status": {
+        "message0>b1": "open"
+      }
+    },
+    {
+      "markFails": "q1",
+      "effect": {},
+      "status": {
+        "message0>b1": "open"
+      }
+    },
+    {
+      "write": 0,
+      "effect": {
+        "frame": {
+          "qid": "q2",
+          "out": "message0",
+          "to": "b1",
+          "m": "M",
+          "gen": 1
+        }
+      },
+      "status": {
+        "message0>b1": "open"
+      }
+    },
+    {
+      "mark": "q2",
+      "effect": {
+        "spent": "0>b1 by q2"
+      },
+      "status": {
+        "message0>b1": "open"
+      }
+    },
+    {
+      "ask": "q2",
+      "effect": {
+        "request": {
+          "act": 0,
+          "to": "b1",
+          "qid": "q2",
+          "m": "M",
+          "gen": 1
+        }
+      },
+      "status": {
+        "message0>b1": "open"
+      }
+    }
+  ],
+  "rest": {
+    "requests": [
+      {
+        "act": 0,
+        "to": "b1",
+        "qid": "q2",
+        "m": "M",
+        "gen": 1,
+        "at": "sent",
+        "answers": []
+      }
+    ],
+    "spent": {
+      "0>b1": {
+        "qid": "q2",
+        "written": 2
+      }
+    },
+    "frames": [
+      {
+        "qid": "q1",
+        "out": "message0",
+        "to": "b1",
+        "m": "M",
+        "gen": 1,
+        "fate": "flight"
+      },
+      {
+        "qid": "q2",
+        "out": "message0",
+        "to": "b1",
+        "m": "M",
+        "gen": 1,
+        "fate": "flight"
+      }
+    ],
+    "receipts": []
+  }
+}

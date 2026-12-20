@@ -1,0 +1,74 @@
+{
+  "name": "contact-request-past-its-code",
+  "shows": "The code the request answers passes its end (`_exp`) after the act and before the write: no request (D1). Delivery is the same.",
+  "setup": {
+    "acts": [
+      "propose"
+    ],
+    "to": {
+      "b1": "M"
+    }
+  },
+  "steps": [
+    {
+      "act": 0,
+      "effect": {},
+      "status": {
+        "propose0>b1": "open"
+      }
+    },
+    {
+      "connect": "M",
+      "effect": {},
+      "status": {
+        "propose0>b1": "open"
+      }
+    },
+    {
+      "expire": true,
+      "effect": {},
+      "status": {
+        "propose0>b1": "open"
+      }
+    },
+    {
+      "write": 0,
+      "effect": {
+        "frame": {
+          "qid": "q1",
+          "out": "propose0",
+          "to": "b1",
+          "m": "M",
+          "gen": 1
+        }
+      },
+      "status": {
+        "propose0>b1": "open"
+      }
+    },
+    {
+      "mark": "q1",
+      "effect": {
+        "ended": "without effect"
+      },
+      "status": {
+        "propose0>b1": "open"
+      }
+    }
+  ],
+  "rest": {
+    "requests": [],
+    "spent": {},
+    "frames": [
+      {
+        "qid": "q1",
+        "out": "propose0",
+        "to": "b1",
+        "m": "M",
+        "gen": 1,
+        "fate": "flight"
+      }
+    ],
+    "receipts": []
+  }
+}

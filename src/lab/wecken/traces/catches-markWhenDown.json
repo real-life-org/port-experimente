@@ -1,0 +1,74 @@
+{
+  "name": "catches-markWhenDown",
+  "shows": "The shortest schedule a player fails that marks in a session that ended (generation checked, not that it is open).",
+  "setup": {
+    "acts": [
+      "message"
+    ],
+    "to": {
+      "b1": "M"
+    }
+  },
+  "steps": [
+    {
+      "act": 0,
+      "effect": {},
+      "status": {
+        "message0>b1": "open"
+      }
+    },
+    {
+      "connect": "M",
+      "effect": {},
+      "status": {
+        "message0>b1": "open"
+      }
+    },
+    {
+      "write": 0,
+      "effect": {
+        "frame": {
+          "qid": "q1",
+          "out": "message0",
+          "to": "b1",
+          "m": "M",
+          "gen": 1
+        }
+      },
+      "status": {
+        "message0>b1": "open"
+      }
+    },
+    {
+      "end": "M",
+      "effect": {},
+      "status": {
+        "message0>b1": "open"
+      }
+    },
+    {
+      "mark": "q1",
+      "effect": {
+        "ended": "without effect"
+      },
+      "status": {
+        "message0>b1": "open"
+      }
+    }
+  ],
+  "rest": {
+    "requests": [],
+    "spent": {},
+    "frames": [
+      {
+        "qid": "q1",
+        "out": "message0",
+        "to": "b1",
+        "m": "M",
+        "gen": 1,
+        "fate": "flight"
+      }
+    ],
+    "receipts": []
+  }
+}
