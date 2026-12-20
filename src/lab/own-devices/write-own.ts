@@ -4,7 +4,7 @@
 // with what this gives.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { ALL, showHand, type Hand } from './own-rule'
+import { ALL, showHand, showOffer, type Hand } from './own-rule'
 import { CASES, MUTATIONS, type Seen } from './own-cases'
 import { describe, run, type Line } from './own-run'
 
@@ -12,7 +12,7 @@ const cell = (s: string): string => s.replace(/\|/g, '\\|')
 const list = (xs: string[]): string => (xs.length ? cell(xs.join('; ')) : 'nothing')
 const show = (v: Seen[keyof Seen]): string => (v === undefined ? 'nothing' : Array.isArray(v) ? list(v.map((x: string | Hand) => (typeof x === 'string' ? x : showHand(x)))) : cell(v))
 const sameRows = (l: Line): boolean => JSON.stringify([...l.saw.wrote].sort()) === JSON.stringify([...l.rows].sort())
-const row = (l: Line): string => `| ${l.part} ${l.step} | ${cell(describe(l.did))} | ${cell(l.saw.answer)} | ${list(l.saw.wrote)} | ${show(l.saw.handed)} | ${l.saw.called ? show(l.saw.called) : ''} | ${sameRows(l) ? 'yes' : 'NO'} | ${l.the ?? ''} |`
+const row = (l: Line): string => `| ${l.part} ${l.step} | ${cell(describe(l.did))} | ${cell(l.saw.answer)} | ${list(l.saw.wrote)} | ${show(l.saw.handed)} | ${l.did.t === 'carry' ? (l.saw.called?.length ? cell(l.saw.called.map(showOffer).join('; ')) : 'no call') : ''} | ${sameRows(l) ? 'yes' : 'NO'} | ${l.the ?? ''} |`
 
 export function table (): string {
   const out: string[] = []

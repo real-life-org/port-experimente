@@ -278,6 +278,14 @@ export async function runLib (tamper: Tamper = {}): Promise<{ lines: LibLine[] }
       const r = await H.resume(tick(100_000_000))
       line.answer = 'resumed'
       { line.handed = []; for (const x of r.outbound ?? []) line.handed.push(await hand(x)) }
+      // the givings out of an owed acknowledgement are counted with it: the attempt the library keeps with the document
+      const st = await read()
+      for (const [model, real] of reals) {
+        if (!model.startsWith('the acknowledgement for ')) continue
+        const doc = model.slice('the acknowledgement for '.length)
+        const owed = st.effects?.[reals.get(doc)!]?.ack
+        if (owed?.digest === real && Number.isInteger(owed.attempt)) line.rows.push(`ack for ${doc} given out ${owed.attempt}`)
+      }
     } else throw new Error(`the bench has no way to try "${d.t}"`)
     if (!line.none && line.answer === undefined && !(d.t === 'open' && i === 0)) throw new Error(`the bench saw no answer at step ${i}`)
     lines.push(line)
@@ -295,7 +303,7 @@ export function compare (model: Line, lib: LibLine): Compared {
   if (lib.answer !== undefined && !answerNo) aspects.push({ what: 'answer', model: model.saw.answer, lib: lib.answer, verdict: lib.answer === model.saw.answer ? 'fulfilled' : 'differs' })
   else if (answerNo) aspects.push({ what: 'answer', model: model.saw.answer, verdict: 'not executable there', why: answerNo })
   else throw new Error(`the library's record has no answer at step ${lib.step} and no reason for it`)
-  // what goes to the carrier, in order, without the releases; each release by itself
+  // what is given out for the carrier, in order, without the releases; each release by itself
   const plain = model.saw.handed.filter((h) => h.what !== 'release')
   if (lib.none) { if (plain.length) aspects.push({ what: 'handed', model: hands(plain), verdict: 'not executable there', why: lib.none }) } else if (lib.handed !== undefined) aspects.push({ what: 'handed', model: hands(plain), lib: hands(lib.handed), verdict: JSON.stringify(plain) === JSON.stringify(lib.handed) ? 'fulfilled' : 'differs' })
   else if (plain.length) throw new Error(`the library's record has no hand-overs at step ${lib.step} and no reason for it`)
