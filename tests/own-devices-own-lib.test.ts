@@ -170,6 +170,13 @@ describe('the bench, tried with runs bent at the holder\'s border', () => {
     expect(firstThatDiffers(x)).toBe(4)
     expect(x.steps[4]!.aspects.filter((a) => a.verdict === 'differs').map((a) => a.model)).toEqual(['done ["pair/1","m1"]'])
   }, 60_000)
+  test('the send is written under another act than the one the person made', async () => {
+    const x = await bent({ state: (step, st) => { if (step === 2) st.acts = Object.fromEntries(Object.entries(st.acts).map(([k, v]: any) => [`moved-${k}`, { ...v, actId: `moved-${k}` }])); return st } })
+    expect(firstThatDiffers(x)).toBe(2)
+    expect(x.steps[2]!.aspects.filter((a) => a.verdict === 'differs').map((a) => a.model)).toEqual(['send a1'])
+    const y = await bent({ args: (on, call, args) => (on === 'laptop' && call === 'sendMessage' && args[1] === 'hi' ? [args[0], args[1], { ...args[2], actId: 'act-777' }] : args) })
+    expect(firstThatDiffers(y)).toBe(2)
+  }, 60_000)
   test('the closed holder is asked for another text to another contact: the same exception, and the step differs', async () => {
     const x = await bent({ args: (on, call, args) => (on === 'laptop' && call === 'sendMessage' && args[1] === 'x' ? ['c-someone', 'oops', args[2]] : args) })
     expect(firstThatDiffers(x)).toBe(10)

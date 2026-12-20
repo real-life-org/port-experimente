@@ -467,12 +467,14 @@ The calls the bench makes at the holders in the steps of the case are
 noted where the holder's method returns, and the commits of the laptop's
 store with the parts they changed (a commit therefore stands before the
 call that made it; the preparation and the checks on a copy of the
-friend are not in the list). For the two messages of the run the proofs
-there are are held against one another before a real digest gets the
-model's name: what the holder was asked, the event of the send with its
-contact and message id, what was given out, the line in the receiving
-inbox with that id, text and contact, and the completion as the digest
-of the body the inbox holds. A name is given once. Which message an
+friend are not in the list). The bench names each message digest when
+the send event and what was given out agree on it. For the laptop's send
+it also checks that the holder was asked for the model's contact and
+text under the act of the step, and that the state holds the send under
+that act. At reception it checks the inbox line against the send event's
+message id, the expected text and the receiving side's contact. For the
+message received by the laptop it also checks the completion record
+against the stored body. A name is given once. Which message an
 acknowledgement of the laptop is for is found apart from where it came
 out: a copy of the friend is given it, must read the digest it was given
 out under, and the message that then reads as delivered there is the
@@ -510,7 +512,7 @@ Why there is no way, as the bench has it:
 - the library has no installation, admission or role: a holder opens over an empty store as what it is
 - the library has no import of a contact stock; the bench wrote the laptop's store from outside (CONTEXT.md)
 - the library keeps no numbered entries of the device's own (a line in the inbox or a record in the outbox has no place)
-- the library keeps no contents by their digest
+- the library has no separate store of contents by their digest like the model's (the inbox holds the body of a message under the digest of its document)
 - the library has no debt to a sister device in the form the model has
 - the holder knows no pickup and no release; the mediator's answer is the adapter's
 - the holder keeps a trace of each document it worked on, which names no outcome such as "delivered" or "taken"; the trace itself is looked for

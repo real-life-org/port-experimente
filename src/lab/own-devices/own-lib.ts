@@ -52,7 +52,7 @@ const NO = {
   release: 'the holder knows no pickup and no release; the mediator\'s answer is the adapter\'s',
   read: 'the library has no mark of reading over lines that stay; taking messages removes them from the inbox',
   entry: 'the library keeps no numbered entries of the device\'s own (a line in the inbox or a record in the outbox has no place)',
-  content: 'the library keeps no contents by their digest',
+  content: 'the library has no separate store of contents by their digest like the model\'s (the inbox holds the body of a message under the digest of its document)',
   debt: 'the library has no debt to a sister device in the form the model has',
   outcome: 'the holder keeps a trace of each document it worked on, which names no outcome such as "delivered" or "taken"; the trace itself is looked for',
   earned: 'the library holds readiness as one list, and the stock in place said "ready" already: what the device earned itself cannot be told apart here',
@@ -162,7 +162,7 @@ export async function runLib (tamper: Tamper = {}): Promise<{ lines: LibLine[] }
   const sentEnvelope = new Map<string, { envelope: any, text: string, act: string, mid: string }>()   // the model's digest of a message of this device
   const all = (...oks: boolean[]): boolean => oks.every(Boolean)
   /** the holder was really asked to send what the model's step says */
-  const asked = (d: Extract<Step, { t: 'send' }>): { what: string, ok: boolean } => { const a = lastArgs.get('laptop.sendMessage') ?? []; return { what: `the holder was asked to send "${d.text}" to ${d.contact}`, ok: a[0] === (d.contact === 'c-F' ? ids.a : d.contact) && a[1] === d.text } }
+  const asked = (d: Extract<Step, { t: 'send' }>, actId: string): { what: string, ok: boolean } => { const a = lastArgs.get('laptop.sendMessage') ?? []; return { what: `the holder was asked to send "${d.text}" to ${d.contact}`, ok: a[0] === (d.contact === 'c-F' ? ids.a : d.contact) && a[1] === d.text && a[2]?.actId === actId } }
   let line4: { id: string, mid: string, contactId: string, text: string, blocked: boolean } | undefined
 
   const lines: LibLine[] = []
@@ -196,23 +196,27 @@ export async function runLib (tamper: Tamper = {}): Promise<{ lines: LibLine[] }
       ground = { label: rel.activeHead, ownKey, peerKey: tuple.counterpartKeyAgreement }
     } else if (d.t === 'send') {
       let r: any
-      try { r = await H.sendMessage(d.contact === 'c-F' ? ids.a : d.contact, d.text, at()) } catch (e) {
+      const o = at()                                 // the act of the person: its id stands for the model's act of this step
+      try { r = await H.sendMessage(d.contact === 'c-F' ? ids.a : d.contact, d.text, o) } catch (e) {
         // the one exception the run expects: a holder that is down
         if ((e as Error).message !== 'the holder was closed') throw e
         line.answer = 'not open'; line.handed = []
-        line.kept.push(asked(d))
+        line.kept.push(asked(d, o.actId))
         line.kept.push({ what: 'nothing was written while the holder was down', ok: !calls.some((c) => c.on === 'laptop store') })
       }
-      if (r) line.kept.push(asked(d))
+      if (r) line.kept.push(asked(d, o.actId))
       if (r && !r.ok) { line.answer = `refused: ${r.code}`; line.handed = [] } else if (r) {
         const model = dig('message', d.act, 'peer-1')
-        const sent = ev(r, 'message.sent'), o = r.outbound
+        const sent = ev(r, 'message.sent'), out = r.outbound
         // one message, the one the event names, to the key of the channel, and held in the outbox under its digest
-        const one = all(sent.length === 1, o.length === 1, o[0]?.digest === sent[0]?.digest, sent[0]?.contactId === ids.a, typeof sent[0]?.mid === 'string', o[0]?.recipient?.contactId === ids.a) && bind(sent[0].digest, model)
+        const one = all(sent.length === 1, out.length === 1, out[0]?.digest === sent[0]?.digest, sent[0]?.contactId === ids.a, typeof sent[0]?.mid === 'string', out[0]?.recipient?.contactId === ids.a) && bind(sent[0].digest, model)
         line.answer = one ? 'sent' : 'sent, but not as one message the event and the outbound agree on'
-        line.handed = await Promise.all(o.map(hand))
-        if (one) sentEnvelope.set(model, { envelope: o[0].envelope, text: d.text, act: d.act, mid: sent[0].mid })
-        if (one && Object.hasOwn((await read()).outbox, sent[0].digest)) line.rows.push(`send ${d.act}`)
+        line.handed = await Promise.all(out.map(hand))
+        if (one) sentEnvelope.set(model, { envelope: out[0].envelope, text: d.text, act: d.act, mid: sent[0].mid })
+        // the send as written: in the outbox under its digest, and under this act with this message id and digest
+        const st = one ? await read() : undefined
+        const underAct = (st?.acts?.[o.actId]?.events ?? []).filter((e: any) => e.type === 'message.sent' && e.digest === sent[0].digest && e.mid === sent[0].mid)
+        if (st && Object.hasOwn(st.outbox, sent[0].digest) && underAct.length === 1) line.rows.push(`send ${d.act}`)
       }
     } else if (d.t === 'fetch' && d.doc.kind === 'ack') {
       const doc = d.doc
