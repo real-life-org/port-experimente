@@ -63,9 +63,9 @@ export function rows (b: State, a: State): string[] {
   more('earned', b.earned, a.earned)
   more('follow', b.follow, a.follow)
   more('ack owed for', b.owed.map((o) => o.digest), a.owed.map((o) => o.digest))
-  for (const [what, was, is] of [['done', b.done, a.done], ['outcome of', b.seen, a.seen]] as const) {
-    for (const k of Object.keys(was)) if (was[k] !== is[k]) r.push(`GONE ${what} ${k}`)
-    for (const k of Object.keys(is)) if (!(k in was)) r.push(`${what} ${k}`)
+  for (const [what, was, is] of [['done', b.done.map((x) => [x.key, x.body]), a.done.map((x) => [x.key, x.body])], ['outcome of', b.seen.map((x) => [x.digest, x.outcome]), a.seen.map((x) => [x.digest, x.outcome])]] as const) {
+    was.forEach((x, i) => { if (!eq(x, is[i])) r.push(`GONE ${what} ${x[0]}`) })
+    for (const x of is.slice(was.length)) r.push(`${what} ${x[0]}`)
   }
   b.held.forEach((h, i) => { if (!eq(h, a.held[i])) r.push(`GONE held ${h.fetch}`) })
   for (const h of a.held.slice(b.held.length)) r.push(`held ${h.fetch} ${h.doc.digest}`, `debt to the phone: ${h.doc.digest}`)

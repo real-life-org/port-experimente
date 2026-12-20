@@ -61,7 +61,9 @@ owes the sister is written as a debt and stays one.
    9. otherwise it is taken: completion, entry, text, original and the
       acknowledgement owed in one write.
    A document that had its outcome repeats it; that pickup is released
-   too.
+   too. The same pickup of a document that is kept is kept once: its
+   answer again and its release given out again, also after a later
+   stock (looking at what is kept again is other work, not done here).
 6. **A finding** is written where an acknowledgement names a send of
    this device, comes in on the key that send gave as its way back and
    comes from the key it went to. It has a place of its own and ends the
@@ -105,8 +107,9 @@ whatever a case expects:
 - every transition a case says it is about is carried by exactly one of
   its steps.
 
-Which cases there are, which transitions each carries and the sequence
-of the whole run are fixed in the test, apart from the cases: a page
+Which cases there are, which transitions each carries, and the sequence
+of the whole run with exactly what it hands to the carrier are fixed in
+the test, apart from the cases: a page
 written anew cannot make one of them go.
 
 The words of a case (`about`, the text of a transition) are what the

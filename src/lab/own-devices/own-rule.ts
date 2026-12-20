@@ -67,10 +67,10 @@ export interface State {
   halted: string | null
   stock: Stock | null
   sends: Send[]
-  /** completions of receiving: channel label and message id, with the digest of the body */
-  done: Record<string, string>
-  /** every document digest that got an outcome, with the outcome */
-  seen: Record<string, string>
+  /** completions of receiving: channel label and message id (`pair`), with the digest of the body */
+  done: Array<{ key: string, body: string }>
+  /** every document digest that got an outcome, with the outcome (a list: a digest is any text) */
+  seen: Array<{ digest: string, outcome: string }>
   /** channels on which this device took and showed a message itself */
   earned: string[]
   /** delivery acknowledgements this device owes: the document and the key it goes to */
@@ -87,7 +87,7 @@ export interface State {
   follow: string[]
 }
 
-export const empty = (): State => ({ install: null, open: false, halted: null, stock: null, sends: [], done: {}, seen: {}, earned: [], owed: [], entries: [], contents: [], tasks: [], held: [], toldTo: 0, follow: [] })
+export const empty = (): State => ({ install: null, open: false, halted: null, stock: null, sends: [], done: [], seen: [], earned: [], owed: [], entries: [], contents: [], tasks: [], held: [], toldTo: 0, follow: [] })
 /** what of a state is durable: all of it but whether the holder is open */
 export const durable = (st: State): string => JSON.stringify({ ...st, open: undefined })
 
@@ -282,13 +282,14 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
     return { row: `task release ${fetch} given out ${t.handed}`, hand: { what: 'release', doc: doc.digest, to: fetch } }
   }
   const ackTo = (to: string): Hand => ({ what: 'ack', doc: doc.digest, to })
-  if (st.seen[doc.digest] !== undefined) {
+  const had = st.seen.find((x) => x.digest === doc.digest)
+  if (had) {
     // a document that had its outcome: its own way of repeating, and this pickup is released too
     const again = st.owed.find((o) => o.digest === doc.digest)
     const r = owe()
-    return done(out(`duplicate of: ${st.seen[doc.digest]}`, [r.row], [...(again ? [ackTo(again.to)] : []), r.hand]))
+    return done(out(`duplicate of: ${had.outcome}`, [r.row], [...(again ? [ackTo(again.to)] : []), r.hand]))
   }
-  const settle = (answer: string, wrote: string[], handed: Hand[] = []): { state: State, out: Out } => { st.seen[doc.digest] = answer; const r = owe(); return done(out(answer, [...wrote, `outcome of ${doc.digest}`, r.row], [...handed, r.hand])) }
+  const settle = (answer: string, wrote: string[], handed: Hand[] = []): { state: State, out: Out } => { st.seen.push({ digest: doc.digest, outcome: answer }); const r = owe(); return done(out(answer, [...wrote, `outcome of ${doc.digest}`, r.row], [...handed, r.hand])) }
   const keep = (why: 'no ground' | 'not released' | 'the phone\'s'): { state: State, out: Out } => {
     // kept for another to decide: the original, where it came in and the release, in one write; no
     // acknowledgement, and no outcome for the document, so that it can be looked at again
@@ -296,6 +297,10 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
     const r = owe()
     return done(out(`held: ${why}`, [`held ${fetch} ${doc.digest}`, `debt to the phone: ${doc.digest}`, r.row], [r.hand]))
   }
+
+  // the same pickup of a document that is kept: kept once; its answer again, and its release given out again
+  const kept = st.held.find((h) => h.fetch === fetch && h.doc.digest === doc.digest)
+  if (kept) { const r = owe(); return done(out(`held: ${kept.why}`, [r.row], [r.hand])) }
 
   // first the ground: the key, whether it still opens, and who the document is from
   const at = channelOfKey(st.stock, doc.toKey)
@@ -327,13 +332,13 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
   if (!at.ch.open) return settle('refused: the channel has ended', [])
   if (!at.ch.released && checks.released) return keep('not released')
   const key = pair(at.ch.label, doc.mid)
-  const known = st.done[key]
+  const known = st.done.find((x) => x.key === key)?.body
   const ack = (): string[] => { st.owed.push({ digest: doc.digest, to: doc.fromKey }); return [`ack owed for ${doc.digest}`] }
   if (known !== undefined) {
     if (known !== dig('body', doc.body) && checks.body) return settle('refused: the same message id with another body', [])
     return settle('known: acknowledged anew, no second line', ack(), [ackTo(doc.fromKey)])
   }
-  st.done[key] = dig('body', doc.body)
+  st.done.push({ key, body: dig('body', doc.body) })
   if (at.rel.blocked && checks.blocked) return settle('taken, not shown: blocked', [`done ${key}`, ...ack()], [ackTo(doc.fromKey)])
   const first = !st.earned.includes(at.ch.label)
   if (first) st.earned.push(at.ch.label)
