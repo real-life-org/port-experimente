@@ -91,6 +91,11 @@ export function rows (b: State, a: State): string[] {
     else if (now.why !== h.why) r.push(`held ${h.fetch} ${h.doc.digest}: ${now.why}`)
   }
   for (const h of a.held) if (!heldIn(b.held, h)) r.push(`held ${h.fetch} ${h.doc.digest}`, `debt to the phone: ${h.doc.digest}`)
+  // the order of what is kept is part of what is kept: it is the order in which a stock decides, and of two
+  // bodies for one message id the first decided wins. Those that stay keep their order, and new ones come last.
+  const id = (h: State['held'][number]): string => JSON.stringify([h.fetch, h.doc.digest])
+  const stayed = b.held.filter((h) => heldIn(a.held, h)).map(id)
+  if (!eq(a.held.map(id), [...stayed, ...a.held.filter((h) => !heldIn(b.held, h)).map(id)])) r.push('GONE the order of what is kept')
   for (const t of a.tasks) { const o = b.tasks.find((x) => x.fetch === t.fetch && x.digest === t.digest); if (!o || o.handed !== t.handed) r.push(`task release ${t.fetch} given out ${t.handed}`) }
   for (const o of b.tasks) if (!a.tasks.some((x) => x.fetch === o.fetch && x.digest === o.digest)) r.push(`task release ${o.fetch} done`)
   if (!r.length && durable(b) !== durable(a)) r.push('GONE or changed: something no row names')

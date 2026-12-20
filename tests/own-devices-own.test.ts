@@ -779,6 +779,33 @@ describe('the rule: what a stock decides for what is kept', () => {
     expect(resumed.out.handed.some((h) => h.what === 'ack')).toBe(true)
     expect(judge(bent(c, lines), agree(lines)).map((f) => [f.step, f.what])).toEqual([0, 1].map((i) => [i, `the document ${m1.digest} has an outcome and an original of it is still kept`]))
   })
+  test('the order of what is kept is part of the state: two bodies for one message id kept, the first kept wins at the release; a swap of the two beside a stock shows as a change, and an earlier original going without a swap does not', () => {
+    const other = { ...m1, digest: 'D-other-body', body: 'another' }
+    const both = through([{ t: 'fetch', fetch: 'f2', doc: other }], kept()).state
+    expect(both.held.map((h) => h.fetch)).toEqual(['f1', 'f2'])
+    const same = withChannel(2, {}, { released: false })
+    const stocked = apply(both, { t: 'stock', stock: same })
+    expect(stocked.out.wrote).toEqual(['stock 2'])
+    expect(rows(both, stocked.state)).toEqual(['stock 2'])
+    // the swap: the same two originals, the other way round
+    const swapped: State = JSON.parse(JSON.stringify(stocked.state)); swapped.held.reverse()
+    expect(rows(both, swapped)).toEqual(['stock 2', 'GONE the order of what is kept'])
+    const winner = (st: State): string[] => apply(st, { t: 'stock', stock: withChannel(3, {}, {}) }).state.entries.map((e) => (e.kind === 'got' ? e.text : ''))
+    expect(winner(stocked.state)).toEqual([dig('text', 'hello')])
+    expect(winner(swapped)).toEqual([dig('text', 'another')])
+    // in a record it fails the verdict, also where the case was bent
+    const scan = the('scan')
+    const c: Case = { id: 'two-bodies', about: 'two bodies kept through a stock', needs: { stay: 'both stay kept, in their order' }, start: [...scan.start, { do: { t: 'fetch', fetch: 'f2', doc: other }, see: scan.start[2]!.see }], steps: [{ do: { t: 'stock', stock: same }, see: { answer: 'applied', wrote: ['stock 2'], handed: [] }, the: 'stay' }] }
+    const lines = record(c).lines
+    expect(judge(bent(c, lines), agree(lines))).toEqual([])
+    const bad = lines.map((l, i) => (i === lines.length - 1 ? { ...l, rows: rows(both, swapped) } : l))
+    expect(judge(bent(c, bad), agree(bad)).map((f) => f.what)).toEqual(['the step says it wrote [stock 2] and the durable state changed by [stock 2; GONE the order of what is kept]'])
+    // the control: an earlier original goes (the first document gets its outcome through the stock), the later stays; no change of order
+    const three = through([{ t: 'fetch', fetch: 'f3', doc: { kind: 'message', digest: 'D-nine', toKey: 'own-9', fromKey: 'peer-9', mid: 'm9', body: 'who' } }], kept()).state
+    const after = apply(three, { t: 'stock', stock: withChannel(2, {}, {}) }).state
+    expect(after.held.map((h) => h.fetch)).toEqual(['f3'])
+    expect(rows(three, after).filter((x) => x.startsWith('GONE'))).toEqual([])
+  })
   test('the verdict passes what is right: two pickups of one document both kept and settled by one stock', () => {
     const scan = the('scan')
     const two: Case = { ...scan, start: [...scan.start, { do: { t: 'fetch', fetch: 'f2', doc: m1 }, see: scan.start[2]!.see }], steps: scan.steps.slice(0, 2), needs: { taken: scan.needs.taken!, out: scan.needs.out! } }
