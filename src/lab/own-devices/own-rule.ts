@@ -49,8 +49,14 @@ export type Step =
   | { t: 'restart' }
 
 /** A send of this device. `retry`: whether it is still handed out, and why not. A finding is another matter
- *  (an entry): a send that was stopped keeps its stop when its acknowledgement comes after all. */
-export interface Send { kind: 'message' | 'work', act: string, contact: string, digest: string, mid: string, label: string, back: string, target: string, attempts: number, retry: 'running' | 'ended: delivered' | `stopped: ${string}` }
+ *  (an entry): a send that was stopped keeps its stop when its acknowledgement comes after all. `back`, `target`
+ *  and `backHeld` are the send's own way back: the key its acknowledgement comes in on, the key it must come
+ *  from, and whether the device can still open what comes in on that key (as the channel said when the send was made).
+ *  The way back outlives the stock: a
+ *  relationship that is gone from the stock does not say its key was let go; only a stock that names the key and
+ *  says so does, and then for good (`backLetGo`: the device saw the key let go; a send made on a key that was
+ *  not held then has no way back and saw nothing). */
+export interface Send { kind: 'message' | 'work', act: string, contact: string, digest: string, mid: string, label: string, back: string, target: string, backHeld: boolean, backLetGo: boolean, attempts: number, retry: 'running' | 'ended: delivered' | `stopped: ${string}` }
 export type Entry =
   | { kind: 'sent', place: number, act: string, digest: string, mid: string, label: string, text: string }
   | { kind: 'got', place: number, digest: string, mid: string, label: string, text: string, original: string }
@@ -97,6 +103,7 @@ export interface Checks {
   opening: boolean       // a store is opened only as the installation it is
   released: boolean      // nothing is sent on, and nothing shown from, a channel that is not released
   blocked: boolean       // nothing is sent to, and nothing shown from, a blocked contact
+  ready: boolean         // nothing is sent on a channel that is not ready
   monotone: boolean      // a stock is taken only as a later revision
   whole: boolean         // a stock with a gap is not taken
   stop: boolean          // a stock ends the retries of a send whose channel ended, whose contact is gone or blocked
@@ -105,7 +112,7 @@ export interface Checks {
   body: boolean          // a message id that was completed is not taken again with another body
   task: boolean          // an answer ends only the release it answers: this pickup and this document
 }
-export const ALL: Checks = { role: true, opening: true, released: true, blocked: true, monotone: true, whole: true, stop: true, end: true, peer: true, body: true, task: true }
+export const ALL: Checks = { role: true, opening: true, released: true, blocked: true, ready: true, monotone: true, whole: true, stop: true, end: true, peer: true, body: true, task: true }
 
 /** One thing handed to the carrier. `doc`: the digest of the document (for a release: of the document the pickup
  *  brought); `to`: the key it goes to (for a release: the pickup it releases). */
@@ -148,7 +155,7 @@ export function choose (st: State, contact: string, checks: Checks = ALL): { ok:
   if (!free.length) return { ok: false, why: 'blocked' }
   const let_ = free.filter((x) => !checks.released || x.ch.released)
   if (!let_.length) return { ok: false, why: 'not-released' }
-  const ready = let_.find((x) => x.ch.ready || st.earned.includes(x.ch.label))
+  const ready = let_.find((x) => !checks.ready || x.ch.ready || st.earned.includes(x.ch.label))
   return ready ? { ok: true, ...ready } : { ok: false, why: 'not-ready' }
 }
 
@@ -156,6 +163,14 @@ export function choose (st: State, contact: string, checks: Checks = ALL): { ok:
  *  its channels with all they say */
 export function gap (s: Stock): string | null {
   for (const c of s.contacts) for (const id of c.rels) if (!relOf(s, id)) return `contact ${c.id} names a relationship that is not in the stock`
+  // a channel that is open leads a relationship of some contact: one that belongs to no contact could neither be
+  // chosen nor be told to have ended
+  // within a stock a label, an own key and a peer key each stand for one channel
+  for (const k of ['label', 'ownKey', 'peerKey'] as const) {
+    const seen = new Set<string>()
+    for (const r of s.rels) for (const ch of r.channels) { if (seen.has(ch[k])) return `${k} ${ch[k]} stands for two channels`; seen.add(ch[k]) }
+  }
+  for (const r of s.rels) if (r.channels.some((ch) => ch.open) && !s.contacts.some((c) => c.rels.includes(r.id))) return `relationship ${r.id} has an open channel and belongs to no contact`
   for (const r of s.rels) for (const ch of r.channels) for (const k of ['label', 'ownKey', 'peerKey', 'open', 'released', 'ready', 'keyHeld'] as const) if ((ch as any)[k] === undefined) return `channel of ${r.id} lacks ${k}`
   return null
 }
@@ -205,7 +220,7 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
   if (step.t === 'act') {
     // an act of another kind does the phone's work: here it stands for any of them, with one visible effect
     if (st.sends.some((x) => x.act === `phone-work ${step.name}`)) return done(out('same act'))
-    st.sends.push({ kind: 'work', act: `phone-work ${step.name}`, contact: '', digest: dig('work', step.name), mid: '', label: '', back: '', target: 'the-peer', attempts: 1, retry: 'running' })
+    st.sends.push({ kind: 'work', act: `phone-work ${step.name}`, contact: '', digest: dig('work', step.name), mid: '', label: '', back: '', target: 'the-peer', backHeld: false, backLetGo: false, attempts: 1, retry: 'running' })
     return done(out('done', [`send phone-work ${step.name}`], [{ what: 'work', doc: dig('work', step.name), to: 'the-peer' }]))
   }
 
@@ -220,15 +235,25 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
     // a bound of the model's input, not a check of the rule: the phone does not take back that an encounter is
     // finished (what a device would do with a send that runs on such a channel is not decided)
     for (const r of st.stock?.rels ?? []) for (const c of r.channels) if (c.released && channelOfLabel(s, c.label)?.ch.released === false) return done(out('refused: a release is taken back'))
+    // a key this device knows to be let go (by the way back of one of its sends) is not held again: a stock that
+    // says so contradicts what was written, and is not taken; the stock in place stands
+    for (const x of st.sends) if (x.kind === 'message' && x.backLetGo && channelOfKey(s, x.back)?.ch.keyHeld) return done(out(`refused: the key ${x.back} was let go and the stock holds it again`))
     st.stock = clone(s)
     const wrote = [`stock ${s.rev}`]
     // With the stock in place, every send it ends is ended in the same write, with its reason: a later stock
     // cannot bring the reason back or take it away. (In the library this is bounded work after the activation.)
     for (const x of st.sends) {
-      if (x.retry !== 'running' || x.kind !== 'message') continue
+      if (x.kind !== 'message') continue
       const at = channelOfLabel(s, x.label)
-      const why = !contactOf(s, x.contact) ? 'the contact is gone' : !at || !at.ch.open ? 'the channel has ended' : at.rel.blocked ? 'blocked' : null
-      if (why && checks.stop) { x.retry = `stopped: ${why}`; wrote.push(`send ${x.act} stopped: ${why}`) }
+      if (x.retry === 'running') {
+        // the send's channel counts only as a channel of the send's contact (an earlier id is that contact)
+        const c = contactOf(s, x.contact)
+        const why = !c ? 'the contact is gone' : !at || !at.ch.open || !c.rels.includes(at.rel.id) ? 'the channel has ended' : at.rel.blocked ? 'blocked' : null
+        if (why && checks.stop) { x.retry = `stopped: ${why}`; wrote.push(`send ${x.act} stopped: ${why}`) }
+      }
+      // the way back: a stock that names the key and says it was let go ends it, for good
+      const back = channelOfKey(s, x.back)
+      if (x.backHeld && back && !back.ch.keyHeld) { x.backHeld = false; x.backLetGo = true; wrote.push(`send ${x.act} way back: the key was let go`) }
     }
     if (st.held.length && !st.follow.includes('held')) { st.follow.push('held'); wrote.push('follow held') }
     return done(out('applied', wrote))
@@ -239,7 +264,7 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
     const c = choose(st, step.contact, checks)
     if (!c.ok) return done(out(`refused: ${c.why}`))
     const mid = dig('mid', step.act), digest = dig('message', step.act, c.ch.peerKey)
-    st.sends.push({ kind: 'message', act: step.act, contact: step.contact, digest, mid, label: c.ch.label, back: c.ch.ownKey, target: c.ch.peerKey, attempts: 1, retry: 'running' })
+    st.sends.push({ kind: 'message', act: step.act, contact: step.contact, digest, mid, label: c.ch.label, back: c.ch.ownKey, target: c.ch.peerKey, backHeld: c.ch.keyHeld, backLetGo: false, attempts: 1, retry: 'running' })
     const p = place(), text = dig('text', step.text)
     st.entries.push({ kind: 'sent', place: p, act: step.act, digest, mid, label: c.ch.label, text })
     return done(out('sent', [`send ${step.act}`, `entry ${p} sent`, ...content(text), `debt to the sister from ${st.toldTo + 1}`], [{ what: 'message', doc: digest, to: c.ch.peerKey }]))
@@ -305,22 +330,35 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
 
   // first the ground: the key, whether it still opens, and who the document is from
   const at = channelOfKey(st.stock, doc.toKey)
-  if (!at) return keep('no ground')
-  if (!at.ch.keyHeld) return settle('unopened: the key was let go', [])
-  if (checks.peer && doc.fromKey !== at.ch.peerKey) return settle('refused: not from the peer of this channel', [])
+  if (!at) {
+    // no channel of the stock in place: the ways back of this device's own sends are a ground too, for their
+    // acknowledgements and for nothing else (no message is taken on them, and nothing is sent again)
+    const backs = st.sends.filter((x) => x.kind === 'message' && x.back === doc.toKey)
+    if (!backs.length) return keep('no ground')
+    if (!backs.some((x) => x.backHeld)) return settle('unopened: the key was let go', [])
+    if (checks.peer && !backs.some((x) => x.target === doc.fromKey)) return settle('refused: not from the peer of this channel', [])
+    if (doc.kind !== 'ack') return keep('no ground')
+  } else {
+    if (!at.ch.keyHeld) return settle('unopened: the key was let go', [])
+    if (checks.peer && doc.fromKey !== at.ch.peerKey) return settle('refused: not from the peer of this channel', [])
+  }
   if (doc.kind === 'other') return keep('the phone\'s')
+  /** the label the document came in under: the channel's, or that of the send whose way back it used */
+  const label = at ? at.ch.label : st.sends.find((x) => x.kind === 'message' && x.back === doc.toKey)!.label
 
   if (doc.kind === 'ack') {
     // an acknowledgement fits a send of this device where it names the send, comes in on the key the send gave
     // as its way back and comes from the key the send went to; a retired channel is no hindrance
     const mine = st.sends.find((s) => s.digest === doc.ref)
-    const fits = mine && (!checks.peer || (mine.back === doc.toKey && mine.target === doc.fromKey))
+    // and the send itself has a way back: one made without a held key has none, whatever a later stock or
+    // another send on the same key holds
+    const fits = mine && mine.backHeld && (!checks.peer || (mine.back === doc.toKey && mine.target === doc.fromKey))
     const p = place()
     if (!mine || !fits) {
       // checked, and no send of this device it fits: kept as what it is, with its original; whose send it
       // acknowledges stays open
-      st.entries.push({ kind: 'fact', place: p, ref: doc.ref, quittance: doc.digest, label: at.ch.label, by: st.install.installation })
-      return settle('a fact without a send of this device', [`entry ${p} fact`, ...content(doc.digest), `debt to the sister from ${st.toldTo + 1}`])
+      st.entries.push({ kind: 'fact', place: p, ref: doc.ref, quittance: doc.digest, label, by: st.install.installation })
+      return settle(mine && !mine.backHeld ? 'a fact: the send it names has no way back' : 'a fact without a send of this device', [`entry ${p} fact`, ...content(doc.digest), `debt to the sister from ${st.toldTo + 1}`])
     }
     st.entries.push({ kind: 'finding', place: p, ref: doc.ref, act: mine.act, quittance: doc.digest, label: mine.label, by: st.install.installation })
     // a send that runs ends here; one that was stopped keeps its stop, and the finding stands beside it
@@ -329,6 +367,7 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
     return settle('delivered', [`entry ${p} finding`, ...content(doc.digest), ...(ends ? [`send ${mine.act} ended: delivered`] : []), `debt to the sister from ${st.toldTo + 1}`])
   }
 
+  if (!at) return keep('no ground')                  // (not reached: without a channel only an acknowledgement gets here)
   // a message: the channel it came in on, whether that may carry messages yet, then the message, then the block
   if (!at.ch.open) return settle('refused: the channel has ended', [])
   if (!at.ch.released && checks.released) return keep('not released')
