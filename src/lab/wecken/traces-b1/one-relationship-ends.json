@@ -12,7 +12,8 @@
     "limit": {
       "rotations": 1,
       "ends": 1,
-      "toggles": 1
+      "toggles": 1,
+      "unreg": 1
     }
   },
   "begin": [
@@ -45,6 +46,7 @@
             "set": ""
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -62,6 +64,13 @@
             "set": ""
           }
         },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -98,6 +107,13 @@
             "set": ""
           }
         },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -122,6 +138,13 @@
             "set": ""
           }
         },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -146,6 +169,13 @@
             "set": ""
           }
         },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -170,6 +200,13 @@
             "set": ""
           }
         },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -189,6 +226,7 @@
             "set": ""
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -210,6 +248,7 @@
             "channel": "current"
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -231,6 +270,7 @@
             "channel": "current"
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -250,6 +290,7 @@
             "channel": "current"
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -269,6 +310,7 @@
             "channel": "current"
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -288,6 +330,7 @@
             "channel": "current"
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -316,6 +359,7 @@
             "channel": "current"
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -344,6 +388,7 @@
             "channel": "current"
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -363,6 +408,7 @@
             "set": ""
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -380,6 +426,7 @@
             "set": ""
           }
         },
+        "others": [],
         "foreign": 0
       }
     }

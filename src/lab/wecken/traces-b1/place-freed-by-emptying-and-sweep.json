@@ -54,6 +54,7 @@
             "set": ""
           }
         },
+        "others": [],
         "foreign": 3
       }
     },
@@ -78,6 +79,7 @@
             "set": ""
           }
         },
+        "others": [],
         "foreign": 3
       }
     },
@@ -95,6 +97,13 @@
             "set": ""
           }
         },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 3
       }
     },
@@ -112,6 +121,13 @@
             "set": ""
           }
         },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 3
       }
     },
@@ -142,6 +158,13 @@
             "set": ""
           }
         },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 3
       }
     },
@@ -166,6 +189,13 @@
             "set": ""
           }
         },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 3
       }
     },
@@ -190,6 +220,13 @@
             "set": ""
           }
         },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 3
       }
     },
@@ -209,6 +246,7 @@
             "set": ""
           }
         },
+        "others": [],
         "foreign": 3
       }
     },
@@ -228,6 +266,7 @@
             "set": ""
           }
         },
+        "others": [],
         "foreign": 3
       }
     },
@@ -245,6 +284,7 @@
             "set": ""
           }
         },
+        "others": [],
         "foreign": 3
       }
     },
@@ -262,6 +302,7 @@
             "set": ""
           }
         },
+        "others": [],
         "foreign": 3
       }
     },
@@ -279,6 +320,7 @@
             "set": ""
           }
         },
+        "others": [],
         "foreign": 3
       }
     },
@@ -296,11 +338,12 @@
             "set": ""
           }
         },
+        "others": [],
         "foreign": 2
       }
     },
     {
-      "sweep": true,
+      "sweep": "f1",
       "effect": {},
       "reach": {
         "accounts": {
@@ -313,6 +356,7 @@
             "set": ""
           }
         },
+        "others": [],
         "foreign": 2
       }
     },
@@ -345,6 +389,7 @@
             "set": ""
           }
         },
+        "others": [],
         "foreign": 2
       }
     },
@@ -371,6 +416,7 @@
             "set": ""
           }
         },
+        "others": [],
         "foreign": 2
       }
     },
@@ -397,6 +443,7 @@
             "set": ""
           }
         },
+        "others": [],
         "foreign": 2
       }
     },
@@ -416,6 +463,13 @@
             "set": ""
           }
         },
+        "others": [
+          {
+            "h": "h2",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 2
       }
     },
@@ -435,6 +489,13 @@
             "set": ""
           }
         },
+        "others": [
+          {
+            "h": "h2",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 2
       }
     },
@@ -467,6 +528,13 @@
             "set": ""
           }
         },
+        "others": [
+          {
+            "h": "h2",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 2
       }
     },
@@ -493,6 +561,13 @@
             "set": ""
           }
         },
+        "others": [
+          {
+            "h": "h2",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 2
       }
     },
@@ -519,6 +594,13 @@
             "set": ""
           }
         },
+        "others": [
+          {
+            "h": "h2",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 2
       }
     },
@@ -540,6 +622,7 @@
             "channel": "current"
           }
         },
+        "others": [],
         "foreign": 2
       }
     },
@@ -561,6 +644,7 @@
             "channel": "current"
           }
         },
+        "others": [],
         "foreign": 2
       }
     },
@@ -580,6 +664,7 @@
             "channel": "current"
           }
         },
+        "others": [],
         "foreign": 2
       }
     },
@@ -599,6 +684,7 @@
             "channel": "current"
           }
         },
+        "others": [],
         "foreign": 2
       }
     },
@@ -618,6 +704,7 @@
             "channel": "current"
           }
         },
+        "others": [],
         "foreign": 2
       }
     }

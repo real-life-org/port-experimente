@@ -77,6 +77,18 @@ export const MUTANTS_B: Record<MutationB, { setup: NameB, fault: string, walk?: 
   eraseBeforeSend: { setup: 'twoIds', fault: 'erases the keys before the possible deregistrations are sent', walk: 'a deletion with network leaves a possible deregistration unsent (Z4b)' },
   registerForever: { setup: 'capacity', fault: 'registers again and again while the token is full', walk: 'the work does not end with services that succeed' },
   waitForRegistration: { setup: 'single', fault: 'holds delivery back until waking is set up', walk: 'the wake path holds the world back: post' },
+  // Astra 29
+  waitAfterBusy: { setup: 'answers', fault: 'holds delivery back while a rate-limited order is parked', walk: 'the wake path holds the world back: post' },
+  skipOldProbe: { setup: 'rotateLogin', fault: 'probes only the current handles at a login' },
+  staleRegister: { setup: 'twoAccounts', fault: 'sends a registration prepared for the old token after the channel changed', walk: 'an order is sent that the wanted state does not ask for (E5)' },
+  staleEmpty: { setup: 'single', fault: 'sends an emptying prepared before notifications were allowed again', walk: 'an order is sent that the wanted state does not ask for (E5)' },
+  forgetPendingEnd: { setup: 'twoAccounts', fault: 'leaves the clearing of an ended account to the next login when a set for it is confirmed', walk: 'an account no longer used still holds a handle (L2)' },
+  trustTimeout: { setup: 'lostClear', fault: 'takes a clearing that timed out as done', walk: 'wake stays set at the mediator though it is not wanted (D3, L2)' },
+  busyMeansConfirmed: { setup: 'answers', fault: 'takes a rate limit as a confirmation', walk: 'an account in use does not hold its identity\'s handle (E1)' },
+  rotateSet: { setup: 'twoAccounts', fault: 'sends a set of the handle the channel change retired', walk: 'an order is sent that the wanted state does not ask for (E5)' },
+  rotateProvision: { setup: 'twoAccounts', fault: 'sends a provision of the handle the channel change retired', walk: 'an order is sent that the wanted state does not ask for (E5)' },
 }
 /** B1 mutants the walk cannot see, with the reason; a trace catches each. */
-export const WALK_BLIND_B: Partial<Record<MutationB, string>> = {}
+export const WALK_BLIND_B: Partial<Record<MutationB, string>> = {
+  skipOldProbe: 'an old handle confirmed empty stays empty whether it is probed or not; the walk judges the services, a trace shows the probe',
+}

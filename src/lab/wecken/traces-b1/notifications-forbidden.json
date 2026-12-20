@@ -40,6 +40,7 @@
             "set": ""
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -54,6 +55,13 @@
             "set": ""
           }
         },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -81,6 +89,13 @@
             "set": ""
           }
         },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -102,6 +117,13 @@
             "set": ""
           }
         },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -123,6 +145,13 @@
             "set": ""
           }
         },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -139,6 +168,7 @@
             "channel": "current"
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -155,6 +185,7 @@
             "channel": "current"
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -169,6 +200,7 @@
             "channel": "current"
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -183,6 +215,7 @@
             "channel": "current"
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -212,6 +245,7 @@
             "channel": "current"
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -235,6 +269,7 @@
             "channel": "current"
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -258,6 +293,7 @@
             "channel": "current"
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -272,6 +308,13 @@
             "set": ""
           }
         },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "M",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -286,6 +329,13 @@
             "set": ""
           }
         },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -298,6 +348,13 @@
             "set": ""
           }
         },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -310,6 +367,13 @@
             "set": ""
           }
         },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     }

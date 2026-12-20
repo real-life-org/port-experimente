@@ -11,8 +11,10 @@ const M = 'M'
 const idOf = (setup: Setup, a: string): string => Object.keys(setup.ids).find((i) => setup.ids[i]?.includes(a)) as string
 /** D3, E1, L2 */
 const wants = (setup: Setup, s: State, i: string): boolean => !!s.alive[i] && s.allowed && (setup.ids[i] ?? []).some((a) => s.use[a])
-/** the events of the person, the OS and delivery; everything else is the wake path */
+/** the events of the person, the OS and delivery, made here and not taken from the rule; everything else is the wake path */
 const WORLD = ['forbid', 'allow', 'rotate', 'end', 'del', 'login', 'crash', 'post']
+const world = (setup: Setup): Event[] => [{ forbid: true }, { allow: true }, { rotate: true }, ...Object.values(setup.ids).flat().map((a) => ({ end: a })),
+  ...Object.keys(setup.ids).flatMap((i) => [{ del: i, net: true }, { del: i, net: false }]), { login: true }, { crash: true }, { post: true }]
 
 export const keyOf = (s: State): string => JSON.stringify(s)
 /** What the person, the OS and delivery hold, without the wake path. */
@@ -34,12 +36,12 @@ export function never (setup: Setup, prev: State, next: State, e: Event): string
     if (due.some((t) => !clears(t))) out.push('a deletion with network leaves a possible deregistration unsent (Z4b)')
     return out
   }
-  // E5: an order goes out only for what the world wants at the moment it is sent
+  // E5: an order goes out only for what the world wants at the moment it is sent (a registration for the current token)
   for (const x of fresh(prev, next)) {
     const k = x.t[0], y = x.t.slice(2), h = handle(k === 'g' ? y : x.v)
-    const ok = k === 'r' ? wants(setup, prev, y)
+    const ok = k === 'r' ? wants(setup, prev, y) && x.tok === prev.tok
       : k === 'm' ? (x.v ? wants(setup, prev, idOf(setup, y)) && !!prev.use[y] && h?.for === idOf(setup, y) && h.tok === prev.tok : !(wants(setup, prev, idOf(setup, y)) && prev.use[y]))
-        : x.v ? !!h?.for && wants(setup, prev, h.for) && h.tok === prev.tok : true
+        : x.v ? !!h?.for && wants(setup, prev, h.for) && h.tok === prev.tok : !(h?.for && wants(setup, prev, h.for) && h.tok === prev.tok && !h.gone)
     if (!ok) out.push('an order is sent that the wanted state does not ask for (E5)')
   }
   return out
@@ -71,7 +73,7 @@ export function held (setup: Setup, s: State): string[] {
  *  other event leaves the world as it is. */
 export function same (setup: Setup, s: State): string[] {
   const plain: Setup = { ...setup, wake: false }, bare = strip(s), out: string[] = []
-  for (const e of events(setup, s)) {
+  for (const e of [...world(setup), ...[...events(setup, s)].filter((x) => !WORLD.includes(Object.keys(x)[0] as string))]) {
     const w = step(setup, s, e), k = Object.keys(e)[0] as string
     if (!WORLD.includes(k)) { if (w && keyOf(strip(w)) !== keyOf(bare)) out.push(`the wake path changes the world: ${k}`); continue }
     const p = step(plain, bare, e)
@@ -107,12 +109,14 @@ export function reliable (setup: Setup, s: State): State | null {
     cur = next
   }
 }
-/** From `s`: the own work ends; with reliable services, a sweep and a login, the wanted state holds. */
+/** From `s`: the own work ends; with reliable services the wanted state holds. A login is owed to the installation only
+ *  after a failure whose end it cannot see: a lost order or answer, a rate limit, a full token (facts of the services). */
 export function lively (setup: Setup, s: State): string[] {
   if (!own(setup, s)) return ['the own work does not end']
-  const open: Setup = { ...setup, limit: { ...setup.limit, logins: 99, sweeps: 99, timeouts: 99 } }, a = reliable(open, s)
+  const open: Setup = { ...setup, limit: { ...setup.limit, logins: 99, timeouts: 99 } }, a = reliable(open, s)
   if (!a) return ['the work does not end with services that succeed']
-  const b = reliable(open, step(open, step(open, a, { sweep: true }) ?? a, { login: true }) as State)
+  if (!held(setup, a).length || !((a.svc.losses ?? 0) + (a.svc.busy ?? 0) + (a.svc.full ?? 0))) return held(setup, a)
+  const b = reliable(open, step(open, a, { login: true }) as State)
   return b ? held(setup, b) : ['the work does not end with services that succeed']
 }
 

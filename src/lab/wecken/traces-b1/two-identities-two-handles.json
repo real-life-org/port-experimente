@@ -52,6 +52,7 @@
             "set": ""
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -69,6 +70,13 @@
             "set": ""
           }
         },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -99,6 +107,13 @@
             "set": ""
           }
         },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -123,6 +138,13 @@
             "set": ""
           }
         },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -140,6 +162,18 @@
             "set": ""
           }
         },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "current"
+          },
+          {
+            "h": "h2",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -170,6 +204,18 @@
             "set": ""
           }
         },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "current"
+          },
+          {
+            "h": "h2",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -194,6 +240,18 @@
             "set": ""
           }
         },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "current"
+          },
+          {
+            "h": "h2",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -210,6 +268,18 @@
             "set": ""
           }
         },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "current"
+          },
+          {
+            "h": "h2",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -229,6 +299,13 @@
             "set": ""
           }
         },
+        "others": [
+          {
+            "h": "h2",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -246,6 +323,13 @@
             "set": ""
           }
         },
+        "others": [
+          {
+            "h": "h2",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -272,6 +356,13 @@
             "set": ""
           }
         },
+        "others": [
+          {
+            "h": "h2",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -293,6 +384,7 @@
             "channel": "current"
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -312,6 +404,7 @@
             "channel": "current"
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -340,6 +433,7 @@
             "channel": "current"
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -361,6 +455,7 @@
             "channel": "current"
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -380,6 +475,7 @@
             "channel": "current"
           }
         },
+        "others": [],
         "foreign": 0
       }
     }

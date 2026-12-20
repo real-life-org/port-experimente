@@ -45,6 +45,7 @@
             "set": ""
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -62,6 +63,13 @@
             "set": ""
           }
         },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -98,6 +106,13 @@
             "set": ""
           }
         },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -122,6 +137,13 @@
             "set": ""
           }
         },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -146,6 +168,13 @@
             "set": ""
           }
         },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -170,6 +199,13 @@
             "set": ""
           }
         },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -189,6 +225,7 @@
             "set": ""
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -210,6 +247,7 @@
             "channel": "current"
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -231,6 +269,7 @@
             "channel": "current"
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -250,6 +289,7 @@
             "channel": "current"
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -269,6 +309,7 @@
             "channel": "current"
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -288,6 +329,7 @@
             "channel": "current"
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -322,6 +364,7 @@
             "channel": "old"
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -350,6 +393,7 @@
             "channel": "old"
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -378,6 +422,7 @@
             "channel": "old"
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -399,6 +444,13 @@
             "channel": "old"
           }
         },
+        "others": [
+          {
+            "h": "h2",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -433,6 +485,13 @@
             "channel": "old"
           }
         },
+        "others": [
+          {
+            "h": "h2",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -461,6 +520,13 @@
             "channel": "old"
           }
         },
+        "others": [
+          {
+            "h": "h2",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -489,6 +555,13 @@
             "channel": "old"
           }
         },
+        "others": [
+          {
+            "h": "h2",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -510,6 +583,13 @@
             "channel": "old"
           }
         },
+        "others": [
+          {
+            "h": "h2",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -531,6 +611,18 @@
             "channel": "old"
           }
         },
+        "others": [
+          {
+            "h": "h2",
+            "allow": "",
+            "channel": "current"
+          },
+          {
+            "h": "h3",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -552,6 +644,18 @@
             "channel": "old"
           }
         },
+        "others": [
+          {
+            "h": "h2",
+            "allow": "",
+            "channel": "current"
+          },
+          {
+            "h": "h3",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -571,6 +675,18 @@
             "channel": "old"
           }
         },
+        "others": [
+          {
+            "h": "h2",
+            "allow": "",
+            "channel": "current"
+          },
+          {
+            "h": "h3",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -590,6 +706,18 @@
             "channel": "old"
           }
         },
+        "others": [
+          {
+            "h": "h2",
+            "allow": "",
+            "channel": "current"
+          },
+          {
+            "h": "h3",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -630,6 +758,18 @@
             "channel": "old"
           }
         },
+        "others": [
+          {
+            "h": "h2",
+            "allow": "",
+            "channel": "current"
+          },
+          {
+            "h": "h3",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -658,6 +798,18 @@
             "channel": "old"
           }
         },
+        "others": [
+          {
+            "h": "h2",
+            "allow": "",
+            "channel": "current"
+          },
+          {
+            "h": "h3",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -686,6 +838,18 @@
             "channel": "old"
           }
         },
+        "others": [
+          {
+            "h": "h2",
+            "allow": "",
+            "channel": "current"
+          },
+          {
+            "h": "h3",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -714,6 +878,18 @@
             "channel": "old"
           }
         },
+        "others": [
+          {
+            "h": "h2",
+            "allow": "",
+            "channel": "current"
+          },
+          {
+            "h": "h3",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -735,6 +911,13 @@
             "channel": "old"
           }
         },
+        "others": [
+          {
+            "h": "h2",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -756,6 +939,18 @@
             "channel": "current"
           }
         },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "old"
+          },
+          {
+            "h": "h2",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -777,6 +972,18 @@
             "channel": "current"
           }
         },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "old"
+          },
+          {
+            "h": "h2",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -796,6 +1003,18 @@
             "channel": "current"
           }
         },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "old"
+          },
+          {
+            "h": "h2",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -815,6 +1034,18 @@
             "channel": "current"
           }
         },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "old"
+          },
+          {
+            "h": "h2",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -834,6 +1065,18 @@
             "channel": "current"
           }
         },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "old"
+          },
+          {
+            "h": "h2",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -853,6 +1096,18 @@
             "channel": "current"
           }
         },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "old"
+          },
+          {
+            "h": "h2",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     }

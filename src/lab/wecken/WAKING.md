@@ -248,9 +248,9 @@ step it happens; in the answer traces the receipt comes after the request.
 ## Decided
 
 - **D10: the acceptance of a contact request wakes** (Anton, 20 December
-  2026). The inviting side is woken when the acceptance arrives; the
-  deadline is the contact request's (the own invitation, with the app's 60 s
-  tolerance). The model had read it so from the brief: `accept` in `WAKING`.
+  2026). The acceptance goes from the inviter to the side that sent the
+  contact request, and wakes it there; the deadline is the inviter's own
+  invitation, with the app's 60 s tolerance. The model had read it so from the brief: `accept` in `WAKING`.
 - **D11: an unspent right outlives a restart** (Anton, 20 December 2026). A
   frame resent after a restart before the mark asks: that is the first
   request, late, not a repetition (`restart-before-the-mark`). A right

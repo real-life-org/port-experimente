@@ -40,6 +40,7 @@
             "set": ""
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -54,6 +55,13 @@
             "set": ""
           }
         },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -81,11 +89,18 @@
             "set": ""
           }
         },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
     {
-      "sweep": true,
+      "sweep": "h1",
       "effect": {},
       "reach": {
         "accounts": {
@@ -93,6 +108,7 @@
             "set": ""
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -114,6 +130,7 @@
             "set": ""
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -129,6 +146,7 @@
             "gateway": "unknown handle"
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -142,6 +160,7 @@
             "gateway": "unknown handle"
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -164,6 +183,7 @@
             "gateway": "unknown handle"
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -179,6 +199,7 @@
             "gateway": "unknown handle"
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -201,6 +222,7 @@
             "gateway": "unknown handle"
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -223,6 +245,7 @@
             "gateway": "unknown handle"
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -238,6 +261,13 @@
             "gateway": "unknown handle"
           }
         },
+        "others": [
+          {
+            "h": "h2",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -266,6 +296,13 @@
             "gateway": "unknown handle"
           }
         },
+        "others": [
+          {
+            "h": "h2",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -288,6 +325,13 @@
             "gateway": "unknown handle"
           }
         },
+        "others": [
+          {
+            "h": "h2",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -304,6 +348,7 @@
             "channel": "current"
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -318,6 +363,7 @@
             "channel": "current"
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -341,6 +387,7 @@
             "channel": "current"
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -357,6 +404,7 @@
             "channel": "current"
           }
         },
+        "others": [],
         "foreign": 0
       }
     },
@@ -371,6 +419,7 @@
             "channel": "current"
           }
         },
+        "others": [],
         "foreign": 0
       }
     }

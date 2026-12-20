@@ -1,32 +1,32 @@
 {
   "single": {
     "states": 4256,
-    "transitions": 10034,
+    "transitions": 10050,
     "atRest": 34,
     "problems": []
   },
   "answers": {
-    "states": 39139,
-    "transitions": 77939,
-    "atRest": 3929,
+    "states": 84376,
+    "transitions": 211710,
+    "atRest": 7536,
     "problems": []
   },
   "restart": {
-    "states": 5035,
-    "transitions": 9665,
-    "atRest": 65,
+    "states": 8210,
+    "transitions": 16087,
+    "atRest": 106,
     "problems": []
   },
   "overtaken": {
-    "states": 39230,
-    "transitions": 78172,
-    "atRest": 2054,
+    "states": 153162,
+    "transitions": 323383,
+    "atRest": 3605,
     "problems": []
   },
   "twoAccounts": {
-    "states": 22760,
-    "transitions": 47831,
-    "atRest": 225,
+    "states": 57283,
+    "transitions": 138493,
+    "atRest": 464,
     "problems": []
   },
   "twoIds": {
@@ -36,15 +36,45 @@
     "problems": []
   },
   "capacity": {
-    "states": 1711,
-    "transitions": 3800,
-    "atRest": 21,
+    "states": 2025,
+    "transitions": 4500,
+    "atRest": 34,
+    "problems": []
+  },
+  "endings": {
+    "states": 53672,
+    "transitions": 164741,
+    "atRest": 648,
+    "problems": []
+  },
+  "endCrash": {
+    "states": 28456,
+    "transitions": 63347,
+    "atRest": 395,
+    "problems": []
+  },
+  "forbidCrash": {
+    "states": 11894,
+    "transitions": 22899,
+    "atRest": 268,
+    "problems": []
+  },
+  "rotateLogin": {
+    "states": 1752,
+    "transitions": 3770,
+    "atRest": 20,
+    "problems": []
+  },
+  "lostClear": {
+    "states": 1562,
+    "transitions": 2750,
+    "atRest": 74,
     "problems": []
   },
   "joined": {
-    "states": 71128,
-    "transitions": 164979,
-    "atRest": 79,
+    "states": 79626,
+    "transitions": 184364,
+    "atRest": 92,
     "problems": []
   }
 }
