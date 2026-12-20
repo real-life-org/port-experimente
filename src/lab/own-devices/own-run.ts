@@ -72,8 +72,7 @@ export function rows (b: State, a: State): string[] {
   const more = (what: string, was: string[], is: string[]): void => { for (const x of was) if (!is.includes(x)) r.push(`GONE ${what} ${x}`); for (const x of is) if (!was.includes(x)) r.push(`${what} ${x}`) }
   more('content', b.contents, a.contents)
   more('earned', b.earned, a.earned)
-  for (const x of a.follow) if (!b.follow.includes(x)) r.push(`follow ${x}`)
-  for (const x of b.follow) if (!a.follow.includes(x)) r.push(`follow ${x} done`)
+  more('the phone\'s work:', b.phones, a.phones)
   // what is owed is compared whole: the document and the key the acknowledgement goes to
   b.owed.forEach((o, i) => { if (!eq(o, a.owed[i])) r.push(`GONE ack owed for ${o.digest} to ${o.to}`) })
   for (const o of a.owed.slice(b.owed.length)) r.push(`ack owed for ${o.digest}`)
@@ -88,10 +87,7 @@ export function rows (b: State, a: State): string[] {
     const now = heldIn(a.held, h)
     if (!now) r.push(`held ${h.fetch} ${h.doc.digest} done`, `debt to the phone ended: ${h.fetch} ${h.doc.digest}`)
     else if (!eq(now.doc, h.doc)) r.push(`GONE the original of held ${h.fetch}`)
-    else {
-      if (now.why !== h.why) r.push(`held ${h.fetch} ${h.doc.digest}: ${now.why}`)
-      if (now.final !== h.final) r.push(h.final === undefined ? `held ${h.fetch} ${h.doc.digest} final: ${now.final}` : `GONE the final outcome of held ${h.fetch}`)
-    }
+    else if (now.why !== h.why) r.push(`held ${h.fetch} ${h.doc.digest}: ${now.why}`)
   }
   for (const h of a.held) if (!heldIn(b.held, h)) r.push(`held ${h.fetch} ${h.doc.digest}`, `debt to the phone: ${h.doc.digest}`)
   for (const t of a.tasks) { const o = b.tasks.find((x) => x.fetch === t.fetch && x.digest === t.digest); if (!o || o.handed !== t.handed) r.push(`task release ${t.fetch} given out ${t.handed}`) }
@@ -115,7 +111,8 @@ export function kept (b: State, a: State): Kept {
   return {
     added: a.held.filter((h) => !has(b.held, h)).map((h) => h.doc.digest),
     gone: b.held.filter((h) => !has(a.held, h)).map((h) => h.doc.digest),
-    outcomes: a.seen.filter((x) => !b.seen.some((y) => y.digest === x.digest)).map((x) => ({ digest: x.digest, outcome: x.outcome })),
+    // every outcome the step added, also one for a document that had one (the verdict takes that for a fault)
+    outcomes: a.seen.slice(b.seen.length).map((x) => ({ digest: x.digest, outcome: x.outcome })),
   }
 }
 

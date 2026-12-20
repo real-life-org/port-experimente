@@ -43,7 +43,8 @@ const MAIN = { installation: 'inst-P', admission: 'adm-1', generation: 1, role: 
 const stockOf = (rev: number, rels: Array<{ id: string, blocked?: boolean, channels: ReturnType<typeof ch>[] }>, contacts: Array<{ id: string, aliases?: string[], rels: string[] }>): Stock => ({ admission: 'adm-1', generation: 1, rev, contacts: contacts.map((c) => ({ aliases: [], ...c })), rels: rels.map((r) => ({ blocked: false, ...r })) })
 const sendTo = (act: string, contact: string, text: string, place: number, n: number): CaseStep => ({ do: { t: 'send', act, contact, text }, see: say('sent', [`send ${act}`, `entry ${place} sent`, `content ${dig('text', text)}`, debt], [msg(act, n)]) })
 /** a message taken as the first on its channel `n`, at entry `place`, from pickup `f` */
-const taken = (f: string, d: Extract<Doc, { kind: 'message' }>, place: number, n = 1): CaseStep => ({ do: { t: 'fetch', fetch: f, doc: d }, see: say('taken', [`done ${pair(`pair/${n}`, d.mid)}`, `entry ${place} got`, `content ${dig('text', d.body)}`, `content ${d.digest}`, `ack owed for ${d.digest}`, `earned pair/${n}`, debt, outc(d), task(f)], [ackFor(d.digest, n), rel(f, d)]) })
+const takenRows = (d: Extract<Doc, { kind: 'message' }>, place: number, n = 1): string[] => [`done ${pair(`pair/${n}`, d.mid)}`, `entry ${place} got`, `content ${dig('text', d.body)}`, `content ${d.digest}`, `ack owed for ${d.digest}`, `earned pair/${n}`, debt, outc(d)]
+const taken = (f: string, d: Extract<Doc, { kind: 'message' }>, place: number, n = 1): CaseStep => ({ do: { t: 'fetch', fetch: f, doc: d }, see: say('taken', [...takenRows(d, place, n), task(f)], [ackFor(d.digest, n), rel(f, d)]) })
 const applied = (s: Stock, ...more: string[]): CaseStep => ({ do: { t: 'stock', stock: s }, see: say('applied', [`stock ${s.rev}`, ...more]) })
 const twoRels = (rev: number, first: Partial<Parameters<typeof ch>[1]> = {}): Stock => stockOf(rev, [{ id: 'r-1', channels: [ch(1, first)] }, { id: 'r-2', channels: [ch(2)] }], [{ id: 'c-F', rels: ['r-1', 'r-2'] }])
 const twoContacts = (rev: number): Stock => stockOf(rev, [{ id: 'r-F', channels: [ch(1)] }, { id: 'r-G', channels: [ch(2)] }], [{ id: 'c-F', rels: ['r-F'] }, { id: 'c-G', rels: ['r-G'] }])
@@ -51,6 +52,7 @@ const m2nd = message('m1', 'hello', 2) as Extract<Doc, { kind: 'message' }>
 const m1m = m1 as Extract<Doc, { kind: 'message' }>
 const a1on2 = ackOf('a1', 2)
 const m9 = message('m9', 'who', 9)
+const m9m = m9 as Extract<Doc, { kind: 'message' }>
 
 export const CASES: Case[] = [
   {
@@ -112,7 +114,7 @@ export const CASES: Case[] = [
     steps: [
       { do: { t: 'send', act: 'a1', contact: 'c-F', text: 'hi' }, see: say('refused: not-released'), the: 'noSend' },
       { do: { t: 'fetch', fetch: 'f1', doc: m1 }, see: say('held: not released', [`held f1 ${m1.digest}`, `debt to the phone: ${m1.digest}`, task('f1')], [rel('f1', m1)]), the: 'kept' },
-      { do: { t: 'stock', stock: stock(2, { blocked: true, channels: [ch(1, { released: false })] }) }, see: say('applied', ['stock 2', 'follow held']) },
+      { do: { t: 'stock', stock: stock(2, { blocked: true, channels: [ch(1, { released: false })] }) }, see: say('applied', ['stock 2']) },
       { do: { t: 'fetch', fetch: 'f2', doc: message('m2', 'again') }, see: say('held: not released', [`held f2 ${message('m2', 'again').digest}`, `debt to the phone: ${message('m2', 'again').digest}`, task('f2')], [rel('f2', message('m2', 'again'))]), the: 'keptBlocked' },
     ],
   },
@@ -123,7 +125,7 @@ export const CASES: Case[] = [
     start: [MADE, STOCK1],
     steps: [
       { do: { t: 'fetch', fetch: 'f1', doc: message('m9', 'who', 9) }, see: say('held: no ground', [`held f1 ${message('m9', 'who', 9).digest}`, `debt to the phone: ${message('m9', 'who', 9).digest}`, task('f1')], [rel('f1', message('m9', 'who', 9))]), the: 'kept' },
-      { do: { t: 'fetch', fetch: 'f2', doc: { kind: 'other', digest: 'd(star)', toKey: 'own-1', fromKey: 'peer-1' } }, see: say('held: the phone\'s', ['held f2 d(star)', 'debt to the phone: d(star)', task('f2')], [relOf('f2', 'd(star)')]), the: 'phones' },
+      { do: { t: 'fetch', fetch: 'f2', doc: { kind: 'other', digest: 'd(star)', toKey: 'own-1', fromKey: 'peer-1' } }, see: say('held: the phone\'s', ['held f2 d(star)', 'debt to the phone: d(star)', 'the phone\'s work: d(star)', task('f2')], [relOf('f2', 'd(star)')]), the: 'phones' },
     ],
   },
   {
@@ -246,17 +248,16 @@ export const CASES: Case[] = [
   {
     id: 'no-stock',
     about: 'a device that was made and has no stock yet, across a restart',
-    needs: { noContact: 'without a stock there is no contact to send to', kept: 'a message that comes in is kept: there is no ground for it', noted: 'the first stock notes that what is kept is to be looked at again', still: 'the kept pickup stays the kept one after the stock', taken: 'another pickup of the same message is taken on the ground the stock gave', settled: 'looked at again, the kept original is settled by the outcome the document has: no second line, and it is no longer kept' },
+    needs: { noContact: 'without a stock there is no contact to send to', kept: 'a message that comes in is kept: there is no ground for it', taken: 'the first stock gives it its ground and decides it in the same write: taken, and no longer kept; no second pickup', repeat: 'the pickup that brought it, brought in again, is the duplicate of that', out: 'the acknowledgement owed goes out at the next resume' },
     start: [MADE],
     steps: [
       { do: { t: 'restart' }, see: say('down') },
       { do: { t: 'open', as: INSTALL }, see: say('opened') },
       { do: { t: 'send', act: 'a1', contact: 'c-F', text: 'hi' }, see: say('refused: unknown-contact'), the: 'noContact' },
       { do: { t: 'fetch', fetch: 'f1', doc: m1 }, see: say('held: no ground', [`held f1 ${m1.digest}`, `debt to the phone: ${m1.digest}`, task('f1')], [rel('f1', m1)]), the: 'kept' },
-      { ...applied(stock(1), 'follow held'), the: 'noted' },
-      { do: { t: 'fetch', fetch: 'f1', doc: m1 }, see: say('held: no ground', ['task release f1 given out 2'], [rel('f1', m1)]), the: 'still' },
-      { ...taken('f2', m1m, 1), the: 'taken' },
-      { do: { t: 'resume' }, see: say('resumed', [`held f1 ${m1.digest} done`, `debt to the phone ended: f1 ${m1.digest}`, 'follow held done', 'task release f1 given out 3', 'task release f2 given out 2'], [ackFor(m1.digest), rel('f1', m1), rel('f2', m1)]), the: 'settled' },
+      { ...applied(stock(1), ...takenRows(m1m, 1), `held f1 ${m1.digest} done`, `debt to the phone ended: f1 ${m1.digest}`), the: 'taken' },
+      { do: { t: 'fetch', fetch: 'f1', doc: m1 }, see: say('duplicate of: taken', ['task release f1 given out 2'], [ackFor(m1.digest), rel('f1', m1)]), the: 'repeat' },
+      { do: { t: 'resume' }, see: say('resumed', ['task release f1 given out 3'], [ackFor(m1.digest), rel('f1', m1)]), the: 'out' },
     ],
   },
   {
@@ -330,11 +331,11 @@ export const CASES: Case[] = [
   {
     id: 'scan',
     about: 'a message from a contact the phone is still meeting is kept; the phone finishes the encounter; the device takes the kept message without a second pickup',
-    needs: { noted: 'the stock that releases the channel notes that the kept is to be looked at again', taken: 'at the next resume the kept message is taken: completion, entry, the acknowledgement owed and its end as a kept original in one write, and the acknowledgement goes out', once: 'a further resume takes nothing again', repeat: 'the same pickup brought in again is the duplicate of what was taken', known: 'the same message in a new document is acknowledged anew, without a second line' },
+    needs: { taken: 'the stock that releases the channel decides the kept message in its write: completion, entry, the acknowledgement owed and its end as a kept original', out: 'the acknowledgement goes out at the next resume', once: 'a further resume takes nothing again', repeat: 'the same pickup brought in again is the duplicate of what was taken', known: 'the same message in a new document is acknowledged anew, without a second line' },
     start: [MADE, applied(stock(1, { channels: [ch(1, { released: false })] })), { do: { t: 'fetch', fetch: 'f1', doc: m1 }, see: say('held: not released', [`held f1 ${m1.digest}`, `debt to the phone: ${m1.digest}`, task('f1')], [rel('f1', m1)]) }],
     steps: [
-      { ...applied(stock(2), 'follow held'), the: 'noted' },
-      { do: { t: 'resume' }, see: say('resumed', [`done ${m1key}`, 'entry 1 got', `content ${dig('text', 'hello')}`, `content ${m1.digest}`, `ack owed for ${m1.digest}`, 'earned pair/1', debt, outc(m1), `held f1 ${m1.digest} done`, `debt to the phone ended: f1 ${m1.digest}`, 'follow held done', 'task release f1 given out 2'], [ackFor(m1.digest), rel('f1', m1)]), the: 'taken' },
+      { ...applied(stock(2), ...takenRows(m1m, 1), `held f1 ${m1.digest} done`, `debt to the phone ended: f1 ${m1.digest}`), the: 'taken' },
+      { do: { t: 'resume' }, see: say('resumed', ['task release f1 given out 2'], [ackFor(m1.digest), rel('f1', m1)]), the: 'out' },
       { do: { t: 'resume' }, see: say('resumed', ['task release f1 given out 3'], [ackFor(m1.digest), rel('f1', m1)]), the: 'once' },
       { do: { t: 'fetch', fetch: 'f1', doc: m1 }, see: say('duplicate of: taken', ['task release f1 given out 4'], [ackFor(m1.digest), rel('f1', m1)]), the: 'repeat' },
       { do: { t: 'fetch', fetch: 'f2', doc: { ...m1, digest: 'd(m1 again)' } }, see: say('known: acknowledged anew, no second line', ['ack owed for d(m1 again)', 'outcome of d(m1 again)', task('f2')], [ackFor('d(m1 again)'), relOf('f2', 'd(m1 again)')]), the: 'known' },
@@ -343,26 +344,25 @@ export const CASES: Case[] = [
   {
     id: 'scan-refused',
     about: 'a message from a contact the phone is still meeting is kept; the encounter does not come about and the channel ends',
-    needs: { ended: 'the stock that ends the channel writes that outcome for the kept message, for good, and notes that the kept is to be looked at again', refused: 'at the next resume the kept message is refused for good: no line and no acknowledgement, and it is no longer kept', stays: 'the same pickup brought in again is the duplicate of that refusal' },
+    needs: { refused: 'the stock that ends the channel refuses the kept message for good in its write: no line, no acknowledgement owed, and it is no longer kept', quiet: 'nothing of it goes out but the release of its pickup', stays: 'the same pickup brought in again is the duplicate of that refusal' },
     start: [MADE, applied(stock(1, { channels: [ch(1, { released: false })] })), { do: { t: 'fetch', fetch: 'f1', doc: m1 }, see: say('held: not released', [`held f1 ${m1.digest}`, `debt to the phone: ${m1.digest}`, task('f1')], [rel('f1', m1)]) }],
     steps: [
-      { ...applied(stock(2, { channels: [ch(1, { released: false, open: false })] }), `held f1 ${m1.digest} final: refused: the channel has ended`, 'follow held'), the: 'ended' },
-      { do: { t: 'resume' }, see: say('resumed', [outc(m1), `held f1 ${m1.digest} done`, `debt to the phone ended: f1 ${m1.digest}`, 'follow held done', 'task release f1 given out 2'], [rel('f1', m1)]), the: 'refused' },
+      { ...applied(stock(2, { channels: [ch(1, { released: false, open: false })] }), outc(m1), `held f1 ${m1.digest} done`, `debt to the phone ended: f1 ${m1.digest}`), the: 'refused' },
+      { do: { t: 'resume' }, see: say('resumed', ['task release f1 given out 2'], [rel('f1', m1)]), the: 'quiet' },
       { do: { t: 'fetch', fetch: 'f1', doc: m1 }, see: say('duplicate of: refused: the channel has ended', ['task release f1 given out 3'], [rel('f1', m1)]), the: 'stays' },
     ],
   },
   {
     id: 'kept-stays',
     about: 'two kept originals, one without ground and one that is the phone\'s, through two stocks',
-    needs: { stay: 'a stock that gives no ground changes nothing: both stay kept, and only the note that they were to be looked at is worked off', ground: 'a stock that holds the key gives the first its ground: it is taken at the next resume; the phone\'s stays the phone\'s' },
+    needs: { stay: 'a stock that gives no ground changes nothing: both stay kept', ground: 'a stock that holds the key gives the first its ground and takes it in its write; the phone\'s stays the phone\'s', out: 'the acknowledgement goes out at the next resume, with the releases of both pickups' },
     start: [MADE, STOCK1,
       { do: { t: 'fetch', fetch: 'f1', doc: m9 }, see: say('held: no ground', [`held f1 ${m9.digest}`, `debt to the phone: ${m9.digest}`, task('f1')], [rel('f1', m9)]) },
-      { do: { t: 'fetch', fetch: 'f2', doc: { kind: 'other', digest: 'd(star)', toKey: 'own-1', fromKey: 'peer-1' } }, see: say('held: the phone\'s', ['held f2 d(star)', 'debt to the phone: d(star)', task('f2')], [relOf('f2', 'd(star)')]) }],
+      { do: { t: 'fetch', fetch: 'f2', doc: { kind: 'other', digest: 'd(star)', toKey: 'own-1', fromKey: 'peer-1' } }, see: say('held: the phone\'s', ['held f2 d(star)', 'debt to the phone: d(star)', 'the phone\'s work: d(star)', task('f2')], [relOf('f2', 'd(star)')]) }],
     steps: [
-      applied(stock(2), 'follow held'),
-      { do: { t: 'resume' }, see: say('resumed', ['follow held done', 'task release f1 given out 2', 'task release f2 given out 2'], [rel('f1', m9), relOf('f2', 'd(star)')]), the: 'stay' },
-      applied(stockOf(3, [{ id: 'r-F', channels: [ch(1)] }, { id: 'r-H', channels: [ch(9)] }], [{ id: 'c-F', rels: ['r-F'] }, { id: 'c-H', rels: ['r-H'] }]), 'follow held'),
-      { do: { t: 'resume' }, see: say('resumed', [`done ${pair('pair/9', 'm9')}`, 'entry 1 got', `content ${dig('text', 'who')}`, `content ${m9.digest}`, `ack owed for ${m9.digest}`, 'earned pair/9', debt, outc(m9), `held f1 ${m9.digest} done`, `debt to the phone ended: f1 ${m9.digest}`, 'follow held done', 'task release f1 given out 3', 'task release f2 given out 3'], [ackFor(m9.digest, 9), rel('f1', m9), relOf('f2', 'd(star)')]), the: 'ground' },
+      { ...applied(stock(2)), the: 'stay' },
+      { ...applied(stockOf(3, [{ id: 'r-F', channels: [ch(1)] }, { id: 'r-H', channels: [ch(9)] }], [{ id: 'c-F', rels: ['r-F'] }, { id: 'c-H', rels: ['r-H'] }]), ...takenRows(m9m, 1, 9), `held f1 ${m9.digest} done`, `debt to the phone ended: f1 ${m9.digest}`), the: 'ground' },
+      { do: { t: 'resume' }, see: say('resumed', ['task release f1 given out 2', 'task release f2 given out 2'], [ackFor(m9.digest, 9), rel('f1', m9), relOf('f2', 'd(star)')]), the: 'out' },
     ],
   },
 ]
