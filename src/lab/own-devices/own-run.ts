@@ -24,12 +24,15 @@
 //   - the carrier is called only with what was given out since the holder was
 //     opened, once for each giving out, and not for what has ended since;
 //   - every transition the case names is carried by exactly one of its steps.
-import { ALL, apply, durable, empty, LIMITS, showHand, showOffer, type Checks, type Hand, type Offer, type Out, type OwnKey, type State, type Step, type Stock } from './own-rule'
+import { ALL, apply, durable, empty, LIMITS, showHand, showOffer, type Checks, type Hand, type Offer, type Out, type OwnKey, type State, type Step, type Stock, type Transition } from './own-rule'
 import { type Case, type CaseStep, type Seen } from './own-cases'
 
 /** `stops`: the sends that went from running to stopped in this step, read from the state as values (a row is
  *  text, and an act may be called anything). */
-export interface Line { case: string, part: 'start' | 'step', step: number, did: Step, saw: Seen, expected: Seen, rows: string[], stops: Array<{ act: string, why: string }>, kept: Kept, took: Took[], the?: string }
+export interface Line { case: string, part: 'start' | 'step', step: number, did: Step, saw: Seen, expected: Seen, rows: string[], stops: Array<{ act: string, why: string }>, kept: Kept, took: Took[], the?: string, work?: Work }
+/** where the work on stocks stood around a step, read from the state: the oldest stock in work before and after
+ *  (null: none), how many originals were kept and how many sends there were, and how many stocks were in work */
+export interface Work { before: Transition | null, after: Transition | null, held: [number, number], sends: number, waiting: number }
 /** what the state shows the carrier took in a step, as values: an attempt of a send (by the digest of its message
  *  and the attempt's number), or an acknowledgement (by its document and the key it goes to) */
 export type Took = { what: 'send', doc: string, n: number } | { what: 'ack', doc: string, to: string }
@@ -87,14 +90,26 @@ export function rows (b: State, a: State): string[] {
   // the stock gives it; held stays held unless the stock says it was let go, and let go stays let go. Without a
   // new stock the register does not change. That it follows the stock has no row of its own (it is part of the
   // row of the stock); a key that goes from held to let go has its row; anything else is a change no row names.
+  // Where the work is done in pieces, a stock coming into place does not touch the register; a piece of the
+  // phase "keys" brings in the one channel it stands at.
   const due: OwnKey[] = b.keys.map((k) => ({ ...k }))
-  if (!eq(b.stock, a.stock)) {
-    for (const rel of a.stock?.rels ?? []) for (const ch of rel.channels) {
-      const k = due.find((x) => x.own === ch.ownKey)
-      if (!k) due.push({ own: ch.ownKey, peer: ch.peerKey, label: ch.label, held: ch.keyHeld })
-      else { k.peer = ch.peerKey; k.label = ch.label; k.held = k.held && ch.keyHeld }
-    }
+  const enter = (ch: { ownKey: string, peerKey: string, label: string, keyHeld: boolean }): void => {
+    const k = due.find((x) => x.own === ch.ownKey)
+    if (!k) due.push({ own: ch.ownKey, peer: ch.peerKey, label: ch.label, held: ch.keyHeld })
+    else { k.peer = ch.peerKey; k.label = ch.label; k.held = k.held && ch.keyHeld }
   }
+  const tb = b.pending[0]
+  if (tb) {
+    if (tb.phase === 'keys') {
+      const ta = a.pending.find((x) => x.rev === tb.rev)
+      const chans = tb.stock.rels.flatMap((rel) => rel.channels)
+      for (const ch of chans.slice(tb.i, ta && ta.phase === 'keys' ? ta.i : chans.length)) enter(ch)
+    }
+  } else if (!eq(b.stock, a.stock) && !a.pending.length) for (const rel of a.stock?.rels ?? []) for (const ch of rel.channels) enter(ch)
+  // the stocks whose work is still to be done: one more, one done, or one moved on
+  for (const t of a.pending) { const o = b.pending.find((x) => x.rev === t.rev); if (!o) r.push(`work on stock ${t.rev} to do`); else if (o.phase !== t.phase || o.i !== t.i) r.push(`work on stock ${t.rev} at ${t.phase} ${t.i}`); if (o && (!eq(o.stock, t.stock) || o.at !== t.at)) r.push(`GONE or wrong: the stock or the day of the work on stock ${t.rev}`) }
+  for (const o of b.pending) if (!a.pending.some((x) => x.rev === o.rev)) r.push(`work on stock ${o.rev} done`)
+  if (!eq(a.pending.map((x) => x.rev), [...b.pending.map((x) => x.rev).filter((rev) => a.pending.some((x) => x.rev === rev)), ...a.pending.map((x) => x.rev).filter((rev) => !b.pending.some((x) => x.rev === rev))])) r.push('GONE or wrong: the order of the stocks in work')
   for (const k of b.keys) if (k.held && due.find((x) => x.own === k.own)?.held === false) r.push(`key ${k.own} let go`)
   if (!eq(a.keys, due)) r.push('GONE or wrong: the register of own keys')
   // and a stock that came into place may not hold again a key the register had as let go
@@ -167,18 +182,92 @@ export function kept (b: State, a: State): Kept {
 const plan = (c: Case): Array<{ part: 'start' | 'step', step: number, s: CaseStep }> => [...c.start.map((s, step) => ({ part: 'start' as const, step, s })), ...c.steps.map((s, step) => ({ part: 'step' as const, step, s }))]
 
 /** The record of a case: every step applied, nothing judged. Inputs and expectations are copied into it. */
+const line = (c: Case, part: 'start' | 'step', step: number, s: CaseStep, st: State, r: { state: State, out: Out }): Line => {
+  const changed = rows(st, r.state)
+  // a stock that is taken is the stock that was given: the state holds it as it came
+  if (s.do.t === 'stock' && r.out.answer === 'applied' && !eq(r.state.stock, s.do.stock)) changed.push('GONE or wrong: the stock in place is not the stock that was taken')
+  return { case: c.id, part, step, did: copy(s.do), saw: seen(r.out), expected: copy(s.see), rows: changed, stops: stops(st, r.state), kept: kept(st, r.state), took: took(st, r.state), ...(s.the ? { the: s.the } : {}), work: { before: copy(st.pending[0] ?? null), after: copy(r.state.pending[0] ?? null), held: [st.held.length, r.state.held.length], sends: st.sends.length, waiting: st.pending.length } }
+}
+
+/** The record of a case: every step applied, nothing judged. Inputs and expectations are copied into it. */
 export function record (c: Case, checks: Checks = ALL): { lines: Line[], end: State } {
   let st = empty()
   const lines: Line[] = []
   for (const { part, step, s } of plan(c)) {
-    const r = apply(st, copy(s.do), checks)
-    const changed = rows(st, r.state)
-    // a stock that is taken is the stock that was given: the state holds it as it came
-    if (s.do.t === 'stock' && r.out.answer === 'applied' && !eq(r.state.stock, s.do.stock)) changed.push('GONE or wrong: the stock in place is not the stock that was taken')
-    lines.push({ case: c.id, part, step, did: copy(s.do), saw: seen(r.out), expected: copy(s.see), rows: changed, stops: stops(st, r.state), kept: kept(st, r.state), took: took(st, r.state), ...(s.the ? { the: s.the } : {}) })
+    const r = apply(st, copy(s.do), checks, c.pieces === true)
+    lines.push(line(c, part, step, s, st, r))
     st = r.state
   }
   return { lines, end: st }
+}
+
+/** A case that was written for a stock doing all its work in its own step, run with the work in pieces: after
+ *  every stock the step `work` until nothing is left, and a resume one thing at a time until its round is made.
+ *  `raw` has every piece as a line of its own. `folded` has one line for each step of the case again, made of
+ *  its pieces (the rows of the progress of the work left out), to be held to the case as it is written.
+ *  `restartAfter`: the holder goes down and is opened again after that many pieces of work (counted over the
+ *  whole run), to see that the work goes on from what was written. */
+export function inPieces (c: Case, checks: Checks = ALL, restartAfter = -1): { raw: Line[], folded: Line[], end: State, pieces: number } {
+  let st = empty()
+  const raw: Line[] = [], folded: Line[] = []
+  let pieces = 0
+  const progress = (row: string): boolean => row.startsWith('work on stock ')
+  for (const { part, step, s } of plan(c)) {
+    const mine: Line[] = []
+    const go = (did: Step): { state: State, out: Out } => { const r = apply(st, copy(did), checks, true); const l = line(c, part, step, { ...s, do: did }, st, r); mine.push(l); raw.push(l); st = r.state; return r }
+    let r = go(s.do)
+    if (s.do.t === 'stock') {
+      for (let n = 0; st.pending.length && n < 10_000; n++) {
+        go({ t: 'work' }); pieces++
+        if (pieces === restartAfter && st.open && st.install) { go({ t: 'restart' }); go({ t: 'open', as: st.install }) }
+      }
+    }
+    if (s.do.t === 'resume') for (let n = 0; r.out.answer === 'resumed: more to look at' && n < 10_000; n++) r = go({ t: 'resume' })
+    const first = mine[0] as Line, last = mine.at(-1) as Line
+    const own = mine.filter((l) => l.did.t !== 'restart' && l.did.t !== 'open' || l === first)
+    const uniq = (xs: string[]): string[] => [...new Set(xs)]
+    folded.push({ ...first,
+      saw: { answer: s.do.t === 'resume' ? last.saw.answer : first.saw.answer, wrote: uniq(own.flatMap((l) => l.saw.wrote).filter((x) => !progress(x))), handed: own.flatMap((l) => l.saw.handed), ...(first.saw.called ? { called: first.saw.called } : {}) },
+      rows: uniq(own.flatMap((l) => l.rows).filter((x) => !progress(x))), stops: own.flatMap((l) => l.stops),
+      kept: { added: own.flatMap((l) => l.kept.added), gone: own.flatMap((l) => l.kept.gone), outcomes: own.flatMap((l) => l.kept.outcomes) }, took: own.flatMap((l) => l.took) })
+  }
+  return { raw, folded, end: st, pieces }
+}
+
+/** What a run in pieces is held to between its pieces, from the record alone. While the work on a stock is not
+ *  done: no pickup, no send and no message for the carrier gets anything but "busy", writes or gives out; no
+ *  message goes out at all; and no send is stopped by anything but a piece. Each piece moves the work on by
+ *  exactly its one unit, to the unit that follows. No write has more rows than a write may have. And in the
+ *  end no work is left. */
+export function between (raw: Line[]): string[] {
+  const faults: string[] = []
+  for (const [n, l] of raw.entries()) {
+    const w = l.work as Work
+    const where = `line ${n} (${l.did.t})`
+    if (l.rows.length > LIMITS.rows) faults.push(`${where}: a write of ${l.rows.length} rows, and a write has ${LIMITS.rows} at most`)
+    if (w.waiting > 0) {
+      const mustWait = l.did.t === 'fetch' || l.did.t === 'send' || (l.did.t === 'carry' && l.did.hand.what === 'message')
+      if (mustWait && (l.saw.answer !== 'busy' || l.rows.length || l.saw.handed.length || (l.saw.called ?? []).length)) faults.push(`${where}: work on a stock was not done, and the step did not wait: ${l.saw.answer}`)
+      for (const h of [...l.saw.handed, ...(l.saw.called ?? [])]) if (h.what === 'message') faults.push(`${where}: a message went out while work on a stock was not done`)
+      if (l.did.t !== 'work' && l.stops.length) faults.push(`${where}: a send was stopped by a step that is no piece of the work, while work was not done`)
+    }
+    if (l.did.t === 'work' && l.saw.answer === 'worked') {
+      const b = w.before
+      if (!b) { faults.push(`${where}: a piece of work with no stock in work`); continue }
+      // the unit that follows: one on, or the same place where a kept original went; past the phases that are empty
+      const size = (phase: Transition['phase']): number => (phase === 'keys' ? b.stock.rels.flatMap((r) => r.channels).length : phase === 'stops' ? w.sends : w.held[1])
+      let next: { phase: Transition['phase'], i: number } | null = { phase: b.phase, i: b.phase === 'kept' && w.held[1] < w.held[0] ? b.i : b.i + 1 }
+      while (next && next.i >= size(next.phase)) next = next.phase === 'kept' ? null : { phase: next.phase === 'keys' ? 'stops' : 'kept', i: 0 }
+      const a = w.after && w.after.rev === b.rev ? { phase: w.after.phase, i: w.after.i } : null
+      if (!eq(a, next)) faults.push(`${where}: the work on stock ${b.rev} stood at ${b.phase} ${b.i} and went to ${a ? `${a.phase} ${a.i}` : 'done'}, not to ${next ? `${next.phase} ${next.i}` : 'done'}`)
+      if (b.phase !== 'kept' && w.held[0] !== w.held[1]) faults.push(`${where}: a piece that is not for what is kept changed what is kept`)
+      if (b.phase !== 'stops' && l.stops.length) faults.push(`${where}: a piece that is not for the stops stopped a send`)
+    }
+    if (l.did.t === 'work' && l.saw.answer === 'nothing to do' && w.waiting > 0) faults.push(`${where}: there was work and the step said there was none`)
+  }
+  const last = raw.at(-1)
+  if (last && (last.work as Work).after) faults.push('at the end work on a stock is left')
+  return faults
 }
 
 /** the label of the channel a send went on: the channel of the stock in place when it was sent that has the key
@@ -216,6 +305,19 @@ export function judge (c: Case, lines: Line[]): Fault[] {
   const tries: Array<Set<string>> = []                                                  // the acts made for one first send
   const outcome = new Map<string, string>()                                             // a document's digest → the outcome it got, for good
   const keptOpen = new Map<string, number>()                                            // a document's digest → how many originals of it are kept
+  const queue: Array<{ rev: number, at: number, due: Array<{ act: string, why: string }> }> = []   // stocks in work, by the record: the day each came into place, the stops each still owes
+  /** the stops a step must show: exactly those that are due, each once, each with its row */
+  const stopsOf = (at: { part: 'start' | 'step', step: number }, l: Line, due: Array<{ act: string, why: string }>, by: string): void => {
+    const text = (x: { act: string, why: string }): string => `send ${x.act} stopped: ${x.why}`
+    const same = (x: { act: string, why: string }, y: { act: string, why: string }): boolean => x.act === y.act && x.why === y.why
+    for (const d of due) if (!l.stops.some((x) => same(x, d))) faults.push({ ...at, what: `${by} ends the send ${d.act} (${d.why}) and the durable state does not show the stop` })
+    l.stops.forEach((x, i) => {
+      if (!due.some((d) => same(d, x))) faults.push({ ...at, what: `the durable state shows a stop ${by} gives no reason for: ${text(x)}` })
+      else if (l.stops.findIndex((y) => same(x, y)) !== i) faults.push({ ...at, what: `the durable state shows a stop more than once: ${text(x)}` })
+      // and each stop was written: its row, made from the value, stands once among the rows of the change
+      else if (l.rows.filter((row) => row === text(x)).length !== 1) faults.push({ ...at, what: `the stop is in the state and its row is not written once: ${text(x)}` })
+    })
+  }
   for (const [i, l] of lines.entries()) {
     const at = { part: l.part, step: l.step }
     // outcomes are taken from every line, also one that is out of its place: what the state showed, it showed
@@ -238,7 +340,9 @@ export function judge (c: Case, lines: Line[]): Fault[] {
     // and the other way: after a whole step no document is kept that has an outcome
     for (const d of l.kept.added) keptOpen.set(d, (keptOpen.get(d) ?? 0) + 1)
     for (const d of l.kept.gone) keptOpen.set(d, (keptOpen.get(d) ?? 0) - 1)
-    for (const [d, n] of keptOpen) if (n > 0 && outcome.has(d)) faults.push({ ...at, what: `the document ${d} has an outcome and an original of it is still kept` })
+    // (while a stock is in work, a further original of a document that just got its outcome may still wait for
+    // its piece; that is held to when the work is done)
+    if (!queue.length) for (const [d, n] of keptOpen) if (n > 0 && outcome.has(d)) faults.push({ ...at, what: `the document ${d} has an outcome and an original of it is still kept` })
     // Time and room, from the inputs and the state alone. The clock is followed here. A message is neither given
     // out nor taken to the carrier after the life of its send; an acknowledgement neither after the time it has
     // from the day its document got its outcome. No more originals are kept than there is room for, and a
@@ -247,7 +351,9 @@ export function judge (c: Case, lines: Line[]): Fault[] {
     if (l.did.t === 'clock' && Number.isSafeInteger(l.did.to) && l.did.to >= clock) clock = l.did.to
     // a message is taken only within its life, by the day it was written and the day its outcome is written
     if (l.did.t === 'fetch' && l.did.doc.kind === 'message' && !writtenAt.has(l.did.doc.digest)) writtenAt.set(l.did.doc.digest, l.did.doc.sentAt ?? 0)
-    for (const o of l.kept.outcomes) if (/^(taken|known)/.test(o.outcome) && clock > (writtenAt.get(o.digest) ?? clock) + LIMITS.life) faults.push({ ...at, what: `the message ${o.digest} was taken past its life` })
+    // (a piece of work decides by the day its stock came into place, whenever the piece is done)
+    const day = l.did.t === 'work' && queue.length ? (queue[0] as { at: number }).at : clock
+    for (const o of l.kept.outcomes) if (/^(taken|known)/.test(o.outcome) && day > (writtenAt.get(o.digest) ?? day) + LIMITS.life) faults.push({ ...at, what: `the message ${o.digest} was taken past its life` })
     // a resume stops the sends that are past their life, each once, with that reason; and no other
     if (l.did.t === 'resume' && l.saw.answer === 'resumed') {
       const due: string[] = []
@@ -256,7 +362,7 @@ export function judge (c: Case, lines: Line[]): Fault[] {
       for (const x of l.stops) if (!(x.why === 'past its life' && due.includes(x.act))) faults.push({ ...at, what: `the durable state shows a stop the resume gives no reason for: send ${x.act} stopped: ${x.why}` })
     }
     if (l.did.t === 'send' && l.saw.answer === 'sent') for (const h of l.saw.handed) if (h.what === 'message') madeAt.set(h.doc, clock)
-    for (const o of l.kept.outcomes) if (!takenAt.has(o.digest)) takenAt.set(o.digest, clock)
+    for (const o of l.kept.outcomes) if (!takenAt.has(o.digest)) takenAt.set(o.digest, day)
     for (const h of [...l.saw.handed, ...(l.saw.called ?? [])]) {
       if (h.what === 'message' && clock > (madeAt.get(h.doc) ?? clock) + LIMITS.life) faults.push({ ...at, what: `a message went out past the life of its send: ${showHand(h)}` })
       if (h.what === 'ack' && clock > (takenAt.get(h.doc) ?? clock) + LIMITS.ack) faults.push({ ...at, what: `an acknowledgement went out past its time: ${showHand(h)}` })
@@ -284,7 +390,7 @@ export function judge (c: Case, lines: Line[]): Fault[] {
     if (l.did.t === 'carry') {
       const made = l.saw.called ?? []
       const asked: Offer = { ...l.did.hand, n: l.did.n }
-      const none = l.saw.answer === 'no such offer' || l.saw.answer.startsWith('not carried: ') || l.saw.answer.startsWith('halted') || l.saw.answer === 'not open'
+      const none = l.saw.answer === 'busy' || l.saw.answer === 'no such offer' || l.saw.answer.startsWith('not carried: ') || l.saw.answer.startsWith('halted') || l.saw.answer === 'not open'
       // What the state shows the carrier took is exactly what this step asked for, where a call was made and
       // answered "took": this send and this attempt, or this acknowledgement; for a release nothing; and nothing
       // where no call was made or the carrier did not take it. And its row is written once.
@@ -329,21 +435,34 @@ export function judge (c: Case, lines: Line[]): Fault[] {
       for (const [digest, s] of running) {
         const why = endedBy(l.did.stock, s.contact, s.label)
         if (!why) continue
+        // from here on the send is ended for everything that goes out, whenever its stop is written
         running.delete(digest); ended.set(digest, `stopped (${why})`)
         due.push({ act: s.act, why })
-        if (!l.stops.some((x) => x.act === s.act && x.why === why)) faults.push({ ...at, what: `the stock ends the send ${s.act} (${why}) and the durable state does not show the stop` })
       }
-      // and no other, and each once: a stop the stock gives no reason for is a fault as much as a missing one
-      const text = (x: { act: string, why: string }): string => `send ${x.act} stopped: ${x.why}`
-      const same = (x: { act: string, why: string }, y: { act: string, why: string }): boolean => x.act === y.act && x.why === y.why
-      l.stops.forEach((x, i) => {
-        if (!due.some((d) => same(d, x))) faults.push({ ...at, what: `the durable state shows a stop the stock gives no reason for: ${text(x)}` })
-        else if (l.stops.findIndex((y) => same(x, y)) !== i) faults.push({ ...at, what: `the durable state shows a stop more than once: ${text(x)}` })
-        // and each stop was written: its row, made from the value, stands once among the rows of the change
-        else if (l.rows.filter((row) => row === text(x)).length !== 1) faults.push({ ...at, what: `the stop is in the state and its row is not written once: ${text(x)}` })
-      })
+      // Where the stock leaves its work to pieces, the stops are written by them: each once, by the time the
+      // work on this stock is done. Otherwise they stand in the stock's own step.
+      if (l.rows.includes(`work on stock ${l.did.stock.rev} to do`)) queue.push({ rev: l.did.stock.rev, at: clock, due })
+      else stopsOf(at, l, due, 'the stock')
+    }
+    if (l.did.t === 'work' && l.saw.answer === 'worked') {
+      const tr = queue[0]
+      if (!tr) faults.push({ ...at, what: 'a piece of work, and the record shows no stock with work to do' })
+      else {
+        for (const x of l.stops) {
+          const k = tr.due.findIndex((d) => d.act === x.act && d.why === x.why)
+          if (k < 0) faults.push({ ...at, what: `the durable state shows a stop the stock in work gives no reason for: send ${x.act} stopped: ${x.why}` })
+          else { tr.due.splice(k, 1); if (l.rows.filter((row) => row === `send ${x.act} stopped: ${x.why}`).length !== 1) faults.push({ ...at, what: `the stop is in the state and its row is not written once: send ${x.act} stopped: ${x.why}` }) }
+        }
+        if (l.rows.includes(`work on stock ${tr.rev} done`)) {
+          for (const d of tr.due) faults.push({ ...at, what: `the work on stock ${tr.rev} is done, and the stop it owed is not written: send ${d.act} stopped: ${d.why}` })
+          queue.shift()
+          // with no stock left in work, no document that has an outcome is still kept
+          if (!queue.length) for (const [d, n] of keptOpen) if (n > 0 && outcome.has(d)) faults.push({ ...at, what: `the document ${d} has an outcome and an original of it is still kept` })
+        }
+      }
     }
   }
+  if (queue.length) faults.push({ part: 'step', step: -1, what: `at the end of the record work on stock ${queue[0]!.rev} is left` })
   const carriers = p.filter((x) => x.part === 'step' && x.s.the).map((x) => x.s.the as string)
   for (const id of Object.keys(c.needs)) { const n = carriers.filter((x) => x === id).length; if (n !== 1) faults.push({ part: 'step', step: -1, what: n ? `${n} steps carry the transition "${id}"` : `no step carries the transition "${id}"` }) }
   for (const id of new Set(carriers)) if (!Object.hasOwn(c.needs, id)) faults.push({ part: 'step', step: -1, what: `a step names the transition "${id}", which the case does not need` })
@@ -367,6 +486,7 @@ export function describe (s: Step): string {
     case 'released': return `the release of ${s.fetch} ${s.digest} is answered: ${s.answer}`
     case 'read': return `read ${s.act}: ${s.lines.join(', ')}`
     case 'act': return `act ${s.name}`
+    case 'work': return 'one piece of the work a stock left'
     case 'clock': return `the clock goes to day ${s.to}`
     case 'carry': return `the device is to take ${showOffer({ ...s.hand, n: s.n })} to the carrier; if it makes the call, the carrier answers: ${s.answer}`
     case 'report': return `the carrier reports of ${showOffer({ ...s.hand, n: s.n })}: ${s.status}`
