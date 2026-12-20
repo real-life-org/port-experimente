@@ -1,0 +1,234 @@
+// The cases of the rule in own-rule.ts, as data (own-devices/OWN.md).
+//
+// A case has a start and steps. Every step, the start's too, names what must
+// be seen at it: the answer, the rows of its one write and what was handed to
+// the carrier, all three whole and in order. A case names the transitions it
+// is about (`needs`), and each of them is carried by one step (`the`); a run
+// in which one of them is missing fails the case, whatever else matches.
+// The words in `about` and in a transition's text say what is meant; what is
+// checked is the step's observation.
+import { dig, pair, type Checks, type Doc, type Hand, type Step, type Stock } from './own-rule'
+
+export interface Seen { answer: string, wrote: string[], handed: Hand[] }
+export interface CaseStep { do: Step, see: Seen, the?: string }
+export interface Case { id: string, about: string, start: CaseStep[], steps: CaseStep[], needs: Record<string, string> }
+/** A check taken away: the case that must then fail, the first step that differs, the field that differs there
+ *  and what it then is; `also`: later steps of the same case in which the unallowed effect itself shows. */
+export interface Mutation { without: keyof Checks, case: string, step: number, field: keyof Seen, value: Seen[keyof Seen], also?: Array<{ step: number, field: keyof Seen, value: Seen[keyof Seen] }> }
+
+const INSTALL = { installation: 'inst-L', admission: 'adm-1', generation: 1, role: 'following' as const }
+const ch = (n: number, over: Partial<{ open: boolean, released: boolean, ready: boolean, keyHeld: boolean }> = {}) => ({ label: `pair/${n}`, ownKey: `own-${n}`, peerKey: `peer-${n}`, open: true, released: true, ready: true, keyHeld: true, ...over })
+/** a stock with the friend F under one relationship */
+const stock = (rev: number, rel: Partial<{ blocked: boolean, channels: ReturnType<typeof ch>[] }> = {}, contacts = [{ id: 'c-F', aliases: [] as string[], rels: ['r-F'] }]): Stock => ({ admission: 'adm-1', generation: 1, rev, contacts, rels: [{ id: 'r-F', blocked: false, channels: [ch(1)], ...rel }] })
+const message = (mid: string, body: string, n = 1, from = n): Doc => ({ kind: 'message', digest: dig('doc', mid, body, n, from), toKey: `own-${n}`, fromKey: `peer-${from}`, mid, body })
+const ackOf = (act: string, n = 1, from = n): Doc => ({ kind: 'ack', digest: dig('ack', act, from), toKey: `own-${n}`, fromKey: `peer-${from}`, ref: dig('message', act, `peer-${n}`) })
+const msg = (act: string, n = 1): Hand => ({ what: 'message', doc: dig('message', act, `peer-${n}`), to: `peer-${n}` })
+const ackFor = (digest: string, n = 1): Hand => ({ what: 'ack', doc: digest, to: `peer-${n}` })
+const relOf = (f: string, digest: string): Hand => ({ what: 'release', doc: digest, to: f })
+const work = (name: string): Hand => ({ what: 'work', doc: dig('work', name), to: 'the-peer' })
+const m1key = pair('pair/1', 'm1')
+const none: Seen = { answer: '', wrote: [], handed: [] }
+const say = (answer: string, wrote: string[] = [], handed: Hand[] = []): Seen => ({ ...none, answer, wrote, handed })
+const task = (f: string): string => `task release ${f} given out 1`
+const rel = (f: string, d: Doc): Hand => relOf(f, d.digest)
+const outc = (d: Doc): string => `outcome of ${d.digest}`
+const debt = 'debt to the sister from 1'
+const MADE: CaseStep = { do: { t: 'open', as: INSTALL }, see: say('made', ['installation inst-L of adm-1/1 as following']) }
+const STOCK1: CaseStep = { do: { t: 'stock', stock: stock(1) }, see: say('applied', ['stock 1']) }
+const sendStep = (act: string, text: string, place: number, n = 1): CaseStep => ({ do: { t: 'send', act, contact: 'c-F', text }, see: say('sent', [`send ${act}`, `entry ${place} sent`, `content ${dig('text', text)}`, debt], [msg(act, n)]) })
+const m1 = message('m1', 'hello'), a1 = ackOf('a1')
+
+export const CASES: Case[] = [
+  {
+    id: 'whole',
+    about: 'a following device from an empty store: made, a stock, a send, its acknowledgement, a message, the mark as read, a restart',
+    needs: {
+      made: 'the installation is written once',
+      send: 'the send, its entry and its content stand in one write, and one message goes to the channel\'s key',
+      finding: 'the finding has a place of its own, ends the send, and the release of its pickup is given out after the write',
+      taken: 'completion, entry, text, original and the acknowledgement owed stand in one write; then the acknowledgement and the release go out',
+      lost: 'a release without an answer stays owed',
+      other: 'an answer for another document ends nothing',
+      again: 'after the restart the device hands out the acknowledgement it owes and the release it owes; the send that was delivered is not handed out again',
+      notFound: 'not found ends the release as released does',
+    },
+    start: [],
+    steps: [
+      { ...MADE, the: 'made' },
+      STOCK1,
+      { ...sendStep('a1', 'hi', 1), the: 'send' },
+      { do: { t: 'fetch', fetch: 'f1', doc: a1 }, see: say('delivered', ['entry 2 finding', `content ${a1.digest}`, 'send a1 ended: delivered', debt, outc(a1), task('f1')], [rel('f1', a1)]), the: 'finding' },
+      { do: { t: 'fetch', fetch: 'f2', doc: m1 }, see: say('taken', [`done ${m1key}`, 'entry 3 got', `content ${dig('text', 'hello')}`, `content ${m1.digest}`, `ack owed for ${m1.digest}`, 'earned pair/1', debt, outc(m1), task('f2')], [ackFor(m1.digest), rel('f2', m1)]), the: 'taken' },
+      { do: { t: 'released', fetch: 'f1', digest: a1.digest, answer: 'released' }, see: say('released', ['task release f1 done']) },
+      { do: { t: 'released', fetch: 'f2', digest: m1.digest, answer: 'lost' }, see: say('still owed'), the: 'lost' },
+      { do: { t: 'released', fetch: 'f2', digest: a1.digest, answer: 'not_found' }, see: say('no such release'), the: 'other' },
+      { do: { t: 'read', act: 'a2', lines: [m1.digest] }, see: say('marked', ['entry 4 read', debt]) },
+      { do: { t: 'restart' }, see: say('down') },
+      { do: { t: 'send', act: 'a3', contact: 'c-F', text: 'x' }, see: say('not open') },
+      { do: { t: 'open', as: INSTALL }, see: say('opened') },
+      { do: { t: 'resume' }, see: say('resumed', ['task release f2 given out 2'], [ackFor(m1.digest), rel('f2', m1)]), the: 'again' },
+      { do: { t: 'released', fetch: 'f2', digest: m1.digest, answer: 'not_found' }, see: say('released', ['task release f2 done']), the: 'notFound' },
+    ],
+  },
+  {
+    id: 'two-sends',
+    about: 'two sends are open and one is acknowledged: after a restart exactly the other is handed out again',
+    needs: { one: 'the acknowledged send is not handed out, the open one is' },
+    start: [MADE, STOCK1, sendStep('a1', 'hi', 1), sendStep('a2', 'ho', 2), { do: { t: 'fetch', fetch: 'f1', doc: a1 }, see: say('delivered', ['entry 3 finding', `content ${a1.digest}`, 'send a1 ended: delivered', debt, outc(a1), task('f1')], [rel('f1', a1)]) }, { do: { t: 'released', fetch: 'f1', digest: a1.digest, answer: 'released' }, see: say('released', ['task release f1 done']) }, { do: { t: 'restart' }, see: say('down') }, { do: { t: 'open', as: INSTALL }, see: say('opened') }],
+    steps: [
+      { do: { t: 'resume' }, see: say('resumed', ['send a2 attempt 2'], [msg('a2')]), the: 'one' },
+    ],
+  },
+  {
+    id: 'role',
+    about: 'a following device is asked for an act that is the phone\'s',
+    needs: { refused: 'the act is refused before anything is written or handed out', quiet: 'and nothing of it comes at the next resume' },
+    start: [MADE, STOCK1],
+    steps: [
+      { do: { t: 'act', name: 'trust' }, see: say('following-device'), the: 'refused' },
+      { do: { t: 'resume' }, see: say('resumed'), the: 'quiet' },
+    ],
+  },
+  {
+    id: 'not-released',
+    about: 'a contact the phone has scanned and not finished meeting, and the same contact blocked as well',
+    needs: { noSend: 'no send to a channel that is not released', kept: 'its message is kept and not shown, and no acknowledgement goes out', keptBlocked: 'blocked as well, it is kept all the same: no acknowledgement for a fresh scan' },
+    start: [MADE, { do: { t: 'stock', stock: stock(1, { channels: [ch(1, { released: false })] }) }, see: say('applied', ['stock 1']) }],
+    steps: [
+      { do: { t: 'send', act: 'a1', contact: 'c-F', text: 'hi' }, see: say('refused: not-released'), the: 'noSend' },
+      { do: { t: 'fetch', fetch: 'f1', doc: m1 }, see: say('held: not released', [`held f1 ${m1.digest}`, `debt to the phone: ${m1.digest}`, task('f1')], [rel('f1', m1)]), the: 'kept' },
+      { do: { t: 'stock', stock: stock(2, { blocked: true, channels: [ch(1, { released: false })] }) }, see: say('applied', ['stock 2', 'follow held']) },
+      { do: { t: 'fetch', fetch: 'f2', doc: message('m2', 'again') }, see: say('held: not released', [`held f2 ${message('m2', 'again').digest}`, `debt to the phone: ${message('m2', 'again').digest}`, task('f2')], [rel('f2', message('m2', 'again'))]), the: 'keptBlocked' },
+    ],
+  },
+  {
+    id: 'no-ground',
+    about: 'a message to a key the stock does not hold, and a document that is the phone\'s to decide',
+    needs: { kept: 'kept, not refused', phones: 'the phone\'s work is kept for the phone' },
+    start: [MADE, STOCK1],
+    steps: [
+      { do: { t: 'fetch', fetch: 'f1', doc: message('m9', 'who', 9) }, see: say('held: no ground', [`held f1 ${message('m9', 'who', 9).digest}`, `debt to the phone: ${message('m9', 'who', 9).digest}`, task('f1')], [rel('f1', message('m9', 'who', 9))]), the: 'kept' },
+      { do: { t: 'fetch', fetch: 'f2', doc: { kind: 'other', digest: 'd(star)', toKey: 'own-1', fromKey: 'peer-1' } }, see: say('held: the phone\'s', ['held f2 d(star)', 'debt to the phone: d(star)', task('f2')], [relOf('f2', 'd(star)')]), the: 'phones' },
+    ],
+  },
+  {
+    id: 'blocked',
+    about: 'a contact the phone blocked',
+    needs: { noSend: 'no send to a blocked contact', quiet: 'its message is completed and acknowledged, and no entry is written', same: 'the same message in a new document: acknowledged anew, no line', other: 'the same message id with another body is refused, under the block too', after: 'after the block is lifted the completed message does not become a line' },
+    start: [MADE, { do: { t: 'stock', stock: stock(1, { blocked: true }) }, see: say('applied', ['stock 1']) }],
+    steps: [
+      { do: { t: 'send', act: 'a1', contact: 'c-F', text: 'hi' }, see: say('refused: blocked'), the: 'noSend' },
+      { do: { t: 'fetch', fetch: 'f1', doc: m1 }, see: say('taken, not shown: blocked', [`done ${m1key}`, `ack owed for ${m1.digest}`, outc(m1), task('f1')], [ackFor(m1.digest), rel('f1', m1)]), the: 'quiet' },
+      { do: { t: 'fetch', fetch: 'f2', doc: { ...m1, digest: 'd(m1 again)' } }, see: say('known: acknowledged anew, no second line', ['ack owed for d(m1 again)', 'outcome of d(m1 again)', task('f2')], [ackFor('d(m1 again)'), relOf('f2', 'd(m1 again)')]), the: 'same' },
+      { do: { t: 'fetch', fetch: 'f3', doc: message('m1', 'another body') }, see: say('refused: the same message id with another body', [outc(message('m1', 'another body')), task('f3')], [rel('f3', message('m1', 'another body'))]), the: 'other' },
+      { do: { t: 'stock', stock: stock(2) }, see: say('applied', ['stock 2']) },
+      { do: { t: 'fetch', fetch: 'f4', doc: { ...m1, digest: 'd(m1 a third time)' } }, see: say('known: acknowledged anew, no second line', ['ack owed for d(m1 a third time)', 'outcome of d(m1 a third time)', task('f4')], [ackFor('d(m1 a third time)'), relOf('f4', 'd(m1 a third time)')]), the: 'after' },
+    ],
+  },
+  {
+    id: 'peer',
+    about: 'documents that come in on a channel\'s key from someone who is not its peer, and an acknowledgement that names a send it does not fit',
+    needs: { message: 'a message from another peer is refused: no line, no acknowledgement, no readiness', ack: 'an acknowledgement from another peer for a send of this device is no finding', fact: 'an acknowledgement from the peer for a send this device did not make is kept as a fact with a place of its own', still: 'and the send is still open and is handed out again' },
+    start: [MADE, { do: { t: 'stock', stock: { ...stock(1), rels: [{ id: 'r-F', blocked: false, channels: [ch(1)] }, { id: 'r-G', blocked: false, channels: [ch(2)] }], contacts: [{ id: 'c-F', aliases: [], rels: ['r-F'] }, { id: 'c-G', aliases: [], rels: ['r-G'] }] } }, see: say('applied', ['stock 1']) }, sendStep('a1', 'hi', 1)],
+    steps: [
+      { do: { t: 'fetch', fetch: 'f1', doc: message('m1', 'hello', 1, 2) }, see: say('refused: not from the peer of this channel', [outc(message('m1', 'hello', 1, 2)), task('f1')], [rel('f1', message('m1', 'hello', 1, 2))]), the: 'message' },
+      { do: { t: 'fetch', fetch: 'f2', doc: { kind: 'ack', digest: 'd(ack by G)', toKey: 'own-2', fromKey: 'peer-2', ref: dig('message', 'a1', 'peer-1') } }, see: say('a fact without a send of this device', ['entry 2 fact', 'content d(ack by G)', debt, 'outcome of d(ack by G)', task('f2')], [relOf('f2', 'd(ack by G)')]), the: 'ack' },
+      { do: { t: 'fetch', fetch: 'f3', doc: { kind: 'ack', digest: 'd(ack of the sister\'s)', toKey: 'own-1', fromKey: 'peer-1', ref: 'd(a send of the sister)' } }, see: say('a fact without a send of this device', ['entry 3 fact', 'content d(ack of the sister\'s)', debt, 'outcome of d(ack of the sister\'s)', task('f3')], [relOf('f3', 'd(ack of the sister\'s)')]), the: 'fact' },
+      { do: { t: 'resume' }, see: say('resumed', ['send a1 attempt 2', 'task release f1 given out 2', 'task release f2 given out 2', 'task release f3 given out 2'], [msg('a1'), rel('f1', message('m1', 'hello', 1, 2)), relOf('f2', 'd(ack by G)'), relOf('f3', 'd(ack of the sister\'s)')]), the: 'still' },
+    ],
+  },
+  {
+    id: 'opening',
+    about: 'a store that is a device\'s is opened as something else after a restart',
+    needs: { single: 'never as a single holder', halted: 'and nothing happens on it after the halt, also when it is then opened rightly' },
+    start: [MADE, STOCK1, { do: { t: 'restart' }, see: say('down') }],
+    steps: [
+      { do: { t: 'open', as: null }, see: say('halted: a device\'s store, opened as a single holder', ['halt: a device\'s store, opened as a single holder']), the: 'single' },
+      { do: { t: 'open', as: INSTALL }, see: say('halted: a device\'s store, opened as a single holder'), the: 'halted' },
+      { do: { t: 'send', act: 'a1', contact: 'c-F', text: 'hi' }, see: say('halted: a device\'s store, opened as a single holder') },
+    ],
+  },
+  {
+    id: 'halt-open',
+    about: 'the same wrong opening while the holder is open and a send is running',
+    needs: { halt: 'the wrong opening halts', nothing: 'no send after it', quiet: 'and the running send is not handed out again' },
+    start: [MADE, STOCK1, sendStep('a1', 'hi', 1)],
+    steps: [
+      { do: { t: 'open', as: { ...INSTALL, installation: 'inst-other' } }, see: say('halted: another installation', ['halt: another installation']), the: 'halt' },
+      { do: { t: 'send', act: 'a2', contact: 'c-F', text: 'x' }, see: say('halted: another installation'), the: 'nothing' },
+      { do: { t: 'resume' }, see: say('halted: another installation'), the: 'quiet' },
+    ],
+  },
+  {
+    id: 'empty',
+    about: 'an empty store and no installation to make',
+    needs: { refused: 'nothing is made and nothing is halted', then: 'and the store can still be made' },
+    start: [],
+    steps: [
+      { do: { t: 'open', as: null }, see: say('refused: an empty store and no installation to make'), the: 'refused' },
+      { ...MADE, the: 'then' },
+    ],
+  },
+  {
+    id: 'stock',
+    about: 'stocks that are not the next one',
+    needs: { older: 'an older stock does nothing', conflict: 'the same revision with other content is a conflict', gap: 'a stock with a gap is not taken', stands: 'and the stock in place still stands: the contact is not blocked' },
+    start: [MADE, { do: { t: 'stock', stock: stock(5) }, see: say('applied', ['stock 5']) }],
+    steps: [
+      { do: { t: 'stock', stock: stock(4, { blocked: true }) }, see: say('older'), the: 'older' },
+      { do: { t: 'stock', stock: stock(5) }, see: say('same') },
+      { do: { t: 'stock', stock: stock(5, { blocked: true }) }, see: say('conflict'), the: 'conflict' },
+      { do: { t: 'stock', stock: stock(6, {}, [{ id: 'c-F', aliases: [], rels: ['r-F', 'r-G'] }]) }, see: say('incomplete: contact c-F names a relationship that is not in the stock'), the: 'gap' },
+      { ...sendStep('a1', 'hi', 1), the: 'stands' },
+    ],
+  },
+  {
+    id: 'stop',
+    about: 'a send is open when the phone\'s next stock retires its channel',
+    needs: { stopped: 'the stock ends the send in the same write, with its reason', quiet: 'it is not handed out again', late: 'a late acknowledgement is still a finding, and the stop stays', anew: 'a new send of the person goes to the new channel\'s key' },
+    start: [MADE, STOCK1, sendStep('a1', 'hi', 1)],
+    steps: [
+      { do: { t: 'stock', stock: stock(2, { channels: [ch(1, { open: false }), ch(2)] }) }, see: say('applied', ['stock 2', 'send a1 stopped: the channel has ended']), the: 'stopped' },
+      { do: { t: 'resume' }, see: say('resumed'), the: 'quiet' },
+      { do: { t: 'fetch', fetch: 'f1', doc: a1 }, see: say('delivered', ['entry 2 finding', `content ${a1.digest}`, debt, outc(a1), task('f1')], [rel('f1', a1)]), the: 'late' },
+      { ...sendStep('a2', 'again', 3, 2), the: 'anew' },
+    ],
+  },
+  {
+    id: 'stop-block',
+    about: 'a send is open when the phone blocks the contact, and the block is lifted again before the device resumes',
+    needs: { stopped: 'the block ends the send', stays: 'lifting the block does not bring the send back', quiet: 'it is not handed out again', anew: 'a new send of the person goes out' },
+    start: [MADE, STOCK1, sendStep('a1', 'hi', 1)],
+    steps: [
+      { do: { t: 'stock', stock: stock(2, { blocked: true }) }, see: say('applied', ['stock 2', 'send a1 stopped: blocked']), the: 'stopped' },
+      { do: { t: 'stock', stock: stock(3) }, see: say('applied', ['stock 3']), the: 'stays' },
+      { do: { t: 'resume' }, see: say('resumed'), the: 'quiet' },
+      { ...sendStep('a2', 'again', 2), the: 'anew' },
+    ],
+  },
+  {
+    id: 'stop-gone',
+    about: 'a send is open when the phone lets the contact go',
+    needs: { stopped: 'the stock ends the send', late: 'a late acknowledgement on the key the device still holds is a finding' },
+    start: [MADE, STOCK1, sendStep('a1', 'hi', 1)],
+    steps: [
+      { do: { t: 'stock', stock: { ...stock(2, { channels: [ch(1, { open: false })] }), contacts: [] } }, see: say('applied', ['stock 2', 'send a1 stopped: the contact is gone']), the: 'stopped' },
+      { do: { t: 'fetch', fetch: 'f1', doc: a1 }, see: say('delivered', ['entry 2 finding', `content ${a1.digest}`, debt, outc(a1), task('f1')], [rel('f1', a1)]), the: 'late' },
+    ],
+  },
+]
+
+/** Each check taken away: the case that must then fail, and how. */
+export const MUTATIONS: Mutation[] = [
+  { without: 'role', case: 'role', step: 0, field: 'answer', value: 'done', also: [{ step: 0, field: 'handed', value: [work('trust')] }, { step: 1, field: 'handed', value: [work('trust')] }] },
+  { without: 'opening', case: 'opening', step: 0, field: 'answer', value: 'opened' },
+  { without: 'released', case: 'not-released', step: 0, field: 'answer', value: 'sent', also: [{ step: 1, field: 'answer', value: 'taken' }, { step: 1, field: 'handed', value: [ackFor(m1.digest), rel('f1', m1)] }] },
+  { without: 'blocked', case: 'blocked', step: 0, field: 'answer', value: 'sent', also: [{ step: 1, field: 'answer', value: 'taken' }] },
+  { without: 'monotone', case: 'stock', step: 0, field: 'answer', value: 'applied' },
+  { without: 'whole', case: 'stock', step: 3, field: 'answer', value: 'applied' },
+  { without: 'stop', case: 'stop', step: 0, field: 'wrote', value: ['stock 2'], also: [{ step: 1, field: 'handed', value: [msg('a1')] }] },
+  { without: 'end', case: 'whole', step: 3, field: 'wrote', value: ['entry 2 finding', `content ${a1.digest}`, debt, outc(a1), task('f1')], also: [{ step: 12, field: 'handed', value: [msg('a1'), ackFor(m1.digest), rel('f2', m1)] }] },
+  { without: 'peer', case: 'peer', step: 0, field: 'answer', value: 'taken', also: [{ step: 1, field: 'answer', value: 'delivered' }] },
+  { without: 'body', case: 'blocked', step: 3, field: 'answer', value: 'known: acknowledged anew, no second line' },
+  { without: 'task', case: 'whole', step: 7, field: 'answer', value: 'released' },
+]

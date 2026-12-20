@@ -1,0 +1,434 @@
+// own-devices, a device that answers for its own work: the cases against the
+// rule (own-devices/OWN.md). Every case passes with every check in place, by
+// its record; with one check taken away, the case named for it fails at the
+// step, in the field and with the value named for it; and the verdict itself
+// is tried with records that were damaged on purpose.
+import { describe, expect, test } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { ALL, apply, conversation, dig, empty, pair, sent, type Hand, type State, type Step, type Stock } from '../src/lab/own-devices/own-rule'
+import { CASES, MUTATIONS, type Case, type Seen } from '../src/lab/own-devices/own-cases'
+import { judge, record, rows, run, type Line } from '../src/lab/own-devices/own-run'
+import { table } from '../src/lab/own-devices/write-own'
+
+const the = (id: string): Case => { const c = CASES.find((x) => x.id === id); if (!c) throw new Error(`no case ${id}`); return c }
+const stepsOf = (v: ReturnType<typeof run>) => v.lines.filter((l) => l.part === 'step')
+const INSTALL = { installation: 'inst-L', admission: 'adm-1', generation: 1, role: 'following' as const }
+const through = (steps: Step[], st: State = empty()): { state: State, answers: string[] } => {
+  const answers: string[] = []
+  for (const s of steps) { const r = apply(st, s); st = r.state; answers.push(r.out.answer) }
+  return { state: st, answers }
+}
+
+describe('the rule: every case, by its record', () => {
+  for (const c of CASES) {
+    test(`${c.id}: ${c.about}`, () => {
+      const v = run(c)
+      expect(v.faults.map((f) => `${f.part} ${f.step}: ${f.what}`)).toEqual([])
+      expect(v.lines).toHaveLength(c.start.length + c.steps.length)
+    })
+  }
+  test('the cases are told apart by id, and every check has a mutation', () => {
+    expect(new Set(CASES.map((c) => c.id)).size).toBe(CASES.length)
+    expect([...new Set(MUTATIONS.map((m) => m.without))].sort()).toEqual(Object.keys(ALL).sort())
+  })
+})
+
+describe('the rule: a check taken away', () => {
+  for (const m of MUTATIONS) {
+    test(`without "${m.without}" the case "${m.case}" fails first at step ${m.step}, in what it ${m.field === 'answer' ? 'answers' : m.field}`, () => {
+      const c = the(m.case)
+      const v = run(c, { ...ALL, [m.without]: false })
+      expect(v.passed).toBe(false)
+      expect(v.first).toMatchObject({ part: 'step', step: m.step })
+      const steps = stepsOf(v)
+      expect(steps[m.step]!.saw[m.field]).toEqual(m.value)
+      expect(steps[m.step]!.expected[m.field]).not.toEqual(m.value)
+      for (const a of m.also ?? []) expect(steps[a.step]!.saw[a.field], `also at step ${a.step}`).toEqual(a.value)
+      // and with the check in place the same case passes: the failure is the check's
+      expect(run(c).passed).toBe(true)
+    })
+  }
+  test('without the role the phone\'s work stands in the state as a send of this device', () => {
+    const v = run(the('role'), { ...ALL, role: false })
+    expect(v.end.sends.map((s) => [s.act, s.target, s.retry, s.attempts])).toEqual([['phone-work trust', 'the-peer', 'running', 2]])
+    expect(run(the('role')).end.sends).toEqual([])
+  })
+  test('without "whole" the stock with the gap is the stock in place', () => {
+    expect(run(the('stock'), { ...ALL, whole: false }).end.stock?.rev).toBe(6)
+    expect(run(the('stock')).end.stock?.rev).toBe(5)
+  })
+  test('the same revision with other content is a conflict with no older stock before it, and without "monotone" it replaces the stock', () => {
+    const c = the('stock')
+    const first = c.start[1]!.do, other = c.steps[2]!.do
+    const st = through([c.start[0]!.do, first]).state
+    const kept = apply(st, other)
+    expect(kept.out).toEqual({ answer: 'conflict', wrote: [], handed: [] })
+    expect(kept.state.stock?.rels[0]?.blocked).toBe(false)
+    const taken = apply(st, other, { ...ALL, monotone: false })
+    expect(taken.out.answer).toBe('applied')
+    expect(taken.state.stock?.rels[0]?.blocked).toBe(true)
+  })
+  test('each of the four things an opening is held to halts by itself, closed or open', () => {
+    const wrong: Array<[string, typeof INSTALL | { installation: string, admission: string, generation: number, role: 'main' | 'following' }]> = [
+      ['another installation', { ...INSTALL, installation: 'x' }],
+      ['another admission', { ...INSTALL, admission: 'x' }],
+      ['another admission', { ...INSTALL, generation: 2 }],
+      ['another role', { ...INSTALL, role: 'main' }],
+    ]
+    for (const [why, as] of wrong) {
+      for (const before of [[] as Step[], [{ t: 'restart' } as Step]]) {
+        const r = through([{ t: 'open', as: INSTALL }, ...before, { t: 'open', as }, { t: 'open', as: INSTALL }, { t: 'resume' }])
+        expect(r.answers.slice(-3), `${why}, ${before.length ? 'closed' : 'open'}`).toEqual([`halted: ${why}`, `halted: ${why}`, `halted: ${why}`])
+        expect(r.state.halted).toBe(why)
+        expect(r.state.open).toBe(false)
+      }
+    }
+  })
+})
+
+/** the cases M1 is made of, and the transitions each must carry: a page written anew cannot make one of them go */
+const REQUIRED: Record<string, string[]> = {
+  whole: ['again', 'finding', 'lost', 'made', 'notFound', 'other', 'send', 'taken'],
+  'two-sends': ['one'],
+  role: ['quiet', 'refused'],
+  'not-released': ['kept', 'keptBlocked', 'noSend'],
+  'no-ground': ['kept', 'phones'],
+  blocked: ['after', 'noSend', 'other', 'quiet', 'same'],
+  peer: ['ack', 'fact', 'message', 'still'],
+  opening: ['halted', 'single'],
+  'halt-open': ['halt', 'nothing', 'quiet'],
+  empty: ['refused', 'then'],
+  stock: ['conflict', 'gap', 'older', 'stands'],
+  stop: ['anew', 'late', 'quiet', 'stopped'],
+  'stop-block': ['anew', 'quiet', 'stays', 'stopped'],
+  'stop-gone': ['late', 'stopped'],
+}
+
+describe('the cases M1 is made of', () => {
+  test('every required case is there, with the transitions it must carry, and no other', () => {
+    expect(Object.fromEntries(CASES.map((c) => [c.id, Object.keys(c.needs).sort()]))).toEqual(REQUIRED)
+  })
+  test('the whole run is this sequence: made as a following device, stock, send, two pickups, three answers, the mark, down, refused while down, open again, resume, the last answer', () => {
+    const v = run(the('whole'))
+    expect(the('whole').start).toEqual([])
+    expect(v.lines.map((l) => [l.did.t, l.saw.answer])).toEqual([
+      ['open', 'made'], ['stock', 'applied'], ['send', 'sent'], ['fetch', 'delivered'], ['fetch', 'taken'],
+      ['released', 'released'], ['released', 'still owed'], ['released', 'no such release'], ['read', 'marked'],
+      ['restart', 'down'], ['send', 'not open'], ['open', 'opened'], ['resume', 'resumed'], ['released', 'released'],
+    ])
+    expect(v.lines[0]!.did).toEqual({ t: 'open', as: INSTALL })
+    expect(v.lines[11]!.did).toEqual({ t: 'open', as: INSTALL })
+    expect(v.lines[8]!.did).toEqual({ t: 'read', act: 'a2', lines: [dig('doc', 'm1', 'hello', 1, 1)] })
+    expect(v.end.install).toEqual(INSTALL)
+  })
+  test('in the whole run exactly this is handed to the carrier, in this order, and nothing else: the identities are fixed here, apart from the case', () => {
+    const v = run(the('whole'))
+    const a1 = dig('message', 'a1', 'peer-1'), ack = dig('ack', 'a1', 1), doc = dig('doc', 'm1', 'hello', 1, 1)
+    expect(v.lines[3]!.did).toMatchObject({ fetch: 'f1', doc: { kind: 'ack', digest: ack, ref: a1, toKey: 'own-1', fromKey: 'peer-1' } })
+    expect(v.lines[4]!.did).toMatchObject({ fetch: 'f2', doc: { kind: 'message', digest: doc, toKey: 'own-1', fromKey: 'peer-1' } })
+    const back: Hand[] = [{ what: 'ack', doc, to: 'peer-1' }, { what: 'release', doc, to: 'f2' }]
+    expect(Object.fromEntries(v.lines.map((l, i) => [i, l.saw.handed] as const).filter(([, h]) => h.length))).toEqual({
+      2: [{ what: 'message', doc: a1, to: 'peer-1' }],
+      3: [{ what: 'release', doc: ack, to: 'f1' }],
+      4: back,
+      12: back,
+    })
+    // and each release is answered only after it was given out
+    expect(v.lines.slice(5, 8).map((l) => l.did)).toEqual([
+      { t: 'released', fetch: 'f1', digest: ack, answer: 'released' },
+      { t: 'released', fetch: 'f2', digest: doc, answer: 'lost' },
+      { t: 'released', fetch: 'f2', digest: ack, answer: 'not_found' },
+    ])
+    expect(v.lines[13]!.did).toEqual({ t: 'released', fetch: 'f2', digest: doc, answer: 'not_found' })
+  })
+})
+
+/** a case whose expectations are bent to what a record saw, line for line: what then still fails, fails by
+ *  what the verdict holds a record to by itself */
+const bent = (c: Case, lines: Line[]): Case => {
+  const see = (part: 'start' | 'step', i: number): Seen => lines.find((l) => l.part === part && l.step === i)!.saw
+  return { ...c, start: c.start.map((s, i) => ({ ...s, see: see('start', i) })), steps: c.steps.map((s, i) => ({ ...s, see: see('step', i) })) }
+}
+const agree = (lines: Line[]): Line[] => lines.map((l) => ({ ...l, expected: l.saw }))
+
+describe('the verdict, tried with records that are wrong', () => {
+  const whole = the('whole')
+  const a1: Hand = { what: 'message', doc: dig('message', 'a1', 'peer-1'), to: 'peer-1' }
+  test('a case cut down to its first step fails: its transitions are not carried', () => {
+    const cut = { ...whole, steps: whole.steps.slice(0, 1) }
+    const v = run(cut)
+    expect(v.passed).toBe(false)
+    expect(v.faults.map((f) => f.what)).toContain('no step carries the transition "again"')
+    expect(v.faults).toHaveLength(Object.keys(whole.needs).length - 1)
+  })
+  test('a step that names a transition the case does not need fails, a transition carried twice fails, and so does a case that needs none', () => {
+    const c = the('role')
+    expect(run({ ...c, steps: c.steps.map((s, i) => (i === 0 ? { ...s, the: 'something' } : s)) }).faults.map((f) => f.what)).toEqual(['no step carries the transition "refused"', 'a step names the transition "something", which the case does not need'])
+    expect(run({ ...c, steps: c.steps.map((s) => ({ ...s, the: 'quiet' })) }).faults.map((f) => f.what)).toEqual(['no step carries the transition "refused"', '2 steps carry the transition "quiet"'])
+    expect(run({ ...c, needs: {}, steps: c.steps.map(({ the: _, ...s }) => s) }).faults.map((f) => f.what)).toEqual(['the case names no transition it is about'])
+  })
+  test('a start that does not go as written fails the case at the start', () => {
+    const c = the('two-sends')
+    const v = run({ ...c, start: c.start.filter((_, i) => i !== 1) })      // the stock is left out
+    expect(v.first).toMatchObject({ part: 'start', step: 1 })
+    expect(v.first?.what).toContain('refused: unknown-contact')
+  })
+  test('a record that does not follow the case fails: two whole lines in each other\'s place, a line in another\'s place, a line with another input, a line of another case', () => {
+    const swapped = record(whole).lines; [swapped[3], swapped[4]] = [swapped[4]!, swapped[3]!]
+    expect(judge(whole, swapped).map((f) => f.what)).toEqual(['line 3 of the record is not step 3 of the case "whole" as the case has it', 'line 4 of the record is not step 4 of the case "whole" as the case has it'])
+    const copied = record(whole).lines; copied[9] = copied[10]!
+    expect(judge(whole, copied).map((f) => f.what)).toEqual(['line 9 of the record is not step 9 of the case "whole" as the case has it'])
+    const other = record(whole).lines; other[2] = { ...other[2]!, did: { t: 'send', act: 'a1', contact: 'c-F', text: 'something else' } }
+    expect(judge(whole, other).map((f) => f.step)).toEqual([2])
+    const foreign = record(whole).lines; foreign[0] = { ...foreign[0]!, case: 'empty' }
+    expect(judge(whole, foreign).map((f) => f.step)).toEqual([0])
+    const loose = record(whole).lines; loose[6] = { ...loose[6]!, expected: { answer: 'released', wrote: [], handed: [] } }
+    expect(judge(whole, loose).map((f) => f.step)).toEqual([6])
+  })
+  test('a step left out and a step twice fail', () => {
+    const short = record(whole).lines.filter((_, i) => i !== 5)
+    expect(judge(whole, short).map((f) => f.what)).toContain('the record has 13 lines for 14 steps')
+    const twice = record(whole).lines; twice.splice(5, 0, twice[5]!)
+    expect(judge(whole, twice).map((f) => f.what)).toContain('the record has 15 lines for 14 steps')
+  })
+  test('the whole run without going down and opening again is another case: the required sequence is what holds it, and a record of the full case does not pass for it', () => {
+    const without = { ...whole, steps: whole.steps.filter((_, i) => i < 9 || i > 11) }
+    expect(run(without).passed).toBe(true)                               // it is a sound run of the rule
+    expect(judge(without, record(whole).lines).length).toBeGreaterThan(0)
+    expect(judge(whole, record(without).lines).length).toBeGreaterThan(0)
+  })
+  test('a message handed out again after its acknowledgement was answered "delivered" fails, also where the case was bent to expect it', () => {
+    const lines = record(whole).lines
+    const i = lines.findIndex((l) => l.did.t === 'resume')
+    lines[i] = { ...lines[i]!, saw: { ...lines[i]!.saw, handed: [a1, ...lines[i]!.saw.handed] } }
+    expect(judge(bent(whole, lines), agree(lines)).map((f) => [f.step, f.what])).toEqual([[12, 'a message was handed out that was delivered: message d["message","a1","peer-1"] → peer-1']])
+  })
+  test('the rule without its stop, and every expectation bent to what it then does: the verdict still fails, at the stock that does not show the stop and at the message that goes out again', () => {
+    const c = the('stop-block')
+    const lines = record(c, { ...ALL, stop: false }).lines
+    expect(lines.at(-2)!.saw.handed).toEqual([a1])                        // the unallowed effect is in the record
+    expect(judge(bent(c, lines), agree(lines)).map((f) => [f.step, f.what])).toEqual([
+      [0, 'the stock ends the send a1 (blocked) and the durable state does not show the stop'],
+      [2, 'a message was handed out that was stopped (blocked): message d["message","a1","peer-1"] → peer-1'],
+    ])
+    for (const id of ['stop', 'stop-gone']) {
+      const l = record(the(id), { ...ALL, stop: false }).lines
+      expect(judge(bent(the(id), l), agree(l)).map((f) => f.what)[0], id).toMatch(/^the stock ends the send a1 \((the channel has ended|the contact is gone)\) and the durable state does not show the stop$/)
+    }
+  })
+  test('the rule without the end at a finding, bent in the same way, fails where the message goes out again', () => {
+    const lines = record(whole, { ...ALL, end: false }).lines
+    expect(judge(bent(whole, lines), agree(lines)).map((f) => f.step)).toEqual([12])
+  })
+  test('an acknowledgement that is owed may still go out after the send was delivered (the control: the unbent record passes)', () => {
+    const { lines } = record(whole)
+    expect(lines.find((l) => l.did.t === 'resume')!.saw.handed.some((h) => h.what === 'ack')).toBe(true)
+    expect(judge(whole, lines)).toEqual([])
+  })
+  test('what a step says it wrote is held to the change of the state, row for row, also where the case was bent: a row left out, a row made up, rows for no change', () => {
+    const tamper = (i: number, wrote: (w: string[]) => string[]): string[] => {
+      const lines = record(whole).lines
+      lines[i] = { ...lines[i]!, saw: { ...lines[i]!.saw, wrote: wrote(lines[i]!.saw.wrote) } }
+      return judge(bent(whole, lines), agree(lines)).map((f) => `${f.step}: ${f.what.split(' and the durable state')[0]}`)
+    }
+    expect(tamper(3, (w) => w.filter((x) => x !== 'entry 2 finding'))).toHaveLength(1)
+    expect(tamper(3, (w) => [...w, 'content d["made up"]'])).toHaveLength(1)
+    expect(tamper(6, () => ['task release f2 done'])).toEqual(['6: the step says it wrote [task release f2 done]'])
+    expect(tamper(1, () => [])).toEqual(['1: the step says it wrote []'])
+  })
+  test('the change of state is read whole: the same step with the key of an owed acknowledgement changed beside it is another change, and so is one taken away', () => {
+    const lines = record(whole).lines
+    const before = through(whole.steps.slice(0, 12).map((s) => s.do)).state          // an acknowledgement owed, the release of f2 owed
+    const after = apply(before, { t: 'resume' }).state
+    expect(rows(before, after)).toEqual(lines[12]!.rows)
+    expect(rows(before, after)).toEqual(['task release f2 given out 2'])
+    const other: State = JSON.parse(JSON.stringify(after)); other.owed[0]!.to = 'peer-2'
+    expect(rows(before, other)).toEqual([`GONE ack owed for ${other.owed[0]!.digest} to peer-1`, 'task release f2 given out 2'])
+    const none: State = JSON.parse(JSON.stringify(after)); none.owed = []
+    expect(rows(before, none)).toEqual([`GONE ack owed for ${after.owed[0]!.digest} to peer-1`, 'task release f2 given out 2'])
+    lines[12] = { ...lines[12]!, rows: rows(before, other) }
+    expect(judge(whole, lines).map((f) => f.step)).toEqual([12])
+  })
+  test('two sends open, one acknowledged: after the restart exactly the other goes (the control for the rule above)', () => {
+    const v = run(the('two-sends'))
+    expect(stepsOf(v)[0]!.saw.handed).toEqual([{ what: 'message', doc: dig('message', 'a2', 'peer-1'), to: 'peer-1' }])
+    expect(sent(v.end).map((s) => [s.act, s.delivered, s.retry])).toEqual([['a1', true, 'ended: delivered'], ['a2', false, 'running']])
+  })
+})
+
+describe('the rule: identities that must not run into one another', () => {
+  const ch = (label: string, n: number) => ({ label, ownKey: `own-${n}`, peerKey: `peer-${n}`, open: true, released: true, ready: true, keyHeld: true })
+  const stock = (rev: number, label: string, blocked = false): Stock => ({ admission: 'adm-1', generation: 1, rev, contacts: [{ id: 'c-F', aliases: [], rels: ['r-F'] }], rels: [{ id: 'r-F', blocked, channels: [ch(label, 1)] }] })
+  for (const label of ['-', '', 'the-peer']) {
+    test(`a channel may be called "${label}": its send is a message like any other, stopped by a block and to be seen`, () => {
+      const r = through([{ t: 'open', as: INSTALL }, { t: 'stock', stock: stock(1, label) }, { t: 'send', act: 'a1', contact: 'c-F', text: 'hi' }])
+      const blocked = apply(r.state, { t: 'stock', stock: stock(2, label, true) })
+      expect(blocked.out.wrote).toEqual(['stock 2', 'send a1 stopped: blocked'])
+      const after = through([{ t: 'stock', stock: stock(3, label) }], blocked.state).state
+      expect(apply(after, { t: 'resume' }).out).toEqual({ answer: 'resumed', wrote: [], handed: [] })
+      expect(sent(after)).toEqual([{ act: 'a1', contact: 'c-F', label, target: 'peer-1', delivered: false, retry: 'stopped: blocked' }])
+    })
+  }
+  test('two channels and two message ids whose parts joined would read the same are two completions and two lines', () => {
+    const s: Stock = { admission: 'adm-1', generation: 1, rev: 1, contacts: [{ id: 'c-F', aliases: [], rels: ['r-F'] }, { id: 'c-G', aliases: [], rels: ['r-G'] }], rels: [{ id: 'r-F', blocked: false, channels: [ch('p', 1)] }, { id: 'r-G', blocked: false, channels: [ch('p|x', 2)] }] }
+    const r = through([{ t: 'open', as: INSTALL }, { t: 'stock', stock: s },
+      { t: 'fetch', fetch: 'f1', doc: { kind: 'message', digest: 'D1', toKey: 'own-1', fromKey: 'peer-1', mid: 'x|y', body: 'hello' } },
+      { t: 'fetch', fetch: 'f2', doc: { kind: 'message', digest: 'D2', toKey: 'own-2', fromKey: 'peer-2', mid: 'y', body: 'hello' } }])
+    expect(r.answers.slice(2)).toEqual(['taken', 'taken'])
+    expect(r.state.done.map((x) => x.key)).toEqual([pair('p', 'x|y'), pair('p|x', 'y')])
+    expect(conversation(r.state, 'c-F').map((l) => l.id)).toEqual([pair('p', 'x|y')])
+    expect(conversation(r.state, 'c-G').map((l) => l.id)).toEqual([pair('p|x', 'y')])
+    expect(dig('a|b', 'c')).not.toBe(dig('a', 'b|c'))
+  })
+  test('the same pickup of the same document brought in twice is one release; another pickup of it is another', () => {
+    const doc = { kind: 'message' as const, digest: 'D1', toKey: 'own-1', fromKey: 'peer-1', mid: 'm', body: 'b' }
+    const r = through([{ t: 'open', as: INSTALL }, { t: 'stock', stock: stock(1, 'p') }, { t: 'fetch', fetch: 'f1', doc }, { t: 'fetch', fetch: 'f1', doc }, { t: 'fetch', fetch: 'f2', doc }])
+    expect(r.state.tasks).toEqual([{ fetch: 'f1', digest: 'D1', handed: 2 }, { fetch: 'f2', digest: 'D1', handed: 1 }])
+    const one = apply(r.state, { t: 'released', fetch: 'f1', digest: 'D1', answer: 'released' }).state
+    expect(apply(one, { t: 'resume' }).out.handed.filter((h) => h.what === 'release')).toEqual([{ what: 'release', doc: 'D1', to: 'f2' }])
+  })
+  for (const digest of ['constructor', '__proto__', 'toString', 'D1']) {
+    test(`a document may have any digest ("${digest}"): the first pickup is taken, the second is its duplicate`, () => {
+      const doc = { kind: 'message' as const, digest, toKey: 'own-1', fromKey: 'peer-1', mid: 'm', body: 'b' }
+      const r = through([{ t: 'open', as: INSTALL }, { t: 'stock', stock: stock(1, 'p') }, { t: 'fetch', fetch: 'f1', doc }, { t: 'fetch', fetch: 'f2', doc }])
+      expect(r.answers.slice(2)).toEqual(['taken', 'duplicate of: taken'])
+      expect(r.state.seen).toEqual([{ digest, outcome: 'taken' }])
+      expect(r.state.entries.map((e) => e.kind)).toEqual(['got'])
+    })
+  }
+  for (const mid of ['constructor', '__proto__']) {
+    test(`a message may have any id ("${mid}"): taken once, known the second time`, () => {
+      const doc = (digest: string) => ({ kind: 'message' as const, digest, toKey: 'own-1', fromKey: 'peer-1', mid, body: 'b' })
+      const r = through([{ t: 'open', as: INSTALL }, { t: 'stock', stock: stock(1, 'p') }, { t: 'fetch', fetch: 'f1', doc: doc('D1') }, { t: 'fetch', fetch: 'f2', doc: doc('D2') }])
+      expect(r.answers.slice(2)).toEqual(['taken', 'known: acknowledged anew, no second line'])
+    })
+  }
+  test('the same pickup of a kept document brought in again is kept once: one original, one release given out again; another pickup is kept by itself; and after the release of the encounter the same pickup is still the kept one', () => {
+    const c = the('not-released')
+    const f1 = c.steps[1]!.do as Extract<Step, { t: 'fetch' }>
+    const r = through([...c.start.map((s) => s.do), f1, f1, { ...f1, fetch: 'f9' }])
+    expect(r.answers.slice(2)).toEqual(['held: not released', 'held: not released', 'held: not released'])
+    expect(r.state.held.map((h) => h.fetch)).toEqual(['f1', 'f9'])
+    expect(r.state.tasks.map((t) => [t.fetch, t.handed])).toEqual([['f1', 2], ['f9', 1]])
+    const open2: Stock = JSON.parse(JSON.stringify((c.start[1]!.do as Extract<Step, { t: 'stock' }>).stock)); open2.rev = 2; open2.rels[0]!.channels[0]!.released = true
+    const later = through([{ t: 'stock', stock: open2 }, f1], r.state)
+    expect(later.answers).toEqual(['applied', 'held: not released'])
+    expect(later.state.held.map((h) => h.fetch)).toEqual(['f1', 'f9'])
+    expect([later.state.entries, later.state.owed]).toEqual([[], []])
+  })
+  test('a kept pickup stays the kept one when another pickup of the same document is taken in between: no acknowledgement from it, one line, no further debt', () => {
+    const c = the('not-released')
+    const f1 = c.steps[1]!.do as Extract<Step, { t: 'fetch' }>
+    const open2: Stock = JSON.parse(JSON.stringify((c.start[1]!.do as Extract<Step, { t: 'stock' }>).stock)); open2.rev = 2; open2.rels[0]!.channels[0]!.released = true
+    const r = through([...c.start.map((s) => s.do), f1, { t: 'stock', stock: open2 }, { ...f1, fetch: 'f2' }])
+    expect(r.answers.slice(2)).toEqual(['held: not released', 'applied', 'taken'])
+    const again = apply(r.state, f1)
+    expect(again.out).toEqual({ answer: 'held: not released', wrote: ['task release f1 given out 2'], handed: [{ what: 'release', doc: f1.doc.digest, to: 'f1' }] })
+    expect(again.state.held.map((h) => [h.fetch, h.why])).toEqual([['f1', 'not released']])
+    expect(again.state.owed).toEqual([{ digest: f1.doc.digest, to: 'peer-1' }])
+    expect(again.state.entries.map((e) => e.kind)).toEqual(['got'])
+    expect(conversation(again.state, 'c-F')).toHaveLength(1)
+    // a third pickup of the document, which is not the kept one, is the duplicate of what was taken
+    expect(apply(again.state, { ...f1, fetch: 'f3' }).out.answer).toBe('duplicate of: taken')
+  })
+  test('after a halt a restart answers with the halt too, and the halt stays', () => {
+    const r = through([{ t: 'open', as: INSTALL }, { t: 'open', as: null }, { t: 'restart' }, { t: 'open', as: INSTALL }])
+    expect(r.answers.slice(1)).toEqual(Array(3).fill('halted: a device\'s store, opened as a single holder'))
+    expect([r.state.open, r.state.halted]).toEqual([false, 'a device\'s store, opened as a single holder'])
+  })
+  test('what is kept is a copy: changing the document that was brought in afterwards does not change it', () => {
+    const doc = { kind: 'message' as const, digest: 'D1', toKey: 'own-9', fromKey: 'peer-9', mid: 'm', body: 'b' }
+    const r = through([{ t: 'open', as: INSTALL }, { t: 'stock', stock: stock(1, 'p') }, { t: 'fetch', fetch: 'f1', doc }])
+    doc.body = 'changed'
+    expect(r.state.held[0]!.doc).toMatchObject({ body: 'b' })
+  })
+  test('a stock that takes back a release is outside what the model takes in', () => {
+    const r = through([{ t: 'open', as: INSTALL }, { t: 'stock', stock: stock(1, 'p') }])
+    const back = stock(2, 'p'); back.rels[0]!.channels[0]!.released = false
+    expect(apply(r.state, { t: 'stock', stock: back }).out).toEqual({ answer: 'refused: a release is taken back', wrote: [], handed: [] })
+  })
+})
+
+describe('the rule: what stands in the state, by identity', () => {
+  test('whole: the finding at place 2 names the send a1 and the acknowledgement of pickup f1; the line received names its original', () => {
+    const v = run(the('whole'))
+    const ack = dig('ack', 'a1', 1), doc = dig('doc', 'm1', 'hello', 1, 1)
+    expect(v.end.entries).toEqual([
+      { kind: 'sent', place: 1, act: 'a1', digest: dig('message', 'a1', 'peer-1'), mid: dig('mid', 'a1'), label: 'pair/1', text: dig('text', 'hi') },
+      { kind: 'finding', place: 2, ref: dig('message', 'a1', 'peer-1'), act: 'a1', quittance: ack, label: 'pair/1', by: 'inst-L' },
+      { kind: 'got', place: 3, digest: doc, mid: 'm1', label: 'pair/1', text: dig('text', 'hello'), original: doc },
+      { kind: 'read', place: 4, act: 'a2', lines: [doc] },
+    ])
+    expect(v.end.contents).toEqual([dig('text', 'hi'), ack, dig('text', 'hello'), doc])
+    expect(v.end.tasks).toEqual([])
+    expect(v.end.owed).toEqual([{ digest: doc, to: 'peer-1' }])
+  })
+  test('peer: nothing of the refused message stands, the two acknowledgements are facts with their originals, and the send still runs', () => {
+    const v = run(the('peer'))
+    expect(v.end.entries.map((e) => e.kind)).toEqual(['sent', 'fact', 'fact'])
+    expect(v.end.entries.slice(1)).toEqual([
+      { kind: 'fact', place: 2, ref: dig('message', 'a1', 'peer-1'), quittance: 'd(ack by G)', label: 'pair/2', by: 'inst-L' },
+      { kind: 'fact', place: 3, ref: 'd(a send of the sister)', quittance: 'd(ack of the sister\'s)', label: 'pair/1', by: 'inst-L' },
+    ])
+    expect(v.end.done).toEqual([])
+    expect(v.end.earned).toEqual([])
+    expect(v.end.owed).toEqual([])
+    expect(sent(v.end)).toEqual([{ act: 'a1', contact: 'c-F', label: 'pair/1', target: 'peer-1', delivered: false, retry: 'running' }])
+  })
+  test('not-released and no-ground: what was kept stands with its pickup and its reason, nothing is completed, shown or owed as an acknowledgement', () => {
+    for (const [id, whys] of [['not-released', ['not released', 'not released']], ['no-ground', ['no ground', 'the phone\'s']]] as const) {
+      const v = run(the(id))
+      expect(v.end.held.map((h) => [h.fetch, h.why])).toEqual([['f1', whys[0]], ['f2', whys[1]]])
+      expect([v.end.entries, v.end.owed, v.end.done, v.end.seen]).toEqual([[], [], [], []])
+    }
+  })
+  test('blocked: one completion with the first body, no entry, and after the block is lifted still none', () => {
+    const v = run(the('blocked'))
+    expect(v.end.done).toEqual([{ key: pair('pair/1', 'm1'), body: dig('body', 'hello') }])
+    expect(v.end.entries).toEqual([])
+    expect(v.end.stock?.rels[0]?.blocked).toBe(false)
+    expect(conversation(v.end, 'c-F')).toEqual([])
+  })
+  test('a block that came and went before the device resumed, with the acknowledgement in between: the stop stays and the finding stands beside it', () => {
+    const c = the('stop-block')
+    const ack = the('stop').steps[2]!.do
+    const r = through([...c.start.map((s) => s.do), c.steps[0]!.do, ack, c.steps[1]!.do])
+    expect(r.answers.slice(-3)).toEqual(['applied', 'delivered', 'applied'])
+    expect(sent(r.state)).toEqual([{ act: 'a1', contact: 'c-F', label: 'pair/1', target: 'peer-1', delivered: true, retry: 'stopped: blocked' }])
+    expect(apply(r.state, { t: 'resume' }).out.handed.filter((h) => h.what === 'message')).toEqual([])
+  })
+})
+
+describe('the rule: the views are functions of what was written', () => {
+  test('after the whole case: one line out, delivered and ended, one line in, read', () => {
+    expect(conversation(run(the('whole')).end, 'c-F')).toEqual([
+      { way: 'out', id: 'a1', text: dig('text', 'hi'), delivered: true, retry: 'ended: delivered' },
+      { way: 'in', id: pair('pair/1', 'm1'), text: dig('text', 'hello'), read: true },
+    ])
+  })
+  test('after the case "stop": the first line stopped with its reason and delivered by the late acknowledgement, the second running on the new channel', () => {
+    const v = run(the('stop'))
+    expect(conversation(v.end, 'c-F').map((l) => [l.id, l.delivered, l.retry])).toEqual([['a1', true, 'stopped: the channel has ended'], ['a2', false, 'running']])
+    expect(sent(v.end).map((s) => [s.act, s.label, s.target])).toEqual([['a1', 'pair/1', 'peer-1'], ['a2', 'pair/2', 'peer-2']])
+  })
+  test('after the case "stop-gone": the contact has no conversation any more, and the send is still to be seen with its stop and its finding', () => {
+    const v = run(the('stop-gone'))
+    expect(conversation(v.end, 'c-F')).toEqual([])
+    expect(sent(v.end)).toEqual([{ act: 'a1', contact: 'c-F', label: 'pair/1', target: 'peer-1', delivered: true, retry: 'stopped: the contact is gone' }])
+  })
+  test('a state is not changed by a step: the rule gives a new one', () => {
+    const st = empty(); const before = JSON.stringify(st)
+    apply(st, { t: 'open', as: { installation: 'i', admission: 'a', generation: 1, role: 'main' } })
+    expect(JSON.stringify(st)).toBe(before)
+  })
+})
+
+describe('the page', () => {
+  test('the record of OWN.md is the one the run gives, with every case in it', () => {
+    const page = readFileSync(new URL('../src/lab/own-devices/OWN.md', import.meta.url), 'utf8')
+    const [, inPage] = page.split('<!-- record -->')
+    const t = table()
+    expect(inPage?.split('<!-- /record -->')[0]?.trim()).toBe(t.trim())
+    for (const id of Object.keys(REQUIRED)) expect(page).toContain(`### ${id}\n`)
+  })
+})
