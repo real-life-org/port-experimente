@@ -7,7 +7,7 @@ import { describe, expect, test } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { ALL, apply, conversation, dig, empty, pair, sent, type Doc, type Hand, type State, type Step, type Stock } from '../src/lab/own-devices/own-rule'
 import { CASES, MUTATIONS, type Case, type Seen } from '../src/lab/own-devices/own-cases'
-import { judge, kept as keptOf, record, rows, run, type Line } from '../src/lab/own-devices/own-run'
+import { judge, kept as keptOf, record, rows, run, took as tookOf, type Line } from '../src/lab/own-devices/own-run'
 import { table } from '../src/lab/own-devices/write-own'
 
 const the = (id: string): Case => { const c = CASES.find((x) => x.id === id); if (!c) throw new Error(`no case ${id}`); return c }
@@ -1124,7 +1124,19 @@ describe('the rule: giving out and the call at the carrier are two things', () =
     expect(what(withCall(0, undefined))).toEqual([`the step asks for one call with message ${a1.doc} → peer-1, giving out 1 and the calls made were []`])
     // the device says "no such offer" and the state says the carrier took the attempt
     const noCall = lines.map((l, k) => (k === at(0) ? { ...l, saw: { ...l.saw, answer: 'no such offer', called: undefined } } : l))
-    expect(what(noCall)).toEqual(['the change of state says the carrier took [send a1 carried attempt 1], and the step made no call'])
+    expect(what(noCall)).toEqual([`the state shows the carrier took [{"what":"send","doc":${JSON.stringify(a1.doc)},"n":1}], and this step stands for []`, 'the change of state has 1 row(s) of something the carrier took [send a1 carried attempt 1], and this step stands for 0'])
+    // the state says the carrier took another attempt than the one that was called, rows and expectations brought along
+    const other = lines.map((l, k) => (k === at(0) ? { ...l, saw: { ...l.saw, wrote: ['send a1 carried attempt 99'] }, rows: ['send a1 carried attempt 99'], took: [{ what: 'send' as const, doc: a1.doc, n: 99 }] } : l))
+    expect(what(other)).toEqual([`the state shows the carrier took [{"what":"send","doc":${JSON.stringify(a1.doc)},"n":99}], and this step stands for [{"what":"send","doc":${JSON.stringify(a1.doc)},"n":1}]`])
+    // a resume that shows the carrier took an attempt
+    const atResume = lines.map((l, k) => (k === at(2) ? { ...l, saw: { ...l.saw, wrote: [...l.saw.wrote, 'send a1 carried attempt 2'] }, rows: [...l.rows, 'send a1 carried attempt 2'], took: [{ what: 'send' as const, doc: a1.doc, n: 2 }] } : l))
+    expect(what(atResume)).toEqual([`a step that is no hand-over shows the carrier took [{"what":"send","doc":${JSON.stringify(a1.doc)},"n":2}]`])
+    // and the record reads what was taken from the state itself
+    const before = through(c.start.map((x) => x.do)).state
+    const after = apply(before, c.steps[0]!.do).state
+    expect(tookOf(before, after)).toEqual([{ what: 'send', doc: a1.doc, n: 1 }])
+    const wrong: State = JSON.parse(JSON.stringify(after)); wrong.sends[0]!.took = [99]
+    expect(tookOf(before, wrong)).toEqual([{ what: 'send', doc: a1.doc, n: 99 }])
     const resume = lines.map((l, k) => (k === at(2) ? { ...l, saw: { ...l.saw, called: [{ ...a1, n: 2 }] } } : l))
     expect(what(resume)).toContain('a step that is no hand-over called the carrier')
     const ca = the('carry-ack')
