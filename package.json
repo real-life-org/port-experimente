@@ -45,6 +45,7 @@
     "@types/qrcode": "1.5.5",
     "didwebvh-ts": "3.1.0",
     "qrcode": "1.5.4",
+    "rltp-context": "npm:@real-life/trust-protocol@0.51.0",
     "rltp-lib": "npm:@real-life/trust-protocol@0.22.0",
     "rltp-login": "npm:@real-life/trust-protocol@0.40.0",
     "rltp-own-devices": "npm:@real-life/trust-protocol@0.42.0",

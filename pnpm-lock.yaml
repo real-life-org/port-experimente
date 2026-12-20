@@ -81,6 +81,9 @@ importers:
       qrcode:
         specifier: 1.5.4
         version: 1.5.4
+      rltp-context:
+        specifier: npm:@real-life/trust-protocol@0.51.0
+        version: '@real-life/trust-protocol@0.51.0'
       rltp-lib:
         specifier: npm:@real-life/trust-protocol@0.22.0
         version: '@real-life/trust-protocol@0.22.0'
@@ -700,6 +703,10 @@ packages:
 
   '@real-life/trust-protocol@0.42.0':
     resolution: {integrity: sha512-NXTI/S7y+R3ZOfpVMn8OC0+0AtJck0tTof80UwpPpidSPcvdPRCmCpemJWcbOpDNcga0RtqgTOauZVQKcAN+/Q==}
+    engines: {node: '>=20'}
+
+  '@real-life/trust-protocol@0.51.0':
+    resolution: {integrity: sha512-kK9lr5vr/fYH782zDgbR0iiK2I7/6fLtFPtigUevS6+OKEgs1V5yNidq/FvDlcPBC6g1hERIFUrqK9KIAebffw==}
     engines: {node: '>=20'}
 
   '@rollup/rollup-android-arm-eabi@4.64.0':
@@ -2610,6 +2617,8 @@ snapshots:
   '@real-life/trust-protocol@0.40.3': {}
 
   '@real-life/trust-protocol@0.42.0': {}
+
+  '@real-life/trust-protocol@0.51.0': {}
 
   '@rollup/rollup-android-arm-eabi@4.64.0':
     optional: true
