@@ -34,9 +34,15 @@ export interface Stock { admission: string, generation: number, rev: number, con
 /** What was picked up at the mediator, as far as the rule needs it. `toKey`: the own key it is sealed to;
  *  `fromKey`: the peer the check of the document found (the model has no seal: this stands for its result). */
 export type Doc =
-  | { kind: 'message', digest: string, toKey: string, fromKey: string, mid: string, body: string }
+  | { kind: 'message', digest: string, toKey: string, fromKey: string, mid: string, body: string, sentAt?: number }
   | { kind: 'ack', digest: string, toKey: string, fromKey: string, ref: string }
   | { kind: 'other', digest: string, toKey: string, fromKey: string }
+
+/** The bounds the model has, in small numbers so that a case can reach them. Days are whole numbers on the one
+ *  clock. `life`: how long after it was written a message is taken, and how long after it was made a send is
+ *  handed out. `ack`: how long after a message was taken its acknowledgement is still given out. `kept`: how
+ *  many originals the device keeps for another to decide. `text`: the characters of a message's text. */
+export const LIMITS = { life: 30, ack: 30, kept: 3, text: 4096 } as const
 
 export type Step =
   | { t: 'open', as: { installation: string, admission: string, generation: number, role: Role } | null }
@@ -50,6 +56,7 @@ export type Step =
   | { t: 'carry', hand: Hand, n: number, answer: 'took' | 'refused' | 'lost' }
   | { t: 'report', hand: Hand, n: number, status: 'delivered' | 'failed' }
   | { t: 'restart' }
+  | { t: 'clock', to: number }
 
 /** A send of this device. `retry`: whether it is still handed out, and why not. A finding is another matter
  *  (an entry): a send that was stopped keeps its stop when its acknowledgement comes after all. `back` and
@@ -59,7 +66,7 @@ export type Step =
  *  `attempts` counts what was given out, each of which may have reached the carrier; `took`: the attempts the
  *  carrier is known to have taken; `report`: what the carrier said of the latest attempt it reported on (no
  *  finding). */
-export interface Send { kind: 'message' | 'work', act: string, contact: string, digest: string, mid: string, label: string, back: string, target: string, attempts: number, retry: 'running' | 'ended: delivered' | `stopped: ${string}`, again?: string, took?: number[], report?: { n: number, status: string } }
+export interface Send { kind: 'message' | 'work', act: string, contact: string, digest: string, mid: string, label: string, back: string, target: string, at: number, attempts: number, retry: 'running' | 'ended: delivered' | `stopped: ${string}`, again?: string, took?: number[], report?: { n: number, status: string } }
 /** One own key as the device knows it: the channel it stood for when a stock last named it, the peer's key, and
  *  whether the key is still held. The register outlives the stock: a relationship that is gone from the stock
  *  does not say its key was let go; only a stock that names the key and says so does, and then for good. */
@@ -73,8 +80,8 @@ export type Entry =
 /** What an acknowledgement was checked against, taken from the one check that passed. `key` and `peer`: the key
  *  it came in on and the key it came from, as checked. `of`: for a finding, the send's own binding it was held
  *  to (the key it gave as its way back, the key it went to); for a fact there is none. `stock`: the revision in
- *  place at the check, and the admission and generation of the device that checked. */
-export interface Proof { key: string, peer: string, of?: { back: string, target: string }, stock: number | null, admission: string, generation: number }
+ *  place at the check, the admission and generation of the device that checked, and the day of the check. */
+export interface Proof { key: string, peer: string, of?: { back: string, target: string }, stock: number | null, admission: string, generation: number, at: number }
 
 export interface State {
   /** the installation, written once; null: an empty store */
@@ -92,7 +99,7 @@ export interface State {
   /** channels on which this device took and showed a message itself */
   earned: string[]
   /** delivery acknowledgements this device owes: the document and the key it goes to */
-  owed: Array<{ digest: string, to: string, given: number, sent?: boolean }>
+  owed: Array<{ digest: string, to: string, given: number, at: number, sent?: boolean }>
   entries: Entry[]
   contents: string[]
   /** releases at the mediator that are owed, by pickup and document; `handed`: how often given out */
@@ -111,15 +118,18 @@ export interface State {
    *  it is for and its number, which is counted durably with the duty (the attempt of a send, the giving out of
    *  an acknowledgement or of a release): an order from before a restart is never taken for a new one */
   offers: Offer[]
+  /** the day it is: the one clock of the model. It is the world's and not the device's: no step writes it, and
+   *  it runs on while the holder is down */
+  now: number
   /** releases whose answer came, by pickup and document: the same pickup brought in again owes no release */
   answered: Array<{ fetch: string, digest: string }>
 }
 /** one giving out of a thing for the carrier */
 export type Offer = Hand & { n: number }
 
-export const empty = (): State => ({ install: null, open: false, halted: null, stock: null, sends: [], done: [], seen: [], earned: [], owed: [], entries: [], contents: [], tasks: [], held: [], toldTo: 0, phones: [], keys: [], offers: [], answered: [] })
+export const empty = (): State => ({ install: null, open: false, halted: null, stock: null, sends: [], done: [], seen: [], earned: [], owed: [], entries: [], contents: [], tasks: [], held: [], toldTo: 0, phones: [], keys: [], offers: [], now: 0, answered: [] })
 /** what of a state is durable: all of it but whether the holder is open */
-export const durable = (st: State): string => JSON.stringify({ ...st, open: undefined, offers: undefined })
+export const durable = (st: State): string => JSON.stringify({ ...st, open: undefined, offers: undefined, now: undefined })
 
 /** The checks of the rule, each of which a run can take away to see which case then fails, and how. */
 export interface Checks {
@@ -127,6 +137,8 @@ export interface Checks {
   opening: boolean       // a store is opened only as the installation it is
   released: boolean      // nothing is sent on, and nothing shown from, a channel that is not released
   blocked: boolean       // nothing is sent to, and nothing shown from, a blocked contact
+  life: boolean          // a message past its life is not taken, and a send past its life is not handed out
+  room: boolean          // an original for which there is no room is not kept, and its pickup is not released
   ready: boolean         // nothing is sent on a channel that is not ready
   again: boolean         // a send is made again only for one that was stopped and is not known to be delivered
   last: boolean          // just before the carrier is called, what was given out is held once more to what is owed
@@ -138,7 +150,7 @@ export interface Checks {
   body: boolean          // a message id that was completed is not taken again with another body
   task: boolean          // an answer ends only the release it answers: this pickup and this document
 }
-export const ALL: Checks = { role: true, opening: true, released: true, blocked: true, ready: true, again: true, last: true, monotone: true, whole: true, stop: true, end: true, peer: true, body: true, task: true }
+export const ALL: Checks = { role: true, opening: true, released: true, blocked: true, life: true, room: true, ready: true, again: true, last: true, monotone: true, whole: true, stop: true, end: true, peer: true, body: true, task: true }
 
 /** One thing handed to the carrier. `doc`: the digest of the document (for a release: of the document the pickup
  *  brought); `to`: the key it goes to (for a release: the pickup it releases). */
@@ -241,6 +253,8 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
   /** a content is written once: a row only where it was not there */
   const content = (hash: string): string[] => { if (st.contents.includes(hash)) return []; st.contents.push(hash); return [`content ${hash}`] }
 
+  // the clock is the world's: it moves whatever the device does, also while it is down or halted, and never back
+  if (step.t === 'clock') { if (step.to < st.now) return { state: st, out: out('refused: the clock does not go back') }; st.now = step.to; return { state: st, out: out(`day ${st.now}`) } }
   // a store that was found not to be this installation's: nothing more, whoever asks, a restart too
   if (st.halted !== null && checks.opening) { st.open = false; return done(out(`halted: ${st.halted}`)) }
   if (step.t === 'restart') { st.open = false; return done(out('down')) }
@@ -292,7 +306,8 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
       // a document that had its outcome: its own way of repeating, and this pickup is released too
       // the document came again, so its acknowledgement may not have arrived: it is owed again, also where the
       // carrier had taken it, and given out once more
-      const owedAgain = again ? undefined : st.owed.find((o) => o.digest === doc.digest)
+      // (only while its time runs: past that, a repeated document gets no acknowledgement any more)
+      const owedAgain = again ? undefined : st.owed.find((o) => o.digest === doc.digest && st.now <= o.at + LIMITS.ack)
       const more: string[] = []
       if (owedAgain) { if (owedAgain.sent) { owedAgain.sent = false; more.push(`ack for ${doc.digest} owed again`) } owedAgain.given++; more.push(`ack for ${doc.digest} given out ${owedAgain.given}`) }
       const r = owe()
@@ -306,6 +321,9 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
       if (again) return { ...out(`held: ${why}`, more), stays: why }
       // kept for another to decide: the original, where it came in and the release, in one write; no
       // acknowledgement, and no outcome for the document, so that it can be looked at again
+      // no room for one more original: it is not kept, and so its pickup is not released; it stays at the
+      // mediator, with no outcome and no acknowledgement, and the same pickup can be brought in again
+      if (checks.room && st.held.length >= LIMITS.kept) return out('left at the mediator: no room to keep it')
       st.held.push({ fetch, doc: clone(doc), why })
       const r = owe()
       return out(`held: ${why}`, [`held ${fetch} ${doc.digest}`, `debt to the phone: ${doc.digest}`, ...more, ...r.row], r.hand)
@@ -351,10 +369,10 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
       if (!mine || !fits) {
         // checked, and no send of this device it fits: kept as what it is, with its original; whose send it
         // acknowledges stays open
-        st.entries.push({ kind: 'fact', place: p, ref: doc.ref, quittance: doc.digest, label, by: me, proof: { key: doc.toKey, peer: doc.fromKey, stock: st.stock?.rev ?? null, admission: st.install!.admission, generation: st.install!.generation } })
+        st.entries.push({ kind: 'fact', place: p, ref: doc.ref, quittance: doc.digest, label, by: me, proof: { key: doc.toKey, peer: doc.fromKey, stock: st.stock?.rev ?? null, admission: st.install!.admission, generation: st.install!.generation, at: st.now } })
         return settle('a fact without a send of this device', [`entry ${p} fact`, ...content(doc.digest), `debt to the sister from ${st.toldTo + 1}`])
       }
-      st.entries.push({ kind: 'finding', place: p, ref: doc.ref, act: mine.act, quittance: doc.digest, label: mine.label, by: me, proof: { key: doc.toKey, peer: doc.fromKey, of: { back: mine.back, target: mine.target }, stock: st.stock?.rev ?? null, admission: st.install!.admission, generation: st.install!.generation } })
+      st.entries.push({ kind: 'finding', place: p, ref: doc.ref, act: mine.act, quittance: doc.digest, label: mine.label, by: me, proof: { key: doc.toKey, peer: doc.fromKey, of: { back: mine.back, target: mine.target }, stock: st.stock?.rev ?? null, admission: st.install!.admission, generation: st.install!.generation, at: st.now } })
       // a send that runs ends here; one that was stopped keeps its stop, and the finding stands beside it
       const ends = mine.retry === 'running' && checks.end
       if (ends) mine.retry = 'ended: delivered'
@@ -369,9 +387,12 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
     // a message: the channel it came in on, whether that may carry messages yet, then the message, then the block
     if (!at.ch.open) return settle('refused: the channel has ended', [])
     if (!at.ch.released && checks.released) return keep('not released')
+    // the time, checked here and nowhere else, for a pickup and for a kept original alike: on the day the
+    // message can first be taken (the day of the pickup, or the day the stock that lets it be taken is taken)
+    if (checks.life && st.now > (doc.sentAt ?? 0) + LIMITS.life) return settle('refused: the message is past its life', [])
     const key = pair(at.ch.label, doc.mid)
     const known = st.done.find((x) => x.key === key)?.body
-    const ack = (): string[] => { st.owed.push({ digest: doc.digest, to: doc.fromKey, given: again ? 0 : 1 }); return [`ack owed for ${doc.digest}`] }
+    const ack = (): string[] => { st.owed.push({ digest: doc.digest, to: doc.fromKey, given: again ? 0 : 1, at: st.now }); return [`ack owed for ${doc.digest}`] }
     if (known !== undefined) {
       if (known !== dig('body', doc.body) && checks.body) return settle('refused: the same message id with another body', [])
       return settle('known: acknowledged anew, no second line', ack(), [ackTo(doc.fromKey)])
@@ -390,7 +411,7 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
   if (step.t === 'act') {
     // an act of another kind does the phone's work: here it stands for any of them, with one visible effect
     if (st.sends.some((x) => x.act === `phone-work ${step.name}`)) return done(out('same act'))
-    st.sends.push({ kind: 'work', act: `phone-work ${step.name}`, contact: '', digest: dig('work', step.name), mid: '', label: '', back: '', target: 'the-peer', attempts: 1, retry: 'running' })
+    st.sends.push({ kind: 'work', act: `phone-work ${step.name}`, contact: '', digest: dig('work', step.name), mid: '', label: '', back: '', target: 'the-peer', at: st.now, attempts: 1, retry: 'running' })
     return done(out('done', [`send phone-work ${step.name}`], [{ what: 'work', doc: dig('work', step.name), to: 'the-peer' }]))
   }
 
@@ -447,6 +468,7 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
 
   if (step.t === 'send') {
     if (st.sends.some((x) => x.act === step.act)) return done(out('same act'))
+    if ([...step.text].length > LIMITS.text) return done(out('refused: the text is too long'))
     if (step.again !== undefined && checks.again) {
       // Made again for an earlier send: the same text to the same contact (by the ids the contact has today),
       // and only when nothing of the earlier tries still runs and none of them is known to be delivered. The
@@ -464,7 +486,7 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
     const c = choose(st, step.contact, checks)
     if (!c.ok) return done(out(`refused: ${c.why}`))
     const mid = dig('mid', step.act), digest = dig('message', step.act, c.ch.peerKey)
-    st.sends.push({ kind: 'message', act: step.act, contact: step.contact, digest, mid, label: c.ch.label, back: c.ch.ownKey, target: c.ch.peerKey, attempts: 1, retry: 'running', ...(step.again !== undefined ? { again: step.again } : {}) })
+    st.sends.push({ kind: 'message', act: step.act, contact: step.contact, digest, mid, label: c.ch.label, back: c.ch.ownKey, target: c.ch.peerKey, at: st.now, attempts: 1, retry: 'running', ...(step.again !== undefined ? { again: step.again } : {}) })
     const p = place(), text = dig('text', step.text)
     st.entries.push({ kind: 'sent', place: p, act: step.act, digest, mid, label: c.ch.label, text })
     return done(out('sent', [step.again !== undefined ? `send ${step.act} again for ${step.again}` : `send ${step.act}`, `entry ${p} sent`, ...content(text), `debt to the sister from ${st.toldTo + 1}`], [{ what: 'message', doc: digest, to: c.ch.peerKey }]))
@@ -498,17 +520,22 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
       const x = st.sends.find((y) => y.kind === h.what && y.digest === h.doc && y.target === h.to)
       if (!x) return 'no such send'
       if (x.kind === 'work' && following && checks.role) return 'following-device'
-      return x.retry === 'running' ? null : `the send is ${x.retry}`
+      if (x.retry !== 'running') return `the send is ${x.retry}`
+      return checks.life && x.kind === 'message' && st.now > x.at + LIMITS.life ? 'the message is past its life' : null
     }
     if (h.what === 'ack') {
       const o = st.owed.find((y) => y.digest === h.doc && y.to === h.to)
-      return !o ? 'no such acknowledgement is owed' : o.sent ? 'the carrier has taken the acknowledgement' : null
+      if (!o) return 'no such acknowledgement is owed'
+      if (o.sent) return 'the carrier has taken the acknowledgement'
+      return st.now > o.at + LIMITS.ack ? 'the acknowledgement is past its time' : null
     }
     return st.tasks.some((t) => t.fetch === h.to && t.digest === h.doc) ? null : 'the release was answered'
   }
 
   if (step.t === 'resume') {
     const wrote: string[] = [], handed: Hand[] = []
+    // a send that is past its life is stopped here, with that reason: it is not handed out any more
+    for (const s of st.sends) if (checks.life && s.kind === 'message' && s.retry === 'running' && st.now > s.at + LIMITS.life) { s.retry = 'stopped: past its life'; wrote.push(`send ${s.act} stopped: past its life`) }
     // only the device's own, and each only if it is still owed, by the one check: its running sends, the
     // acknowledgements it owes and the carrier has not taken, the releases that have no answer
     for (const s of st.sends) {

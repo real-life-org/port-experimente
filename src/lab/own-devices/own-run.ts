@@ -24,7 +24,7 @@
 //   - the carrier is called only with what was given out since the holder was
 //     opened, once for each giving out, and not for what has ended since;
 //   - every transition the case names is carried by exactly one of its steps.
-import { ALL, apply, durable, empty, showHand, showOffer, type Checks, type Hand, type Offer, type Out, type OwnKey, type State, type Step, type Stock } from './own-rule'
+import { ALL, apply, durable, empty, LIMITS, showHand, showOffer, type Checks, type Hand, type Offer, type Out, type OwnKey, type State, type Step, type Stock } from './own-rule'
 import { type Case, type CaseStep, type Seen } from './own-cases'
 
 /** `stops`: the sends that went from running to stopped in this step, read from the state as values (a row is
@@ -208,6 +208,9 @@ export function judge (c: Case, lines: Line[]): Fault[] {
   const offered: Array<{ key: string, n: number }> = []                                 // given out since the holder was opened and not yet called
   const given = new Map<string, number>()                                               // a thing → how often it was given out, over the whole record
   const answered = new Set<string>()                                                    // releases whose answer came: pickup and document
+  let clock = 0                                                                         // the day, by the record's clock steps
+  let keptCount = 0
+  const madeAt = new Map<string, number>(), takenAt = new Map<string, number>()         // a message's digest → the day its send was made; a document's digest → the day it got its outcome
   const digestOf = new Map<string, string>()                                            // an act → the digest of its message
   const tries: Array<Set<string>> = []                                                  // the acts made for one first send
   const outcome = new Map<string, string>()                                             // a document's digest → the outcome it got, for good
@@ -235,6 +238,20 @@ export function judge (c: Case, lines: Line[]): Fault[] {
     for (const d of l.kept.added) keptOpen.set(d, (keptOpen.get(d) ?? 0) + 1)
     for (const d of l.kept.gone) keptOpen.set(d, (keptOpen.get(d) ?? 0) - 1)
     for (const [d, n] of keptOpen) if (n > 0 && outcome.has(d)) faults.push({ ...at, what: `the document ${d} has an outcome and an original of it is still kept` })
+    // Time and room, from the inputs and the state alone. The clock is followed here. A message is neither given
+    // out nor taken to the carrier after the life of its send; an acknowledgement neither after the time it has
+    // from the day its document got its outcome. No more originals are kept than there is room for, and a
+    // release is given out only for a pickup whose document is kept or has an outcome.
+    if (l.did.t === 'clock' && l.saw.answer === `day ${l.did.to}`) clock = l.did.to
+    if (l.did.t === 'send' && l.saw.answer === 'sent') for (const h of l.saw.handed) if (h.what === 'message') madeAt.set(h.doc, clock)
+    for (const o of l.kept.outcomes) if (!takenAt.has(o.digest)) takenAt.set(o.digest, clock)
+    for (const h of [...l.saw.handed, ...(l.saw.called ?? [])]) {
+      if (h.what === 'message' && clock > (madeAt.get(h.doc) ?? clock) + LIMITS.life) faults.push({ ...at, what: `a message went out past the life of its send: ${showHand(h)}` })
+      if (h.what === 'ack' && clock > (takenAt.get(h.doc) ?? clock) + LIMITS.ack) faults.push({ ...at, what: `an acknowledgement went out past its time: ${showHand(h)}` })
+    }
+    keptCount += l.kept.added.length - l.kept.gone.length
+    if (keptCount > LIMITS.kept) faults.push({ ...at, what: `${keptCount} originals are kept, and there is room for ${LIMITS.kept}` })
+    for (const h of l.saw.handed) if (h.what === 'release' && !outcome.has(h.doc) && !(keptOpen.get(h.doc) ?? 0) && !l.kept.added.includes(h.doc)) faults.push({ ...at, what: `a release was given out for a pickup whose document is neither kept nor has an outcome: ${showHand(h)}` })
     // Calls at the carrier, apart from what was given out. Every giving out is counted here, per thing, over the
     // whole record; a call is made only for a giving out since the holder was last opened, by its number, and
     // once; once the carrier took an acknowledgement, the other givings out of it are void. No message is taken
@@ -338,6 +355,7 @@ export function describe (s: Step): string {
     case 'released': return `the release of ${s.fetch} ${s.digest} is answered: ${s.answer}`
     case 'read': return `read ${s.act}: ${s.lines.join(', ')}`
     case 'act': return `act ${s.name}`
+    case 'clock': return `the clock goes to day ${s.to}`
     case 'carry': return `the device is to take ${showOffer({ ...s.hand, n: s.n })} to the carrier; if it makes the call, the carrier answers: ${s.answer}`
     case 'report': return `the carrier reports of ${showOffer({ ...s.hand, n: s.n })}: ${s.status}`
     default: return s.t

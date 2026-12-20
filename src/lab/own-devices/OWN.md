@@ -177,7 +177,26 @@ owes the sister is written as a debt and stays one.
     way back and target it was held to, the revision of the stock in
     place at the check, and the admission and generation of the device
     that checked. A fact has what was checked of it and no send.
-11. **The views.** The conversation with a contact is a function of the
+11. **Time and room.** There is one clock, counted in days; it is the
+    world's, moves while the device is down, and no step writes it. A
+    message is taken within its life, counted from the day it was
+    written, and the time is checked at one place, for a pickup and for
+    a kept original alike: on the day the message can first be taken.
+    For a kept message that is the day the stock that lets it be taken
+    is taken; if that stock comes after the message's life, the message
+    is refused then, with no line and no acknowledgement, and if it
+    comes in time nothing that happens later takes the message back. A
+    send is handed out within its life, counted from the day it was
+    made: after that what was given out is not taken to the carrier,
+    and the next resume stops the send with that reason; an
+    acknowledgement that comes after all is still a finding. An owed
+    acknowledgement is given out for a time after its message was
+    taken, and not after; a repeated document then gets none. The
+    device keeps so many originals and no more: one for which there is
+    no room is not kept, has no outcome, no acknowledgement and no
+    release, and so stays at the mediator, to be brought in again. The
+    text of a message is bounded in characters.
+12. **The views.** The conversation with a contact is a function of the
    entries, the sends and the stock in place. Every send of the device
    can be read by what it was bound to when it was made, also when its
    contact is gone.
@@ -206,6 +225,11 @@ whatever a case expects:
   the change of state must show the stop;
 - after an acknowledgement was answered `delivered`, or a stock ended a
   send, no later step hands that message out;
+- the clock is followed from the record: no message goes out, given
+  out or called, after the life of its send, and no acknowledgement
+  after its time; no more originals are kept than there is room for;
+  and a release is given out only for a pickup whose document is kept
+  or has an outcome;
 - a document gets one outcome; an acknowledgement goes out only for a
   document whose outcome is that it was taken or was known, so not for
   one that is kept, refused or unopened; a kept original goes only when
@@ -912,6 +936,103 @@ Transitions the case must carry (checked: a step of the case names each; the tex
 - `lost`: a call for that whose answer is lost leaves it owed
 - `resumed`: so that the next resume gives it out again
 
+### time
+
+Meant (the author's words, not checked): a send that is not acknowledged while the days pass.
+
+Verdict of the record: every step as expected, the start's too, and every transition named by one step.
+
+| Step | Done | Answer | Wrote in its one write | Given out for the carrier, in order | Called at the carrier | The write is the change of state | Carries |
+|---|---|---|---|---|---|---|---|
+| start 0 | open as inst-L of adm-1/1 (following) | made | installation inst-L of adm-1/1 as following | nothing |  | yes |  |
+| start 1 | stock 1: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 open] | applied | stock 1 | nothing |  | yes |  |
+| start 2 | send a1 to c-F: "hi" | sent | send a1; entry 1 sent; content d["text","hi"]; debt to the sister from 1 | message d["message","a1","peer-1"] → peer-1 |  | yes |  |
+| step 0 | the clock goes to day 30 | day 30 | nothing | nothing |  | yes |  |
+| step 1 | resume | resumed | send a1 attempt 2 | message d["message","a1","peer-1"] → peer-1 |  | yes | inTime |
+| step 2 | the clock goes to day 31 | day 31 | nothing | nothing |  | yes |  |
+| step 3 | the device is to take message d["message","a1","peer-1"] → peer-1, giving out 2 to the carrier; if it makes the call, the carrier answers: took | not carried: the message is past its life | nothing | nothing | no call | yes | late |
+| step 4 | resume | resumed | send a1 stopped: past its life | nothing |  | yes | stopped |
+| step 5 | fetch f1: ack d["ack","a1",1] for own-1 from peer-1 naming d["message","a1","peer-1"] | delivered | entry 2 finding; content d["ack","a1",1]; debt to the sister from 1; outcome of d["ack","a1",1]; task release f1 given out 1 | release of pickup f1 (d["ack","a1",1]) |  | yes | finding |
+
+Transitions the case must carry (checked: a step of the case names each; the text is what is meant by it):
+
+- `inTime`: on the last day of its life the send is still given out
+- `late`: the day after, what was given out is not taken to the carrier
+- `stopped`: and the next resume stops the send, with that reason
+- `finding`: an acknowledgement that comes after all is still a finding
+
+### time-kept
+
+Meant (the author's words, not checked): a message from a contact the phone is still meeting is kept, and the stock that finishes the encounter comes after the message's life.
+
+Verdict of the record: every step as expected, the start's too, and every transition named by one step.
+
+| Step | Done | Answer | Wrote in its one write | Given out for the carrier, in order | Called at the carrier | The write is the change of state | Carries |
+|---|---|---|---|---|---|---|---|
+| start 0 | open as inst-L of adm-1/1 (following) | made | installation inst-L of adm-1/1 as following | nothing |  | yes |  |
+| start 1 | stock 1: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 open not released] | applied | stock 1 | nothing |  | yes |  |
+| start 2 | fetch f1: message d["doc","m1","hello",1,1] for own-1 from peer-1 (m1: "hello") | held: not released | held f1 d["doc","m1","hello",1,1]; debt to the phone: d["doc","m1","hello",1,1]; task release f1 given out 1 | release of pickup f1 (d["doc","m1","hello",1,1]) |  | yes |  |
+| step 0 | the clock goes to day 31 | day 31 | nothing | nothing |  | yes |  |
+| step 1 | stock 2: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 open] | applied | stock 2; outcome of d["doc","m1","hello",1,1]; held f1 d["doc","m1","hello",1,1] done; debt to the phone ended: f1 d["doc","m1","hello",1,1] | nothing |  | yes | tooLate |
+| step 2 | resume | resumed | task release f1 given out 2 | release of pickup f1 (d["doc","m1","hello",1,1]) |  | yes | quiet |
+| step 3 | fetch f2: message d["doc","m2","new",1,1] for own-1 from peer-1 (m2: "new") | taken | done ["pair/1","m2"]; entry 1 got; content d["text","new"]; content d["doc","m2","new",1,1]; ack owed for d["doc","m2","new",1,1]; earned pair/1; debt to the sister from 1; outcome of d["doc","m2","new",1,1]; task release f2 given out 1 | ack for d["doc","m2","new",1,1] → peer-1; release of pickup f2 (d["doc","m2","new",1,1]) |  | yes | fresh |
+
+Transitions the case must carry (checked: a step of the case names each; the text is what is meant by it):
+
+- `tooLate`: the stock that would let it be taken is taken too late: the kept message is refused in that write, with no line and no acknowledgement
+- `quiet`: nothing of it goes out but the release of its pickup
+- `fresh`: a message written since is taken
+
+### time-ack
+
+Meant (the author's words, not checked): an acknowledgement the device owes, while the days pass.
+
+Verdict of the record: every step as expected, the start's too, and every transition named by one step.
+
+| Step | Done | Answer | Wrote in its one write | Given out for the carrier, in order | Called at the carrier | The write is the change of state | Carries |
+|---|---|---|---|---|---|---|---|
+| start 0 | open as inst-L of adm-1/1 (following) | made | installation inst-L of adm-1/1 as following | nothing |  | yes |  |
+| start 1 | stock 1: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 open] | applied | stock 1 | nothing |  | yes |  |
+| start 2 | fetch f1: message d["doc","m1","hello",1,1] for own-1 from peer-1 (m1: "hello") | taken | done ["pair/1","m1"]; entry 1 got; content d["text","hello"]; content d["doc","m1","hello",1,1]; ack owed for d["doc","m1","hello",1,1]; earned pair/1; debt to the sister from 1; outcome of d["doc","m1","hello",1,1]; task release f1 given out 1 | ack for d["doc","m1","hello",1,1] → peer-1; release of pickup f1 (d["doc","m1","hello",1,1]) |  | yes |  |
+| step 0 | the clock goes to day 30 | day 30 | nothing | nothing |  | yes |  |
+| step 1 | resume | resumed | ack for d["doc","m1","hello",1,1] given out 2; task release f1 given out 2 | ack for d["doc","m1","hello",1,1] → peer-1; release of pickup f1 (d["doc","m1","hello",1,1]) |  | yes | inTime |
+| step 2 | the clock goes to day 31 | day 31 | nothing | nothing |  | yes |  |
+| step 3 | the device is to take ack for d["doc","m1","hello",1,1] → peer-1, giving out 2 to the carrier; if it makes the call, the carrier answers: took | not carried: the acknowledgement is past its time | nothing | nothing | no call | yes | late |
+| step 4 | resume | resumed | task release f1 given out 3 | release of pickup f1 (d["doc","m1","hello",1,1]) |  | yes | quiet |
+| step 5 | fetch f2: message d["doc","m1","hello",1,1] for own-1 from peer-1 (m1: "hello") | duplicate of: taken | task release f2 given out 1 | release of pickup f2 (d["doc","m1","hello",1,1]) |  | yes | over |
+
+Transitions the case must carry (checked: a step of the case names each; the text is what is meant by it):
+
+- `inTime`: on the last day of its time it is still given out
+- `late`: the day after, what was given out is not taken to the carrier
+- `quiet`: and it is not given out any more; the release still is
+- `over`: the document coming again then gets no acknowledgement
+
+### room
+
+Meant (the author's words, not checked): three originals are kept, which is all the device has room for, and a fourth comes.
+
+Verdict of the record: every step as expected, the start's too, and every transition named by one step.
+
+| Step | Done | Answer | Wrote in its one write | Given out for the carrier, in order | Called at the carrier | The write is the change of state | Carries |
+|---|---|---|---|---|---|---|---|
+| start 0 | open as inst-L of adm-1/1 (following) | made | installation inst-L of adm-1/1 as following | nothing |  | yes |  |
+| start 1 | stock 1: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 open not released] | applied | stock 1 | nothing |  | yes |  |
+| start 2 | fetch f1: message d["doc","k1","kept 1",1,1] for own-1 from peer-1 (k1: "kept 1") | held: not released | held f1 d["doc","k1","kept 1",1,1]; debt to the phone: d["doc","k1","kept 1",1,1]; task release f1 given out 1 | release of pickup f1 (d["doc","k1","kept 1",1,1]) |  | yes |  |
+| start 3 | fetch f2: message d["doc","k2","kept 2",1,1] for own-1 from peer-1 (k2: "kept 2") | held: not released | held f2 d["doc","k2","kept 2",1,1]; debt to the phone: d["doc","k2","kept 2",1,1]; task release f2 given out 1 | release of pickup f2 (d["doc","k2","kept 2",1,1]) |  | yes |  |
+| start 4 | fetch f3: message d["doc","k3","kept 3",1,1] for own-1 from peer-1 (k3: "kept 3") | held: not released | held f3 d["doc","k3","kept 3",1,1]; debt to the phone: d["doc","k3","kept 3",1,1]; task release f3 given out 1 | release of pickup f3 (d["doc","k3","kept 3",1,1]) |  | yes |  |
+| step 0 | fetch f4: message d["doc","k4","kept 4",1,1] for own-1 from peer-1 (k4: "kept 4") | left at the mediator: no room to keep it | nothing | nothing |  | yes | full |
+| step 1 | fetch f1: message d["doc","k1","kept 1",1,1] for own-1 from peer-1 (k1: "kept 1") | held: not released | task release f1 given out 2 | release of pickup f1 (d["doc","k1","kept 1",1,1]) |  | yes | same |
+| step 2 | stock 2: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 open] | applied | stock 2; done ["pair/1","k1"]; entry 1 got; content d["text","kept 1"]; content d["doc","k1","kept 1",1,1]; ack owed for d["doc","k1","kept 1",1,1]; earned pair/1; debt to the sister from 1; outcome of d["doc","k1","kept 1",1,1]; held f1 d["doc","k1","kept 1",1,1] done; debt to the phone ended: f1 d["doc","k1","kept 1",1,1]; done ["pair/1","k2"]; entry 2 got; content d["text","kept 2"]; content d["doc","k2","kept 2",1,1]; ack owed for d["doc","k2","kept 2",1,1]; outcome of d["doc","k2","kept 2",1,1]; held f2 d["doc","k2","kept 2",1,1] done; debt to the phone ended: f2 d["doc","k2","kept 2",1,1]; done ["pair/1","k3"]; entry 3 got; content d["text","kept 3"]; content d["doc","k3","kept 3",1,1]; ack owed for d["doc","k3","kept 3",1,1]; outcome of d["doc","k3","kept 3",1,1]; held f3 d["doc","k3","kept 3",1,1] done; debt to the phone ended: f3 d["doc","k3","kept 3",1,1] | nothing |  | yes | freed |
+| step 3 | fetch f4: message d["doc","k4","kept 4",1,1] for own-1 from peer-1 (k4: "kept 4") | taken | done ["pair/1","k4"]; entry 4 got; content d["text","kept 4"]; content d["doc","k4","kept 4",1,1]; ack owed for d["doc","k4","kept 4",1,1]; debt to the sister from 1; outcome of d["doc","k4","kept 4",1,1]; task release f4 given out 1 | ack for d["doc","k4","kept 4",1,1] → peer-1; release of pickup f4 (d["doc","k4","kept 4",1,1]) |  | yes | room |
+
+Transitions the case must carry (checked: a step of the case names each; the text is what is meant by it):
+
+- `full`: the fourth is not kept: no outcome, no acknowledgement, and no release, so it stays at the mediator
+- `same`: a pickup that is kept already is still the kept one
+- `freed`: the stock that finishes the encounter takes the three and makes room
+- `room`: the fourth, brought in again, is taken
+
 ### A check taken away
 
 For each check: the case that then fails, the first step that differs, and what is seen there instead. "Also": later observations of the same run in which the unallowed effect itself shows.
@@ -920,11 +1041,13 @@ For each check: the case that then fails, the first step that differs, and what 
 |---|---|---|---|---|---|---|---|
 | role | role | step 0 | answer | done | following-device | step 0 handed: work d["work","trust"] → the-peer / step 1 handed: work d["work","trust"] → the-peer | none |
 | opening | opening | step 0 | answer | opened | halted: a device's store, opened as a single holder |  | halt-open, main |
-| released | not-released | step 0 | answer | sent | refused: not-released | step 1 answer: taken / step 1 handed: ack for d["doc","m1","hello",1,1] → peer-1; release of pickup f1 (d["doc","m1","hello",1,1]) | scan, scan-refused |
+| released | not-released | step 0 | answer | sent | refused: not-released | step 1 answer: taken / step 1 handed: ack for d["doc","m1","hello",1,1] → peer-1; release of pickup f1 (d["doc","m1","hello",1,1]) | scan, scan-refused, time-kept, room |
 | blocked | blocked | step 0 | answer | sent | refused: blocked | step 1 answer: taken | none |
 | ready | earned | step 0 | answer | sent | refused: not-ready |  | two-rels |
 | again | again | step 0 | answer | sent | refused: it is still running |  | none |
-| last | carry | step 7 | answer | took | not carried: the send is stopped: blocked | step 7 called: message d["message","a1","peer-1"] → peer-1 | none |
+| last | carry | step 7 | answer | took | not carried: the send is stopped: blocked | step 7 called: message d["message","a1","peer-1"] → peer-1 | time, time-ack |
+| life | time | step 3 | answer | took | not carried: the message is past its life | step 3 called: message d["message","a1","peer-1"] → peer-1 | time-kept |
+| room | room | step 0 | answer | held: not released | left at the mediator: no room to keep it |  | none |
 | monotone | stock | step 0 | answer | applied | older |  | none |
 | whole | stock | step 3 | answer | applied | incomplete: contact c-F names a relationship that is not in the stock |  | none |
 | stop | stop | step 0 | wrote | stock 2 | stock 2; send a1 stopped: the channel has ended | step 1 handed: message d["message","a1","peer-1"] → peer-1 | stop-block, stop-gone, earned, union, rel-gone, key-gone, again, stop-restart, carry |
@@ -1027,10 +1150,19 @@ model's names; the real keys, ids and digests differ from run to run.
 ## What the model leaves out
 
 - **The sister.** No entry, content or finding reaches another device.
-- **Time.** Nothing falls due and nothing expires; `resume` hands out
-  whatever runs.
-- **Bounds.** No limit of size or number, no full store, no write that
-  breaks off between its rows, no unknown outcome of a write.
+- **More of time.** The numbers are small stand-ins (`LIMITS`), not the
+  library's. Nothing falls due at a time of its own, and nothing is
+  cleaned up by a run of its own: what is past its time shows when a
+  step looks at it. A kept original the device cannot open has no time
+  the device can read, and the model gives it no keeping time of its
+  own; only the room bounds it. How long the debt to the sister lasts,
+  and the days at which an acknowledgement's effect and that debt end
+  apart from one another, need the sister and are not here.
+- **More of bounds.** The room is a number of originals, and a text a
+  number of characters. No size in bytes of a document, a write or the
+  store, and no limit of rows in one write: the model's rows are no
+  measure of storage. No write that breaks off between its rows and no
+  unknown outcome of a write (the next step).
 - **Doing it later.** The model decides every kept original in the
   write of the stock. The library cannot touch them all in one bounded
   write; it must come to the same as if it had, which needs the stocks,
@@ -1057,7 +1189,7 @@ model's names; the real keys, ids and digests differ from run to run.
 - **More of the carrier.** The model has the call and its three
   answers, and a report. It has no carrier that takes a thing and loses
   it later, no order among calls, and no time at which an attempt is
-  due. That the carrier, once it took an acknowledgement, answers for it,
+  due (a send is given out at every resume within its life). That the carrier, once it took an acknowledgement, answers for it,
   and that a repeated document opens the debt again, are how the model
   has it and are not decided beyond it. The answer to a release is tied
   to its pickup and document; the
