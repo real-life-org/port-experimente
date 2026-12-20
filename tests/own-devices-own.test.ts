@@ -1473,6 +1473,70 @@ describe('the work a stock leaves, done in pieces', () => {
     const other = p.raw.map((l, n) => (n === k ? { ...l, kept: { ...l.kept, gone: ['D-other'] } } : l))
     expect(between(other).some((f) => f.includes('and others went'))).toBe(true)
   })
+  /** a case in pieces made from steps, with the expectations taken from what the rule does: for holding a run to
+   *  what the verdict and the checks between the pieces ask by themselves */
+  const asRun = (id: string, steps: Step[]): { c: Case, lines: Line[] } => {
+    const blank: Case = { id, pieces: true, about: id, needs: { end: 'the run' }, start: [], steps: steps.map((x) => ({ do: x, see: { answer: '', wrote: [], handed: [] } })) }
+    const seen = record(blank).lines
+    const c: Case = { ...blank, steps: blank.steps.map((x, i) => ({ ...x, see: seen[i]!.saw, ...(i === steps.length - 1 ? { the: 'end' } : {}) })) }
+    return { c, lines: record(c).lines }
+  }
+  test('the four cases written in pieces hold between their pieces', () => {
+    for (const id of ['pieces', 'pieces-order', 'pieces-stop', 'pieces-keys']) expect(between(record(the(id)).lines), id).toEqual([])
+  })
+  test('a stock for which the stocks before it leave nothing to do is closed by a piece of its own: a kept message, the stock that releases it, then stocks with nothing in them, a restart where one follows the other, and a stock with work behind them', () => {
+    const scan = the('scan')
+    const notReleased = (scan.start[1]!.do as Extract<Step, { t: 'stock' }>).stock, released = (scan.steps[0]!.do as Extract<Step, { t: 'stock' }>).stock
+    const bare = (rev: number): Stock => ({ ...released, rev, contacts: [], rels: [] })
+    const steps: Step[] = [scan.start[0]!.do, { t: 'stock', stock: notReleased }, { t: 'work' }, scan.start[2]!.do,
+      { t: 'stock', stock: released }, { t: 'stock', stock: bare(3) }, { t: 'stock', stock: bare(4) }, { t: 'stock', stock: { ...released, rev: 5 } },
+      { t: 'work' }, { t: 'work' }, ...down, { t: 'work' }, { t: 'work' }, { t: 'work' }, { t: 'work' }]
+    const { c, lines } = asRun('empty-followers', steps)
+    expect(lines.map((l) => l.saw.answer).slice(8)).toEqual(['worked', 'worked', 'down', 'opened', 'worked', 'worked', 'worked', 'nothing to do'])
+    expect(lines.filter((l) => l.did.t === 'work').map((l) => l.saw.wrote.at(-1))).toEqual(['work on stock 1 done', 'work on stock 2 at kept 0', 'work on stock 2 done', 'work on stock 3 done', 'work on stock 4 done', 'work on stock 5 done', undefined])
+    expect(between(lines)).toEqual([])
+    expect(judge(c, lines)).toEqual([])
+    const end = record(c).end
+    expect(end.entries.map((e) => e.kind)).toEqual(['got'])
+    expect([end.pending, end.held]).toEqual([[], []])
+    // the same stocks, each doing its work in its own step, come to the same
+    expect(durable(end)).toBe(durable(through(steps.filter((x) => x.t !== 'work')).state))
+  })
+  test('whether a send is past its life is asked when the round looks at it: the first send given out on day 30, the clock to 31, the second stopped; and a block that comes and is worked off within the round', () => {
+    const c = the('pieces-stop')
+    const start = [...c.start.map((x) => x.do), { t: 'send', act: 'b1', contact: 'c-F', text: 'ho' } as Step]
+    const a = asRun('round-clock', [...start, { t: 'clock', to: 30 }, { t: 'resume' }, { t: 'clock', to: 31 }, { t: 'resume' }])
+    expect(a.lines.slice(-3).map((l) => l.saw.wrote)).toEqual([['send a1 attempt 2'], [], ['send b1 stopped: past its life']])
+    expect(judge(a.c, a.lines)).toEqual([])
+    expect(between(a.lines)).toEqual([])
+    const blocked = (c.steps[0]!.do as Extract<Step, { t: 'stock' }>).stock
+    const b = asRun('round-block', [...start, { t: 'resume' }, { t: 'stock', stock: blocked }, { t: 'work' }, { t: 'work' }, { t: 'work' }, { t: 'resume' }])
+    expect(b.lines.at(-1)!.saw).toEqual({ answer: 'resumed', wrote: [], handed: [] })
+    expect(record(b.c).end.sends.map((x) => [x.act, x.attempts, x.retry])).toEqual([['a1', 2, 'stopped: blocked'], ['b1', 1, 'stopped: blocked']])
+    expect(judge(b.c, b.lines)).toEqual([])
+    expect(between(b.lines)).toEqual([])
+  })
+  test('what a piece may change besides its unit, tried with records that are wrong: a piece for a key that changes the reason of a kept original, or gives a document its outcome; a piece for one original that changes the reason of another', () => {
+    const c = the('pieces')
+    const lines = record(c).lines
+    const key = lines.findIndex((l) => l.part === 'step' && l.step === 3), orig = lines.findIndex((l) => l.part === 'step' && l.step === 4)
+    const f2 = (c.start[4]!.do as Extract<Step, { t: 'fetch' }>).doc.digest
+    const with_ = (k: number, f: (l: Line) => Line): string[] => between(lines.map((l, n) => (n === k ? f(l) : l)))
+    expect(with_(key, (l) => ({ ...l, kept: { ...l.kept, reasons: [['f2', f2, 'no ground']] } }))).toEqual([expect.stringContaining('a piece that is not for what is kept changed the reason of a kept original')])
+    expect(with_(key, (l) => ({ ...l, kept: { ...l.kept, outcomes: [{ digest: f2, outcome: 'taken' }] } }))).toEqual([expect.stringContaining('a piece that is not for what is kept gave a document its outcome')])
+    expect(with_(orig, (l) => ({ ...l, kept: { ...l.kept, reasons: [['f2', f2, 'no ground']] } }))).toEqual([expect.stringContaining('the reason of another kept original changed')])
+    // and the record reads a changed reason from the state
+    const st = through(c.start.map((x) => x.do).filter((x) => x.t !== 'work')).state
+    const other: State = JSON.parse(JSON.stringify(st)); other.held[1]!.why = 'no ground'
+    expect(keptOf(st, other).reasons).toEqual([['f2', f2, 'no ground']])
+  })
+  test('the days are carried into a step made of its pieces, and the day an acknowledgement is owed from does not change afterwards', () => {
+    const p = inPieces(the('scan'))
+    expect(p.folded.find((l) => l.did.t === 'stock' && l.part === 'step')!.more!.owedAt).toEqual([{ digest: dig('doc', 'm1', 'hello', 1, 1), at: 0 }])
+    const end = p.end
+    const changed: State = JSON.parse(JSON.stringify(end)); changed.owed[0]!.at = 99
+    expect(rows(end, changed)).toEqual([`GONE ack owed for ${end.owed[0]!.digest} to peer-1`])
+  })
   test('the checks between the pieces, tried with records that are wrong: a pickup that did not wait, a message that went out while work was left, a piece that went two units on, a piece that stayed where it was, a write with too many rows, work left at the end', () => {
     const c = the('pieces')
     const lines = record(c).lines

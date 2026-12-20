@@ -478,6 +478,10 @@ export function apply (before: State, step: Step, checks: Checks = ALL, pieces =
    *  what the units before it wrote. With the last unit the stock's work is done, in the same write. */
   const piece = (): { rows: string[], progress: string[] } => {
     const tr = st.pending[0] as Transition
+    // Where the work of this stock stands was written when there was more to do: the stocks before it have done
+    // their work since, and what it pointed at may be gone. So the place is looked for anew. If nothing is left
+    // for this stock, the piece is its closing and touches nothing else: one such stock to a piece.
+    if (!settle(tr)) { st.pending.shift(); return { rows: [], progress: [`work on stock ${tr.rev} done`] } }
     const was = { phase: tr.phase, i: tr.i }
     const S = checks.own ? tr.stock : st.stock as Stock
     const rows: string[] = []

@@ -214,7 +214,10 @@ owes the sister is written as a debt and stays one.
     the stock it belongs to and by the day that stock came into place,
     and sees what the units before it wrote; where the work stands is
     written with the unit, and the last unit ends the work in its own
-    write. So the oldest stock decides first and by itself: a stock that
+    write. A stock for which the stocks before it leave nothing to do
+    (what it would have decided is gone) is closed by a piece of its
+    own, which touches nothing else: one such stock to a piece. So the
+    oldest stock decides first and by itself: a stock that
     comes into place behind it does not change what it decides, and
     neither does the day a piece is done (the day of the check that a
     finding carries is the day of the piece). A further stock can come
@@ -228,8 +231,12 @@ owes the sister is written as a debt and stays one.
     messages, the stop of a send past its life too. What does not
     depend on it goes on: acknowledgements and releases that are owed,
     answers to releases, reports, the mark of reading for the lines that
-    are there, the clock, a restart. A resume, too, looks at one thing
-    in a write, through what was there when its round began.
+    are there, the clock, a restart, and on a main device the phone's
+    work (the stops go through the messages only, so that work cannot
+    hold them up). A resume, too, looks at one thing in a write, through
+    what was there when its round began; whether a message must be left
+    alone, and whether a send is past its life, is asked when the round
+    comes to it.
     Done in its own step or in pieces, the work comes to the same: that
     is what the stock doing all its work at once, as in the cases above,
     stands for.
@@ -296,9 +303,16 @@ compared is less: the durable end, and what holds between the pieces
 would carry it answers otherwise, and rightly).
 Between the pieces the record is held to more: what must wait got
 "busy" and wrote nothing; no message went out while work was left; each
-piece moved the work on by its one unit to the unit that follows, and
-changed that unit and no other (that channel, that send, that
-original); no write cost more than a write may. That cost is the rows
+piece moved the work on by its one unit to the unit that follows. Of
+what a piece changes these things are held to its unit: a send it
+stops is the send it stood at; an original that goes, a document that
+gets its outcome and a kept original whose reason changes are the one
+it stood at; a piece for a key stops nothing, lets nothing go, gives no
+outcome and changes no reason. (Other changes a piece might make by
+mistake are for the cases to catch: each step, made of its pieces, is
+held to the case as written.) A stock for which the stocks before it
+left nothing to do is closed by a piece of its own that touches nothing
+else. No write cost more than a write may. That cost is the rows
 of the write, the entries of the register of keys it brought in or
 changed, and its head; the budget (`LIMITS.rows`) was set before the
 runs and is 14, the most seen is 12 (a message taken, as a piece), and
@@ -311,8 +325,11 @@ place, and counts a kept message's time by the day its stock came into
 place. While a stock is in work, a document that just got its outcome
 may still have a further original waiting for its piece; with the work
 on that stock done, none may. A resume's round is followed step by
-step: the sends past their life when it began are stopped once each,
-and nothing else. A release goes out only for a pickup that owes one,
+step: whether a send is past its life is asked when it is looked at, so
+a stop in a step of the round is for a send that runs and is past its
+life on the day of that step; a send that was past its life when the
+round began is stopped in it, once, unless a stock came into place
+during it; and a resume stops nothing else. A release goes out only for a pickup that owes one,
 by pickup and document. The day an acknowledgement is owed from is the
 day its message could first be taken, and the day a check carries is
 the day it was made.
