@@ -7,18 +7,20 @@ building it found, and what stays open.
 
 | Setup | What | States | Transitions | At rest | Requests at rest (0 / 1 / 2) |
 |---|---|---|---|---|---|
-| `message` | a message, one mailbox at the home mediator, the whole world | 34 134 | 138 951 | 19 858 | 1 678 / 18 180 / 0 |
-| `answers` | the same, two answers per request, no restart, no failed mark | 23 482 | 83 878 | 11 338 | 418 / 10 920 / 0 |
-| `guest` | a message to a mailbox at a foreign mediator, the whole world | 34 134 | 138 951 | 19 858 | 1 678 / 18 180 / 0 |
-| `propose` | a contact request; its invitation may end | 78 050 | 353 465 | 43 622 | 6 092 / 37 530 / 0 |
-| `two` | a message to two mailboxes, the sender alone | 82 548 | 228 740 | 9 476 | 1 776 / 3 396 / 4 304 |
+| `message` | a message, one mailbox at the home mediator, the whole world | 34 838 | 140 641 | 20 450 | 2 046 / 18 404 / 0 |
+| `answers` | the same, two answers per request, no restart, no failed mark | 15 646 | 53 988 | 7 346 | 510 / 6 836 / 0 |
+| `guest` | a message to a mailbox at a foreign mediator, the whole world | 34 838 | 140 641 | 20 450 | 2 046 / 18 404 / 0 |
+| `propose` | a contact request; the code it answers may pass its end | 126 610 | 595 817 | 70 106 | 12 458 / 57 648 / 0 |
+| `two` | a message to two mailboxes, the sender alone | 273 656 | 910 794 | 53 892 | 2 628 / 12 528 / 38 736 |
 | `nonwaking` | a receipt and a profile change | 186 | 333 | 186 | 186 / 0 / 0 |
-| `trust` | trust given and a re-issue of its mapping | 522 | 965 | 322 | 222 / 100 / 0 |
-| `confirm` | a confirmation whose document comes with the bundle, which may arrive twice | 830 | 1 717 | 334 | 198 / 136 / 0 |
-| `accept` | an acceptance: acceptance and issue in one batch | 11 640 | 29 842 | 3 670 | 2 182 / 1 488 / 0 |
-| all | | 265 526 | 976 842 | 108 664 | |
+| `trust` | trust given (duty, mapping, or taken back) and a re-issue of its mapping | 1 132 | 2 278 | 844 | 412 / 432 / 0 |
+| `confirm` | a confirmation whose document comes with the bundle, which may arrive twice; resends | 1 132 | 3 088 | 508 | 172 / 336 / 0 |
+| `accept` | an acceptance: acceptance and issue in one batch; the invitation and the tolerance may pass | 24 468 | 71 974 | 9 780 | 3 204 / 6 576 / 0 |
+| `twoFull` | two mailboxes, one write each, with verdict, storage and receipts | 41 996 | 145 279 | 35 556 | 276 / 2 880 / 32 400 |
+| `acceptFull` | the acceptance batch, one write each, with verdict, storage and receipts | 4 338 | 14 248 | 3 568 | 598 / 2 970 / 0 |
+| all | | 558 840 | 2 079 081 | 222 686 | |
 
-No problem in any setup. 25 traces are exported (`traces/`), 23 picked by the walk and 2 written by hand.
+No problem in any setup. 31 traces are exported (`traces/`), 23 picked by the walk and 8 written by hand.
 
 `walk.expected.json` pins them (`tests/wecken-walk.test.ts`). A state is
 counted once; a transition is every event that can happen in a reached
@@ -35,34 +37,31 @@ oracle checks what must happen. `requests`: at rest, how many states hold
   The check stands in one function (`holds`) that the mark and the send both
   call; mutation `markInDeadSession` is the other form, and the walk turns
   it red.
-- **A second arrival of a bundle issues the counter document again.** In
-  `ceremony.ts:653-711` the counter document is prepared from the snapshot
-  (`r.counterPending`) and issued in `apply` without reading the pending flag
-  again, so two arrivals prepared on the same snapshot could each issue it.
-  Read from the code, not run. The model lets the second arrival issue it
-  again; with one right per act it asks once (`counter-bundle-twice`).
-
-- **What a request is checked against is the whole state it was sent
-  from** (#229, loop review of #228). The S3 property compared only the
-  session's generation; a send over a session that had ended (same
-  generation, no longer open) passed. And S2 was held only through N2, so the
-  mark-after-request order showed only after a restart. Now every request
-  just sent is checked against the state before it: the session open with
-  the frame's generation, the right already spent, the invitation valid.
-  Mutation `askWhenDown` passed the earlier oracle; `askBeforeMark` was red
-  there only through N2 after a restart. Both now have their own words.
-  The other properties compare whole values (mailbox, mediator, the stripped
-  state in Z3).
+- **A second arrival of a bundle issues no second counter document.** An
+  earlier note here read `ceremony.ts:653-711` alone and thought two arrivals
+  could each issue it. The engine admits a document once
+  (`engine.ts:1356-1358,1482-1489,2026-2036`): of two arrivals racing on one
+  store, one is `unique` with the counter document, the other
+  `duplicate-known` with an acknowledgement alone (Astra 24, run against the
+  library); `test/encounter-ported.test.mjs:784-800` shows the same across a
+  restart. The model now issues one document; a resend of it is a frame of
+  its own (`counter-bundle-twice`, `counter-document-resent`).
+- **What the oracle judges comes from the world, not from the rule's work**
+  (Astra 24). Three gaps of one kind: the frame to judge was taken from the
+  jobs the rule made (a resend that made no job was not judged), the check
+  ran only where no job was pending (a job stuck for good was never judged),
+  and a request was checked to name some frame of its output, not the one
+  that spent the right. Now the frames to judge are noted at the write; from
+  every state the rule's own work runs to its end with nothing else
+  happening, and must end; and the mark keeps the queue id that spent the
+  right, which a request must name. Mutations `firstWriteOnly`, `stall`,
+  `staleQid`; Astra's variants of each passed the earlier oracle.
+- **Z3 needs a second delivery to compare.** With every multi-output setup
+  walking the sender alone, a delivery held back after a refusal went
+  unseen. `twoFull` and `acceptFull` walk verdict, storage and receipts with
+  two mailboxes and with the acceptance batch (mutation `heldAfterRefusal`).
 
 ## Open
 
-- Whether an acceptance of a contact request wakes is read from the brief
-  ("shared-connect batch"), not from S1's list; the model treats it as the
-  answer to a contact request under D1.
-- The right of a contact request is checked against the invitation at the
-  mark and right before the send, not only at the act (Bauregel 2). Derived
-  from D1 "while the own invitation holds".
-- That an unspent right still holds after a restart (the resend asks) is
-  derived from S1 ("outlives intermediate states"); S2 would also allow
-  losing it.
+- Decisions (a) and (c): `WAKING.md`, "Open decisions for Anton".
 - Z4c (the gateway's removal deadline) is B's, an open promise.

@@ -1,52 +1,52 @@
 {
   "message": {
-    "states": 34134,
-    "transitions": 138951,
-    "atRest": 19858,
+    "states": 34838,
+    "transitions": 140641,
+    "atRest": 20450,
     "requests": {
-      "0": 1678,
-      "1": 18180
+      "0": 2046,
+      "1": 18404
     },
     "problems": []
   },
   "answers": {
-    "states": 23482,
-    "transitions": 83878,
-    "atRest": 11338,
+    "states": 15646,
+    "transitions": 53988,
+    "atRest": 7346,
     "requests": {
-      "0": 418,
-      "1": 10920
+      "0": 510,
+      "1": 6836
     },
     "problems": []
   },
   "guest": {
-    "states": 34134,
-    "transitions": 138951,
-    "atRest": 19858,
+    "states": 34838,
+    "transitions": 140641,
+    "atRest": 20450,
     "requests": {
-      "0": 1678,
-      "1": 18180
+      "0": 2046,
+      "1": 18404
     },
     "problems": []
   },
   "propose": {
-    "states": 78050,
-    "transitions": 353465,
-    "atRest": 43622,
+    "states": 126610,
+    "transitions": 595817,
+    "atRest": 70106,
     "requests": {
-      "0": 6092,
-      "1": 37530
+      "0": 12458,
+      "1": 57648
     },
     "problems": []
   },
   "two": {
-    "states": 82548,
-    "transitions": 228740,
-    "atRest": 9476,
+    "states": 273656,
+    "transitions": 910794,
+    "atRest": 53892,
     "requests": {
-      "0": 1776,
-      "1": 3396,
-      "2": 4304
+      "0": 2628,
+      "1": 12528,
+      "2": 38736
     },
     "problems": []
   },
@@ -60,32 +60,53 @@
     "problems": []
   },
   "trust": {
-    "states": 522,
-    "transitions": 965,
-    "atRest": 322,
+    "states": 1132,
+    "transitions": 2278,
+    "atRest": 844,
     "requests": {
-      "0": 222,
-      "1": 100
+      "0": 412,
+      "1": 432
     },
     "problems": []
   },
   "confirm": {
-    "states": 830,
-    "transitions": 1717,
-    "atRest": 334,
+    "states": 1132,
+    "transitions": 3088,
+    "atRest": 508,
     "requests": {
-      "0": 198,
-      "1": 136
+      "0": 172,
+      "1": 336
     },
     "problems": []
   },
   "accept": {
-    "states": 11640,
-    "transitions": 29842,
-    "atRest": 3670,
+    "states": 24468,
+    "transitions": 71974,
+    "atRest": 9780,
     "requests": {
-      "0": 2182,
-      "1": 1488
+      "0": 3204,
+      "1": 6576
+    },
+    "problems": []
+  },
+  "twoFull": {
+    "states": 41996,
+    "transitions": 145279,
+    "atRest": 35556,
+    "requests": {
+      "0": 276,
+      "1": 2880,
+      "2": 32400
+    },
+    "problems": []
+  },
+  "acceptFull": {
+    "states": 4338,
+    "transitions": 14248,
+    "atRest": 3568,
+    "requests": {
+      "0": 598,
+      "1": 2970
     },
     "problems": []
   }

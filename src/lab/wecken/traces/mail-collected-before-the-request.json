@@ -1,6 +1,6 @@
 {
   "name": "mail-collected-before-the-request",
-  "shows": "The recipient collects the mail before the request arrives: one request, nothing rings.",
+  "shows": "The recipient collects the mail before the request is evaluated: one request, no candidate.",
   "setup": {
     "acts": [
       "message"
@@ -12,11 +12,17 @@
   "steps": [
     {
       "act": 0,
-      "effect": {}
+      "effect": {},
+      "status": {
+        "message0>b1": "open"
+      }
     },
     {
       "connect": "M",
-      "effect": {}
+      "effect": {},
+      "status": {
+        "message0>b1": "open"
+      }
     },
     {
       "write": 0,
@@ -28,20 +34,32 @@
           "m": "M",
           "gen": 1
         }
+      },
+      "status": {
+        "message0>b1": "open"
       }
     },
     {
       "store": "q1",
-      "effect": {}
+      "effect": {},
+      "status": {
+        "message0>b1": "open"
+      }
     },
     {
       "collect": "b1",
-      "effect": {}
+      "effect": {},
+      "status": {
+        "message0>b1": "open"
+      }
     },
     {
       "mark": "q1",
       "effect": {
-        "spent": "0>b1"
+        "spent": "0>b1 by q1"
+      },
+      "status": {
+        "message0>b1": "open"
       }
     },
     {
@@ -54,6 +72,17 @@
           "m": "M",
           "gen": 1
         }
+      },
+      "status": {
+        "message0>b1": "open"
+      }
+    },
+    {
+      "verdict": 0,
+      "ok": true,
+      "effect": {},
+      "status": {
+        "message0>b1": "open"
       }
     }
   ],
@@ -69,9 +98,9 @@
         "answers": []
       }
     ],
-    "spent": [
-      "0>b1"
-    ],
+    "spent": {
+      "0>b1": "q1"
+    },
     "frames": [
       {
         "qid": "q1",

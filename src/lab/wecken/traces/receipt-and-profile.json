@@ -19,15 +19,26 @@
   "steps": [
     {
       "act": 0,
-      "effect": {}
+      "effect": {},
+      "status": {
+        "receipt0>b1": "open"
+      }
     },
     {
       "act": 1,
-      "effect": {}
+      "effect": {},
+      "status": {
+        "receipt0>b1": "open",
+        "profile1>b1": "open"
+      }
     },
     {
       "connect": "M",
-      "effect": {}
+      "effect": {},
+      "status": {
+        "receipt0>b1": "open",
+        "profile1>b1": "open"
+      }
     },
     {
       "write": 0,
@@ -39,6 +50,10 @@
           "m": "M",
           "gen": 1
         }
+      },
+      "status": {
+        "receipt0>b1": "open",
+        "profile1>b1": "open"
       }
     },
     {
@@ -51,12 +66,16 @@
           "m": "M",
           "gen": 1
         }
+      },
+      "status": {
+        "receipt0>b1": "open",
+        "profile1>b1": "open"
       }
     }
   ],
   "rest": {
     "requests": [],
-    "spent": [],
+    "spent": {},
     "frames": [
       {
         "qid": "q1",

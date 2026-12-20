@@ -17,11 +17,19 @@
   "steps": [
     {
       "act": 0,
-      "effect": {}
+      "effect": {},
+      "status": {
+        "accept0>b1": "open",
+        "issue0>b1": "open"
+      }
     },
     {
       "connect": "M",
-      "effect": {}
+      "effect": {},
+      "status": {
+        "accept0>b1": "open",
+        "issue0>b1": "open"
+      }
     },
     {
       "write": 0,
@@ -33,15 +41,27 @@
           "m": "M",
           "gen": 1
         }
+      },
+      "status": {
+        "accept0>b1": "open",
+        "issue0>b1": "open"
       }
     },
     {
       "crash": true,
-      "effect": {}
+      "effect": {},
+      "status": {
+        "accept0>b1": "open",
+        "issue0>b1": "open"
+      }
     },
     {
       "connect": "M",
-      "effect": {}
+      "effect": {},
+      "status": {
+        "accept0>b1": "open",
+        "issue0>b1": "open"
+      }
     },
     {
       "write": 0,
@@ -53,6 +73,10 @@
           "m": "M",
           "gen": 2
         }
+      },
+      "status": {
+        "accept0>b1": "open",
+        "issue0>b1": "open"
       }
     },
     {
@@ -65,12 +89,20 @@
           "m": "M",
           "gen": 2
         }
+      },
+      "status": {
+        "accept0>b1": "open",
+        "issue0>b1": "open"
       }
     },
     {
       "mark": "q2",
       "effect": {
-        "spent": "0>b1"
+        "spent": "0>b1 by q2"
+      },
+      "status": {
+        "accept0>b1": "open",
+        "issue0>b1": "open"
       }
     },
     {
@@ -83,6 +115,10 @@
           "m": "M",
           "gen": 2
         }
+      },
+      "status": {
+        "accept0>b1": "open",
+        "issue0>b1": "open"
       }
     }
   ],
@@ -94,13 +130,13 @@
         "qid": "q2",
         "m": "M",
         "gen": 2,
-        "at": "held",
+        "at": "sent",
         "answers": []
       }
     ],
-    "spent": [
-      "0>b1"
-    ],
+    "spent": {
+      "0>b1": "q2"
+    },
     "frames": [
       {
         "qid": "q1",

@@ -3,14 +3,15 @@
 // transition is checked before equal states are merged, against what must
 // never happen; the requests sent so far are part of the state, so a
 // violation stays visible. Every state is also checked against the same rule
-// without the wake path (Z3), and every state where no wake job is pending
-// against what must happen.
-import { INVITED, WAKE_ONLY, WAKING, events, kindOf, rightOf, start, step, type Event, type Setup, type State } from './rule'
+// without the wake path (Z3), and from every state the rule's own work is run
+// to its end with nothing else happening: it must end, and then what must
+// happen is checked.
+import { WAKE_ONLY, WAKING, events, inTime, kindOf, rightOf, start, step, type Event, type Setup, type State } from './rule'
 
 export const keyOf = (s: State): string => JSON.stringify(s)
 /** The state without the wake path: what delivery holds (outputs, outbox and its status, frames and their fate at the
  *  mediator, sessions, restarts). */
-export const strip = (s: State): State => ({ ...s, spent: [], jobs: [], requests: [], markFails: 0, ghost: {} })
+export const strip = (s: State): State => ({ ...s, spent: {}, jobs: [], requests: [], markFails: 0, ghost: {} })
 
 /** What must never happen, at the step from `prev` to `next`. */
 export function never (setup: Setup, prev: State, next: State): string[] {
@@ -27,19 +28,20 @@ export function never (setup: Setup, prev: State, next: State): string[] {
   }
   if ([...per.values()].some((n) => n > 1)) out.push('two requests for one act and mailbox (N2)')
   // a request just sent, against the state it was sent from: the session open and the one its frame went over (S3), the
-  // right already marked spent (S2), the invitation still valid (D1). Ending a session after a valid request is allowed.
+  // right already marked spent, by exactly this queue id (S2), the act in time (D1). Ending a session afterwards is allowed.
   for (const r of next.requests.slice(prev.requests.length)) {
-    const ses = prev.sessions[r.m], f = next.frames.find((x) => x.qid === r.qid)
+    const ses = prev.sessions[r.m], f = next.frames.find((x) => x.qid === r.qid), by = prev.spent[rightOf(r.act, r.to)]
     if (!ses?.up || ses.gen !== r.gen || (f && f.gen !== ses.gen)) out.push('a request goes over another session than its frame')
-    if (!prev.spent.includes(rightOf(r.act, r.to))) out.push('a request is sent before its right is marked spent (S2)')
-    if (INVITED.includes(kindOf(setup, r.act)) && !prev.invite) out.push('a contact request asks after its invitation ended (D1)')
+    if (by === undefined) out.push('a request is sent before its right is marked spent (S2)')
+    else if (by !== r.qid) out.push('a request names another queue id than the one that spent its right (S2)')
+    if (!inTime(kindOf(setup, r.act), prev.clock)) out.push('a contact request asks after its deadline (D1)')
   }
   return out
 }
 
-/** What must happen once no wake job is pending: a bearer frame written while its right was open, with nothing since
- *  (no restart, no end of its session, no failed mark, no end of the invitation), has exactly one request for its act
- *  and mailbox. */
+/** What must happen once the rule's work is done: a bearer frame written while its right was open, with nothing since
+ *  (no restart, no end of its session, no failed mark, no deadline passed), has exactly one request for its act and
+ *  mailbox. The frames to judge come from the writes (`ghost`), not from the jobs the rule made. */
 export function owed (s: State): string[] {
   const out: string[] = []
   for (const f of s.frames) {
@@ -68,6 +70,17 @@ export function same (setup: Setup, s: State): string[] {
   return out
 }
 
+/** The rule's own work from `s`, with nothing else happening: mark and ask until no job is left. Null if a job is stuck. */
+export function finish (setup: Setup, s: State): State | null {
+  let cur = s
+  for (let n = 0; cur.jobs.length; n++) {
+    const j = cur.jobs[0] as State['jobs'][number], next = step(setup, cur, j.stage === 'mark' ? { mark: j.qid } : { ask: j.qid })
+    if (!next || n > 64) return null
+    cur = next
+  }
+  return cur
+}
+
 export type Outcome = { states: number, transitions: number, atRest: number, requests: Record<string, number>, problems: string[] }
 
 /** Walk every reachable state. `found`, if given, is called for each state with no wake job pending, with a shortest
@@ -88,9 +101,11 @@ export function walk (setup: Setup, found?: (schedule: Event[], s: State) => voi
       if (!seen.has(nk)) { seen.set(nk, { from: k, by: e }); todo.push(n) }
     }
     if (setup.wake !== false) for (const p of same(setup, s)) problems.add(p)
+    const done = finish(setup, s)
+    if (!done) problems.add('the wake work does not finish without the world')
+    else for (const p of owed(done)) problems.add(p)
     if (s.jobs.length) continue
     atRest++
-    for (const p of owed(s)) problems.add(p)
     requests[s.requests.length] = (requests[s.requests.length] ?? 0) + 1
     found?.(scheduleOf(k), s)
   }

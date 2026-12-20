@@ -8,6 +8,7 @@
 import type { Setup } from './rule'
 
 const SENDER = { answers: 0, markFails: 0, fates: 0 }
+const FULL = { sessions: 1, crashes: 0, writes: 1, markFails: 0 }
 export const SETUPS = {
   message: { acts: ['message'], to: { b1: 'M' } },
   answers: { acts: ['message'], to: { b1: 'M' }, limit: { answers: 2, crashes: 0, markFails: 0 } },
@@ -16,7 +17,10 @@ export const SETUPS = {
   two: { acts: ['message'], to: { b1: 'M', b2: 'M' }, limit: SENDER },
   nonwaking: { acts: ['receipt', 'profile'], to: { b1: 'M' }, limit: { ...SENDER, writes: 1 } },
   trust: { acts: ['trust', 'reissue'], to: { b1: 'M' }, limit: { ...SENDER, writes: 1 } },
-  confirm: { acts: ['confirm'], to: { b1: 'M' }, limit: { ...SENDER, writes: 1 } },
+  confirm: { acts: ['confirm'], to: { b1: 'M' }, limit: SENDER },
   accept: { acts: ['accept'], to: { b1: 'M' }, limit: SENDER },
+  // Z3 where a second delivery could be held back: one write each, the mediator's verdict, storage and receipts
+  twoFull: { acts: ['message'], to: { b1: 'M', b2: 'M' }, limit: FULL },
+  acceptFull: { acts: ['accept'], to: { b1: 'M' }, limit: FULL },
 } satisfies Record<string, Setup>
 export type Name = keyof typeof SETUPS

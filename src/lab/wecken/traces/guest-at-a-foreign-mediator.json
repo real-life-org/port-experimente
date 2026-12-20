@@ -12,11 +12,17 @@
   "steps": [
     {
       "act": 0,
-      "effect": {}
+      "effect": {},
+      "status": {
+        "message0>k": "open"
+      }
     },
     {
       "connect": "K",
-      "effect": {}
+      "effect": {},
+      "status": {
+        "message0>k": "open"
+      }
     },
     {
       "write": 0,
@@ -28,12 +34,18 @@
           "m": "K",
           "gen": 1
         }
+      },
+      "status": {
+        "message0>k": "open"
       }
     },
     {
       "mark": "q1",
       "effect": {
-        "spent": "0>k"
+        "spent": "0>k by q1"
+      },
+      "status": {
+        "message0>k": "open"
       }
     },
     {
@@ -46,6 +58,9 @@
           "m": "K",
           "gen": 1
         }
+      },
+      "status": {
+        "message0>k": "open"
       }
     }
   ],
@@ -57,13 +72,13 @@
         "qid": "q1",
         "m": "K",
         "gen": 1,
-        "at": "held",
+        "at": "sent",
         "answers": []
       }
     ],
-    "spent": [
-      "0>k"
-    ],
+    "spent": {
+      "0>k": "q1"
+    },
     "frames": [
       {
         "qid": "q1",

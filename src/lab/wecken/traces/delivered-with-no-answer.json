@@ -1,6 +1,6 @@
 {
   "name": "delivered-with-no-answer",
-  "shows": "The request is never answered. Delivery goes on as without it: the message is collected and its receipt arrives.",
+  "shows": "The request is never answered. Delivery goes on as without it: after the request the message is collected and its receipt arrives.",
   "setup": {
     "acts": [
       "message"
@@ -12,11 +12,17 @@
   "steps": [
     {
       "act": 0,
-      "effect": {}
+      "effect": {},
+      "status": {
+        "message0>b1": "open"
+      }
     },
     {
       "connect": "M",
-      "effect": {}
+      "effect": {},
+      "status": {
+        "message0>b1": "open"
+      }
     },
     {
       "write": 0,
@@ -28,24 +34,18 @@
           "m": "M",
           "gen": 1
         }
+      },
+      "status": {
+        "message0>b1": "open"
       }
-    },
-    {
-      "store": "q1",
-      "effect": {}
-    },
-    {
-      "collect": "b1",
-      "effect": {}
-    },
-    {
-      "receipt": 0,
-      "effect": {}
     },
     {
       "mark": "q1",
       "effect": {
-        "spent": "0>b1"
+        "spent": "0>b1 by q1"
+      },
+      "status": {
+        "message0>b1": "open"
       }
     },
     {
@@ -58,6 +58,38 @@
           "m": "M",
           "gen": 1
         }
+      },
+      "status": {
+        "message0>b1": "open"
+      }
+    },
+    {
+      "verdict": 0,
+      "ok": true,
+      "effect": {},
+      "status": {
+        "message0>b1": "open"
+      }
+    },
+    {
+      "store": "q1",
+      "effect": {},
+      "status": {
+        "message0>b1": "open"
+      }
+    },
+    {
+      "collect": "b1",
+      "effect": {},
+      "status": {
+        "message0>b1": "open"
+      }
+    },
+    {
+      "receipt": 0,
+      "effect": {},
+      "status": {
+        "message0>b1": "receipt"
       }
     }
   ],
@@ -69,13 +101,13 @@
         "qid": "q1",
         "m": "M",
         "gen": 1,
-        "at": "none",
+        "at": "candidate when stored",
         "answers": []
       }
     ],
-    "spent": [
-      "0>b1"
-    ],
+    "spent": {
+      "0>b1": "q1"
+    },
     "frames": [
       {
         "qid": "q1",

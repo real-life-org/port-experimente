@@ -1,6 +1,6 @@
 {
   "name": "message-asks-once",
-  "shows": "A message, written once in a lasting session: one request, at the mediator of the deposit, over that session, for the queue id of the bytes written. The mail is stored; the mediator rings.",
+  "shows": "A message, written once in a lasting session: one request, at the mediator of the deposit, over that session, for the queue id of the bytes written. The mediator accepts it; the mail is stored, so it is a candidate for a ring (flow C decides).",
   "setup": {
     "acts": [
       "message"
@@ -12,11 +12,17 @@
   "steps": [
     {
       "act": 0,
-      "effect": {}
+      "effect": {},
+      "status": {
+        "message0>b1": "open"
+      }
     },
     {
       "connect": "M",
-      "effect": {}
+      "effect": {},
+      "status": {
+        "message0>b1": "open"
+      }
     },
     {
       "write": 0,
@@ -28,16 +34,25 @@
           "m": "M",
           "gen": 1
         }
+      },
+      "status": {
+        "message0>b1": "open"
       }
     },
     {
       "store": "q1",
-      "effect": {}
+      "effect": {},
+      "status": {
+        "message0>b1": "open"
+      }
     },
     {
       "mark": "q1",
       "effect": {
-        "spent": "0>b1"
+        "spent": "0>b1 by q1"
+      },
+      "status": {
+        "message0>b1": "open"
       }
     },
     {
@@ -50,6 +65,17 @@
           "m": "M",
           "gen": 1
         }
+      },
+      "status": {
+        "message0>b1": "open"
+      }
+    },
+    {
+      "verdict": 0,
+      "ok": true,
+      "effect": {},
+      "status": {
+        "message0>b1": "open"
       }
     }
   ],
@@ -61,13 +87,13 @@
         "qid": "q1",
         "m": "M",
         "gen": 1,
-        "at": "rung",
+        "at": "candidate",
         "answers": []
       }
     ],
-    "spent": [
-      "0>b1"
-    ],
+    "spent": {
+      "0>b1": "q1"
+    },
     "frames": [
       {
         "qid": "q1",

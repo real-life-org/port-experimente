@@ -1,6 +1,6 @@
 {
-  "name": "contact-request-after-the-invitation-ended",
-  "shows": "The invitation the request answers ends before it is written: no request (D1). Delivery is the same.",
+  "name": "contact-request-past-its-code",
+  "shows": "The code the request answers passes its end (`_exp`) after the act and before the write: no request (D1). Delivery is the same.",
   "setup": {
     "acts": [
       "propose"
@@ -12,15 +12,24 @@
   "steps": [
     {
       "act": 0,
-      "effect": {}
+      "effect": {},
+      "status": {
+        "propose0>b1": "open"
+      }
     },
     {
       "connect": "M",
-      "effect": {}
+      "effect": {},
+      "status": {
+        "propose0>b1": "open"
+      }
     },
     {
-      "inviteEnds": true,
-      "effect": {}
+      "expire": true,
+      "effect": {},
+      "status": {
+        "propose0>b1": "open"
+      }
     },
     {
       "write": 0,
@@ -32,18 +41,24 @@
           "m": "M",
           "gen": 1
         }
+      },
+      "status": {
+        "propose0>b1": "open"
       }
     },
     {
       "mark": "q1",
       "effect": {
         "ended": "without effect"
+      },
+      "status": {
+        "propose0>b1": "open"
       }
     }
   ],
   "rest": {
     "requests": [],
-    "spent": [],
+    "spent": {},
     "frames": [
       {
         "qid": "q1",

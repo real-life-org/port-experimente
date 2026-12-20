@@ -20,18 +20,23 @@ deposit as the source and the measurements show it.
 how often written, whether the receipt came); the frames written (queue id,
 output, mailbox, mediator, session, and their fate at the mediator: in
 flight, stored, dropped, collected); per mediator the session (number, up or
-not); restarts; whether the sender's own invitation holds. On the wake path:
+not); restarts; the trust duties still open; where the clock stands against
+the deadlines of D1 (before a code's `_exp`, within the 60 s tolerance after
+it, past both). On the wake path:
 the spent rights, the wake jobs of the running process, the requests sent
 (act, mailbox, queue id, mediator, session, what the mediator does with it,
 answers), failed marks.
 
 **Events.** The world: a human or non-waking act; the bundle of a verification
-arriving (its thread); a session opened or ended; a restart; the invitation
-ending; an outbox entry written (a new packing, a new queue id each time); the
-mediator storing or dropping a frame; the recipient collecting; a receipt;
-a failed mark; an answer to a request (`{}` or a refusal; once, twice, late or
-never); a held request lapsing after 120 s. The rule's own steps: `mark` and
-`ask`. They are not offered to the world; every walk forces them to their end.
+arriving (its thread); a trust duty done (`issue`) or trust taken back before
+(`revoke`); a session opened or ended; a restart; the clock passing a code's
+end and then the tolerance (`expire`); an outbox entry written (a new packing,
+a new queue id each time); the mediator storing or dropping a frame; the
+recipient collecting; a receipt; a failed mark; the mediator's verdict on a
+request (accepted or refused); an answer that follows the verdict (`{}` or the
+refusal; once, twice, late or never); a held request lapsing after 120 s. The
+rule's own steps: `mark` and `ask`. From every state the walk also runs them
+to their end with nothing else happening.
 
 Bounds: two writes per outbox entry, two sessions per mediator, one restart,
 one failed mark, one answer per request (two in the setup `answers`), two
@@ -39,27 +44,29 @@ arrivals of a bundle. The setups with two outputs or two mailboxes (`two`,
 `nonwaking`, `trust`, `confirm`, `accept`) walk the sender alone: frames stay
 in flight, no answers, no failed mark, and one write per entry where the
 case needs no resend (`setups.ts`). `message`, `guest`, `propose` and
-`answers` walk the whole world of one mailbox.
+`answers` walk the whole world of one mailbox. `twoFull` and `acceptFull`
+walk two outputs or two mailboxes with the verdict, storage and receipts,
+one write each and one session, so that Z3 sees a second delivery held back.
 
 ## The rule
 
 | Statement | In the rule | Pinned by |
 |---|---|---|
 | S1: only a human act wakes: a message, trust given, a verification confirmed, a contact request (D1). Receipts, profile changes, technical re-issues never. | `WAKING`, the bearer flag of an output | traces `receipt-and-profile`, `trust-and-a-reissue`; the walk: a request for an act that does not wake |
-| S1: the right comes about at the act and outlives intermediate states and restarts until it is spent. | a right exists from the act; only the durable mark spends it | traces `counter-document-later`, `counter-restart-before-the-thread`, `restart-before-the-mark` |
-| S2: at most one request per act and mailbox; the mark is durable before the request; a restart costs at most one wake, never a second request. | `mark`: check and spend in one step; `ask` only after it | the walk: N2, and every request just sent finds its right spent; mutations `twice`, `askBeforeMark`; traces `restart-between-mark-and-request`, `restart-after-the-request`, `two-writes-before-the-mark` |
-| S2: the request names the queue id of exactly the bytes written; a repacking or a resend opens no new right. | the job carries the frame's queue id | mutation `wrongQid`; trace `resent-after-the-request` |
+| S1: the right comes about at the act and outlives intermediate states and restarts until it is spent. | a right exists from the act; only the durable mark spends it | traces `counter-document-later`, `counter-restart-before-the-thread`, `restart-before-the-mark`, `trust-taken-back-before-the-mapping`; mutation `firstWriteOnly` |
+| S2: at most one request per act and mailbox; the mark is durable before the request; a restart costs at most one wake, never a second request. | `mark`: check and spend in one step; `ask` only after it | the walk: N2, and every request just sent finds its right spent; mutations `twice`, `askBeforeMark`, `stall`; traces `restart-between-mark-and-request`, `restart-after-the-request`, `two-writes-before-the-mark` |
+| S2: the request names the queue id of exactly the bytes written; a repacking or a resend opens no new right. | the job carries the frame's queue id | mutations `wrongQid`, `staleQid`; trace `resent-after-the-request` |
 | S3: the request goes to the mediator of the deposit, over the session the frame went over; if that session ended, the request is dropped, also when a new session to the same mediator is open. | `holds`: same mediator, same session, checked at the mark and again right before the send | mutations `newSession`, `askWhenDown`, `homeMediator`, `markInDeadSession`; traces `session-ends-before-the-mark`, `session-ends-after-the-mark`, `guest-at-a-foreign-mediator` |
-| S4: nothing follows from an answer, its absence, a refusal, a late or a doubled one; the wake path holds no delivery back and changes no status. | answers are kept for diagnosis only | Z3 in every state; mutation `waitAnswer`; traces `delivered-with-no-answer`, `refused-then-answered`, `answered-twice` |
-| D1: a contact request (and its acceptance) wakes while the sender's own invitation, or the code it answers, holds. The sender checks only what it knows; a block or a refusal by the recipient is the mediator's access list or flow C. | `holds` reads the invitation at the mark and before the send | the walk: a contact request asks after its invitation ended; trace `contact-request-after-the-invitation-ended` |
+| S4: nothing follows from an answer, its absence, a refusal, a late or a doubled one; the wake path holds no delivery back and changes no status. | answers are kept for diagnosis only | Z3 in every state, also with two mailboxes and with the acceptance batch (`twoFull`, `acceptFull`); mutations `waitAnswer`, `heldAfterRefusal`; traces `delivered-with-no-answer`, `refused-for-its-proof`, `answered-twice`, `one-mailbox-refused`, `acceptance-refused-issue-delivered` |
+| D1: a contact request wakes while the code it answers holds (`_exp`); an acceptance while the own invitation holds, with the app's 60 s tolerance (`proposalValidUntil`, App `acts.ts:62-66,89-96,274-280`). The sender checks only what it knows; a block or a refusal by the recipient is the mediator's access list or flow C. | `inTime`, read at the act, at the mark and before the send | the walk: a contact request asks after its deadline; traces `contact-request-past-its-code`, `acceptance-within-the-tolerance`, `acceptance-past-the-tolerance` |
 
 **Which document carries the right.** Each act has exactly one bearer:
 
 | Act | Outputs | Bearer | Where |
 |---|---|---|---|
 | message | the message | the message | |
-| trust given | the anchor mapping | the mapping of this act; a later re-issue of the same mapping is an output without a right | App `acts.ts:321-347`, lib `trust/mapping.ts:23-27,77-85,220-256` (Astra 10 §5) |
-| verification confirmed (counter-step) | the counter document, once the thread is known; again on a second arrival of the bundle | every issue of the counter document of this record: one act, one right | lib `encounter/ceremony.ts:550-577` (`counterPending`), `653-711` (issued when the bundle arrives) |
+| trust given | a duty per live relationship (here: per mailbox); the anchor mapping when the duty is done; nothing if trust is taken back before | the mapping of this act on that relationship; a later re-issue of the same mapping is an output without a right | lib `trust/duties.ts:141-155` (`followClasses`), `trust/mapping.ts:545-559` (`issueDuty`), App `acts.ts:321-347` |
+| verification confirmed (counter-step) | the counter document, once the thread is known; a second arrival of the bundle is known and issues none | the counter document; a resend of it is a new frame without a right | lib `encounter/ceremony.ts:550-577` (`counterPending`), `653-711`; one output on a doubled arrival: `engine.ts:1356-1358,1482-1489,2026-2036`, `test/encounter-ported.test.mjs:784-800` |
 | contact request (responder) | the propose | the propose | lib `shared-connect-holder.ts:16-17` |
 | acceptance of a contact request (inviter) | the acceptance and the inviter's issue, one batch | the acceptance, the first of the batch; the issue carries none | lib `shared-connect-flow.ts:237-255` (`result([accept, issueMine])`, line 250); sent outside the holder's outbox, again from the view's outbox after a restart, `shared-connect-holder.ts:35-37` |
 
@@ -71,7 +78,7 @@ case needs no resend (`setups.ts`). `message`, `guest`, `propose` and
 | The queue id is the hash of the inner bytes written; a new packing is a new id. | judged `qid.*`; "A repacked message is a new id" |
 | A request before its mail is held up to 120 s and rings when the mail is stored; then it lapses. | source `request.rs` arming, `mod.rs` (`MAX_ARMED`), upstream test, not measured here |
 | Collected mail rings nothing. | source rule 2, upstream test |
-| The ids are marked rung before the budget is checked; the budget, the 15 s, the per-pair and per-hour limits and the gateway are flow C. 10 a day and 30 an hour are not measured. | source rules 6, 7; "A ring can be lost while its ids are spent" |
+| A request is first checked (proof, parties, expiry) and refused or accepted; only an accepted one is evaluated. Stored is not yet rung: handle, block, an online device, mail already handed out, and the budget (ids marked rung before it) all decide in C. 10 a day and 30 an hour are not measured. | judged `proof.request.*`; source `request.rs:92-148`, rules 1-7, `mod.rs:52-62` |
 | An answer is `{}` or a refusal (`proofRequired`, `proofInvalid`, `identityMismatch`, `expired`). | judged `proof.request.*` |
 | A guest deposits at the foreign mediator and asks it, in that session. | judged `guest.peer2`, `guest.didkey` |
 
@@ -88,14 +95,18 @@ requests sent are part of the state):
   session than the frame's: a request just sent needs the session open, with
   the generation its frame went over (ending the session afterwards is
   allowed);
-- a request sent before its right is marked spent (S2);
+- a request sent before its right is marked spent, or naming another queue id
+  than the one that spent it (S2);
 - a request for an act that does not wake;
-- a contact request that asks after its invitation ended.
+- a contact request or acceptance that asks after its deadline (D1).
 
 Always, in every state where no wake job is pending: a bearer frame written
 while its right was open, with nothing since (no restart, no end of its
-session, no failed mark, no end of the invitation), has exactly one request
-for its act and mailbox. So the oracle is not met by asking nothing.
+session, no failed mark, no deadline passed), has exactly one request for its
+act and mailbox. So the oracle is not met by asking nothing. The frames to
+judge come from the writes, not from the jobs the rule made; and from every
+state the rule's own work (mark, ask) is run to its end with nothing else
+happening: it must end, and then this is checked.
 
 Z3, in every state: every event of the world can happen exactly when it can
 without the wake path, and leaves delivery (outputs, outbox, frames and their
@@ -121,15 +132,22 @@ and expects the words the oracle says there. The first six are the mandatory one
 | `markInDeadSession` | the mark does not check the session | a first write in a lasting session has 0 requests |
 | `homeMediator` | the request goes to the home mediator | a request goes to another mediator than the one of the deposit |
 | `askWhenDown` | the send checks the session's generation, not that it is open | a request goes over another session than its frame |
+| `staleQid` | the request names the queue id of an earlier frame of the same output | a request names another queue id than the one that spent its right (S2) |
+| `heldAfterRefusal` | after a refused request no further frame is written | the wake path holds delivery back: write (in `twoFull` and `acceptFull`) |
+| `firstWriteOnly` | only the first write of an entry makes a job | a first write in a lasting session has 0 requests |
+| `stall` | a second job is never asked | the wake work does not finish without the world |
 
 ## Traces
 
 Each is the shortest schedule the walk finds to a state with the case's
-outcome and no wake job pending. Two are written by hand, because the order
-they show leads to the same state as a shorter one: a resend after the
-request (`resent-after-the-request`), and a restart after the confirmation
-(`counter-restart-before-the-thread`); `build` replays them and checks that
-they end as they say. Every step carries its effect: the frame
+outcome and no wake job pending. Eight are written by hand, because the order they show leads to the same
+state as a shorter one: a resend after the request
+(`resent-after-the-request`, `counter-document-resent`), a restart after the confirmation
+(`counter-restart-before-the-thread`), and the five answer traces, where the
+receipt must come after the request (`delivered-with-no-answer`,
+`refused-for-its-proof`, `answered-twice`, `one-mailbox-refused`,
+`acceptance-refused-issue-delivered`). `build` replays them and checks that
+they end as they say, order included. Every step carries its effect: the frame
 written, the right spent, the request sent (mailbox, queue id, mediator,
 session), or a wake job that ended without effect. At the end: the requests
 with what the mediator did, the spent rights, the frames and their fate, the
@@ -148,29 +166,56 @@ receipts.
 - `traces/session-ends-before-the-mark.json`
 - `traces/session-ends-after-the-mark.json`
 - `traces/delivered-with-no-answer.json`
-- `traces/refused-then-answered.json`
+- `traces/refused-for-its-proof.json`
+- `traces/one-mailbox-refused.json`
+- `traces/acceptance-refused-issue-delivered.json`
 - `traces/answered-twice.json`
 - `traces/two-mailboxes.json`
 - `traces/guest-at-a-foreign-mediator.json`
 - `traces/receipt-and-profile.json`
 - `traces/trust-and-a-reissue.json`
+- `traces/trust-taken-back-before-the-mapping.json`
 - `traces/counter-document-later.json`
 - `traces/counter-restart-before-the-thread.json`
 - `traces/counter-bundle-twice.json`
+- `traces/counter-document-resent.json`
 - `traces/contact-request.json`
-- `traces/contact-request-after-the-invitation-ended.json`
+- `traces/contact-request-past-its-code.json`
+- `traces/acceptance-within-the-tolerance.json`
+- `traces/acceptance-past-the-tolerance.json`
 - `traces/acceptance-batch-interrupted.json`
 
 ## What flow A hands to C
 
-Per request: the mailbox, the queue id, the mediator and what the mediator
-does with it (`at` in the traces): `rung` (the mail was stored), `held` (not
-stored yet, or dropped, which it cannot tell from not yet), `rung when stored`
-(held, then the mail was stored), `lapsed` (held 120 s, nothing stored), or
-`none` (already collected). "Rung" means the ids are marked rung; the budget
-is checked after that (source rules 6, 7). Whether a ring then goes out (15 s per addressee, per
-pair and per hour, the gateway, the push service, the device) and what the
-device shows is C's. B supplies whether the addressee has a handle at all.
+Per request: the mailbox, the queue id, the mediator and the mediator's
+verdict (`at` in the traces): `refused` (proof, parties or expiry; never
+evaluated), or accepted and then a `candidate` for a ring (the mail is
+stored), `held` (not stored yet, or dropped, which it cannot tell from not
+yet), `candidate when stored`, `lapsed` (held 120 s, nothing stored) or
+`none` (already collected). A candidate is not a ring: whether the ids are
+marked rung and a ring goes out (handle, block, online device, budget, 15 s,
+the gateway) and what the device shows is C's. B supplies whether the
+addressee has a handle.
+
+## What an implementation needs to replay the traces
+
+The traces bind the library (trust-protocol `AGENTS.md`). To replay them it
+needs: stable ids for an act and for a recipient mailbox; the write of a frame
+and the spending of a right as steps it can observe, with the queue id of
+the bytes written; sessions it can open and end on both sending paths (the
+outbox and shared-connect); a way to inject the mediator's verdict and
+answers. Each step of a trace carries the status of every outbox entry
+after it (`status`), so a delivery held back by the wake path shows at the
+step it happens; in the answer traces the receipt comes after the request.
+
+## Open decisions for Anton
+
+- **(a) Does the acceptance of a contact request wake?** S1 and D1 name the
+  request. The model says yes (`accept` in `WAKING`), read from the brief.
+- **(c) Does an unspent right outlive a restart?** S1 says it outlives
+  intermediate states; S2 would also allow losing it, and D1 keeps technical
+  repetitions silent. The model says yes: a frame resent after a restart
+  before the mark asks (`restart-before-the-mark`).
 
 ## What the model leaves out
 

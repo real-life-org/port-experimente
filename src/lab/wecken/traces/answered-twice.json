@@ -1,6 +1,6 @@
 {
   "name": "answered-twice",
-  "shows": "The same answer arrives twice. Nothing follows.",
+  "shows": "The request is accepted and its answer `{}` arrives twice. Nothing follows: the receipt arrives after both.",
   "setup": {
     "acts": [
       "message"
@@ -17,11 +17,17 @@
   "steps": [
     {
       "act": 0,
-      "effect": {}
+      "effect": {},
+      "status": {
+        "message0>b1": "open"
+      }
     },
     {
       "connect": "M",
-      "effect": {}
+      "effect": {},
+      "status": {
+        "message0>b1": "open"
+      }
     },
     {
       "write": 0,
@@ -33,24 +39,18 @@
           "m": "M",
           "gen": 1
         }
+      },
+      "status": {
+        "message0>b1": "open"
       }
-    },
-    {
-      "store": "q1",
-      "effect": {}
-    },
-    {
-      "collect": "b1",
-      "effect": {}
-    },
-    {
-      "receipt": 0,
-      "effect": {}
     },
     {
       "mark": "q1",
       "effect": {
-        "spent": "0>b1"
+        "spent": "0>b1 by q1"
+      },
+      "status": {
+        "message0>b1": "open"
       }
     },
     {
@@ -63,17 +63,53 @@
           "m": "M",
           "gen": 1
         }
+      },
+      "status": {
+        "message0>b1": "open"
+      }
+    },
+    {
+      "verdict": 0,
+      "ok": true,
+      "effect": {},
+      "status": {
+        "message0>b1": "open"
       }
     },
     {
       "answer": 0,
-      "kind": "{}",
-      "effect": {}
+      "effect": {},
+      "status": {
+        "message0>b1": "open"
+      }
     },
     {
       "answer": 0,
-      "kind": "{}",
-      "effect": {}
+      "effect": {},
+      "status": {
+        "message0>b1": "open"
+      }
+    },
+    {
+      "store": "q1",
+      "effect": {},
+      "status": {
+        "message0>b1": "open"
+      }
+    },
+    {
+      "collect": "b1",
+      "effect": {},
+      "status": {
+        "message0>b1": "open"
+      }
+    },
+    {
+      "receipt": 0,
+      "effect": {},
+      "status": {
+        "message0>b1": "receipt"
+      }
     }
   ],
   "rest": {
@@ -84,16 +120,16 @@
         "qid": "q1",
         "m": "M",
         "gen": 1,
-        "at": "none",
+        "at": "candidate when stored",
         "answers": [
           "{}",
           "{}"
         ]
       }
     ],
-    "spent": [
-      "0>b1"
-    ],
+    "spent": {
+      "0>b1": "q1"
+    },
     "frames": [
       {
         "qid": "q1",

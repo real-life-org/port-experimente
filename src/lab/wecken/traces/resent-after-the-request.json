@@ -12,11 +12,17 @@
   "steps": [
     {
       "act": 0,
-      "effect": {}
+      "effect": {},
+      "status": {
+        "message0>b1": "open"
+      }
     },
     {
       "connect": "M",
-      "effect": {}
+      "effect": {},
+      "status": {
+        "message0>b1": "open"
+      }
     },
     {
       "write": 0,
@@ -28,12 +34,18 @@
           "m": "M",
           "gen": 1
         }
+      },
+      "status": {
+        "message0>b1": "open"
       }
     },
     {
       "mark": "q1",
       "effect": {
-        "spent": "0>b1"
+        "spent": "0>b1 by q1"
+      },
+      "status": {
+        "message0>b1": "open"
       }
     },
     {
@@ -46,6 +58,9 @@
           "m": "M",
           "gen": 1
         }
+      },
+      "status": {
+        "message0>b1": "open"
       }
     },
     {
@@ -58,12 +73,18 @@
           "m": "M",
           "gen": 1
         }
+      },
+      "status": {
+        "message0>b1": "open"
       }
     },
     {
       "mark": "q2",
       "effect": {
         "ended": "without effect"
+      },
+      "status": {
+        "message0>b1": "open"
       }
     }
   ],
@@ -75,13 +96,13 @@
         "qid": "q1",
         "m": "M",
         "gen": 1,
-        "at": "held",
+        "at": "sent",
         "answers": []
       }
     ],
-    "spent": [
-      "0>b1"
-    ],
+    "spent": {
+      "0>b1": "q1"
+    },
     "frames": [
       {
         "qid": "q1",

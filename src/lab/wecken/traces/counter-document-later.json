@@ -11,39 +11,51 @@
     "limit": {
       "answers": 0,
       "markFails": 0,
-      "fates": 0,
-      "writes": 1
+      "fates": 0
     }
   },
   "steps": [
     {
       "act": 0,
-      "effect": {}
+      "effect": {},
+      "status": {}
     },
     {
       "thread": true,
-      "effect": {}
+      "effect": {},
+      "status": {
+        "counter0>b1": "open"
+      }
     },
     {
       "connect": "M",
-      "effect": {}
+      "effect": {},
+      "status": {
+        "counter0>b1": "open"
+      }
     },
     {
       "write": 0,
       "effect": {
         "frame": {
           "qid": "q1",
-          "out": "counter0.1",
+          "out": "counter0",
           "to": "b1",
           "m": "M",
           "gen": 1
         }
+      },
+      "status": {
+        "counter0>b1": "open"
       }
     },
     {
       "mark": "q1",
       "effect": {
-        "spent": "0>b1"
+        "spent": "0>b1 by q1"
+      },
+      "status": {
+        "counter0>b1": "open"
       }
     },
     {
@@ -56,6 +68,9 @@
           "m": "M",
           "gen": 1
         }
+      },
+      "status": {
+        "counter0>b1": "open"
       }
     }
   ],
@@ -67,17 +82,17 @@
         "qid": "q1",
         "m": "M",
         "gen": 1,
-        "at": "held",
+        "at": "sent",
         "answers": []
       }
     ],
-    "spent": [
-      "0>b1"
-    ],
+    "spent": {
+      "0>b1": "q1"
+    },
     "frames": [
       {
         "qid": "q1",
-        "out": "counter0.1",
+        "out": "counter0",
         "to": "b1",
         "m": "M",
         "gen": 1,

@@ -32,5 +32,13 @@ test('a restart costs at most one wake: before the mark nothing is lost, after i
   const get = (n: string): Trace => traces.find((t) => t.name === n) as Trace
   expect(get('restart-before-the-mark').rest.requests.map((r) => r.qid)).toEqual(['q2'])
   expect(get('restart-between-mark-and-request').rest.requests).toEqual([])
-  expect(get('restart-between-mark-and-request').rest.spent).toEqual(['0>b1'])
+  expect(get('restart-between-mark-and-request').rest.spent).toEqual({ '0>b1': 'q1' })
+})
+
+// For an implementation that holds delivery back until an answer, the answer traces must show a receipt after the
+// request: at the request the entry is still open, and it ends with its receipt.
+test.each(['delivered-with-no-answer', 'refused-for-its-proof', 'answered-twice', 'one-mailbox-refused', 'acceptance-refused-issue-delivered'])('trace %s: the receipt comes after the request', (name) => {
+  const t = traces.find((x) => x.name === name) as Trace, ask = t.steps.findIndex((s) => 'ask' in s)
+  expect(Object.values((t.steps[ask] as Trace['steps'][number]).status)).not.toContain('receipt')
+  expect(Object.values((t.steps[t.steps.length - 1] as Trace['steps'][number]).status).every((v) => v === 'receipt')).toBe(true)
 })
