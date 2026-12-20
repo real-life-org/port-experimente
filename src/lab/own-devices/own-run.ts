@@ -22,7 +22,7 @@
 //     document that was taken or was known, and a kept original goes only
 //     when its document has an outcome (all read from the state);
 //   - every transition the case names is carried by exactly one of its steps.
-import { ALL, apply, durable, empty, showHand, type Checks, type Out, type State, type Step, type Stock } from './own-rule'
+import { ALL, apply, durable, empty, showHand, type Checks, type Out, type OwnKey, type State, type Step, type Stock } from './own-rule'
 import { type Case, type CaseStep, type Seen } from './own-cases'
 
 /** `stops`: the sends that went from running to stopped in this step, read from the state as values (a row is
@@ -60,9 +60,7 @@ export function rows (b: State, a: State): string[] {
     if (!o) { r.push(`send ${s.act}`); continue }
     if (o.retry !== s.retry) r.push(`send ${s.act} ${s.retry}`)
     if (o.attempts !== s.attempts) r.push(`send ${s.act} attempt ${s.attempts}`)
-    if (o.backHeld !== s.backHeld) r.push(o.backHeld ? `send ${s.act} way back: the key was let go` : `GONE the loss of the way back of send ${s.act}`)
-    if (o.backLetGo !== s.backLetGo && !(s.backLetGo && o.backHeld && !s.backHeld)) r.push(`GONE or changed: what send ${s.act} saw of its key`)
-    if (!eq({ ...o, retry: 0, attempts: 0, backHeld: 0, backLetGo: 0 }, { ...s, retry: 0, attempts: 0, backHeld: 0, backLetGo: 0 })) r.push(`GONE the binding of send ${s.act}`)
+    if (!eq({ ...o, retry: 0, attempts: 0 }, { ...s, retry: 0, attempts: 0 })) r.push(`GONE the binding of send ${s.act}`)
   }
   for (const o of b.sends) if (!a.sends.some((x) => x.act === o.act)) r.push(`GONE send ${o.act}`)
   b.entries.forEach((e, i) => { if (!eq(e, a.entries[i])) r.push(`GONE entry ${e.place}`) })
@@ -74,6 +72,20 @@ export function rows (b: State, a: State): string[] {
   more('content', b.contents, a.contents)
   more('earned', b.earned, a.earned)
   more('the phone\'s work:', b.phones, a.phones)
+  // The register of own keys. A key is there because a stock named it, and says of it what the stock in place
+  // says where that stock names it: this is part of the row of the stock and has no row of its own. A key that
+  // goes from held to let go has its row. Anything else (a key gone, a key the stock does not name appearing or
+  // changing, a key held again) is a change no row names.
+  const named = new Map<string, OwnKey>()
+  for (const rel of a.stock?.rels ?? []) for (const ch of rel.channels) named.set(ch.ownKey, { own: ch.ownKey, peer: ch.peerKey, label: ch.label, held: ch.keyHeld })
+  for (const k of b.keys) {
+    const now = a.keys.find((x) => x.own === k.own)
+    if (!now) { r.push(`GONE key ${k.own}`); continue }
+    if (k.held && !now.held) r.push(`key ${k.own} let go`)
+    if (!k.held && now.held) r.push(`GONE the loss of key ${k.own}`)
+    if ((now.peer !== k.peer || now.label !== k.label) && !eq({ peer: now.peer, label: now.label }, { peer: named.get(k.own)?.peer, label: named.get(k.own)?.label })) r.push(`GONE what key ${k.own} stood for`)
+  }
+  for (const k of a.keys) if (!b.keys.some((x) => x.own === k.own) && !eq(k, named.get(k.own))) r.push(`GONE or made up: key ${k.own}`)
   // what is owed is compared whole: the document and the key the acknowledgement goes to
   b.owed.forEach((o, i) => { if (!eq(o, a.owed[i])) r.push(`GONE ack owed for ${o.digest} to ${o.to}`) })
   for (const o of a.owed.slice(b.owed.length)) r.push(`ack owed for ${o.digest}`)
