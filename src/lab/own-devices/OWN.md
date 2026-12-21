@@ -297,7 +297,8 @@ also run with the work in pieces, by the same rule: after every stock
 one piece at a time until none is left, and every resume one thing at a
 time. Each step, made of its pieces, is then held to the case as it is
 written, by the same verdict, and the durable end is the same. With the
-holder going down and being opened again after any one piece, what is
+holder going down and being opened again after any one piece of a
+stock's work, what is
 compared is less: the durable end, and what holds between the pieces
 (what was given out before a restart is gone, so a later step that
 would carry it answers otherwise, and rightly).
@@ -328,8 +329,10 @@ on that stock done, none may. A resume's round is followed step by
 step: whether a send is past its life is asked when it is looked at, so
 a stop in a step of the round is for a send that runs and is past its
 life on the day of that step; a send that was past its life when the
-round began is stopped in it, once, unless a stock came into place
-during it; and a resume stops nothing else. A release goes out only for a pickup that owes one,
+round began and still runs when the round ends was stopped in it, once
+(it does not run any more if its acknowledgement came, a stock stopped
+it or another try of it was delivered in the meantime), unless a stock
+came into place during the round; and a resume stops nothing else. A release goes out only for a pickup that owes one,
 by pickup and document. The day an acknowledgement is owed from is the
 day its message could first be taken, and the day a check carries is
 the day it was made.

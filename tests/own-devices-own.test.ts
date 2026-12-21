@@ -1516,6 +1516,60 @@ describe('the work a stock leaves, done in pieces', () => {
     expect(judge(b.c, b.lines)).toEqual([])
     expect(between(b.lines)).toEqual([])
   })
+  test('a send past its life that stops running before the round comes to it owes no stop for its life: its acknowledgement comes between two steps of the round; another try of it is delivered; a stock stops it and its work is done within the round', () => {
+    const c = the('pieces-stop')
+    const start = c.start.map((x) => x.do)
+    const b: Step = { t: 'send', act: 'b1', contact: 'c-F', text: 'ho' }
+    const ack = c.steps[1]!.do
+    // b1 made before a1, both on day 0; day 31; the round stops b1; the acknowledgement of a1; the round ends
+    const one = asRun('round-ack', [...start.slice(0, 3), b, start[3]!, { t: 'clock', to: 31 }, { t: 'resume' }, ack, { t: 'resume' }])
+    expect(one.lines.slice(-3).map((l) => [l.saw.answer, l.saw.wrote.filter((w) => w.startsWith('send '))])).toEqual([['resumed: more to look at', ['send b1 stopped: past its life']], ['delivered', ['send a1 ended: delivered']], ['resumed', []]])
+    expect(judge(one.c, one.lines)).toEqual([])
+    expect(between(one.lines)).toEqual([])
+    // the other order of the two sends: a1 is stopped for its life before its acknowledgement, and the finding stands beside the stop
+    const other = asRun('round-ack-2', [...start, b, { t: 'clock', to: 31 }, { t: 'resume' }, ack, { t: 'resume' }])
+    expect(judge(other.c, other.lines)).toEqual([])
+    expect(record(other.c).end.sends.map((x) => x.retry)).toEqual(['stopped: past its life', 'stopped: past its life'])
+    // a2 made again for a1 after a block that came and went; day 31; the round stops b1; the acknowledgement of a1 ends a2
+    const blocked = (c.steps[0]!.do as Extract<Step, { t: 'stock' }>).stock, lifted = (c.steps[3]!.do as Extract<Step, { t: 'stock' }>).stock
+    const again = asRun('round-again', [...start, { t: 'stock', stock: blocked }, { t: 'stock', stock: lifted }, { t: 'work' }, { t: 'work' }, { t: 'work' }, { t: 'work' }, b, { t: 'send', act: 'a2', contact: 'c-F', text: 'hi', again: 'a1' }, { t: 'clock', to: 31 }, { t: 'resume' }, ack, { t: 'resume' }, { t: 'resume' }])
+    expect(record(again.c).end.sends.map((x) => [x.act, x.retry])).toEqual([['a1', 'stopped: blocked'], ['b1', 'stopped: past its life'], ['a2', 'stopped: another try was delivered']])
+    expect(judge(again.c, again.lines)).toEqual([])
+    // the round stops a1 for its life; a stock that blocks comes and its work is done before the round goes on: b1 is stopped by the stock
+    const stock = asRun('round-stock', [...start, b, { t: 'clock', to: 31 }, { t: 'resume' }, { t: 'stock', stock: blocked }, { t: 'work' }, { t: 'work' }, { t: 'work' }, { t: 'resume' }])
+    expect(record(stock.c).end.sends.map((x) => [x.act, x.retry])).toEqual([['a1', 'stopped: past its life'], ['b1', 'stopped: blocked']])
+    expect(judge(stock.c, stock.lines)).toEqual([])
+    // and a stop for its life that is really missing still fails: the rule without the life, expectations as it then does
+    const off = record(one.c, { ...ALL, life: false }).lines
+    expect(judge(bent(one.c, off), agree(off)).map((f) => f.what).some((w) => w.includes('is past its life at this resume and the durable state does not show the stop once') || w.includes('went out past the life of its send'))).toBe(true)
+  })
+  test('a holder that is down says so before anything else, also while work on a stock is left: a pickup then is not held to "busy"', () => {
+    const c = the('pieces-stop')
+    const r = asRun('down-first', [...c.start.map((x) => x.do), c.steps[0]!.do, { t: 'restart' }, c.steps[1]!.do, { t: 'open', as: INSTALL }, { t: 'work' }, { t: 'work' }])
+    expect(r.lines.find((l) => l.did.t === 'fetch')!.saw.answer).toBe('not open')
+    expect(between(r.lines)).toEqual([])
+    expect(judge(r.c, r.lines)).toEqual([])
+  })
+  test('a resume\'s round cut by a restart: after every step of every round that says there is more to look at, the holder goes down and is opened, and a round begun anew comes to its end', () => {
+    let cuts = 0
+    for (const c of whole) {
+      const raw = inPieces(c).raw
+      for (const [k, l] of raw.entries()) {
+        if (l.saw.answer !== 'resumed: more to look at') continue
+        // the state after this step: run the raw steps up to it again
+        let st = empty()
+        for (const x of raw.slice(0, k + 1)) st = apply(st, x.did, ALL, true).state
+        if (!st.open || !st.install) continue
+        st = inP([{ t: 'restart' }, { t: 'open', as: st.install }], st).state
+        expect(st.tour, c.id).toBeNull()
+        let answer = ''
+        for (let n = 0; n < 50 && answer !== 'resumed' && !answer.startsWith('resumed in part'); n++) { const x = apply(st, { t: 'resume' }, ALL, true); st = x.state; answer = x.out.answer }
+        expect(answer.startsWith('resumed') && answer !== 'resumed: more to look at', `${c.id}, cut at ${k}`).toBe(true)
+        cuts++
+      }
+    }
+    expect(cuts).toBeGreaterThan(15)
+  })
   test('what a piece may change besides its unit, tried with records that are wrong: a piece for a key that changes the reason of a kept original, or gives a document its outcome; a piece for one original that changes the reason of another', () => {
     const c = the('pieces')
     const lines = record(c).lines

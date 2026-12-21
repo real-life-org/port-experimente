@@ -287,7 +287,9 @@ export function between (raw: Line[]): string[] {
     if (w.held[1] - w.held[0] !== l.kept.added.length - l.kept.gone.length) faults.push(`${where}: what is kept went from ${w.held[0]} to ${w.held[1]}, and the record names ${l.kept.added.length} kept and ${l.kept.gone.length} gone`)
     if (w.waiting > 0) {
       const mustWait = l.did.t === 'fetch' || l.did.t === 'send' || (l.did.t === 'carry' && l.did.hand.what === 'message')
-      if (mustWait && (l.saw.answer !== 'busy' || l.rows.length || l.saw.handed.length || (l.saw.called ?? []).length)) faults.push(`${where}: work on a stock was not done, and the step did not wait: ${l.saw.answer}`)
+      // (a holder that is not open, or is halted, says that first)
+      const shut = l.saw.answer === 'not open' || l.saw.answer.startsWith('halted')
+      if (mustWait && !shut && (l.saw.answer !== 'busy' || l.rows.length || l.saw.handed.length || (l.saw.called ?? []).length)) faults.push(`${where}: work on a stock was not done, and the step did not wait: ${l.saw.answer}`)
       for (const h of [...l.saw.handed, ...(l.saw.called ?? [])]) if (h.what === 'message') faults.push(`${where}: a message went out while work on a stock was not done`)
       if (l.did.t !== 'work' && l.stops.length) faults.push(`${where}: a send was stopped by a step that is no piece of the work, while work was not done`)
     }
@@ -433,7 +435,9 @@ export function judge (c: Case, lines: Line[]): Fault[] {
         if (l.rows.filter((row) => row === `send ${x.act} stopped: past its life`).length !== 1) faults.push({ ...at, what: `the stop is in the state and its row is not written once: send ${x.act} stopped: past its life` })
       }
       if (l.saw.answer !== 'resumed: more to look at') {
-        if (!round.stock) for (const act of round.must) faults.push({ ...at, what: `the send ${act} is past its life at this resume and the durable state does not show the stop once` })
+        // (only for a send that still runs: one that was delivered, stopped by a stock or ended by another try's
+        // finding in the meantime has nothing left to stop)
+        if (!round.stock) for (const act of round.must) if (running.has(digestOf.get(act) ?? '')) faults.push({ ...at, what: `the send ${act} is past its life at this resume and the durable state does not show the stop once` })
         round = null
       }
     }
