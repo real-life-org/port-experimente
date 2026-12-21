@@ -1543,6 +1543,14 @@ describe('the work a stock leaves, done in pieces', () => {
     const off = record(one.c, { ...ALL, life: false }).lines
     expect(judge(bent(one.c, off), agree(off)).map((f) => f.what).some((w) => w.includes('is past its life at this resume and the durable state does not show the stop once') || w.includes('went out past the life of its send'))).toBe(true)
   })
+  test('the stock in work after a piece is the one named before it: a record in which the stock next in line is gone after a closing piece fails', () => {
+    const raw = record(the('pieces-stop')).lines
+    const k = raw.findIndex((l) => l.work?.before && l.work.next !== null && l.work.after?.rev === l.work.next)
+    expect(k).toBeGreaterThan(-1)
+    expect(between(raw)).toEqual([])
+    const bent = raw.map((l, i) => (i === k ? { ...l, work: { ...l.work!, after: null } } : l))
+    expect(between(bent).some((f) => f.includes('after the piece the stock in work is none'))).toBe(true)
+  })
   test('a holder that is down says so before anything else, also while work on a stock is left: a pickup then is not held to "busy"', () => {
     const c = the('pieces-stop')
     const r = asRun('down-first', [...c.start.map((x) => x.do), c.steps[0]!.do, { t: 'restart' }, c.steps[1]!.do, { t: 'open', as: INSTALL }, { t: 'work' }, { t: 'work' }])
