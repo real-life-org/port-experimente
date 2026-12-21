@@ -1480,6 +1480,14 @@ describe('the work a stock leaves, done in pieces', () => {
     const bentNow: State = JSON.parse(JSON.stringify(sentNow)); (bentNow.entries[0] as Extract<State['entries'][number], { kind: 'sent' }>).digest = 'broken'
     expect([rows(direct, sentNow).filter((r) => r.startsWith('GONE')), rows(direct, bentNow).includes('GONE or wrong: the entry of send a1')]).toEqual([[], true])
   })
+  test('a piece for a kept send changes nothing of what is kept: a record in which the reason of a kept original changes, or one original goes and another comes, fails', () => {
+    const lines = record(the('kept-send')).lines
+    const k = lines.findIndex((l) => l.rows.includes('order c1 sent'))
+    expect(between(lines)).toEqual([])
+    const bend = (kept: Partial<Line['kept']>): string[] => between(lines.map((l, i) => (i === k ? { ...l, kept: { ...l.kept, ...kept } } : l)))
+    expect(bend({ reasons: [['f1', 'd1', 'no ground']] }).some((f) => f.includes('a piece for a kept send touched something else'))).toBe(true)
+    expect(bend({ added: ['d2'], gone: ['d1'] }).some((f) => f.includes('a piece for a kept send touched something else'))).toBe(true)
+  })
   test('with only sends kept, the conversations they are for say so and no other; a send that runs is shown as being checked only while work on a stock is left', () => {
     const c = the('kept-send')
     const mid = record({ ...c, steps: c.steps.slice(0, 7) }).end          // stock 2 done; b1 and c1 kept for c-F

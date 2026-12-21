@@ -341,7 +341,7 @@ export function between (raw: Line[]): string[] {
         const sent = eq(mine, [`order ${w.order} sent`]), ended = mine.length === 1 && (mine[0] as string).startsWith(`order ${w.order} not sent: `)
         if (!sent && !ended) faults.push(`${where}: the piece stood at the kept send ${w.order} and wrote [${mine.join('; ')}]`)
         if (sent ? !eq((l.made ?? []).map((m) => m.act), [w.order]) || l.saw.handed.length !== 1 : (l.made ?? []).length > 0 || l.saw.handed.length > 0 || l.rows.length !== 1) faults.push(`${where}: the piece stood at the kept send ${w.order} and made or gave out something else`)
-        if (l.stops.length || w.held[0] !== w.held[1] || l.kept.outcomes.length) faults.push(`${where}: a piece for a kept send touched something else`)
+        if (l.stops.length || w.held[0] !== w.held[1] || l.kept.outcomes.length || l.kept.added.length || l.kept.gone.length || (l.kept.reasons ?? []).length) faults.push(`${where}: a piece for a kept send touched something else`)
         continue
       }
       // the stock in work after the piece is the same one, or, where its work is done, the one that was next in
