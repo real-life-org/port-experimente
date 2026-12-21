@@ -18,7 +18,7 @@ export const world = (setup: Setup): Event[] => [{ forbid: true }, { allow: true
 
 export const keyOf = (s: State): string => JSON.stringify(s)
 /** What the person, the OS and delivery hold, without the wake path. */
-export const strip = (s: State): State => ({ ...s, gw: [], med: {}, net: [], back: [], svc: {}, wire: {}, mine: {}, old: {}, known: {}, open: [], ready: [], fly: {}, wait: [], probe: [] })
+export const strip = (s: State): State => ({ ...s, gw: [], med: {}, net: [], back: [], svc: {}, wire: {}, log: {}, mine: {}, old: {}, known: {}, open: [], ready: [], fly: {}, wait: {}, probe: [] })
 const fresh = (prev: State, next: State): Order[] => next.net.filter((x) => !prev.net.some((y) => y.o === x.o))
 
 /** What must never happen, at the step from `prev` to `next` by `e`. */
@@ -47,29 +47,35 @@ export function never (setup: Setup, prev: State, next: State, e: Event): string
   return out
 }
 
-const targetOf = (setup: Setup, s: State, t: string): string | undefined => (t[0] === 'm' ? idOf(setup, t.slice(2)) : s.gw.find((h) => h.h === t.slice(2))?.for)
 /** Whether the services hold the wanted state: per identity that wants waking exactly one live handle on the token,
  *  allowed for our mediator, set at each account in use and at none other, every other handle of it empty; per
  *  identity that does not, nothing set and nothing allowed. Unless the token is full. */
 export function held (setup: Setup, s: State): string[] {
   const out: string[] = [], full = s.gw.filter((h) => !h.gone && h.tok === s.tok).length >= (setup.cap ?? 4)
+  // E5's limit, open (Astra 31; Anton to decide): a write that landed after a newer order of its target, stands, differs
+  // from what the newest landed order wrote, and whose answer was lost. The installation cannot know; it is named,
+  // not counted as kept.
+  const hidden = (t: string): boolean => { const w = s.log[t]; return !!w?.late && !!w.lost && w.v !== w.topv }
+  const LIMIT = 'open limit (E5): a late write whose answer was lost stays wrong'
+  const say = (bad: boolean, words: string, limit: boolean): void => { if (bad) out.push(limit ? LIMIT : words) }
   for (const i of Object.keys(setup.ids)) {
-    // E5's limit: a target written by an order that landed after a newer one and whose answer was lost (the services'
-    // own record); the installation cannot know, and a trace shows it
-    if (!s.alive[i] || Object.keys(s.svc).some((k) => k.startsWith('hidden ') && targetOf(setup, s, k.slice(7)) === i)) continue
+    if (!s.alive[i]) continue
     const ours = s.gw.filter((h) => h.ctl === 'C' && h.for === i && !h.gone), live = ours.filter((h) => h.allow === M && h.tok === s.tok)
+    const gLimit = ours.some((h) => hidden(`g:${h.h}`)), accounts = setup.ids[i] ?? []
     if (!wants(setup, s, i)) {
-      if (setup.ids[i]?.some((a) => s.med[a])) out.push('wake stays set at the mediator though it is not wanted (D3, L2)')
-      if (ours.some((h) => h.allow)) out.push('a handle stays allowed though waking is not wanted (D3)')
+      for (const a of accounts) say(!!s.med[a], 'wake stays set at the mediator though it is not wanted (D3, L2)', hidden(`m:${a}`))
+      say(ours.some((h) => h.allow), 'a handle stays allowed though waking is not wanted (D3)', gLimit)
       continue
     }
     if (!live.length && full && !ours.some((h) => h.tok === s.tok)) continue
-    if (live.length !== 1) out.push(`an identity has ${live.length} handles that can wake it (E1)`)
-    if (setup.ids[i]?.some((a) => s.use[a] && s.med[a] !== live[0]?.h)) out.push('an account in use does not hold its identity\'s handle (E1)')
-    if (setup.ids[i]?.some((a) => !s.use[a] && s.med[a])) out.push('an account no longer used still holds a handle (L2)')
-    if (ours.some((h) => h !== live[0] && h.allow)) out.push('a superseded handle stays allowed')
+    say(live.length !== 1, `an identity has ${live.length} handles that can wake it (E1)`, gLimit)
+    for (const a of accounts) {
+      say(!!s.use[a] && s.med[a] !== live[0]?.h, 'an account in use does not hold its identity\'s handle (E1)', hidden(`m:${a}`) || gLimit)
+      say(!s.use[a] && !!s.med[a], 'an account no longer used still holds a handle (L2)', hidden(`m:${a}`))
+    }
+    say(ours.some((h) => h !== live[0] && h.allow), 'a superseded handle stays allowed', gLimit)
   }
-  return out
+  return [...new Set(out)]
 }
 
 /** Z3: every event of the world can happen exactly when it can without the wake path and leaves the same world; every
@@ -119,7 +125,8 @@ function cleared (setup: Setup, s: State): string[] {
   for (const i of Object.keys(setup.ids)) {
     if (!s.alive[i]) continue
     for (const a of setup.ids[i] ?? []) if (!(wants(setup, s, i) && s.use[a]) && (s.med[a] || s.wire[`m:${a}`]) && s.wire[`m:${a}`] !== '') out.push('a clearing is not sent at once (D12)')
-    if (!wants(setup, s, i)) for (const h of s.gw) if (h.ctl === 'C' && h.for === i && !h.gone && (h.allow || s.wire[`g:${h.h}`]) && s.wire[`g:${h.h}`] !== '') out.push('a clearing is not sent at once (D12)')
+    // every handle of an identity that does not want waking, and every handle on an old token
+    for (const h of s.gw) if (h.ctl === 'C' && h.for === i && !h.gone && (!wants(setup, s, i) || h.tok !== s.tok) && (h.allow || s.wire[`g:${h.h}`]) && s.wire[`g:${h.h}`] !== '') out.push('a clearing is not sent at once (D12)')
   }
   return [...new Set(out)]
 }
@@ -135,17 +142,18 @@ export function lively (setup: Setup, s: State): string[] {
   const open: Setup = { ...setup, limit: { ...setup.limit, logins: 99, timeouts: 99 } }, a = reliable(open, s)
   if (!a) return ['the work does not end with services that succeed']
   // one login, and only while a failure since the last login is owed one (the services' record, `owed`)
-  if (!held(setup, a).length || !a.svc.owed) return held(setup, a)
+  if (!held(setup, a).length || !Object.keys(a.svc).some((k) => k.startsWith('owed '))) return held(setup, a)
   const b = reliable(open, step(open, a, { login: true }) as State)
   return b ? held(setup, b) : ['the work does not end with services that succeed']
 }
 
-export type Outcome = { states: number, transitions: number, atRest: number, problems: string[] }
+/** `limits`: the named, open limits the walk met (not counted as kept, not as broken) */
+export type Outcome = { states: number, transitions: number, atRest: number, problems: string[], limits: string[] }
 /** Walk every reachable state. `found`, if given, is called for each state where the installation's own work is at rest
  *  (nothing prepared, nothing under way), with a shortest schedule to it. */
 export function walk (setup: Setup, found?: (schedule: Event[], s: State) => void): Outcome {
   const first = start(setup), seen = new Map<string, { from: string | null, by: Event | null }>([[keyOf(first), { from: null, by: null }]])
-  const todo: State[] = [first], problems = new Set<string>()
+  const todo: State[] = [first], problems = new Set<string>(), limits = new Set<string>()
   let transitions = 0, atRest = 0
   const scheduleOf = (k: string): Event[] => { const out: Event[] = []; for (let c = seen.get(k); c?.by; c = seen.get(c.from as string)) out.unshift(c.by); return out }
   for (let i = 0; i < todo.length; i++) {
@@ -158,10 +166,10 @@ export function walk (setup: Setup, found?: (schedule: Event[], s: State) => voi
       const nk = keyOf(n)
       if (!seen.has(nk)) { seen.set(nk, { from: k, by: e }); todo.push(n) }
     }
-    if (setup.wake !== false) { for (const p of same(setup, s)) problems.add(p); for (const p of lively(setup, s)) problems.add(p) }
+    if (setup.wake !== false) { for (const p of same(setup, s)) problems.add(p); for (const p of lively(setup, s)) (p.startsWith('open limit') ? limits : problems).add(p) }
     if (s.ready.length || Object.keys(s.fly).length) continue
     atRest++
     found?.(scheduleOf(k), s)
   }
-  return { states: seen.size, transitions, atRest, problems: [...problems].sort() }
+  return { states: seen.size, transitions, atRest, problems: [...problems].sort(), limits: [...limits].sort() }
 }

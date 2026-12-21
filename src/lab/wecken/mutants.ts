@@ -71,7 +71,7 @@ export const MUTANTS_B: Record<MutationB, { setup: NameB, fault: string, walk?: 
   staleAnswer: { setup: 'lostClear', fault: 'takes a late answer as confirming the newer order', walk: 'wake stays set at the mediator though it is not wanted (D3, L2)' },
   lateProvision: { setup: 'twoAccounts', fault: 'sends a provision prepared before its handle was retired', walk: 'an order is sent that the wanted state does not ask for (E5)' },
   forgetAfterCrash: { setup: 'joined', fault: 'forgets in a restart that the second account is still to be changed', walk: 'an account in use does not hold its identity\'s handle (E1)' },
-  rotationLeaks: { setup: 'twoAccounts', fault: 'leaves the old handle allowed after the channel changed', walk: 'a superseded handle stays allowed' },
+  rotationLeaks: { setup: 'twoAccounts', fault: 'leaves the old handle allowed after the channel changed', walk: 'a clearing is not sent at once (D12)' },
   clearFirstOnly: { setup: 'twoAccounts', fault: 'takes the deregistration as done once the first account is cleared', walk: 'wake stays set at the mediator though it is not wanted (D3, L2)' },
   waitForDelete: { setup: 'twoIds', fault: 'lets the deletion wait for an answer of a service', walk: 'the wake path holds the world back: del' },
   eraseBeforeSend: { setup: 'twoIds', fault: 'erases the keys before the possible deregistrations are sent', walk: 'a deletion with network leaves a possible deregistration unsent (Z4b)' },
@@ -94,8 +94,17 @@ export const MUTANTS_B: Record<MutationB, { setup: NameB, fault: string, walk?: 
   oldConfirms: { setup: 'endings', fault: 'lets the answer to an older number confirm', walk: 'an account no longer used still holds a handle (L2)' },
   forgetOpen: { setup: 'crashOvertake', fault: 'loses the orders of unknown outcome in a restart', walk: 'wake stays set at the mediator though it is not wanted (D3, L2)' },
   sameNumber: { setup: 'endings', fault: 'gives a new order the number of the one before', walk: 'an account no longer used still holds a handle (L2)' },
+  // Astra 31
+  noFromGateway: { setup: 'toggleBack', fault: 'lets a provision confirm although an older answer took the confirmation back', walk: 'an identity has 0 handles that can wake it (E1)' },
+  replayLost: { setup: 'twoLogins', fault: 'sends confirmed account entries again at every login because older orders are unknown' },
+  skipEmptyProbe: { setup: 'overtaken', fault: 'does not probe a current handle confirmed empty at a login' },
+  waitOtherLogin: { setup: 'answers', fault: 'lets account entries wait past a login while another order is under way', walk: 'an account in use does not hold its identity\'s handle (E1)' },
+  busyMedCrash: { setup: 'busyPost', fault: 'keeps a rate-limited account entry waiting across a restart' },
 }
 /** B1 mutants the walk cannot see, with the reason; a trace catches each. */
 export const WALK_BLIND_B: Partial<Record<MutationB, string>> = {
   skipOldProbe: 'an old handle confirmed empty stays empty whether it is probed or not; the walk judges the services, a trace shows the probe',
+  replayLost: 'the extra order sets what is already set; the services look the same, a trace shows the extra order',
+  skipEmptyProbe: 'a lost empty handle is found anyway when the wanted value changes; the services look the same, a trace shows the missing probe',
+  busyMedCrash: 'the login owed to the rate limit repairs what the restart did not try; a trace shows the order the rule sends after the restart',
 }

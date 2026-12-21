@@ -34,6 +34,7 @@ export type MutationB = 'neverRegister' | 'firstAccountOnly' | 'sharedHandle' | 
   | 'clearFirstOnly' | 'waitForDelete' | 'eraseBeforeSend' | 'registerForever' | 'waitForRegistration'
   | 'waitAfterBusy' | 'skipOldProbe' | 'staleRegister' | 'staleEmpty' | 'forgetPendingEnd' | 'trustTimeout' | 'busyMeansConfirmed'
   | 'rotateSet' | 'rotateProvision' | 'parkWanted' | 'ignoreAfterLoss' | 'waitForProbeAfterRotation' | 'oldConfirms' | 'forgetOpen' | 'sameNumber'
+  | 'noFromGateway' | 'replayLost' | 'skipEmptyProbe' | 'waitOtherLogin' | 'busyMedCrash'
 /** The bounds of the walk: how often the world and the services may do each thing. */
 export const LIMIT = { toggles: 0, rotations: 0, ends: 0, deletes: 0, logins: 0, crashes: 0, posts: 0, losses: 0, dups: 0, busy: 0, sweeps: 0, foreign: 0, timeouts: 0, unreg: 0 }
 export type Limit = typeof LIMIT
@@ -50,17 +51,20 @@ export type Order = { o: number, t: string, v: string, tok: number, n?: number }
 /** Per allowlist and account entry: the newest number sent and its value, whether it is confirmed, the lowest number
  *  that may still confirm. */
 export type Known = { n: number, v: string, ok: boolean, from: number }
-export type Answer = Order & { res: string, dup?: true }
+export type Answer = Order & { res: string, dup?: true, seen?: true }
+/** The services' own record per target, for the oracle: the order whose write stands now, whether it landed after a
+ *  newer one (`late`), whether its answer was then lost, and the value the newest landed order wrote. */
+export type Written = { o: number, n: number, v: string, top: number, topv: string, late: boolean, lost?: true }
 export type State = {
   // the world: what the person and the OS do, and what delivery holds (Z3)
   allowed: boolean, tok: number, chan: boolean, use: Record<string, boolean>, alive: Record<string, boolean>, deleted: Record<string, boolean>
   world: Record<string, number>, posted: number
   // the services and the network
   /** `wire`: the value of the last order sent to each target, as the network saw it */
-  gw: Handle[], med: Record<string, string>, net: Order[], back: Answer[], svc: Record<string, number>, wire: Record<string, string>
+  gw: Handle[], med: Record<string, string>, net: Order[], back: Answer[], svc: Record<string, number>, wire: Record<string, string>, log: Record<string, Written>
   // the installation: durable, then volatile
   mine: Record<string, string>, old: Record<string, string>, known: Record<string, Known>, open: Order[]
-  ready: Order[], fly: Record<string, Order>, wait: string[], probe: string[]
+  ready: Order[], fly: Record<string, Order>, wait: Record<string, string>, probe: string[]
 }
 export type Event =
   | { forbid: true } | { allow: true } | { rotate: true } | { end: string } | { del: string, net: boolean } | { login: true } | { crash: true } | { post: true }
@@ -74,8 +78,8 @@ export function start (setup: Setup): State {
   const ids = Object.keys(setup.ids), all = accounts(setup), s: State = {
     allowed: true, tok: 1, chan: true, use: Object.fromEntries(all.map((a) => [a, true])), alive: Object.fromEntries(ids.map((i) => [i, true])), deleted: {},
     world: {}, posted: 0,
-    gw: Array.from({ length: setup.foreign ?? 0 }, (_, n) => ({ h: `f${n + 1}`, tok: 1, ctl: 'F' as const, allow: 'K' })), med: {}, net: [], back: [], svc: {}, wire: {},
-    mine: {}, old: {}, known: Object.fromEntries(all.map((a) => [`m:${a}`, fresh()])), open: [], ready: [], fly: {}, wait: [], probe: [],
+    gw: Array.from({ length: setup.foreign ?? 0 }, (_, n) => ({ h: `f${n + 1}`, tok: 1, ctl: 'F' as const, allow: 'K' })), med: {}, net: [], back: [], svc: {}, wire: {}, log: {},
+    mine: {}, old: {}, known: Object.fromEntries(all.map((a) => [`m:${a}`, fresh()])), open: [], ready: [], fly: {}, wait: {}, probe: [],
   }
   if (setup.wake !== false) plan(setup, s)
   return s
@@ -115,7 +119,10 @@ function plan (setup: Setup, s: State): void {
   const mut = setup.mutate
   if (mut === 'sharedHandle') { const [f, ...rest] = Object.keys(setup.ids); for (const i of rest) if (f && s.mine[f] && !s.mine[i] && s.alive[i]) s.mine[i] = s.mine[f] as string }
   for (const t of targets(setup, s)) {
-    const d = want(setup, s, t), K = s.known[t], waits = s.wait.includes(t)
+    const d = want(setup, s, t), K = s.known[t]
+    // a target waits for the value it waited with; a change of the wanted value ends the wait (D12)
+    if (t in s.wait && s.wait[t] !== d && mut !== 'parkWanted' && mut !== 'forgetPendingEnd') delete s.wait[t]
+    const waits = t in s.wait
     if (d === undefined || s.fly[t] || s.ready.some((x) => x.t === t)) continue
     const owed = t[0] === 'r' ? !waits
       : !!K && ((d !== K.v && !(waits && (mut === 'parkWanted' || mut === 'forgetPendingEnd'))) || s.probe.includes(t) || (!K.ok && !waits))
@@ -142,12 +149,12 @@ function hear (setup: Setup, s: State, a: Answer): void {
   if (cur) delete s.fly[a.t]
   if (k === 'r') {
     // any answer is a reason to try again; a late handle is taken if none is held yet (else the gateway sweeps it)
-    s.wait = s.wait.filter((t) => t !== a.t)
-    if (a.res === 'full' || a.res === 'busy') { if (cur && mut !== 'registerForever') s.wait.push(a.t) } else if (a.tok === s.tok && on(setup, s, y) && !s.mine[y]) { s.mine[y] = a.res; s.known[`g:${a.res}`] = fresh() }
+    delete s.wait[a.t]
+    if (a.res === 'full' || a.res === 'busy') { if (cur && mut !== 'registerForever') s.wait[a.t] = want(setup, s, a.t) ?? '' } else if (a.tok === s.tok && on(setup, s, y) && !s.mine[y]) { s.mine[y] = a.res; s.known[`g:${a.res}`] = fresh() }
     return
   }
   if (!s.open.some((x) => x.o === a.o)) return
-  s.open = s.open.filter((x) => x.o !== a.o); s.wait = s.wait.filter((t) => t !== a.t)
+  s.open = s.open.filter((x) => x.o !== a.o); delete s.wait[a.t]
   const K = s.known[a.t], n = a.n ?? 0
   if (!K) return
   if (a.res === 'unknown') {                               // the one proof that the gateway lost the handle (E4)
@@ -155,16 +162,16 @@ function hear (setup: Setup, s: State, a: Answer): void {
     delete s.old[y]; delete s.known[a.t]; s.probe = s.probe.filter((t) => t !== a.t); return
   }
   if (a.res === 'busy') {
-    if (n === K.n) { s.wait.push(a.t); if (mut === 'busyMeansConfirmed' && k === 'g') K.ok = true }
+    if (n === K.n) { s.wait[a.t] = want(setup, s, a.t) ?? ''; if (mut === 'busyMeansConfirmed' && k === 'g') K.ok = true }
     if (cur && k === 'g' && mut === 'anyFailureMeansLost') { const i = owner(s, y); if (i !== undefined) delete s.mine[i] }
     return
   }
   const f = s.fly[a.t]
   if (mut === 'staleAnswer' && n < K.n && f) { K.ok = true; delete s.fly[a.t]; return }
-  if ((n === K.n && n >= K.from) || mut === 'oldConfirms') K.ok = true
+  if ((n === K.n && (n >= K.from || (mut === 'noFromGateway' && k === 'g'))) || mut === 'oldConfirms') K.ok = true
   else if (a.v !== K.v) { K.ok = false; K.from = K.n + 1 }    // it may have landed after the newest
   const d = want(setup, s, a.t)
-  if (mut === 'forgetPendingEnd' && cur && k === 'm' && a.v && d === '') s.wait.push(a.t)
+  if (mut === 'forgetPendingEnd' && cur && k === 'm' && a.v && d === '') s.wait[a.t] = d
   if (mut === 'clearFirstOnly' && cur && k === 'm' && a.v === '') for (const b of setup.ids[idOf(setup, y)] ?? []) { s.known[`m:${b}`] = { ...fresh(), n: s.known[`m:${b}`]?.n ?? 0 }; s.ready = s.ready.filter((x) => x.t !== `m:${b}`) }
   if (mut === 'capableMeansHeld' && k === 'm' && a.v && s.known[`g:${a.v}`]) s.known[`g:${a.v}`] = { ...(s.known[`g:${a.v}`] as Known), v: HOME, ok: true }
 }
@@ -174,7 +181,7 @@ const copy = (s: State): State => ({
   ...s, use: { ...s.use }, alive: { ...s.alive }, deleted: { ...s.deleted }, world: { ...s.world }, gw: s.gw.map((h) => ({ ...h })), med: { ...s.med },
   net: [...s.net], back: s.back.map((a) => ({ ...a })), svc: { ...s.svc }, wire: { ...s.wire }, mine: { ...s.mine }, old: { ...s.old },
   known: Object.fromEntries(Object.entries(s.known).map(([t, k]) => [t, { ...k }])), open: [...s.open], ready: [...s.ready], fly: { ...s.fly },
-  wait: [...s.wait], probe: [...s.probe],
+  wait: { ...s.wait }, probe: [...s.probe], log: { ...s.log },
 })
 const take = <T extends { o: number }>(xs: T[], o: number): T | undefined => { const i = xs.findIndex((x) => x.o === o); return i < 0 ? undefined : xs.splice(i, 1)[0] }
 
@@ -207,45 +214,51 @@ export function step (setup: Setup, prev: State, e: Event): State | null {
       delete s.mine[i]; for (const h of Object.keys(s.old)) if (s.old[h] === i) delete s.old[h]
       for (const t of mineTs) { delete s.known[t]; delete s.fly[t] }
       s.ready = s.ready.filter((x) => !mineTs.has(x.t)); s.open = s.open.filter((x) => !mineTs.has(x.t))
-      s.wait = s.wait.filter((t) => !mineTs.has(t)); s.probe = s.probe.filter((t) => !mineTs.has(t))
+      for (const t of mineTs) delete s.wait[t]
+      s.probe = s.probe.filter((t) => !mineTs.has(t))
       if (mut === 'deleteChannel') s.chan = false
     }
   } else if ('login' in e) {
     if (!count(s.world, 'logins')) return null
-    if (!Object.keys(s.fly).length) delete s.svc.owed        // the login a failure was owed has come, with nothing awaited
+    // the login a failure was owed has come, for every target with nothing under way
+    for (const k of Object.keys(s.svc)) if (k.startsWith('owed ') && !s.fly[k.slice(5)]) delete s.svc[k]
     if (wake) {
       // a login is a reason to try again, and every handle is probed once (E4)
-      s.wait = mut === 'ignoreAfterLoss' && s.allowed ? s.wait.filter((t) => t[0] === 'm') : []
+      const keep = (mut === 'ignoreAfterLoss' && s.allowed) || (mut === 'waitOtherLogin' && Object.keys(s.fly).length > 0)
+      s.wait = keep ? Object.fromEntries(Object.entries(s.wait).filter(([t]) => t[0] === 'm')) : {}
       const held = (h: string): boolean => (mut === 'capableMeansHeld' && s.known[`g:${h}`]?.ok === true && Object.values(s.med).includes(h)) || (mut === 'skipOldProbe' && h in s.old)
-      s.probe = targets(setup, s).filter((t) => t[0] === 'g' && !held(t.slice(2)))
+      const quiet = (t: string): boolean => mut === 'skipEmptyProbe' && Object.values(s.mine).includes(t.slice(2)) && s.known[t]?.ok === true && !s.known[t]?.v
+      s.probe = targets(setup, s).filter((t) => t[0] === 'g' && !held(t.slice(2)) && !quiet(t))
+      if (mut === 'replayLost') for (const x of s.open) if (x.t[0] === 'm' && s.known[x.t]?.ok && !s.probe.includes(x.t)) s.probe.push(x.t)
     }
   } else if ('crash' in e) {
     if (!count(s.world, 'crashes')) return null
     if (wake) {
-      s.ready = []; s.fly = {}; s.wait = []; s.probe = []        // what was under way stays in `open`
+      s.wait = mut === 'busyMedCrash' ? Object.fromEntries(Object.entries(s.wait).filter(([t]) => t[0] === 'm' && !s.open.some((x) => x.t === t))) : {}
+      s.ready = []; s.fly = {}; s.probe = []                    // what was under way stays in `open`
       if (mut === 'forgetOpen') s.open = []
       if (mut === 'forgetAfterCrash') for (const as of Object.values(setup.ids)) { const t = `m:${as[as.length - 1]}`, d = as.length > 1 ? want(setup, s, t) : undefined, K = s.known[t]; if (d !== undefined && K) s.known[t] = { ...K, v: d, ok: true } }
     }
   } else if ('post' in e) {
     // a delivery step (send or collect mail): it never waits for waking (Z3)
     if (s.posted >= L.posts || (wake && mut === 'waitForRegistration' && Object.keys(setup.ids).some((i) => on(setup, s, i) && !s.mine[i]))
-      || (wake && mut === 'waitAfterBusy' && s.wait.length > 0) || (wake && mut === 'waitForProbeAfterRotation' && Object.keys(s.old).length > 0)) return null
+      || (wake && mut === 'waitAfterBusy' && Object.keys(s.wait).length > 0) || (wake && mut === 'waitForProbeAfterRotation' && Object.keys(s.old).length > 0)) return null
     s.posted++
   } else if ('land' in e || 'busy' in e) {
     const o = 'land' in e ? e.land : e.busy
     if (setup.fifo && s.net[0]?.o !== o) return null
     const x = take(s.net, o)
     if (!x || ('busy' in e && !count(s.svc, 'busy'))) return null
-    // the services' own record: an order that lands after a newer one of its target (E5's limit, for the oracle)
-    const top = s.svc[`top ${x.t}`] ?? 0, late = x.n !== undefined && x.n < top
-    if ('land' in e && x.n !== undefined) { if (late) s.svc[`late ${x.o}`] = 1; else { s.svc[`top ${x.t}`] = x.n; delete s.svc[`hidden ${x.t}`] } }
+    // the services' own record: which order's write stands at its target, and whether it landed after a newer one
+    const w = s.log[x.t]
+    if ('land' in e && x.n !== undefined) s.log[x.t] = !w || x.n >= w.top ? { o: x.o, n: x.n, v: x.v, top: x.n, topv: x.v, late: false } : { ...w, o: x.o, n: x.n, v: x.v, late: true, lost: undefined }
     s.back.push({ ...x, res: 'busy' in e ? 'busy' : apply(setup, s, x) })
   } else if ('lose' in e) {
     if (!s.net.some((x) => x.o === e.lose) && !s.back.some((x) => x.o === e.lose)) return null
     if (!count(s.svc, 'losses')) return null
-    const a = s.back.find((x) => x.o === e.lose)
-    if (a && s.svc[`late ${a.o}`]) s.svc[`hidden ${a.t}`] = 1   // an overtaking order's answer is lost: nobody can know
-    s.svc.owed = 1                                           // a failure the installation cannot see end
+    const a = s.back.find((x) => x.o === e.lose), lost = a ?? s.net.find((x) => x.o === e.lose) as Order, w = s.log[lost.t]
+    if (a && w?.late && w.o === a.o && w.n === a.n) s.log[a.t] = { ...w, lost: true }   // nobody can know of this write
+    s.svc[`owed ${lost.t}`] = 1                              // a failure the installation cannot see end
     s.net = s.net.filter((x) => x.o !== e.lose); s.back = s.back.filter((x) => x.o !== e.lose)
   } else if ('dup' in e) {
     const a = s.back.find((x) => x.o === e.dup)
@@ -266,8 +279,10 @@ export function step (setup: Setup, prev: State, e: Event): State | null {
   } else if ('reply' in e) {
     const a = setup.anyAnswer ? s.back.find((x) => x.o === e.reply) : s.back[0]
     if (!a || a.o !== e.reply) return null
-    if (a.dup) delete a.dup; else s.back = s.back.filter((x) => x.o !== e.reply)
-    if (a.res === 'busy' || a.res === 'full') s.svc.owed = 1
+    const again = a.seen
+    if (a.dup) { delete a.dup; a.seen = true } else s.back = s.back.filter((x) => x.o !== e.reply)
+    if (again) return wake ? (plan(setup, s), s) : s                         // the second copy of an answer
+    if (a.res === 'busy' || a.res === 'full') s.svc[`owed ${a.t}`] = 1
     if (wake) hear(setup, s, a)
   } else if ('send' in e) {
     if (s.ready[0]?.o !== e.send) return null
@@ -285,9 +300,9 @@ export function step (setup: Setup, prev: State, e: Event): State | null {
     const x = s.fly[e.timeout]
     if (!x || s.back.some((a) => a.o === x.o) || !count(s.svc, 'timeouts')) return null   // an answer already waiting is heard
     delete s.fly[e.timeout]
-    if (!s.net.some((y) => y.o === x.o)) s.svc.owed = 1      // the order or its answer is gone
+    if (!s.net.some((y) => y.o === x.o)) s.svc[`owed ${x.t}`] = 1   // the order or its answer is gone
     const K = s.known[x.t]
-    if (mut === 'trustTimeout' && K && x.t[0] === 'm' && x.v === '') { K.ok = true; s.open = s.open.filter((y) => y.o !== x.o) } else s.wait.push(x.t)
+    if (mut === 'trustTimeout' && K && x.t[0] === 'm' && x.v === '') { K.ok = true; s.open = s.open.filter((y) => y.o !== x.o) } else s.wait[x.t] = want(setup, s, x.t) ?? ''
   }
   if (wake) plan(setup, s)
   return s

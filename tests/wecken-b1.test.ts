@@ -1,10 +1,10 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import { MUTANTS_B, WALK_BLIND_B } from '../src/lab/wecken/mutants'
-import type { Event, MutationB } from '../src/lab/wecken/register'
+import { start, step, type Event, type MutationB, type Order, type State } from '../src/lab/wecken/register'
 import { SETUPS_B, type NameB } from '../src/lab/wecken/register-setups'
 import { build, fails, replay, restOf, type Trace } from '../src/lab/wecken/register-traces'
-import { walk } from '../src/lab/wecken/register-walk'
+import { own, reliable, walk } from '../src/lab/wecken/register-walk'
 
 // Flow B1, registering and changing (src/lab/wecken/register.ts): a check of a model, not of the library. What must
 // never happen is checked at every transition, Z3 and the work to its end in every state. Counts and traces are pinned.
@@ -60,4 +60,19 @@ test('the limit of N4: only orders sent before the deregistration bring the entr
 // A trace binds only if a wrong player fails it.
 test.each(Object.keys(MUTANTS_B) as MutationB[])('a player that %s fails an exported trace', (m) => {
   expect(traces.some((t) => fails(t, m))).toBe(true)
+})
+
+// Astra 31, D12: two accounts set up; notifications forbidden; the clearing of a1 lost and timed out; allowed again;
+// a1 ends before the set goes out. The wait of a1 was for another value: the clearing goes out at once, no login needed.
+test('a change of the wanted value ends a wait (D12)', () => {
+  const setup = { ids: { i1: ['a1', 'a2'] }, fifo: true as const, limit: { toggles: 2, losses: 1, timeouts: 1, ends: 1 } }
+  const go = (s: State, e: Event): State => step(setup, s, e) as State
+  let s = reliable(setup, start(setup)) as State
+  s = go(s, { forbid: true })
+  while (s.ready[0]) s = go(s, { send: s.ready[0].o })
+  const clear = s.net.find((x) => x.t === 'm:a1') as Order
+  s = go(go(s, { lose: clear.o }), { timeout: 'm:a1' })
+  s = go(go(s, { allow: true }), { end: 'a1' })
+  const done = own(setup, s) as State
+  expect(done.net.some((x) => x.t === 'm:a1' && x.v === '')).toBe(true)
 })

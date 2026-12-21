@@ -1,104 +1,137 @@
 {
   "single": {
-    "states": 9302,
-    "transitions": 19687,
-    "atRest": 202,
-    "problems": []
+    "states": 9620,
+    "transitions": 19636,
+    "atRest": 526,
+    "problems": [],
+    "limits": []
   },
   "answers": {
-    "states": 21675,
-    "transitions": 31836,
-    "atRest": 2034,
-    "problems": []
+    "states": 11109,
+    "transitions": 18830,
+    "atRest": 1024,
+    "problems": [],
+    "limits": []
+  },
+  "twoLogins": {
+    "states": 2555,
+    "transitions": 4606,
+    "atRest": 189,
+    "problems": [],
+    "limits": []
   },
   "doubled": {
-    "states": 4861,
-    "transitions": 8376,
-    "atRest": 586,
-    "problems": []
+    "states": 3048,
+    "transitions": 5517,
+    "atRest": 379,
+    "problems": [],
+    "limits": []
   },
   "busyPost": {
-    "states": 62738,
-    "transitions": 139235,
-    "atRest": 6720,
-    "problems": []
+    "states": 36264,
+    "transitions": 84560,
+    "atRest": 3534,
+    "problems": [],
+    "limits": []
   },
   "restart": {
-    "states": 12813,
-    "transitions": 22285,
-    "atRest": 493,
-    "problems": []
+    "states": 9443,
+    "transitions": 16639,
+    "atRest": 483,
+    "problems": [],
+    "limits": []
   },
   "overtaken": {
-    "states": 169587,
-    "transitions": 313389,
-    "atRest": 7636,
-    "problems": []
+    "states": 117970,
+    "transitions": 223501,
+    "atRest": 8001,
+    "problems": [],
+    "limits": []
   },
   "twoAccounts": {
-    "states": 56677,
-    "transitions": 124626,
-    "atRest": 1255,
-    "problems": []
+    "states": 43950,
+    "transitions": 98402,
+    "atRest": 2255,
+    "problems": [],
+    "limits": []
   },
   "twoIds": {
-    "states": 9284,
-    "transitions": 17675,
-    "atRest": 687,
-    "problems": []
+    "states": 5659,
+    "transitions": 11747,
+    "atRest": 412,
+    "problems": [],
+    "limits": []
   },
   "capacity": {
-    "states": 16101,
-    "transitions": 28511,
-    "atRest": 631,
-    "problems": []
+    "states": 2955,
+    "transitions": 6164,
+    "atRest": 116,
+    "problems": [],
+    "limits": []
   },
   "endings": {
-    "states": 8589,
-    "transitions": 18993,
-    "atRest": 519,
-    "problems": []
+    "states": 5135,
+    "transitions": 12058,
+    "atRest": 384,
+    "problems": [],
+    "limits": []
   },
   "endCrash": {
-    "states": 32652,
-    "transitions": 67722,
-    "atRest": 1111,
-    "problems": []
+    "states": 15779,
+    "transitions": 33528,
+    "atRest": 775,
+    "problems": [],
+    "limits": []
   },
   "forbidCrash": {
-    "states": 8579,
-    "transitions": 15088,
-    "atRest": 401,
-    "problems": []
+    "states": 5602,
+    "transitions": 9867,
+    "atRest": 427,
+    "problems": [],
+    "limits": []
   },
   "toggleBack": {
-    "states": 12872,
-    "transitions": 21755,
-    "atRest": 369,
-    "problems": []
+    "states": 16709,
+    "transitions": 33783,
+    "atRest": 1074,
+    "problems": [],
+    "limits": []
+  },
+  "lateLost": {
+    "states": 33188,
+    "transitions": 65402,
+    "atRest": 1386,
+    "problems": [],
+    "limits": [
+      "open limit (E5): a late write whose answer was lost stays wrong"
+    ]
   },
   "crashOvertake": {
-    "states": 15350,
-    "transitions": 26424,
-    "atRest": 533,
-    "problems": []
+    "states": 12921,
+    "transitions": 22724,
+    "atRest": 743,
+    "problems": [],
+    "limits": []
   },
   "rotateLogin": {
-    "states": 5398,
-    "transitions": 12923,
-    "atRest": 226,
-    "problems": []
+    "states": 4384,
+    "transitions": 10894,
+    "atRest": 210,
+    "problems": [],
+    "limits": []
   },
   "lostClear": {
-    "states": 1743,
-    "transitions": 2599,
-    "atRest": 110,
-    "problems": []
+    "states": 1291,
+    "transitions": 2083,
+    "atRest": 96,
+    "problems": [],
+    "limits": []
   },
   "joined": {
-    "states": 84074,
-    "transitions": 164531,
-    "atRest": 761,
-    "problems": []
+    "states": 52960,
+    "transitions": 109906,
+    "atRest": 659,
+    "problems": [],
+    "limits": []
   }
 }

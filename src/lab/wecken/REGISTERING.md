@@ -92,11 +92,37 @@ survives an older answer of another value; the newest value differs from
 the wanted one with nothing prepared or under way; a lost order makes work
 at every later login.
 
-**Its limit (E5, N4).** An older order that lands after the newest one,
-and whose answer is lost, leaves the target wrong without the installation
-knowing. The oracle names such a target from the services' own record (an
-order that landed after a newer one, its answer lost) and does not count it
-against the rule; traces show it.
+**Its limit (E5, N4), open; a decision is pending (Anton).** An older order
+that lands after the newest one, with another value, and whose answer is
+lost, leaves the target wrong, and the installation does not know it. No
+login repairs it: a login probes handles, not account entries, and order
+numbers kept by the installation alone cannot see a write whose answer
+never comes. A late clearing can leave an allowed account empty (E1); a
+late set can leave an ended account wakeable (L2), or a forbidden one set
+at the mediator while the gateway refuses (D3). Closing it needs something
+the installation does not have yet: a check of the services' state, a
+generation kept by the service, a freshness bound the services enforce, or
+a repeated re-assertion. The oracle names such a target from the services'
+own record (the write that stands landed after a newer one, differs from
+it, and its answer was lost) as an open limit (`limits` in the walk's
+outcome), neither kept nor broken; setup `lateLost`, trace
+`late-clearing-lost-stays-wrong`.
+
+**What the services check today** (for that decision):
+- The mediator (v0.66.0) checks a `wake/set`'s age only with trust-task
+  verification `enforce`: a set issued 600 s before was refused with
+  `e.p.expired` there, and taken in `warn`, the default and production
+  setting (measured, trust-protocol `binding/README.md`, `proof.set.expired`;
+  `live-wake-probe.mjs:214`). `wake/set` itself keeps no generation
+  (`set.rs`).
+- The gateway (`a29632a`) refuses every authenticated `push/*`, including
+  `push/provision`, whose `issuedAt` is more than 5 minutes old or more than
+  60 s ahead, and keeps a replay record for that window (source
+  `src/intake.rs:109-116`, `acceptance_window`, `FreshnessPolicy::consequential`;
+  `src/replay.rs`). A provision that re-applies the stored allowlist is
+  answered without the replay record (`src/api.rs:451`). Neither keeps a
+  generation: within the window, two provisions can still overtake each
+  other.
 
 A deletion with network sends every possible deregistration at once and
 erases the identity in the same step; it waits for nothing (D7, N8).
@@ -124,11 +150,13 @@ Each setup is walked whole within its bounds (`register-setups.ts`):
 |---|---|---|
 | `single` | one account | two toggles of notifications, one sweep, one delivery step |
 | `answers` | one account | one loss, one rate limit, one time-out, one login |
+| `twoLogins` | one account | one loss, one time-out, two logins; FIFO |
 | `doubled` | one account | one doubled answer, one time-out, one login |
 | `busyPost` | one account | one rate limit, one login, one restart, one delivery step |
 | `restart` | one account | one restart, one sweep |
 | `overtaken` | one account | one toggle, two time-outs, one login; orders overtake each other |
-| `toggleBack` | one account | two toggles, one time-out; orders overtake each other |
+| `toggleBack` | one account | two toggles, one time-out; orders overtake each other, answers in any order |
+| `lateLost` | one account | two toggles, one time-out, one loss; orders overtake each other (meets the open limit) |
 | `crashOvertake` | one account | one toggle, one restart; orders overtake each other |
 | `forbidCrash` | one account | one toggle, one time-out, one restart; FIFO |
 | `rotateLogin` | one account | one change of channel, one handle's old token unregistered, one login, one delivery step; FIFO |
@@ -208,28 +236,28 @@ half as it can be checked: no order sent after the change asks for an entry
 `deregistration-overtaken` shows the exception: two orders that timed out
 land after the confirmed clearing, and the account can be rung again;
 `deregistration-overtaken-repaired` shows the late answers bringing the
-clearing back. If the late answers are lost, the next login repairs it. A rolled
-back gateway is B2's. Wakes handed over before the deregistration are C's.
+clearing back. If the late answers are lost, nothing repairs it: that is the
+open limit above. A rolled back gateway is B2's. Wakes handed over before the deregistration are C's.
 
 ## Mutations: faulty players
 
 The start mutants of Astra 28 that B1 can show (18 of 20), nine from
-Astra 29, three from Astra 30 and three against the confirmation by order
-numbers (`oldConfirms`, `forgetOpen`, `sameNumber`), in `mutants.ts`
-(`MUTANTS_B`); `busyMeansConfirmed` is Astra's narrower form (a
-rate-limited provision taken as confirmed). Each is walked in its setup and
-must be reported with the words named there (`tests/wecken-b1.test.ts`),
-or be named in `WALK_BLIND_B` with the reason; each must fail an exported
-trace (a step it cannot take, another step, another end, or own work still
-open at the end). Where no named trace catches one, the export searches the
-shortest schedule on which it differs from the rule and writes it as
-`traces-b1/catches-<mutant>.json`.
+Astra 29, three from Astra 30, five from Astra 31 and three against the
+confirmation by order numbers (`oldConfirms`, `forgetOpen`, `sameNumber`),
+in `mutants.ts` (`MUTANTS_B`); `busyMeansConfirmed` is Astra's narrower
+form (a rate-limited provision taken as confirmed). Each is walked in its
+setup and must be reported with the words named there
+(`tests/wecken-b1.test.ts`), or be named in `WALK_BLIND_B` with the reason;
+each must fail an exported trace (a step it cannot take, another step,
+another end, or own work still open at the end). Where no named trace
+catches one, the export searches the shortest schedule on which it differs
+from the rule and writes it as `traces-b1/catches-<mutant>.json`.
 
-Today: 33 mutants. The walk reports 32; `WALK_BLIND_B` names one,
-`skipOldProbe`: an old handle confirmed empty stays empty whether a login
-probes it or not, so the services look the same; a trace shows the probe.
-All 33 fail an exported trace, 26 a named one, 7 only a generated one
-(`catches-busyMeansConfirmed`, `catches-forgetOpen`, `catches-ignoreAfterLoss`, `catches-skipOldProbe`, `catches-trustTimeout`, `catches-waitAfterBusy`, `catches-waitForProbeAfterRotation`).
+Today: 38 mutants. The walk reports 34; `WALK_BLIND_B` names four with the
+reason: `skipOldProbe`, `replayLost`, `skipEmptyProbe`, `busyMedCrash`. In
+each the services end the same; a trace shows the order sent or missing.
+All 38 fail an exported trace, 26 a named one, 12 only a generated one
+(`catches-busyMeansConfirmed`, `catches-busyMedCrash`, `catches-forgetOpen`, `catches-ignoreAfterLoss`, `catches-noFromGateway`, `catches-replayLost`, `catches-skipEmptyProbe`, `catches-skipOldProbe`, `catches-trustTimeout`, `catches-waitAfterBusy`, `catches-waitForProbeAfterRotation`, `catches-waitOtherLogin`).
 
 For B2: `guestSet` (a guest login sets our handle at a foreign mediator)
 and `restoreDeviceState` (a restored identity takes over the old device's
@@ -259,12 +287,17 @@ dropped before the send; the service's result) and what C gets after it
 - `traces-b1/answer-twice.json`
 - `traces-b1/answers-reversed-after-overtaking.json`
 - `traces-b1/catches-busyMeansConfirmed.json`
+- `traces-b1/catches-busyMedCrash.json`
 - `traces-b1/catches-forgetOpen.json`
 - `traces-b1/catches-ignoreAfterLoss.json`
+- `traces-b1/catches-noFromGateway.json`
+- `traces-b1/catches-replayLost.json`
+- `traces-b1/catches-skipEmptyProbe.json`
 - `traces-b1/catches-skipOldProbe.json`
 - `traces-b1/catches-trustTimeout.json`
 - `traces-b1/catches-waitAfterBusy.json`
 - `traces-b1/catches-waitForProbeAfterRotation.json`
+- `traces-b1/catches-waitOtherLogin.json`
 - `traces-b1/change-interrupted-after-the-first-set.json`
 - `traces-b1/change-interrupted-after-the-provision.json`
 - `traces-b1/change-interrupted-after-the-registration.json`
@@ -282,6 +315,7 @@ dropped before the send; the service's result) and what C gets after it
 - `traces-b1/handle-swept-before-the-provision.json`
 - `traces-b1/identity-deleted-with-network.json`
 - `traces-b1/identity-deleted-without-network.json`
+- `traces-b1/late-clearing-lost-stays-wrong.json`
 - `traces-b1/mail-moves-before-waking-is-set-up.json`
 - `traces-b1/notifications-forbidden.json`
 - `traces-b1/one-relationship-ends.json`

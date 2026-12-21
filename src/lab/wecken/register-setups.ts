@@ -9,6 +9,8 @@ export const SETUPS_B = {
   single: { ids: { i1: ['a1'] }, limit: { toggles: 2, sweeps: 1, posts: 1 } },
   // a lost order or answer, a rate limit, a time-out, a login that tries again
   answers: { ids: { i1: ['a1'] }, limit: { losses: 1, busy: 1, timeouts: 1, logins: 1 } },
+  // a lost order, a time-out, two logins: a lost order makes no work at the second login
+  twoLogins: { ids: { i1: ['a1'] }, fifo: true, limit: { losses: 1, timeouts: 1, logins: 2 } },
   // an answer that comes twice, a time-out, a login
   doubled: { ids: { i1: ['a1'] }, limit: { dups: 1, timeouts: 1, logins: 1 } },
   // a rate limit, a login, a restart, delivery alongside
@@ -31,8 +33,12 @@ export const SETUPS_B = {
   endCrash: { ids: { i1: ['a1', 'a2'] }, fifo: true, limit: { ends: 1, timeouts: 1, crashes: 1 } },
   // one account: a set times out, notifications are forbidden, the set lands late, a restart (the loop review's case)
   forbidCrash: { ids: { i1: ['a1'] }, fifo: true, limit: { toggles: 1, timeouts: 1, crashes: 1 } },
-  // one account: forbidden and allowed again while a set is uncertain; orders overtake each other (Astra 30)
-  toggleBack: { ids: { i1: ['a1'] }, limit: { toggles: 2, timeouts: 1 } },
+  // one account: forbidden and allowed again while a set is uncertain; orders overtake each other, answers in any order
+  // (Astra 30, 31)
+  toggleBack: { ids: { i1: ['a1'] }, anyAnswer: true, limit: { toggles: 2, timeouts: 1 } },
+  // one account: a clearing times out, notifications are allowed again, the old clearing lands last and its answer is
+  // lost: E5's open limit, named by the oracle (Astra 31)
+  lateLost: { ids: { i1: ['a1'] }, limit: { toggles: 2, timeouts: 1, losses: 1 } },
   // one account: notifications forbidden, a restart, orders overtake each other
   crashOvertake: { ids: { i1: ['a1'] }, limit: { toggles: 1, crashes: 1 } },
   // one account: the channel changes, the old token is unregistered, a login probes the handles

@@ -1,6 +1,6 @@
 {
   "name": "deregistration-overtaken",
-  "shows": "The limit of N4 and E5 (N4 decided by Anton, 20 December 2026): a set and a provision both time out, then notifications are forbidden. Under decision (d) the clearings go out at once, take effect and are confirmed; then the two earlier orders land after them. The account can be rung again although the deregistration was confirmed; only orders sent before it can do this.",
+  "shows": "The limit of N4 and E5 (N4 decided by Anton, 20 December 2026): a set and a provision both time out, then notifications are forbidden. Under D12 the clearings go out at once, take effect and are confirmed; only then do the two earlier orders land. The account can be rung again although the deregistration was confirmed; only orders sent before it can do this.",
   "setup": {
     "ids": {
       "i1": [

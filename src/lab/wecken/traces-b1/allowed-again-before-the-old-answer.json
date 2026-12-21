@@ -7,6 +7,7 @@
         "a1"
       ]
     },
+    "anyAnswer": true,
     "limit": {
       "toggles": 2,
       "timeouts": 1

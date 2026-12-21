@@ -5,28 +5,30 @@ building it found, and what stays open.
 
 ## Counts
 
-| Setup | What | States | Transitions | At rest |
-|---|---|---|---|---|
-| `single` | one account: switch-on, two toggles, a sweep, a delivery step | 9 302 | 19 687 | 202 |
-| `answers` | one account: a loss, a rate limit, a time-out, a login | 21 675 | 31 836 | 2 034 |
-| `doubled` | one account: a doubled answer, a time-out, a login | 4 861 | 8 376 | 586 |
-| `busyPost` | one account: a rate limit, a login, a restart, a delivery step | 62 738 | 139 235 | 6 720 |
-| `restart` | one account: a restart, a sweep | 12 813 | 22 285 | 493 |
-| `overtaken` | one account: a toggle, two time-outs, a login; overtaking | 169 587 | 313 389 | 7 636 |
-| `twoAccounts` | two accounts of one identity: a change of channel, an old token unregistered, an end of use, a toggle | 56 677 | 124 626 | 1 255 |
-| `twoIds` | two identities: a deletion, a loss | 9 284 | 17 675 | 687 |
-| `capacity` | two identities, three foreign handles: emptying, sweep, login | 16 101 | 28 511 | 631 |
-| `endings` | two accounts: an end of use, a time-out; overtaking, answers in any order | 8 589 | 18 993 | 519 |
-| `endCrash` | two accounts: an end of use, a time-out, a restart | 32 652 | 67 722 | 1 111 |
-| `forbidCrash` | one account: a toggle, a time-out, a restart | 8 579 | 15 088 | 401 |
-| `toggleBack` | one account: two toggles, a time-out; overtaking | 12 872 | 21 755 | 369 |
-| `crashOvertake` | one account: a toggle, a restart; overtaking | 15 350 | 26 424 | 533 |
-| `rotateLogin` | one account: a change of channel, an old token unregistered, a login, a delivery step | 5 398 | 12 923 | 226 |
-| `lostClear` | one account: a toggle, a time-out, a loss | 1 743 | 2 599 | 110 |
-| `joined` | two accounts: a change of channel, a restart, a loss | 84 074 | 164 531 | 761 |
-| all | | 532 295 | 1 035 655 | 24 274 |
+| Setup | What | States | Transitions | At rest | Open limits met |
+|---|---|---|---|---|---|
+| `single` | one account: switch-on, two toggles, a sweep, a delivery step | 9 620 | 19 636 | 526 |  |
+| `answers` | one account: a loss, a rate limit, a time-out, a login | 11 109 | 18 830 | 1 024 |  |
+| `twoLogins` | one account: a loss, a time-out, two logins | 2 555 | 4 606 | 189 |  |
+| `doubled` | one account: a doubled answer, a time-out, a login | 3 048 | 5 517 | 379 |  |
+| `busyPost` | one account: a rate limit, a login, a restart, a delivery step | 36 264 | 84 560 | 3 534 |  |
+| `restart` | one account: a restart, a sweep | 9 443 | 16 639 | 483 |  |
+| `overtaken` | one account: a toggle, two time-outs, a login; overtaking | 117 970 | 223 501 | 8 001 |  |
+| `twoAccounts` | two accounts of one identity: a change of channel, an old token unregistered, an end of use, a toggle | 43 950 | 98 402 | 2 255 |  |
+| `twoIds` | two identities: a deletion, a loss | 5 659 | 11 747 | 412 |  |
+| `capacity` | two identities, three foreign handles: emptying, sweep, login | 2 955 | 6 164 | 116 |  |
+| `endings` | two accounts: an end of use, a time-out; overtaking, answers in any order | 5 135 | 12 058 | 384 |  |
+| `endCrash` | two accounts: an end of use, a time-out, a restart | 15 779 | 33 528 | 775 |  |
+| `forbidCrash` | one account: a toggle, a time-out, a restart | 5 602 | 9 867 | 427 |  |
+| `toggleBack` | one account: two toggles, a time-out; overtaking, answers in any order | 16 709 | 33 783 | 1 074 |  |
+| `lateLost` | one account: two toggles, a time-out, a loss; overtaking (the open limit) | 33 188 | 65 402 | 1 386 | E5 |
+| `crashOvertake` | one account: a toggle, a restart; overtaking | 12 921 | 22 724 | 743 |  |
+| `rotateLogin` | one account: a change of channel, an old token unregistered, a login, a delivery step | 4 384 | 10 894 | 210 |  |
+| `lostClear` | one account: a toggle, a time-out, a loss | 1 291 | 2 083 | 96 |  |
+| `joined` | two accounts: a change of channel, a restart, a loss | 52 960 | 109 906 | 659 |  |
+| all | | 390 542 | 789 847 | 22 673 | |
 
-No problem in any setup. 38 traces are exported (`traces-b1/`).
+No problem in any setup; `lateLost` meets the open limit of E5. 44 traces are exported (`traces-b1/`).
 
 `register-walk.expected.json` pins them (`tests/wecken-b1.test.ts`). At
 rest: nothing prepared and nothing under way at the installation.
@@ -79,3 +81,13 @@ rest: nothing prepared and nothing under way at the installation.
   only for a failure the installation cannot see end, and a real login with
   nothing under way settles it; and the oracle checks that a clearing goes
   out at once (D12).
+- **The number logic holds; the promise to repair at the next login did
+  not** (Astra 31). A late clearing or set whose answer is lost leaves an
+  account entry wrong for good: a login probes handles only. `REGISTERING.md`
+  no longer promises a repair; the oracle names the case as an open limit
+  (setup `lateLost`), and a decision is pending. Also: a change of the
+  wanted value now ends a wait (a target waits for the value it waited
+  with); the login owed to a failure is kept per target; the oracle's
+  exception is narrowed to the write that stands, differs and whose answer
+  was lost; a second copy of an answer changes nothing, also for a
+  registration; D12 is checked for old handles too.
