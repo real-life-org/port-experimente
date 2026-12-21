@@ -41,8 +41,10 @@ export type Doc =
 /** The bounds the model has, in small numbers so that a case can reach them. Days are whole numbers on the one
  *  clock. `life`: how long after it was written a message is taken, and how long after it was made a send is
  *  handed out. `ack`: how long after a message was taken its acknowledgement is still given out. `kept`: how
- *  many originals the device keeps for another to decide. `text`: the characters of a message's text. */
-export const LIMITS = { life: 30, ack: 30, kept: 3, text: 4096 } as const
+ *  many originals the device keeps for another to decide. `text`: the characters of a message's text. `rows`:
+ *  what one write may cost where the work is done in pieces, set before any run: the rows it writes, the entries of
+ *  the register of keys it brings in, and its head (the largest single unit seen, a message taken, costs 12). */
+export const LIMITS = { life: 30, ack: 30, kept: 3, text: 4096, rows: 14 } as const
 
 export type Step =
   | { t: 'open', as: { installation: string, admission: string, generation: number, role: Role } | null }
@@ -53,6 +55,7 @@ export type Step =
   | { t: 'read', act: string, lines: string[] }
   | { t: 'act', name: string }
   | { t: 'resume' }
+  | { t: 'work' }
   | { t: 'carry', hand: Hand, n: number, answer: 'took' | 'refused' | 'lost' }
   | { t: 'report', hand: Hand, n: number, status: 'delivered' | 'failed' }
   | { t: 'restart' }
@@ -123,13 +126,25 @@ export interface State {
   now: number
   /** releases whose answer came, by pickup and document: the same pickup brought in again owes no release */
   answered: Array<{ fetch: string, digest: string }>
+  /** stocks in place whose work is still to be done, oldest first (only where the work is done in pieces) */
+  pending: Transition[]
+  /** the round a resume is making, where it goes in pieces: what it has still to look at. Not durable: after a
+   *  restart a resume starts its round anew */
+  tour: { left: Duty[], part: boolean } | null
 }
+/** A stock that is in place and whose work for what the device has is not done yet: its revision, the day it
+ *  came into place, the stock itself, and how far the work is. The work goes in three phases, each unit by unit:
+ *  the register of own keys (a channel of the stock), the stops (a send of the device), what is kept (an
+ *  original, by its place among those still kept). `i` is the next unit of the phase. */
+export interface Transition { rev: number, at: number, stock: Stock, phase: 'keys' | 'stops' | 'kept', i: number }
+/** one thing a resume looks at, in the round it is making */
+export type Duty = { k: 'send', act: string } | { k: 'ack', digest: string, to: string } | { k: 'task', fetch: string, digest: string }
 /** one giving out of a thing for the carrier */
 export type Offer = Hand & { n: number }
 
-export const empty = (): State => ({ install: null, open: false, halted: null, stock: null, sends: [], done: [], seen: [], earned: [], owed: [], entries: [], contents: [], tasks: [], held: [], toldTo: 0, phones: [], keys: [], offers: [], now: 0, answered: [] })
+export const empty = (): State => ({ install: null, open: false, halted: null, stock: null, sends: [], done: [], seen: [], earned: [], owed: [], entries: [], contents: [], tasks: [], held: [], toldTo: 0, phones: [], keys: [], offers: [], now: 0, answered: [], pending: [], tour: null })
 /** what of a state is durable: all of it but whether the holder is open */
-export const durable = (st: State): string => JSON.stringify({ ...st, open: undefined, offers: undefined, now: undefined })
+export const durable = (st: State): string => JSON.stringify({ ...st, open: undefined, offers: undefined, now: undefined, tour: undefined })
 
 /** The checks of the rule, each of which a run can take away to see which case then fails, and how. */
 export interface Checks {
@@ -141,6 +156,10 @@ export interface Checks {
   room: boolean          // an original for which there is no room is not kept, and its pickup is not released
   ready: boolean         // nothing is sent on a channel that is not ready
   again: boolean         // a send is made again only for one that was stopped and is not known to be delivered
+  wait: boolean          // while the work on a stock is not done, what may depend on it waits
+  own: boolean           // a piece of that work goes by the stock and the day of its own stock, not by today's
+  slot: boolean          // the place among what is kept moves on only past an original that stays
+  ahead: boolean         // a new stock is held to the keys the stocks still in work will have let go
   last: boolean          // just before the carrier is called, what was given out is held once more to what is owed
   monotone: boolean      // a stock is taken only as a later revision
   whole: boolean         // a stock with a gap is not taken
@@ -150,7 +169,7 @@ export interface Checks {
   body: boolean          // a message id that was completed is not taken again with another body
   task: boolean          // an answer ends only the release it answers: this pickup and this document
 }
-export const ALL: Checks = { role: true, opening: true, released: true, blocked: true, life: true, room: true, ready: true, again: true, last: true, monotone: true, whole: true, stop: true, end: true, peer: true, body: true, task: true }
+export const ALL: Checks = { role: true, opening: true, released: true, blocked: true, life: true, room: true, ready: true, again: true, wait: true, own: true, slot: true, ahead: true, last: true, monotone: true, whole: true, stop: true, end: true, peer: true, body: true, task: true }
 
 /** One thing handed to the carrier. `doc`: the digest of the document (for a release: of the document the pickup
  *  brought); `to`: the key it goes to (for a release: the pickup it releases). */
@@ -243,16 +262,40 @@ const pastAck = (now: number, from: number): boolean => now > from + LIMITS.ack
 // ── the rule ────────────────────────────────────────────────────────────
 
 /** the acts a following device has (R1); a main device has every act */
-const FOLLOWING = new Set(['send', 'read', 'stock', 'fetch', 'released', 'resume', 'carry', 'report'])
+const FOLLOWING = new Set(['send', 'read', 'stock', 'fetch', 'released', 'resume', 'carry', 'report', 'work'])
 
-export function apply (before: State, step: Step, checks: Checks = ALL): { state: State, out: Out } {
+/** One own key as a channel of a stock says it, brought into a register: known from now on with the channel and
+ *  the peer the stock gives it; a key the stock says was let go is let go, for good. Returns the row of that, if
+ *  the key was held before. The one way a register changes: for a piece of the work, and for looking ahead. */
+function enterKey (keys: OwnKey[], ch: Channel): string | null {
+  const k = keys.find((x) => x.own === ch.ownKey)
+  if (!k) { keys.push({ own: ch.ownKey, peer: ch.peerKey, label: ch.label, held: ch.keyHeld }); return null }
+  k.peer = ch.peerKey; k.label = ch.label
+  if (k.held && !ch.keyHeld) { k.held = false; return `key ${k.own} let go` }
+  return null
+}
+/** why a stock ends a running send, or null: the send's channel counts only as a channel of the send's contact
+ *  (an earlier id is that contact) */
+function stopWhy (s: Stock, x: Send): string | null {
+  const at = channelOfLabel(s, x.label)
+  const c = contactOf(s, x.contact)
+  return !c ? 'the contact is gone' : !at || !at.ch.open || !c.rels.includes(at.rel.id) ? 'the channel has ended' : at.rel.blocked ? 'blocked' : null
+}
+const channelsOf = (s: Stock): Channel[] => s.rels.flatMap((r) => r.channels)
+/** work on a stock is still to be done: what the person is shown as "being brought up to date" */
+export const syncing = (st: State): boolean => st.pending.length > 0
+
+/** `pieces`: the work a stock leaves for what the device has is done in pieces, by the step `work`, and a resume
+ *  goes through what it has to look at one thing at a time. Without it a stock does all its work in its own
+ *  step and a resume makes its whole round at once: the same rule, the same units, in the same order. */
+export function apply (before: State, step: Step, checks: Checks = ALL, pieces = false): { state: State, out: Out } {
   const st = clone(before)
   // whatever a step gives out can be carried once, as long as the holder stays open
   /** the number of the latest giving out of what a hand names, as it is counted with its duty */
   const number = (h: Hand): number => (h.what === 'ack' ? st.owed.find((o) => o.digest === h.doc && o.to === h.to)?.given
     : h.what === 'release' ? st.tasks.find((t) => t.fetch === h.to && t.digest === h.doc)?.handed
       : st.sends.find((x) => x.kind === h.what && x.digest === h.doc)?.attempts) ?? 0
-  const done = (o: Out): { state: State, out: Out } => { if (st.open) st.offers.push(...o.handed.map((h) => ({ ...clone(h), n: number(h) }))); else st.offers = []; return { state: st, out: o } }
+  const done = (o: Out): { state: State, out: Out } => { if (st.open) st.offers.push(...o.handed.map((h) => ({ ...clone(h), n: number(h) }))); else { st.offers = []; st.tour = null } return { state: st, out: o } }
   /** the next own place: entries are numbered without a gap */
   const place = (): number => st.entries.length + 1
   /** a content is written once: a row only where it was not there */
@@ -290,6 +333,11 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
   /** What a document comes to on the stock in place. `again`: it is a kept original looked at again, not a pickup:
    *  no release is owed for it, nothing is handed out for it here, and where it is still to be kept the answer
    *  says so (`stays`) and nothing is written. */
+  /** the stock and the day a decision goes by: those in place, or, for a piece of work on a stock, those of
+   *  that stock */
+  let view: { stock: Stock, day: number } | null = null
+  const vStock = (): Stock | null => (view ? view.stock : st.stock)
+  const vDay = (): number => (view ? view.day : st.now)
   const examine = (fetch: string, doc: Doc, again: boolean): Examined => {
     // one release for one pickup of one document: the same pickup brought in again is the same task, given out again
     const owe = (): { row: string[], hand: Hand[] } => {
@@ -341,7 +389,7 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
     // a document that was seen to be the phone's work is the phone's, for every pickup of it and for good
     if (st.phones.includes(doc.digest)) return keep('the phone\'s')
     // first the ground: the key, whether it still opens, and who the document is from
-    const at = channelOfKey(st.stock, doc.toKey)
+    const at = channelOfKey(vStock(), doc.toKey)
     const ownKey = st.keys.find((k) => k.own === doc.toKey)
     // An acknowledgement of a send of this device is held to the send: the key the send gave as its way back
     // and the key it went to then. The peer the key has today does not shut it out (a stock may have given the
@@ -378,10 +426,10 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
       if (!mine || !fits) {
         // checked, and no send of this device it fits: kept as what it is, with its original; whose send it
         // acknowledges stays open
-        st.entries.push({ kind: 'fact', place: p, ref: doc.ref, quittance: doc.digest, label, by: me, proof: { key: doc.toKey, peer: doc.fromKey, stock: st.stock?.rev ?? null, admission: st.install!.admission, generation: st.install!.generation, at: st.now } })
+        st.entries.push({ kind: 'fact', place: p, ref: doc.ref, quittance: doc.digest, label, by: me, proof: { key: doc.toKey, peer: doc.fromKey, stock: vStock()?.rev ?? null, admission: st.install!.admission, generation: st.install!.generation, at: st.now } })
         return settle('a fact without a send of this device', [`entry ${p} fact`, ...content(doc.digest), `debt to the sister from ${st.toldTo + 1}`])
       }
-      st.entries.push({ kind: 'finding', place: p, ref: doc.ref, act: mine.act, quittance: doc.digest, label: mine.label, by: me, proof: { key: doc.toKey, peer: doc.fromKey, of: { back: mine.back, target: mine.target }, stock: st.stock?.rev ?? null, admission: st.install!.admission, generation: st.install!.generation, at: st.now } })
+      st.entries.push({ kind: 'finding', place: p, ref: doc.ref, act: mine.act, quittance: doc.digest, label: mine.label, by: me, proof: { key: doc.toKey, peer: doc.fromKey, of: { back: mine.back, target: mine.target }, stock: vStock()?.rev ?? null, admission: st.install!.admission, generation: st.install!.generation, at: st.now } })
       // a send that runs ends here; one that was stopped keeps its stop, and the finding stands beside it
       const ends = mine.retry === 'running' && checks.end
       if (ends) mine.retry = 'ended: delivered'
@@ -398,10 +446,10 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
     if (!at.ch.released && checks.released) return keep('not released')
     // the time, checked here and nowhere else, for a pickup and for a kept original alike: on the day the
     // message can first be taken (the day of the pickup, or the day the stock that lets it be taken is taken)
-    if (checks.life && pastLife(st.now, doc.sentAt ?? 0)) return settle('refused: the message is past its life', [])
+    if (checks.life && pastLife(vDay(), doc.sentAt ?? 0)) return settle('refused: the message is past its life', [])
     const key = pair(at.ch.label, doc.mid)
     const known = st.done.find((x) => x.key === key)?.body
-    const ack = (): string[] => { st.owed.push({ digest: doc.digest, to: doc.fromKey, given: again ? 0 : 1, at: st.now }); return [`ack owed for ${doc.digest}`] }
+    const ack = (): string[] => { st.owed.push({ digest: doc.digest, to: doc.fromKey, given: again ? 0 : 1, at: vDay() }); return [`ack owed for ${doc.digest}`] }
     if (known !== undefined) {
       if (known !== dig('body', doc.body) && checks.body) return settle('refused: the same message id with another body', [])
       return settle('known: acknowledged anew, no second line', ack(), [ackTo(doc.fromKey)])
@@ -414,6 +462,70 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
     st.entries.push({ kind: 'got', place: p, digest: doc.digest, mid: doc.mid, label: at.ch.label, text, original: doc.digest })
     return settle('taken', [`done ${key}`, `entry ${p} got`, ...content(text), ...content(doc.digest), ...ack(), ...(first ? [`earned ${at.ch.label}`] : []), `debt to the sister from ${st.toldTo + 1}`], [ackTo(doc.fromKey)])
   }
+
+  /** how many units a phase of the work on a stock has, as things stand */
+  /** the sends a stock can stop: the messages, in the order they were made. While work is left no message is
+   *  made, so this list stands still under the work; the phone's work, which a main device goes on doing, is not
+   *  in it and so cannot keep the work from getting on */
+  const messages = (): Send[] => st.sends.filter((x) => x.kind === 'message')
+  const units = (tr: Transition): number => (tr.phase === 'keys' ? channelsOf(tr.stock).length : tr.phase === 'stops' ? messages().length : st.held.length)
+  /** brings a transition to its next unit: past the phases that have none left. False: nothing is left of it. */
+  const settle = (tr: Transition): boolean => {
+    while (tr.i >= units(tr)) { if (tr.phase === 'kept') return false; tr.phase = tr.phase === 'keys' ? 'stops' : 'kept'; tr.i = 0 }
+    return true
+  }
+  /** One unit of the work on the oldest stock that has work left: by that stock and its day. Each unit sees
+   *  what the units before it wrote. With the last unit the stock's work is done, in the same write. */
+  const piece = (): { rows: string[], progress: string[] } => {
+    const tr = st.pending[0] as Transition
+    // Where the work of this stock stands was written when there was more to do: the stocks before it have done
+    // their work since, and what it pointed at may be gone. So the place is looked for anew. If nothing is left
+    // for this stock, the piece is its closing and touches nothing else: one such stock to a piece.
+    if (!settle(tr)) { st.pending.shift(); return { rows: [], progress: [`work on stock ${tr.rev} done`] } }
+    const was = { phase: tr.phase, i: tr.i }
+    const S = checks.own ? tr.stock : st.stock as Stock
+    const rows: string[] = []
+    if (tr.phase === 'keys') {
+      const row = enterKey(st.keys, channelsOf(tr.stock)[tr.i] as Channel)
+      if (row) rows.push(row)
+      tr.i++
+    } else if (tr.phase === 'stops') {
+      // every send it ends is ended with its reason: a later stock cannot bring the reason back or take it away
+      const x = messages()[tr.i] as Send
+      const why = x.retry === 'running' ? stopWhy(S, x) : null
+      if (why && checks.stop) { x.retry = `stopped: ${why}`; rows.push(`send ${x.act} stopped: ${why}`) }
+      tr.i++
+    } else {
+      // What the stock decides for what is kept is decided once, by the same checks as a pickup, by this stock
+      // and the day it came into place: the time of the piece changes nothing, and no later stock changes it.
+      // The kept originals are gone through in the order they were kept. One that now has an outcome (or whose
+      // document got one through another pickup) is settled and is no longer kept; one that is still to be kept
+      // stays, with its reason as it now is. An acknowledgement this comes to owe goes out later.
+      const h = st.held[tr.i] as State['held'][number]
+      view = { stock: S, day: checks.own ? tr.at : st.now }
+      const r = examine(h.fetch, h.doc, true)
+      view = null
+      if (r.stays) {
+        rows.push(...r.wrote)
+        if (r.stays !== h.why) { h.why = r.stays; rows.push(`held ${h.fetch} ${h.doc.digest}: ${r.stays}`) }
+        tr.i++
+      } else {
+        // the place stays: the original after this one has moved up into it
+        st.held.splice(tr.i, 1)
+        rows.push(...r.wrote, `held ${h.fetch} ${h.doc.digest} done`, `debt to the phone ended: ${h.fetch} ${h.doc.digest}`)
+        if (!checks.slot) tr.i++
+      }
+    }
+    // where the work stands is written with the unit; where a kept original went, the place it had is the next
+    // one's, and that the original is gone says how far the work is
+    if (settle(tr)) return { rows, progress: tr.phase === was.phase && tr.i === was.i ? [] : [`work on stock ${tr.rev} at ${tr.phase} ${tr.i}`] }
+    st.pending.shift()
+    return { rows, progress: [`work on stock ${tr.rev} done`] }
+  }
+  /** while the work on a stock is not done, what may depend on it waits: a pickup (it could come before an older
+   *  original, and an acknowledgement before a stop), every send (the work can change which channel is ready, and
+   *  would stop a new send for a block that is gone), and messages on their way to the carrier */
+  const busy = (): boolean => checks.wait && st.pending.length > 0
 
   // R1: the role, before anything is prepared and before any journal is read
   if (following && checks.role && !FOLLOWING.has(step.t)) return done(out('following-device'))
@@ -435,47 +547,33 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
     // a bound of the model's input, not a check of the rule: the phone does not take back that an encounter is
     // finished (what a device would do with a send that runs on such a channel is not decided)
     for (const r of st.stock?.rels ?? []) for (const c of r.channels) if (c.released && channelOfLabel(s, c.label)?.ch.released === false) return done(out('refused: a release is taken back'))
-    // a key this device knows to be let go is not held again: a stock that says so contradicts what was written,
-    // and is not taken; the stock in place stands
-    for (const k of st.keys) if (!k.held && channelOfKey(s, k.own)?.ch.keyHeld) return done(out(`refused: the key ${k.own} was let go and the stock holds it again`))
+    // A key this device knows to be let go is not held again: a stock that says so contradicts what was written,
+    // and is not taken; the stock in place stands. The register this is held to is the written one with the key
+    // entries the stocks still in work have not brought in yet, in their order: only the keys are looked ahead
+    // at, nothing else of that work.
+    const keysAhead = clone(st.keys)
+    if (checks.ahead) for (const [n, tr] of st.pending.entries()) for (const ch of channelsOf(tr.stock).slice(n === 0 && tr.phase === 'keys' ? tr.i : n === 0 ? Infinity : 0)) enterKey(keysAhead, ch)
+    for (const k of keysAhead) if (!k.held && channelOfKey(s, k.own)?.ch.keyHeld) return done(out(`refused: the key ${k.own} was let go and the stock holds it again`))
+    // The stock comes into place, and that is all that is one write for certain. What it means for what the
+    // device has (its register of keys, its running sends, what it keeps) is work that follows, unit by unit, by
+    // this stock and the day it came into place, whatever comes after.
     st.stock = clone(s)
     const wrote = [`stock ${s.rev}`]
-    // the register of own keys: every key the stock names is known from now on, with the channel and the peer
-    // the stock gives it; a key it says was let go is let go, for good
-    for (const r of s.rels) for (const ch of r.channels) {
-      const k = st.keys.find((x) => x.own === ch.ownKey)
-      if (!k) { st.keys.push({ own: ch.ownKey, peer: ch.peerKey, label: ch.label, held: ch.keyHeld }); continue }
-      k.peer = ch.peerKey; k.label = ch.label
-      if (k.held && !ch.keyHeld) { k.held = false; wrote.push(`key ${k.own} let go`) }
-    }
-    // With the stock in place, every send it ends is ended in the same write, with its reason: a later stock
-    // cannot bring the reason back or take it away. (In the library this is bounded work after the activation.)
-    for (const x of st.sends) {
-      if (x.kind !== 'message') continue
-      const at = channelOfLabel(s, x.label)
-      if (x.retry === 'running') {
-        // the send's channel counts only as a channel of the send's contact (an earlier id is that contact)
-        const c = contactOf(s, x.contact)
-        const why = !c ? 'the contact is gone' : !at || !at.ch.open || !c.rels.includes(at.rel.id) ? 'the channel has ended' : at.rel.blocked ? 'blocked' : null
-        if (why && checks.stop) { x.retry = `stopped: ${why}`; wrote.push(`send ${x.act} stopped: ${why}`) }
-      }
-    }
-    // What this stock decides for what is kept is decided here, once, by the same checks as a pickup, and
-    // written with the stock: the time of the next resume changes nothing, and no later stock changes it. The
-    // kept originals are gone through in the order they were kept. One that now has an outcome (or whose
-    // document got one through another pickup) is settled and is no longer kept; one that is still to be kept
-    // stays, with its reason as it now is. An acknowledgement this comes to owe goes out at the next resume.
-    // (In the library this is bounded work after the activation that must come to the same as if done here.)
-    for (const h of [...st.held]) {
-      const r = examine(h.fetch, h.doc, true)
-      if (r.stays) { wrote.push(...r.wrote); if (r.stays !== h.why) { h.why = r.stays; wrote.push(`held ${h.fetch} ${h.doc.digest}: ${r.stays}`) } continue }
-      st.held.splice(st.held.indexOf(h), 1)
-      wrote.push(...r.wrote, `held ${h.fetch} ${h.doc.digest} done`, `debt to the phone ended: ${h.fetch} ${h.doc.digest}`)
-    }
+    const tr: Transition = { rev: s.rev, at: st.now, stock: clone(s), phase: 'keys', i: 0 }
+    if (settle(tr)) { st.pending.push(tr); if (pieces) wrote.push(`work on stock ${tr.rev} to do`) }
+    // without pieces the work is done here, in the stock's own step
+    if (!pieces) while (st.pending.length) wrote.push(...piece().rows)
     return done(out('applied', [...new Set(wrote)]))
   }
 
+  if (step.t === 'work') {
+    if (!st.pending.length) return done(out('nothing to do'))
+    const p = piece()
+    return done(out('worked', [...p.rows, ...p.progress]))
+  }
+
   if (step.t === 'send') {
+    if (busy()) return done(out('busy'))
     if (st.sends.some((x) => x.act === step.act)) return done(out('same act'))
     if ([...step.text].length > LIMITS.text) return done(out('refused: the text is too long'))
     if (step.again !== undefined && checks.again) {
@@ -543,23 +641,50 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
 
   if (step.t === 'resume') {
     const wrote: string[] = [], handed: Hand[] = []
-    // a send that is past its life is stopped here, with that reason: it is not handed out any more
-    for (const s of st.sends) if (checks.life && s.kind === 'message' && s.retry === 'running' && pastLife(st.now, s.at)) { s.retry = 'stopped: past its life'; wrote.push(`send ${s.act} stopped: past its life`) }
-    // only the device's own, and each only if it is still owed, by the one check: its running sends, the
-    // acknowledgements it owes and the carrier has not taken, the releases that have no answer
-    for (const s of st.sends) {
-      const h: Hand = { what: s.kind, doc: s.digest, to: s.target }
-      if (owes(h) === null) { s.attempts++; wrote.push(`send ${s.act} attempt ${s.attempts}`); handed.push(h) }
+    // One thing a resume looks at, and only the device's own, each only if it is still owed, by the one check:
+    // a send (one that is past its life is stopped here, with that reason, and is not handed out any more; one
+    // that runs is given out), an acknowledgement it owes and the carrier has not taken, a release that has no
+    // answer. While the work on a stock is not done a message is left alone, stop and all: that is asked when
+    // the message is looked at, not when the round begins, so a stock that comes into place in the middle of a
+    // round holds back what the round has still to look at. Returns whether it left a message alone.
+    const look = (d: Duty): boolean => {
+      if (d.k === 'send') {
+        const x = st.sends.find((y) => y.act === d.act)
+        if (!x) return false
+        if (x.kind === 'message' && busy()) return true
+        if (checks.life && x.kind === 'message' && x.retry === 'running' && pastLife(st.now, x.at)) { x.retry = 'stopped: past its life'; wrote.push(`send ${x.act} stopped: past its life`); return false }
+        const h: Hand = { what: x.kind, doc: x.digest, to: x.target }
+        if (owes(h) === null) { x.attempts++; wrote.push(`send ${x.act} attempt ${x.attempts}`); handed.push(h) }
+      } else if (d.k === 'ack') {
+        const o = st.owed.find((y) => y.digest === d.digest && y.to === d.to)
+        const h: Hand = { what: 'ack', doc: d.digest, to: d.to }
+        if (o && owes(h) === null) { o.given++; wrote.push(`ack for ${o.digest} given out ${o.given}`); handed.push(h) }
+      } else {
+        const t = st.tasks.find((y) => y.fetch === d.fetch && y.digest === d.digest)
+        const h: Hand = { what: 'release', doc: d.digest, to: d.fetch }
+        if (t && owes(h) === null) { t.handed++; wrote.push(`task release ${t.fetch} given out ${t.handed}`); handed.push(h) }
+      }
+      return false
     }
-    for (const o of st.owed) {
-      const h: Hand = { what: 'ack', doc: o.digest, to: o.to }
-      if (owes(h) === null) { o.given++; wrote.push(`ack for ${o.digest} given out ${o.given}`); handed.push(h) }
-    }
-    for (const t of st.tasks) {
-      const h: Hand = { what: 'release', doc: t.digest, to: t.fetch }
-      if (owes(h) === null) { t.handed++; wrote.push(`task release ${t.fetch} given out ${t.handed}`); handed.push(h) }
-    }
-    return done(out('resumed', wrote, handed))
+    // the round: the sends first (those past their life before the others, as they stand), then acknowledgements,
+    // then releases
+    const late = (x: Send): boolean => checks.life && x.kind === 'message' && x.retry === 'running' && pastLife(st.now, x.at)
+    const round = (): Duty[] => [
+      ...[...st.sends.filter(late), ...st.sends.filter((x) => !late(x))].map((x): Duty => ({ k: 'send', act: x.act })),
+      ...st.owed.map((o): Duty => ({ k: 'ack', digest: o.digest, to: o.to })),
+      ...st.tasks.map((t): Duty => ({ k: 'task', fetch: t.fetch, digest: t.digest })),
+    ]
+    const said = (part: boolean): string => (part ? 'resumed in part: the messages wait for the work on the stock' : 'resumed')
+    if (!pieces) { let part = false; for (const d of round()) part = look(d) || part; return done(out(said(part), wrote, handed)) }
+    // in pieces: one thing at a time, through what was there when the round began; that a message was left
+    // alone is remembered to the end of the round; a resume after a restart begins its round anew
+    if (!st.tour) st.tour = { left: round(), part: false }
+    const d = st.tour.left.shift()
+    if (d && look(d)) st.tour.part = true
+    if (st.tour.left.length) return done(out('resumed: more to look at', wrote, handed))
+    const part = st.tour.part
+    st.tour = null
+    return done(out(said(part), wrote, handed))
   }
 
   if (step.t === 'carry') {
@@ -567,6 +692,7 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
     // given out before the holder went down is not there any more, and a later giving out of the same thing is
     // another. Just before the call it is held once more to what is owed now: a stop, a finding, a halt, an
     // answered release, or the carrier having taken the acknowledgement since, means no call is made.
+    if (step.hand.what === 'message' && busy()) return done(out('busy'))
     const i = st.offers.findIndex((h) => h.what === step.hand.what && h.doc === step.hand.doc && h.to === step.hand.to && h.n === step.n)
     if (i < 0) return done(out('no such offer'))
     const [h] = st.offers.splice(i, 1) as [Offer]
@@ -601,6 +727,7 @@ export function apply (before: State, step: Step, checks: Checks = ALL): { state
 
   // step.t === 'fetch': one pickup, one outcome, with what it rests on written in the same step; then, and only
   // then, the release of this pickup is given out for the first time
+  if (busy()) return done(out('busy'))
   return done(examine(step.fetch, step.doc, false))
 }
 
@@ -611,6 +738,10 @@ export interface Line { way: 'out' | 'in', id: string, text: string, read?: bool
 /** The conversation with a contact as the stock in place has it: a function of the entries, the sends and the
  *  stock, and of nothing kept for it. A line received is one per channel and message id; a line sent is one per
  *  act. */
+/** what is shown of a send's retry: while the work on a stock is not done, a send that is written as running may
+ *  be about to be stopped, and is shown as being checked, not as running */
+const shown = (st: State, retry: string | undefined): string | undefined => (retry === 'running' && syncing(st) ? 'being checked' : retry)
+
 export function conversation (st: State, contact: string): Line[] {
   const c = st.stock ? contactOf(st.stock, contact) : undefined
   if (!st.stock || !c) return []
@@ -620,7 +751,7 @@ export function conversation (st: State, contact: string): Line[] {
   const lines: Line[] = []
   for (const e of st.entries) {
     if (e.kind === 'got' && labels.has(e.label)) lines.push({ way: 'in', id: pair(e.label, e.mid), text: e.text, read: read.has(e.digest) })
-    if (e.kind === 'sent' && labels.has(e.label)) lines.push({ way: 'out', id: e.act, text: e.text, delivered: found.has(e.digest), retry: st.sends.find((s) => s.act === e.act)?.retry, ...(st.sends.find((s) => s.act === e.act)?.again !== undefined ? { again: st.sends.find((s) => s.act === e.act)!.again } : {}) })
+    if (e.kind === 'sent' && labels.has(e.label)) lines.push({ way: 'out', id: e.act, text: e.text, delivered: found.has(e.digest), retry: shown(st, st.sends.find((s) => s.act === e.act)?.retry), ...(st.sends.find((s) => s.act === e.act)?.again !== undefined ? { again: st.sends.find((s) => s.act === e.act)!.again } : {}) })
   }
   return lines
 }
@@ -629,5 +760,5 @@ export function conversation (st: State, contact: string): Line[] {
  *  its contact or channel: a send to a contact that is gone is still here, with its stop and its finding. */
 export function sent (st: State): Array<{ act: string, contact: string, label: string, target: string, delivered: boolean, retry: string, again?: string, carried?: number[], reported?: string }> {
   const found = new Set(st.entries.flatMap((e) => (e.kind === 'finding' ? [e.ref] : [])))
-  return st.sends.filter((s) => s.kind === 'message').map((s) => ({ act: s.act, contact: s.contact, label: s.label, target: s.target, delivered: found.has(s.digest), retry: s.retry, ...(s.again !== undefined ? { again: s.again } : {}), ...(s.took?.length ? { carried: s.took } : {}), ...(s.report ? { reported: s.report.status } : {}) }))
+  return st.sends.filter((s) => s.kind === 'message').map((s) => ({ act: s.act, contact: s.contact, label: s.label, target: s.target, delivered: found.has(s.digest), retry: shown(st, s.retry) as string, ...(s.again !== undefined ? { again: s.again } : {}), ...(s.took?.length ? { carried: s.took } : {}), ...(s.report ? { reported: s.report.status } : {}) }))
 }

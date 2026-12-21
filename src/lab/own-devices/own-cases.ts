@@ -11,7 +11,8 @@ import { dig, pair, type Checks, type Doc, type Hand, type Offer, type Step, typ
 
 export interface Seen { answer: string, wrote: string[], handed: Hand[], called?: Offer[] }
 export interface CaseStep { do: Step, see: Seen, the?: string }
-export interface Case { id: string, about: string, start: CaseStep[], steps: CaseStep[], needs: Record<string, string> }
+/** `pieces`: the case is run with the work on a stock done in pieces (its steps name every piece) */
+export interface Case { id: string, about: string, start: CaseStep[], steps: CaseStep[], needs: Record<string, string>, pieces?: boolean }
 /** A check taken away: the case that must then fail, the first step that differs, the field that differs there
  *  and what it then is; `also`: later steps of the same case in which the unallowed effect itself shows. */
 export interface Mutation { without: keyof Checks, case: string, step: number, field: keyof Seen, value: Seen[keyof Seen], also?: Array<{ step: number, field: keyof Seen, value: Seen[keyof Seen] }> }
@@ -494,6 +495,88 @@ export const CASES: Case[] = [
       { ...taken('f4', kn(4), 4), see: say('taken', [...takenRows(kn(4), 4).filter((r) => r !== 'earned pair/1'), task('f4')], [ackFor(kn(4).digest), rel('f4', kn(4))]), the: 'room' },
     ],
   },
+  {
+    id: 'pieces',
+    pieces: true,
+    about: 'two messages are kept; the stock that lets them be taken comes into place, and its work is done in pieces while other things are asked of the device',
+    needs: { placed: 'the stock comes into place in a write of its own, with its work left to do', waits: 'a pickup waits while that work is not done', draft: 'and so does a send: nothing is written of it', first: 'a piece takes the first kept message; its place among the kept is the next one\'s', visible: 'what is taken is there to be read at once: the mark of reading takes the line that is there and not the one still kept', ackGoes: 'what is owed for it goes out while the work goes on, one thing of the round at a time', part: 'the round ends whole: it had no message to leave alone', second: 'the last piece takes the second and ends the work, in one write', goes: 'then the pickup that waited is taken' },
+    start: [MADE,
+      { do: { t: 'stock', stock: stock(1, { channels: [ch(1, { released: false })] }) }, see: say('applied', ['stock 1', 'work on stock 1 to do']) },
+      { do: { t: 'work' }, see: say('worked', ['work on stock 1 done']) },
+      heldStep('f1', kn(1)), heldStep('f2', kn(2))],
+    steps: [
+      { do: { t: 'stock', stock: stock(2) }, see: say('applied', ['stock 2', 'work on stock 2 to do']), the: 'placed' },
+      { do: { t: 'fetch', fetch: 'f3', doc: kn(3) }, see: say('busy'), the: 'waits' },
+      { do: { t: 'send', act: 'a1', contact: 'c-F', text: 'hi' }, see: say('busy'), the: 'draft' },
+      { do: { t: 'work' }, see: say('worked', ['work on stock 2 at kept 0']) },
+      { do: { t: 'work' }, see: say('worked', [...takenRows(kn(1), 1), `held f1 ${kn(1).digest} done`, `debt to the phone ended: f1 ${kn(1).digest}`]), the: 'first' },
+      { do: { t: 'read', act: 'r1', lines: [kn(1).digest, kn(2).digest] }, see: say('marked', ['entry 2 read', debt]), the: 'visible' },
+      { do: { t: 'resume' }, see: say('resumed: more to look at', [`ack for ${kn(1).digest} given out 1`], [ackFor(kn(1).digest)]), the: 'ackGoes' },
+      { do: { t: 'resume' }, see: say('resumed: more to look at', ['task release f1 given out 2'], [rel('f1', kn(1))]) },
+      { do: { t: 'resume' }, see: say('resumed', ['task release f2 given out 2'], [rel('f2', kn(2))]), the: 'part' },
+      { do: { t: 'work' }, see: say('worked', [...takenRows(kn(2), 3).filter((r) => r !== 'earned pair/1'), `held f2 ${kn(2).digest} done`, `debt to the phone ended: f2 ${kn(2).digest}`, 'work on stock 2 done']), the: 'second' },
+      { ...taken('f3', kn(3), 4), see: say('taken', [...takenRows(kn(3), 4).filter((r) => r !== 'earned pair/1'), task('f3')], [ackFor(kn(3).digest), rel('f3', kn(3))]), the: 'goes' },
+    ],
+  },
+  {
+    id: 'pieces-order',
+    pieces: true,
+    about: 'a message is kept; a stock releases the channel and blocks the contact, and the next stock lifts the block before any piece of work is done',
+    needs: { queued: 'the second stock comes into place while the work of the first is not done, and stands behind it', byItsOwn: 'the piece for the kept message goes by the stock it belongs to: completed and acknowledged under the block, never a line', noLine: 'the message coming again under the stock that lifted the block is known and gets no line' },
+    start: [MADE,
+      { do: { t: 'stock', stock: stock(1, { channels: [ch(1, { released: false })] }) }, see: say('applied', ['stock 1', 'work on stock 1 to do']) },
+      { do: { t: 'work' }, see: say('worked', ['work on stock 1 done']) },
+      heldStep('f1', m1)],
+    steps: [
+      { do: { t: 'stock', stock: stock(2, { blocked: true }) }, see: say('applied', ['stock 2', 'work on stock 2 to do']) },
+      { do: { t: 'stock', stock: stock(3) }, see: say('applied', ['stock 3', 'work on stock 3 to do']), the: 'queued' },
+      { do: { t: 'work' }, see: say('worked', ['work on stock 2 at kept 0']) },
+      { do: { t: 'work' }, see: say('worked', [`done ${m1key}`, `ack owed for ${m1.digest}`, outc(m1), `held f1 ${m1.digest} done`, `debt to the phone ended: f1 ${m1.digest}`, 'work on stock 2 done']), the: 'byItsOwn' },
+      { do: { t: 'work' }, see: say('worked', ['work on stock 3 done']) },
+      { do: { t: 'fetch', fetch: 'f2', doc: { ...m1, digest: 'd(m1 again)' } }, see: say('known: acknowledged anew, no second line', ['ack owed for d(m1 again)', 'outcome of d(m1 again)', task('f2')], [ackFor('d(m1 again)'), relOf('f2', 'd(m1 again)')]), the: 'noLine' },
+    ],
+  },
+  {
+    id: 'pieces-stop',
+    pieces: true,
+    about: 'a send runs; a stock blocks the contact, the acknowledgement of the send arrives and the next stock lifts the block, all before any piece of work is done',
+    needs: { waits: 'the acknowledgement waits: it could come before the stop that is due', held: 'the message that was given out is not taken to the carrier, and the order for it is not used up', stopped: 'the piece for the send writes the stop of the stock that blocked, though the block is lifted since', later: 'the order that waited is now refused for the stop', finding: 'and the acknowledgement, picked up again, is a finding beside the stop' },
+    start: [MADE,
+      { do: { t: 'stock', stock: stock(1) }, see: say('applied', ['stock 1', 'work on stock 1 to do']) },
+      { do: { t: 'work' }, see: say('worked', ['work on stock 1 done']) },
+      sendStep('a1', 'hi', 1)],
+    steps: [
+      { do: { t: 'stock', stock: stock(2, { blocked: true }) }, see: say('applied', ['stock 2', 'work on stock 2 to do']) },
+      { do: { t: 'fetch', fetch: 'f1', doc: a1 }, see: say('busy'), the: 'waits' },
+      { do: { t: 'carry', hand: msg('a1'), n: 1, answer: 'took' }, see: say('busy'), the: 'held' },
+      { do: { t: 'stock', stock: stock(3) }, see: say('applied', ['stock 3', 'work on stock 3 to do']) },
+      { do: { t: 'work' }, see: say('worked', ['work on stock 2 at stops 0']) },
+      { do: { t: 'work' }, see: say('worked', ['send a1 stopped: blocked', 'work on stock 2 done']), the: 'stopped' },
+      { do: { t: 'work' }, see: say('worked', ['work on stock 3 at stops 0']) },
+      { do: { t: 'work' }, see: say('worked', ['work on stock 3 done']) },
+      { do: { t: 'carry', hand: msg('a1'), n: 1, answer: 'took' }, see: say('not carried: the send is stopped: blocked'), the: 'later' },
+      { do: { t: 'fetch', fetch: 'f1', doc: a1 }, see: say('delivered', ['entry 2 finding', `content ${a1.digest}`, debt, outc(a1), task('f1')], [rel('f1', a1)]), the: 'finding' },
+    ],
+  },
+  {
+    id: 'pieces-keys',
+    pieces: true,
+    about: 'a stock says a key was let go, the next stock leaves its relationship out, and a third holds the key again, all before any piece of work is done',
+    needs: { ahead: 'the third stock is held to the key the first will have let go, though no piece has written that yet: it is not taken, and the stocks in work stand as they were', letGo: 'the piece for that key then writes that it was let go' },
+    start: [MADE,
+      { do: { t: 'stock', stock: twoRels(1) }, see: say('applied', ['stock 1', 'work on stock 1 to do']) },
+      { do: { t: 'work' }, see: say('worked', ['work on stock 1 at keys 1']) },
+      { do: { t: 'work' }, see: say('worked', ['work on stock 1 done']) }],
+    steps: [
+      { do: { t: 'stock', stock: twoRels(2, { open: false, keyHeld: false }) }, see: say('applied', ['stock 2', 'work on stock 2 to do']) },
+      { do: { t: 'stock', stock: stockOf(3, [{ id: 'r-2', channels: [ch(2)] }], [{ id: 'c-F', rels: ['r-2'] }]) }, see: say('applied', ['stock 3', 'work on stock 3 to do']) },
+      { do: { t: 'stock', stock: twoRels(4, { open: false }) }, see: say('refused: the key own-1 was let go and the stock holds it again'), the: 'ahead' },
+      { do: { t: 'work' }, see: say('worked', ['key own-1 let go', 'work on stock 2 at keys 1']), the: 'letGo' },
+      { do: { t: 'work' }, see: say('worked', ['work on stock 2 done']) },
+      { do: { t: 'work' }, see: say('worked', ['work on stock 3 done']) },
+      { do: { t: 'work' }, see: say('nothing to do') },
+    ],
+  },
 ]
 
 /** Each check taken away: the case that must then fail, and how. */
@@ -507,6 +590,10 @@ export const MUTATIONS: Mutation[] = [
   { without: 'last', case: 'carry', step: 7, field: 'answer', value: 'took', also: [{ step: 7, field: 'called', value: [{ ...msg('a1'), n: 3 }] }] },
   { without: 'life', case: 'time', step: 3, field: 'answer', value: 'took', also: [{ step: 3, field: 'called', value: [{ ...msg('a1'), n: 2 }] }] },
   { without: 'room', case: 'room', step: 0, field: 'answer', value: 'held: not released' },
+  { without: 'wait', case: 'pieces', step: 1, field: 'answer', value: 'taken' },
+  { without: 'own', case: 'pieces-order', step: 3, field: 'wrote', value: [...takenRows(m1m, 1), `held f1 ${m1.digest} done`, `debt to the phone ended: f1 ${m1.digest}`, 'work on stock 2 done'] },
+  { without: 'slot', case: 'room', step: 2, field: 'wrote', value: ['stock 2', ...takenRows(kn(1), 1), `held f1 ${kn(1).digest} done`, `debt to the phone ended: f1 ${kn(1).digest}`, ...takenRows(kn(3), 2).filter((r) => r !== 'earned pair/1' && r !== debt), `held f3 ${kn(3).digest} done`, `debt to the phone ended: f3 ${kn(3).digest}`] },
+  { without: 'ahead', case: 'pieces-keys', step: 2, field: 'answer', value: 'applied' },
   { without: 'monotone', case: 'stock', step: 0, field: 'answer', value: 'applied' },
   { without: 'whole', case: 'stock', step: 3, field: 'answer', value: 'applied' },
   { without: 'stop', case: 'stop', step: 0, field: 'wrote', value: ['stock 2'], also: [{ step: 1, field: 'handed', value: [msg('a1')] }] },
