@@ -296,7 +296,13 @@ const channelsOf = (s: Stock): Channel[] => s.rels.flatMap((r) => r.channels)
 export const syncing = (st: State): boolean => st.pending.length > 0 || st.orders.some((o) => o.ended === undefined)
 /** the same, said of one conversation: every conversation shows it while the device is being brought up to date
  *  (which of them the work will touch is not known before the work is done) */
-export const syncingIn = (st: State, contact: string): boolean => syncing(st) && st.stock !== null && contactOf(st.stock, contact) !== undefined
+export function syncingIn (st: State, contact: string): boolean {
+  const c = st.stock ? contactOf(st.stock, contact) : undefined
+  if (!st.stock || !c) return false
+  // while work on a stock is left, which conversation it will touch is not known: every one says so; with only
+  // sends kept, the conversations they are for are known, by the ids the contacts have now
+  return st.pending.length > 0 || st.orders.some((o) => o.ended === undefined && contactOf(st.stock as Stock, o.contact) === c)
+}
 
 /** that the carrier took one giving out, written: with the send its attempt, with the acknowledgement that it
  *  is not owed any more (the other givings out of it are void from here on: if it comes to be owed again, that
@@ -581,6 +587,8 @@ export function apply (before: State, step: Step, checks: Checks = ALL, pieces =
     // (an act of this name that is no work of the phone's is another act: a message can be given any act id)
     const had = st.sends.find((x) => x.act === `phone-work ${step.name}`)
     if (had) return done(out(had.kind === 'work' ? 'same act' : 'refused: the act stands for another send'))
+    // a send that is kept has its act from the moment it is kept, and keeps it when it ends unsent
+    if (st.orders.some((x) => x.act === `phone-work ${step.name}`)) return done(out('refused: the act stands for another send'))
     st.sends.push({ kind: 'work', act: `phone-work ${step.name}`, contact: '', digest: dig('work', step.name), mid: '', label: '', back: '', target: 'the-peer', at: st.now, attempts: 1, retry: 'running' })
     return done(out('done', [`send phone-work ${step.name}`], [{ what: 'work', doc: dig('work', step.name), to: 'the-peer' }]))
   }
@@ -818,7 +826,7 @@ export interface Line { way: 'out' | 'in', id: string, text: string, read?: bool
  *  act. */
 /** what is shown of a send's retry: while the work on a stock is not done, a send that is written as running may
  *  be about to be stopped, and is shown as being checked, not as running */
-const shown = (st: State, retry: string | undefined): string | undefined => (retry === 'running' && syncing(st) ? 'being checked' : retry)
+const shown = (st: State, retry: string | undefined): string | undefined => (retry === 'running' && st.pending.length > 0 ? 'being checked' : retry)
 
 export function conversation (st: State, contact: string): Line[] {
   const c = st.stock ? contactOf(st.stock, contact) : undefined
@@ -841,4 +849,11 @@ export function conversation (st: State, contact: string): Line[] {
 export function sent (st: State): Array<{ act: string, contact: string, label: string, target: string, delivered: boolean, retry: string, again?: string, carried?: number[], reported?: string }> {
   const found = new Set(st.entries.flatMap((e) => (e.kind === 'finding' ? [e.ref] : [])))
   return st.sends.filter((s) => s.kind === 'message').map((s) => ({ act: s.act, contact: s.contact, label: s.label, target: s.target, delivered: found.has(s.digest), retry: shown(st, s.retry) as string, ...(s.again !== undefined ? { again: s.again } : {}), ...(s.took?.length ? { carried: s.took } : {}), ...(s.report ? { reported: s.report.status } : {}) }))
+}
+
+/** Every send that is kept or ended unsent, by its act, whatever the stock in place says of its contact: the
+ *  contact it was made for, its text, the day the person made it, and how it stands. One whose contact is gone
+ *  from the stock is in no conversation, and is still here. */
+export function keptSends (st: State): Array<{ act: string, contact: string, text: string, at: number, state: string, again?: string }> {
+  return st.orders.map((o) => ({ act: o.act, contact: o.contact, text: dig('text', o.text), at: o.at, state: o.ended ?? 'kept: to be sent', ...(o.again !== undefined ? { again: o.again } : {}) }))
 }

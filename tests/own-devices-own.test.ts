@@ -5,7 +5,7 @@
 // is tried with records that were damaged on purpose.
 import { describe, expect, test } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { ALL, apply, conversation, dig, durable, empty, LIMITS, pair, sent, syncing, syncingIn, type Doc, type Hand, type State, type Step, type Stock } from '../src/lab/own-devices/own-rule'
+import { ALL, apply, conversation, dig, durable, empty, keptSends, LIMITS, pair, sent, syncing, syncingIn, type Doc, type Hand, type State, type Step, type Stock } from '../src/lab/own-devices/own-rule'
 import { CASES, MUTATIONS, type Case, type Seen } from '../src/lab/own-devices/own-cases'
 import { between, inPieces, judge, kept as keptOf, record, rows, run, took as tookOf, type Line } from '../src/lab/own-devices/own-run'
 import { table } from '../src/lab/own-devices/write-own'
@@ -1410,6 +1410,76 @@ describe('the work a stock leaves, done in pieces', () => {
     // while a send is kept and no work on a stock is left, the device is still being brought up to date, and a pickup does not wait
     const mid = record({ ...c, steps: c.steps.slice(0, 7) }).end
     expect([mid.pending.length, syncing(mid), sent(mid).map((x) => x.retry)]).toEqual([0, true, ['stopped: blocked']])
+  })
+  test('a kept send keeps its act: on a main device the phone\'s work of that name is refused, before the send is made, after it, and after it ended unsent; the send made again is the same act', () => {
+    const c = the('kept-send')
+    const MAIN = { installation: 'inst-P', admission: 'adm-1', generation: 1, role: 'main' as const }
+    const stock1 = c.start[1]!.do
+    const send: Step = { t: 'send', act: 'phone-work X', contact: 'c-F', text: 'ho' }
+    const act: Step = { t: 'act', name: 'X' }
+    const keptOne = inP([{ t: 'open', as: MAIN }, stock1, send], empty())
+    expect(keptOne.answers.at(-1)).toBe('kept: it is sent when the device is up to date')
+    // before it is made
+    const early = inP([act], keptOne.state)
+    expect([early.answers, early.outs[0]!.wrote, early.state.sends]).toEqual([['refused: the act stands for another send'], [], []])
+    // after it is made, also across a restart: one send of that act, a message, and the same input is the same act
+    const made = inP([{ t: 'restart' }, { t: 'open', as: MAIN }, act, send], drain(keptOne.state))
+    expect(made.answers.slice(-2)).toEqual(['refused: the act stands for another send', 'same act'])
+    expect(made.state.sends.map((x) => [x.act, x.kind])).toEqual([['phone-work X', 'message']])
+    // the other order: the phone's work first, then no message is kept under its act
+    const worked = inP([{ t: 'open', as: MAIN }, stock1, act, send], empty())
+    expect(worked.answers.slice(-2)).toEqual(['done', 'refused: the act stands for another send'])
+    expect(worked.state.orders).toEqual([])
+    // and one that ended unsent keeps its act too
+    const gone: Stock = { admission: 'adm-1', generation: 1, rev: 2, contacts: [], rels: [] }
+    const ended = drain(inP([{ t: 'stock', stock: gone }], keptOne.state).state)
+    expect(ended.orders.map((o) => o.ended)).toEqual(['not sent: unknown-contact'])
+    expect(inP([act], ended).answers).toEqual(['refused: the act stands for another send'])
+  })
+  test('a kept send whose contact is gone from the stock: it is in no conversation, and its end is still to be seen, by its act, with its contact, text and day; also after a restart', () => {
+    const c = the('kept-send')
+    const base = through(c.start.map((s) => s.do)).state
+    const gone: Stock = { admission: 'adm-1', generation: 1, rev: 2, contacts: [], rels: [] }
+    const b1: Step = { t: 'send', act: 'b1', contact: 'c-F', text: 'ho' }
+    const waiting = inP([{ t: 'clock', to: 3 }, { t: 'stock', stock: gone }, b1], base).state
+    expect(keptSends(waiting)).toEqual([{ act: 'b1', contact: 'c-F', text: dig('text', 'ho'), at: 3, state: 'kept: to be sent' }])
+    const after = inP([{ t: 'restart' }, { t: 'open', as: base.install }], drain(waiting)).state
+    expect([conversation(after, 'c-F'), syncing(after)]).toEqual([[], false])
+    expect(keptSends(after)).toEqual([{ act: 'b1', contact: 'c-F', text: dig('text', 'ho'), at: 3, state: 'not sent: unknown-contact' }])
+    expect(inP([b1], after).answers).toEqual(['same act'])
+  })
+  test('with only sends kept, the conversations they are for say so and no other; a send that runs is shown as being checked only while work on a stock is left', () => {
+    const c = the('kept-send')
+    const mid = record({ ...c, steps: c.steps.slice(0, 7) }).end          // stock 2 done; b1 and c1 kept for c-F
+    const two: Stock = { admission: 'adm-1', generation: 1, rev: 9, contacts: [{ id: 'c-F', aliases: ['c-old'], rels: ['r-F'] }, { id: 'c-G', aliases: [], rels: ['r-G'] }], rels: [{ id: 'r-F', blocked: false, channels: mid.stock!.rels[0]!.channels }, { id: 'r-G', blocked: false, channels: [{ label: 'pair/2', ownKey: 'own-2', peerKey: 'peer-2', open: true, released: true, ready: true, keyHeld: true }] }] }
+    const during = inP([{ t: 'stock', stock: two }], mid).state
+    expect([syncingIn(during, 'c-F'), syncingIn(during, 'c-G')]).toEqual([true, true])                     // work on a stock: every conversation
+    let st = during
+    while (st.pending.length) st = apply(st, { t: 'work' }, ALL, true).state
+    expect([syncing(st), syncingIn(st, 'c-F'), syncingIn(st, 'c-old'), syncingIn(st, 'c-G')]).toEqual([true, true, true, false])
+    // a running send while only kept sends are left: running, not "being checked"
+    const run2 = inP([{ t: 'work' }], st).state                                                             // b1 is made
+    expect([run2.orders.length, sent(run2).find((x) => x.act === 'b1')!.retry, sent(during).some((x) => x.retry === 'being checked')]).toEqual([1, 'running', false])
+  })
+  test('the record holds a kept send to the send that was made, and lets nothing of it change but its end: records of a rule that is wrong fail', () => {
+    const c = the('kept-send')
+    const st = through(c.start.map((s) => s.do)).state
+    const busy = inP([c.steps[0]!.do, c.steps[1]!.do], st).state
+    // the text changed when the send ended
+    const ended = drain(busy)
+    const bent: State = JSON.parse(JSON.stringify(ended)); bent.orders[0]!.text = 'broken'
+    expect(rows(busy, ended)).toContain('order b1 not sent: blocked')
+    expect(rows(busy, bent)).toContain('GONE or wrong: the kept send b1')
+    // an end that changes afterwards
+    const twice: State = JSON.parse(JSON.stringify(ended)); twice.orders[0]!.ended = 'not sent: other'
+    expect(rows(ended, twice)).toContain('GONE or wrong: the kept send b1')
+    // a send kept with another text than the one made: the line of the record says so
+    const lines = record(c, ALL).lines
+    expect(lines.every((l) => !l.rows.some((r) => r.includes('is not the send that was made')))).toBe(true)
+    // and the verdict holds the text of a send made by a piece to the text the person gave
+    const k = lines.findIndex((l) => l.rows.includes('order c1 sent'))
+    const wrong = lines.map((l, i) => (i === k ? { ...l, made: l.made!.map((m) => ({ ...m, text: dig('text', 'other') })) } : l))
+    expect(judge(c, wrong).map((f) => f.what).some((w) => w.includes('the state shows the sends made as'))).toBe(true)
   })
   test('a send past its life and a block on the same day: the reason written is the same whether the resume comes before the pieces or after, because the resume leaves the messages alone while the work is not done', () => {
     const c = the('time')

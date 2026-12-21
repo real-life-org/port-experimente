@@ -495,6 +495,34 @@ describe('a write and its fate', () => {
     expect(early.id).not.toBe(lateOne.id)
   })
 
+  test('a piece for a kept send: the send is named before the attempt; after a lost answer either that send is open as it was, or it is made, whole; then the next', () => {
+    const steps = stepsOf('kept-send')
+    const k = sawOf('kept-send').findIndex((s) => s.wrote.includes('order c1 sent'))
+    const before = go(fresh(), ...steps.slice(0, k)).dev
+    const whole = attempt(before, steps[k]!)
+    expect(whole.a.unit).toEqual({ order: 'c1' })
+    for (const fate of ['failed', 'lost, not written', 'lost, written'] as Fate[]) {
+      const t = attempt(before, steps[k]!, fate)
+      expect(t.a.unit, fate).toEqual({ order: 'c1' })
+      const c = fate === 'failed' ? t.dev : attempt(t.dev, { t: 'clear' }).dev
+      if (fate === 'lost, written') {
+        // the send, its entry, its content and the debt came together, and the kept send is gone
+        expect(durable(c.st), fate).toBe(durable(whole.dev.st))
+        expect([c.st.orders.filter((o) => o.ended === undefined), c.st.sends.map((x) => x.act), c.st.offers], fate).toEqual([[], ['a1', 'c1'], before.st.offers])
+        expect(attempt(c, { t: 'work' }).a.saw.answer, fate).toBe('nothing to do')
+        expect(round(c).st.offers.filter((o) => o.doc === dig('message', 'c1', 'peer-1')).map((o) => o.n), fate).toEqual([2])
+      } else {
+        expect(durable(c.st), fate).toBe(durable(before.st))
+        expect(attempt(c, { t: 'work' }).a, fate).toEqual(whole.a)
+      }
+    }
+    // keeping the send with the answer lost, and the same act made by the person again
+    const j = sawOf('kept-send').findIndex((s) => s.wrote.includes('order b1'))
+    const base = go(fresh(), ...steps.slice(0, j)).dev
+    expect(last(go(base, { do: steps[j]!, fate: 'lost, written' }, { t: 'restart' }, { t: 'open', as: INSTALL }, steps[j]!)).saw.answer).toBe('same act')
+    expect(last(go(base, { do: steps[j]!, fate: 'lost, not written' }, { t: 'restart' }, { t: 'open', as: INSTALL }, steps[j]!)).saw.answer).toBe('kept: it is sent when the device is up to date')
+  })
+
   test('the acknowledgement of a send whose write was lost and is there ends it like any other', () => {
     const r = go(fresh(), ...start.slice(0, 3), { do: start[3]!, fate: 'lost, written' }, { t: 'clear' }, ackOfA1)
     expect(last(r).saw.answer).toBe('delivered')

@@ -237,8 +237,13 @@ owes the sister is written as a debt and stays one.
     not be made then (the contact blocked or gone, no channel ready,
     past its life, the checks of a send made again) ends with the
     reason and stays, to be shown. While a send is kept, a send that
-    comes is kept behind it, so that none overtakes another; pickups do
-    not wait for kept sends. A text that is too long is turned away at
+    comes is kept behind it, so that none is made before an earlier
+    one. That is an order of making, not of what reaches the carrier:
+    the calls are free, and a send whose first giving out was lost goes
+    out with a later round. Pickups do not wait for kept sends (what
+    they bring is knowledge the kept send is then held to). A kept send
+    has its act from the moment it is kept and keeps it when it ends
+    unsent: no other send and no work of the phone's can take it. A text that is too long is turned away at
     once. The same act with the same input is the same kept send. What does not
     depend on it goes on: acknowledgements and releases that are owed,
     answers to releases, reports, the mark of reading for the lines that
@@ -303,13 +308,19 @@ owes the sister is written as a debt and stays one.
    entries, the sends and the stock in place. Every send of the device
    can be read by what it was bound to when it was made, also when its
    contact is gone. Whether the device is being brought up to date is
-   a view too: work on a stock is left, or a send is kept. While it
-   is, every conversation of a contact the stock has says so as well
-   (which of them the work will touch is not known before it is done),
-   a send that is written as running is shown as being checked, not as
-   running, a kept send stands last in its conversation as kept, and
-   what is taken already is there to be read. A kept send that was not
-   made stays in its conversation with the reason.
+   a view too: work on a stock is left, or a send is kept. While work
+   on a stock is left, every conversation of a contact the stock has
+   says so as well (which of them the work will touch is not known
+   before it is done), and a send that is written as running is shown
+   as being checked, not as running. With only sends kept, the
+   conversations they are for say so, by the ids the contacts have
+   now, and no other. A kept send stands last in its conversation as
+   kept, and what is taken already is there to be read. A kept send
+   that was not made stays in its conversation with the reason. The
+   kept sends are a view of their own too, by act, with the contact,
+   the text, the day and how each stands, whatever the stock says of
+   the contact: one whose contact is gone is in no conversation and is
+   still there.
 
 ## How it is checked
 
@@ -368,8 +379,8 @@ would carry it answers otherwise, and rightly).
 Between the pieces the record is held to more: what must wait got
 "busy" and wrote nothing; a send was kept with its one row, or turned
 away, and never made; a piece with no stock in work made the oldest
-kept send or ended it, and touched nothing else; no kept send was left
-at the end; no message went out while work was left; each
+kept send or ended it, made no other send, stopped none and changed
+nothing of what is kept; no kept send was left at the end; no message went out while work was left; each
 piece moved the work on by its one unit to the unit that follows. Of
 what a piece changes these things are held to its unit: a send it
 stops is the send it stood at; an original that goes, a document that
@@ -453,7 +464,11 @@ only while the device is not up to date and made at once only when it
 is; a piece with no stock in work is for the oldest kept send; the
 sends the state shows as made in a step are exactly those the step
 stands for, with the contact, the key, what it was made again for and
-the day the person made it; and none is made past its life.
+the day the person made it and the text the person gave; and none is
+made past its life. A kept send in the state is the send that was
+made, whole, and nothing of it changes afterwards but that it ended.
+Why a kept send ended unsent is fixed by the cases, not worked out by
+the verdict.
 
 Which cases there are, which transitions each carries, and the sequence
 of the whole run with exactly what it gives out for the carrier are fixed in
@@ -1532,13 +1547,16 @@ model's names; the real keys, ids and digests differ from run to run.
   number of characters. No size in bytes of a document, a write or the
   store, and no limit of rows in one write: the model's rows are no
   measure of storage. No write that breaks off between its rows.
-- **More of the work in pieces.** The waiting is coarse: while any work
+- **More of the work in pieces.** The waiting is coarse: while any work on a stock
   is left, every pickup and every send waits. A library may let through
   what cannot depend on the work that is left, if it comes to the same.
   A send made meanwhile is kept and made by the device afterwards
   (decided 21 Dec); how many sends are kept has no bound here, a kept
   send cannot be taken back, and one that ended unsent is never
-  cleaned up. A document
+  cleaned up. A stream of new stocks can keep a kept send waiting
+  until its life is over. Where a line that was not sent stands among
+  the others, and whether a block that came and went before its turn
+  should ask the person again, is not decided. A document
   still at the mediator can run out of its life while the device waits.
   The rows counted are the model's and no measure of bytes; a unit that
   is too large for any write is not in the model. Stocks must come in
