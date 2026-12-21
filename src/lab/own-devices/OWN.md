@@ -240,7 +240,55 @@ owes the sister is written as a debt and stays one.
     Done in its own step or in pieces, the work comes to the same: that
     is what the stock doing all its work at once, as in the cases above,
     stands for.
-13. **The views.** The conversation with a contact is a function of the
+13. **A write and what became of it.** A step that writes is an
+    attempt at the store, and the store has a head: a number that goes
+    up by one with every write, and the mark of the write that made it
+    (the head it was planned on, the step with all its input, and all
+    it would leave in the store). A plan fits the device it was made on
+    and no other: the head, and what the holder had in its head (which
+    life of the holder it is, whether it is open, what was given out,
+    the day, where a round stood). With one of them
+    changed it is not written, nothing it would have given out is given
+    out, and the step is planned anew. An attempt is written and answered;
+    or it fails and the holder knows it (nothing is written, nothing is
+    given out); or its answer does not come, and then it is there or it
+    is not, and the holder sees the same in both. The holder does not
+    find out by doing the step again: it reads the head for the mark of
+    the write it tried, and until it has done so it does nothing else
+    (the clock and a restart are not its doing; what comes in meanwhile,
+    a report too, has to come again). Found, it goes on from what was
+    written, open or closed as the write leaves it, and gives out
+    nothing of the plan: what is still
+    owed is given out anew when it is next looked at, as a new giving
+    out with a new number, so a number that was counted and never given
+    out can never be carried. Not found, the step may be done anew, on
+    the head as it now is and by the checks of that day. A call at the
+    carrier that was made stays made whatever becomes of its note: the
+    call is never made again to find out; the note alone is written, as
+    a write of its own with a fate of its own. That note is no step:
+    nothing that comes to the device from outside can ask for it; only
+    the holder that made the call and still knows it did writes it, and
+    before anything else, so that nothing can come between a call and
+    its note. What the holder is told is a copy: nothing done with an
+    answer changes what the holder knows of its call. Nothing that is
+    no step comes in at the device at all. A holder that finds the store not to be its own closes
+    whatever becomes of the write of the halt, and what it had given
+    out is gone. A holder that went down
+    has forgotten the write it was unsure of, and the call; then what
+    was written says what is there. The same act with the same input is
+    the same send or the same mark (`same act`), and with other input
+    it is refused: for a send the contact, the text and what it was
+    made again for; for a mark the lines it was asked for, as a set,
+    all of them and no other (they are kept beside the lines it
+    marked); an act of the phone's work and a send do not stand for one
+    another, whatever the act is called; a stock of the revision in place says `same` or `conflict` as
+    before, and one that is older says whether it ever came into
+    place, with its day, from what was written when it did; an answer to a release says `released before`
+    where that was written, and `no such release` where none was owed;
+    a pickup that the mediator brings again is a second pickup, and a
+    piece of work or a resume simply goes on from where the store
+    stands.
+14. **The views.** The conversation with a contact is a function of the
    entries, the sends and the stock in place. Every send of the device
    can be read by what it was bound to when it was made, also when its
    contact is gone. Whether work on a stock is left is a view too (the
@@ -336,6 +384,51 @@ came into place during the round; and a resume stops nothing else. A release goe
 by pickup and document. The day an acknowledgement is owed from is the
 day its message could first be taken, and the day a check carries is
 the day it was made.
+
+The stock in work after a piece is the same one or, where its work is
+done, the one that was next in line before the piece: that is named
+before the piece and not read from what stands there afterwards.
+
+Writes and their fates are checked apart from the cases' expectations,
+over every case run in pieces. With every write written, the device is
+the rule, step for step. Then, at every step of every case that writes,
+each other fate is put in. Failed, or lost and not written: nothing
+durable changed, the head did not move, nothing new can be carried; the
+holder is told so or reads it; the step done anew is the step as it
+was, and the rest of the run is the run as it was, answer for answer,
+to the same durable end. Lost and written: the holder is told what it
+is told when the write is not there; before it has read the head, the
+steps tried are turned away and change nothing (the step itself, a
+resume, a piece of work, an opening, a pickup, and a report of every
+attempt the carrier took; the clock and a restart are not turned away);
+reading finds the write; what is durable is what the step wrote, the
+head is the head, and the holder is open or closed and its round stands
+as the write leaves it; none of what the plan would have given out can
+be carried, and a round later still does not give out that number. A call that was made is in the record once, whatever
+the fate of its note and of the note's own write. For a piece of work,
+the stock, the place, the unit and the stock next in line are kept
+with the attempt before it is tried, and in five cases what stands
+after the clearing is held to them. An attempt is kept whole: the head
+it started from, what was asked, the write that was tried (for a
+clearing that writes a note: the note), what the plan would leave in
+the store and at which head, whether it was written, and what the
+holder was told.
+Single runs fix the rest of rule 13: the same act with other input
+(each part of the input by itself), the older stock after a later one,
+the answered release, the report, the opening and the wrong opening in
+every fate, the holder that goes down before a note is there, that a
+note cannot be asked for from outside nor changed through the answer
+of its call, and a plan held to its device (a
+send planned, a stock that blocks written first: the plan is void, and
+planned anew the send is refused and leaves no trace; in the other
+order the send is bound and the stock stops it; a giving out used up
+without a write, the clock moved, or the holder gone down and opened
+again makes an older plan void too). Each of the five
+things this layer holds to can be taken away, and for each a run then
+shows the damage: an old plan written over a newer stock; a write of
+another taken for the write that was tried; a step done before the
+write is cleared; an order for a send that is not in the store; the
+carrier called twice with one giving out.
 
 Which cases there are, which transitions each carries, and the sequence
 of the whole run with exactly what it gives out for the carrier are fixed in
@@ -581,7 +674,7 @@ Verdict of the record: every step as expected, the start's too, and every transi
 |---|---|---|---|---|---|---|---|
 | start 0 | open as inst-L of adm-1/1 (following) | made | installation inst-L of adm-1/1 as following | nothing |  | yes |  |
 | start 1 | stock 5: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 open] | applied | stock 5 | nothing |  | yes |  |
-| step 0 | stock 4: contacts c-F→r-F; r-F blocked [pair/1 own-1/peer-1 open] | older | nothing | nothing |  | yes | older |
+| step 0 | stock 4: contacts c-F→r-F; r-F blocked [pair/1 own-1/peer-1 open] | older: it never came into place | nothing | nothing |  | yes | older |
 | step 1 | stock 5: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 open] | same | nothing | nothing |  | yes |  |
 | step 2 | stock 5: contacts c-F→r-F; r-F blocked [pair/1 own-1/peer-1 open] | conflict | nothing | nothing |  | yes | conflict |
 | step 3 | stock 6: contacts c-F→r-F+r-G; r-F [pair/1 own-1/peer-1 open] | incomplete: contact c-F names a relationship that is not in the stock | nothing | nothing |  | yes | gap |
@@ -1262,7 +1355,7 @@ For each check: the case that then fails, the first step that differs, and what 
 | own | pieces-order | step 3 | wrote | done ["pair/1","m1"]; entry 1 got; content d["text","hello"]; content d["doc","m1","hello",1,1]; ack owed for d["doc","m1","hello",1,1]; earned pair/1; debt to the sister from 1; outcome of d["doc","m1","hello",1,1]; held f1 d["doc","m1","hello",1,1] done; debt to the phone ended: f1 d["doc","m1","hello",1,1]; work on stock 2 done | done ["pair/1","m1"]; ack owed for d["doc","m1","hello",1,1]; outcome of d["doc","m1","hello",1,1]; held f1 d["doc","m1","hello",1,1] done; debt to the phone ended: f1 d["doc","m1","hello",1,1]; work on stock 2 done |  | pieces-stop |
 | slot | room | step 2 | wrote | stock 2; done ["pair/1","k1"]; entry 1 got; content d["text","kept 1"]; content d["doc","k1","kept 1",1,1]; ack owed for d["doc","k1","kept 1",1,1]; earned pair/1; debt to the sister from 1; outcome of d["doc","k1","kept 1",1,1]; held f1 d["doc","k1","kept 1",1,1] done; debt to the phone ended: f1 d["doc","k1","kept 1",1,1]; done ["pair/1","k3"]; entry 2 got; content d["text","kept 3"]; content d["doc","k3","kept 3",1,1]; ack owed for d["doc","k3","kept 3",1,1]; outcome of d["doc","k3","kept 3",1,1]; held f3 d["doc","k3","kept 3",1,1] done; debt to the phone ended: f3 d["doc","k3","kept 3",1,1] | stock 2; done ["pair/1","k1"]; entry 1 got; content d["text","kept 1"]; content d["doc","k1","kept 1",1,1]; ack owed for d["doc","k1","kept 1",1,1]; earned pair/1; debt to the sister from 1; outcome of d["doc","k1","kept 1",1,1]; held f1 d["doc","k1","kept 1",1,1] done; debt to the phone ended: f1 d["doc","k1","kept 1",1,1]; done ["pair/1","k2"]; entry 2 got; content d["text","kept 2"]; content d["doc","k2","kept 2",1,1]; ack owed for d["doc","k2","kept 2",1,1]; outcome of d["doc","k2","kept 2",1,1]; held f2 d["doc","k2","kept 2",1,1] done; debt to the phone ended: f2 d["doc","k2","kept 2",1,1]; done ["pair/1","k3"]; entry 3 got; content d["text","kept 3"]; content d["doc","k3","kept 3",1,1]; ack owed for d["doc","k3","kept 3",1,1]; outcome of d["doc","k3","kept 3",1,1]; held f3 d["doc","k3","kept 3",1,1] done; debt to the phone ended: f3 d["doc","k3","kept 3",1,1] |  | pieces |
 | ahead | pieces-keys | step 2 | answer | applied | refused: the key own-1 was let go and the stock holds it again |  | none |
-| monotone | stock | step 0 | answer | applied | older |  | none |
+| monotone | stock | step 0 | answer | applied | older: it never came into place |  | none |
 | whole | stock | step 3 | answer | applied | incomplete: contact c-F names a relationship that is not in the stock |  | none |
 | stop | stop | step 0 | wrote | stock 2 | stock 2; send a1 stopped: the channel has ended | step 1 handed: message d["message","a1","peer-1"] → peer-1 | stop-block, stop-gone, earned, union, rel-gone, key-gone, again, stop-restart, carry, pieces-stop |
 | end | whole | step 3 | wrote | entry 2 finding; content d["ack","a1",1]; debt to the sister from 1; outcome of d["ack","a1",1]; task release f1 given out 1 | entry 2 finding; content d["ack","a1",1]; send a1 ended: delivered; debt to the sister from 1; outcome of d["ack","a1",1]; task release f1 given out 1 | step 12 handed: message d["message","a1","peer-1"] → peer-1; ack for d["doc","m1","hello",1,1] → peer-1; release of pickup f2 (d["doc","m1","hello",1,1]) | two-sends, two-rels, again |
@@ -1375,8 +1468,7 @@ model's names; the real keys, ids and digests differ from run to run.
 - **More of bounds.** The room is a number of originals, and a text a
   number of characters. No size in bytes of a document, a write or the
   store, and no limit of rows in one write: the model's rows are no
-  measure of storage. No write that breaks off between its rows and no
-  unknown outcome of a write (the next step).
+  measure of storage. No write that breaks off between its rows.
 - **More of the work in pieces.** The waiting is coarse: while any work
   is left, every pickup and every send waits. A library may let through
   what cannot depend on the work that is left, if it comes to the same.
@@ -1392,10 +1484,22 @@ model's names; the real keys, ids and digests differ from run to run.
   given. Stocks that reopen an ended channel or bring another peer for
   a key are taken as they come; whether the phone can make them is not
   known, and what was decided before stays.
-- **Writes that fail.** Every write here succeeds and its answer
-  arrives. A write that is known to have failed, an answer that is
-  lost, and two writes that meet at one head are the next step and the
-  store's.
+- **More of writes that fail.** The model has one holder and one
+  thread: two writes that really meet at one head, a plan prepared
+  against a head that then moves under it in the store, and an import
+  in pages with local work in between are the store's to show, with
+  the model as what must come out. The mark of the last write is kept
+  in the head, one mark: that is enough for one holder that clears a
+  write before it does anything else, and not for more: the device is
+  used one step after the other, and reading the head always gives
+  what is there (a reading that fails is not in the model). What comes
+  in while a write is not cleared is turned away and not kept: that it
+  comes again is taken as given. The stocks
+  that came into place are written down one by one and never cleaned
+  up. After a holder went down with a call made and no note, the
+  carrier may be given the same thing again; that the carrier and the
+  friend bear that is taken as given. The cases with fates are not run
+  against the library.
 - **What stays kept.** The phone taking over a kept original (its own
   work, or a message the device has no ground for) is not in the model:
   such an original stays kept and the duty to the phone stays. For an

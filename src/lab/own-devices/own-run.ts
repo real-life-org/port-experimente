@@ -24,7 +24,7 @@
 //   - the carrier is called only with what was given out since the holder was
 //     opened, once for each giving out, and not for what has ended since;
 //   - every transition the case names is carried by exactly one of its steps.
-import { ALL, apply, durable, empty, LIMITS, showHand, showOffer, type Checks, type Hand, type Offer, type Out, type OwnKey, type State, type Step, type Stock, type Transition } from './own-rule'
+import { ALL, apply, durable, empty, LIMITS, markOf, showHand, showOffer, type Checks, type Hand, type Offer, type Out, type OwnKey, type State, type Step, type Stock, type Transition } from './own-rule'
 import { type Case, type CaseStep, type Seen } from './own-cases'
 
 /** `stops`: the sends that went from running to stopped in this step, read from the state as values (a row is
@@ -32,7 +32,7 @@ import { type Case, type CaseStep, type Seen } from './own-cases'
 export interface Line { case: string, part: 'start' | 'step', step: number, did: Step, saw: Seen, expected: Seen, rows: string[], stops: Array<{ act: string, why: string }>, kept: Kept, took: Took[], the?: string, work?: Work, more?: More }
 /** where the work on stocks stood around a step, read from the state: the oldest stock in work before and after
  *  (null: none), how many originals were kept and how many sends there were, and how many stocks were in work */
-export interface Work { before: Transition | null, after: Transition | null, held: [number, number], sends: number, waiting: number, unit: string | null }
+export interface Work { before: Transition | null, after: Transition | null, held: [number, number], sends: number, waiting: number, unit: string | null, next: number | null }
 /** more of what a step changed, as values from the state: the releases that came to be owed and those that were
  *  answered (pickup and document); the acknowledgements that came to be owed, with the day they are owed from;
  *  the days of the checks of the findings and facts that were written; and what the write costs (its rows, the
@@ -47,8 +47,9 @@ export function more (b: State, a: State): More {
     closed: b.tasks.filter((t) => !has(a.tasks, t)).map((t) => [t.fetch, t.digest]),
     owedAt: a.owed.filter((o) => !b.owed.some((x) => x.digest === o.digest && x.to === o.to)).map((o) => ({ digest: o.digest, at: o.at })),
     proofAt: a.entries.slice(b.entries.length).flatMap((e) => (e.kind === 'finding' || e.kind === 'fact' ? [e.proof.at] : [])),
-    // (an answered release is two things in a write: the task that goes and the answer that is remembered)
-    cost: changed + keys ? changed + keys + (a.answered.length - b.answered.length) + 1 : 0,
+    // (an answered release is two things in a write: the task that goes and the answer that is remembered; a
+    // stock that comes into place is two as well: the stock, and that it came into place, with its day)
+    cost: changed + keys ? changed + keys + (a.answered.length - b.answered.length) + (a.placed.length - b.placed.length) + 1 : 0,
   }
 }
 /** what the state shows the carrier took in a step, as values: an attempt of a send (by the digest of its message
@@ -166,6 +167,8 @@ export function rows (b: State, a: State): string[] {
   // a release that went is remembered as answered, and nothing else is
   const gone = b.tasks.filter((o) => !a.tasks.some((x) => x.fetch === o.fetch && x.digest === o.digest)).map((o) => ({ fetch: o.fetch, digest: o.digest }))
   if (!eq(a.answered, [...b.answered, ...gone])) r.push('GONE or wrong: the releases that were answered')
+  // every stock that came into place is written down once, with its day and a mark of its content, and stays
+  if (!eq(a.placed, !eq(b.stock, a.stock) && a.stock ? [...b.placed, { rev: a.stock.rev, at: a.now, stock: markOf(a.stock) }] : b.placed)) r.push('GONE or wrong: the stocks that came into place')
   if (!r.length && durable(b) !== durable(a)) r.push('GONE or changed: something no row names')
   return r
 }
@@ -206,11 +209,11 @@ const line = (c: Case, part: 'start' | 'step', step: number, s: CaseStep, st: St
   const changed = rows(st, r.state)
   // a stock that is taken is the stock that was given: the state holds it as it came
   if (s.do.t === 'stock' && r.out.answer === 'applied' && !eq(r.state.stock, s.do.stock)) changed.push('GONE or wrong: the stock in place is not the stock that was taken')
-  return { case: c.id, part, step, did: copy(s.do), saw: seen(r.out), expected: copy(s.see), rows: changed, stops: stops(st, r.state), kept: kept(st, r.state), took: took(st, r.state), ...(s.the ? { the: s.the } : {}), work: { before: copy(st.pending[0] ?? null), after: copy(r.state.pending[0] ?? null), held: [st.held.length, r.state.held.length], sends: st.sends.filter((x) => x.kind === 'message').length, waiting: st.pending.length, unit: unitOf(st) }, more: more(st, r.state) }
+  return { case: c.id, part, step, did: copy(s.do), saw: seen(r.out), expected: copy(s.see), rows: changed, stops: stops(st, r.state), kept: kept(st, r.state), took: took(st, r.state), ...(s.the ? { the: s.the } : {}), work: { before: copy(st.pending[0] ?? null), after: copy(r.state.pending[0] ?? null), held: [st.held.length, r.state.held.length], sends: st.sends.filter((x) => x.kind === 'message').length, waiting: st.pending.length, unit: unitOf(st), next: st.pending[1]?.rev ?? null }, more: more(st, r.state) }
 }
 /** the unit the oldest stock in work stands at: the own key of a channel, the act of a message, or the pickup and
  *  document of a kept original */
-function unitOf (st: State): string | null {
+export function unitOf (st: State): string | null {
   const t = st.pending[0]
   if (!t) return null
   if (t.phase === 'keys') return t.stock.rels.flatMap((r) => r.channels)[t.i]?.ownKey ?? null
@@ -296,6 +299,10 @@ export function between (raw: Line[]): string[] {
     if (l.did.t === 'work' && l.saw.answer === 'worked') {
       const b = w.before
       if (!b) { faults.push(`${where}: a piece of work with no stock in work`); continue }
+      // the stock in work after the piece is the same one, or, where its work is done, the one that was next in
+      // line before the piece: named before, not read from what stands there afterwards
+      const follows = w.after?.rev ?? null
+      if (follows !== b.rev && follows !== w.next) faults.push(`${where}: after the piece the stock in work is ${follows ?? 'none'}, and it was ${b.rev} with ${w.next ?? 'none'} next`)
       // a stock for which nothing is left (the stocks before it did it): its piece is its closing, and touches nothing
       if (w.unit === null) {
         if ((w.after && w.after.rev === b.rev) || !eq(l.rows, [`work on stock ${b.rev} done`]) || l.stops.length || w.held[0] !== w.held[1] || l.kept.outcomes.length || (l.kept.reasons ?? []).length) faults.push(`${where}: nothing was left for stock ${b.rev}, and its piece did more than close its work`)

@@ -424,7 +424,7 @@ describe('the rule: what stands in the state, by identity', () => {
       { kind: 'sent', place: 1, act: 'a1', digest: dig('message', 'a1', 'peer-1'), mid: dig('mid', 'a1'), label: 'pair/1', text: dig('text', 'hi') },
       { kind: 'finding', place: 2, ref: dig('message', 'a1', 'peer-1'), act: 'a1', quittance: ack, label: 'pair/1', by: 'inst-L', proof: { key: 'own-1', peer: 'peer-1', of: { back: 'own-1', target: 'peer-1' }, stock: 1, admission: 'adm-1', generation: 1, at: 0 } },
       { kind: 'got', place: 3, digest: doc, mid: 'm1', label: 'pair/1', text: dig('text', 'hello'), original: doc },
-      { kind: 'read', place: 4, act: 'a2', lines: [doc] },
+      { kind: 'read', place: 4, act: 'a2', lines: [doc], asked: [doc] },
     ])
     expect(v.end.contents).toEqual([dig('text', 'hi'), ack, dig('text', 'hello'), doc])
     expect(v.end.tasks).toEqual([])
@@ -1542,6 +1542,18 @@ describe('the work a stock leaves, done in pieces', () => {
     // and a stop for its life that is really missing still fails: the rule without the life, expectations as it then does
     const off = record(one.c, { ...ALL, life: false }).lines
     expect(judge(bent(one.c, off), agree(off)).map((f) => f.what).some((w) => w.includes('is past its life at this resume and the durable state does not show the stop once') || w.includes('went out past the life of its send'))).toBe(true)
+  })
+  test('a stock that comes into place costs four: the stock, that it came into place, that its work is to do, and the head', () => {
+    const l = record(the('pieces-stop')).lines[1]!
+    expect([l.did.t, l.saw.wrote, l.more!.cost]).toEqual(['stock', ['stock 1', 'work on stock 1 to do'], 4])
+  })
+  test('the stock in work after a piece is the one named before it: a record in which the stock next in line is gone after a closing piece fails', () => {
+    const raw = record(the('pieces-stop')).lines
+    const k = raw.findIndex((l) => l.work?.before && l.work.next !== null && l.work.after?.rev === l.work.next)
+    expect(k).toBeGreaterThan(-1)
+    expect(between(raw)).toEqual([])
+    const bent = raw.map((l, i) => (i === k ? { ...l, work: { ...l.work!, after: null } } : l))
+    expect(between(bent).some((f) => f.includes('after the piece the stock in work is none'))).toBe(true)
   })
   test('a holder that is down says so before anything else, also while work on a stock is left: a pickup then is not held to "busy"', () => {
     const c = the('pieces-stop')

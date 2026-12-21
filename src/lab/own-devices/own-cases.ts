@@ -197,7 +197,7 @@ export const CASES: Case[] = [
     needs: { older: 'an older stock does nothing', conflict: 'the same revision with other content is a conflict', gap: 'a stock with a gap is not taken', stands: 'and the stock in place still stands: the contact is not blocked' },
     start: [MADE, { do: { t: 'stock', stock: stock(5) }, see: say('applied', ['stock 5']) }],
     steps: [
-      { do: { t: 'stock', stock: stock(4, { blocked: true }) }, see: say('older'), the: 'older' },
+      { do: { t: 'stock', stock: stock(4, { blocked: true }) }, see: say('older: it never came into place'), the: 'older' },
       { do: { t: 'stock', stock: stock(5) }, see: say('same') },
       { do: { t: 'stock', stock: stock(5, { blocked: true }) }, see: say('conflict'), the: 'conflict' },
       { do: { t: 'stock', stock: stock(6, {}, [{ id: 'c-F', aliases: [], rels: ['r-F', 'r-G'] }]) }, see: say('incomplete: contact c-F names a relationship that is not in the stock'), the: 'gap' },

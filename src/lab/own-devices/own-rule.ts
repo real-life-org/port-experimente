@@ -77,7 +77,7 @@ export interface OwnKey { own: string, peer: string, label: string, held: boolea
 export type Entry =
   | { kind: 'sent', place: number, act: string, digest: string, mid: string, label: string, text: string }
   | { kind: 'got', place: number, digest: string, mid: string, label: string, text: string, original: string }
-  | { kind: 'read', place: number, act: string, lines: string[] }
+  | { kind: 'read', place: number, act: string, lines: string[], asked: string[] }
   | { kind: 'finding', place: number, ref: string, act: string, quittance: string, label: string, by: string, proof: Proof }
   | { kind: 'fact', place: number, ref: string, quittance: string, label: string, by: string, proof: Proof }
 /** What an acknowledgement was checked against, taken from the one check that passed. `key` and `peer`: the key
@@ -128,6 +128,9 @@ export interface State {
   answered: Array<{ fetch: string, digest: string }>
   /** stocks in place whose work is still to be done, oldest first (only where the work is done in pieces) */
   pending: Transition[]
+  /** every stock that came into place, in order: its revision, the day, and a mark of its content. What a stock
+   *  left behind does not say this once a later stock is in place and its work is done */
+  placed: Array<{ rev: number, at: number, stock: string }>
   /** the round a resume is making, where it goes in pieces: what it has still to look at. Not durable: after a
    *  restart a resume starts its round anew */
   tour: { left: Duty[], part: boolean } | null
@@ -142,7 +145,7 @@ export type Duty = { k: 'send', act: string } | { k: 'ack', digest: string, to: 
 /** one giving out of a thing for the carrier */
 export type Offer = Hand & { n: number }
 
-export const empty = (): State => ({ install: null, open: false, halted: null, stock: null, sends: [], done: [], seen: [], earned: [], owed: [], entries: [], contents: [], tasks: [], held: [], toldTo: 0, phones: [], keys: [], offers: [], now: 0, answered: [], pending: [], tour: null })
+export const empty = (): State => ({ install: null, open: false, halted: null, stock: null, sends: [], done: [], seen: [], earned: [], owed: [], entries: [], contents: [], tasks: [], held: [], toldTo: 0, phones: [], keys: [], offers: [], now: 0, answered: [], pending: [], placed: [], tour: null })
 /** what of a state is durable: all of it but whether the holder is open */
 export const durable = (st: State): string => JSON.stringify({ ...st, open: undefined, offers: undefined, now: undefined, tour: undefined })
 
@@ -240,6 +243,8 @@ export function gap (s: Stock): string | null {
 /** the content of a stock, with nothing that depends on how it was written down */
 const canon = (x: unknown): unknown => (Array.isArray(x) ? x.map(canon) : x && typeof x === 'object' ? Object.fromEntries(Object.keys(x as object).sort().map((k) => [k, canon((x as any)[k])])) : x)
 export const same = (a: Stock, b: Stock): boolean => JSON.stringify(canon(a)) === JSON.stringify(canon(b))
+/** a mark of a stock's content: equal for the same content, however it was written down */
+export const markOf = (s: Stock): string => dig('stock', JSON.stringify(canon(s)))
 
 /** every try made for the same first send as `one`: the first, and each send made again for one of them */
 function triesOf (st: State, one: Send): Send[] {
@@ -284,6 +289,40 @@ function stopWhy (s: Stock, x: Send): string | null {
 const channelsOf = (s: Stock): Channel[] => s.rels.flatMap((r) => r.channels)
 /** work on a stock is still to be done: what the person is shown as "being brought up to date" */
 export const syncing = (st: State): boolean => st.pending.length > 0
+
+/** that the carrier took one giving out, written: with the send its attempt, with the acknowledgement that it
+ *  is not owed any more (the other givings out of it are void from here on: if it comes to be owed again, that
+ *  is a new giving out, and an older order does not stand for it); for a release there is nothing to write */
+function noted (st: State, h: Offer): string[] {
+  const wrote: string[] = []
+  if (h.what === 'message' || h.what === 'work') { const x = st.sends.find((y) => y.kind === h.what && y.digest === h.doc); if (x) { x.took = [...(x.took ?? []), h.n]; wrote.push(`send ${x.act} carried attempt ${h.n}`) } }
+  if (h.what === 'ack') {
+    const o = st.owed.find((y) => y.digest === h.doc && y.to === h.to)
+    if (o) { o.sent = true; wrote.push(`ack for ${o.digest} carried`) }
+    st.offers = st.offers.filter((x) => !(x.what === 'ack' && x.doc === h.doc && x.to === h.to))
+  }
+  return wrote
+}
+/** The note of a call the carrier took, written apart from the call: for a call whose note was not written with
+ *  it. This is no step: nothing that comes to the device from outside can ask for it. Only the holder that made
+ *  the call, and still knows it did, writes it (own-fate.ts), before it does anything else. It makes no call. */
+export function noteTaken (before: State, taken: Offer): { state: State, out: Out } {
+  const st = clone(before)
+  const h = clone(taken)
+  if (st.halted !== null) return { state: st, out: out(`halted: ${st.halted}`) }
+  if (!st.open || st.install === null) return { state: st, out: out('not open') }
+  if (h.what === 'release') return { state: st, out: out('nothing to note') }
+  if (h.what === 'ack') {
+    const o = st.owed.find((y) => y.digest === h.doc && y.to === h.to)
+    if (!o || h.n < 1 || h.n > o.given) return { state: st, out: out('no such giving out') }
+    if (o.sent) return { state: st, out: out('noted before') }
+    return { state: st, out: out('noted', noted(st, h)) }
+  }
+  const x = st.sends.find((y) => y.kind === h.what && y.digest === h.doc && y.target === h.to)
+  if (!x || h.n < 1 || h.n > x.attempts) return { state: st, out: out('no such giving out') }
+  if ((x.took ?? []).includes(h.n)) return { state: st, out: out('noted before') }
+  return { state: st, out: out('noted', noted(st, h)) }
+}
 
 /** `pieces`: the work a stock leaves for what the device has is done in pieces, by the step `work`, and a resume
  *  goes through what it has to look at one thing at a time. Without it a stock does all its work in its own
@@ -531,7 +570,9 @@ export function apply (before: State, step: Step, checks: Checks = ALL, pieces =
   if (following && checks.role && !FOLLOWING.has(step.t)) return done(out('following-device'))
   if (step.t === 'act') {
     // an act of another kind does the phone's work: here it stands for any of them, with one visible effect
-    if (st.sends.some((x) => x.act === `phone-work ${step.name}`)) return done(out('same act'))
+    // (an act of this name that is no work of the phone's is another act: a message can be given any act id)
+    const had = st.sends.find((x) => x.act === `phone-work ${step.name}`)
+    if (had) return done(out(had.kind === 'work' ? 'same act' : 'refused: the act stands for another send'))
     st.sends.push({ kind: 'work', act: `phone-work ${step.name}`, contact: '', digest: dig('work', step.name), mid: '', label: '', back: '', target: 'the-peer', at: st.now, attempts: 1, retry: 'running' })
     return done(out('done', [`send phone-work ${step.name}`], [{ what: 'work', doc: dig('work', step.name), to: 'the-peer' }]))
   }
@@ -541,7 +582,9 @@ export function apply (before: State, step: Step, checks: Checks = ALL, pieces =
     if (s.admission !== st.install.admission || s.generation !== st.install.generation) return done(out('refused: another admission or generation'))
     if (checks.whole) { const g = gap(s); if (g) return done(out(`incomplete: ${g}`)) }
     if (st.stock && checks.monotone) {
-      if (s.rev < st.stock.rev) return done(out('older'))
+      // an older revision: whether it ever came into place is read from what was written when it did, with its
+      // content (a later stock in place says nothing of that)
+      if (s.rev < st.stock.rev) { const was = st.placed.find((x) => x.rev === s.rev); return done(out(!was ? 'older: it never came into place' : was.stock === markOf(s) ? `older: it was in place from day ${was.at}` : 'conflict')) }
       if (s.rev === st.stock.rev) return done(out(same(s, st.stock) ? 'same' : 'conflict'))
     }
     // a bound of the model's input, not a check of the rule: the phone does not take back that an encounter is
@@ -558,6 +601,7 @@ export function apply (before: State, step: Step, checks: Checks = ALL, pieces =
     // device has (its register of keys, its running sends, what it keeps) is work that follows, unit by unit, by
     // this stock and the day it came into place, whatever comes after.
     st.stock = clone(s)
+    st.placed.push({ rev: s.rev, at: st.now, stock: markOf(s) })
     const wrote = [`stock ${s.rev}`]
     const tr: Transition = { rev: s.rev, at: st.now, stock: clone(s), phase: 'keys', i: 0 }
     if (settle(tr)) { st.pending.push(tr); if (pieces) wrote.push(`work on stock ${tr.rev} to do`) }
@@ -574,7 +618,13 @@ export function apply (before: State, step: Step, checks: Checks = ALL, pieces =
 
   if (step.t === 'send') {
     if (busy()) return done(out('busy'))
-    if (st.sends.some((x) => x.act === step.act)) return done(out('same act'))
+    // the same act again is the same send only with what it was made with: the contact, the text, and what it
+    // was made again for
+    const was = st.sends.find((x) => x.act === step.act)
+    if (was) {
+      const e = st.entries.find((y) => y.kind === 'sent' && y.act === step.act)
+      return done(out(was.kind === 'message' && was.contact === step.contact && was.again === step.again && e?.kind === 'sent' && e.text === dig('text', step.text) ? 'same act' : 'refused: the act stands for another send'))
+    }
     if ([...step.text].length > LIMITS.text) return done(out('refused: the text is too long'))
     if (step.again !== undefined && checks.again) {
       // Made again for an earlier send: the same text to the same contact (by the ids the contact has today),
@@ -600,18 +650,23 @@ export function apply (before: State, step: Step, checks: Checks = ALL, pieces =
   }
 
   if (step.t === 'read') {
-    if (st.entries.some((e) => e.kind === 'read' && e.act === step.act)) return done(out('same act'))
+    const marked = st.entries.find((e) => e.kind === 'read' && e.act === step.act)
+    // the same act again is the same mark only with the lines it was asked for then, as a set: all of them and
+    // no other (what it was asked for is kept beside what it marked)
+    const set = (xs: string[]): string => JSON.stringify([...new Set(xs)].sort())
+    if (marked?.kind === 'read') return done(out(set(marked.asked) === set(step.lines) ? 'same act' : 'refused: the act stands for another mark'))
     const lines = step.lines.filter((l) => st.entries.some((e) => e.kind === 'got' && e.digest === l))
     if (!lines.length) return done(out('nothing to mark'))
     const p = place()
-    st.entries.push({ kind: 'read', place: p, act: step.act, lines })
+    st.entries.push({ kind: 'read', place: p, act: step.act, lines, asked: [...step.lines] })
     return done(out('marked', [`entry ${p} read`, `debt to the sister from ${st.toldTo + 1}`]))
   }
 
   if (step.t === 'released') {
     // an answer belongs to one release: this pickup and this document
     const i = st.tasks.findIndex((t) => t.fetch === step.fetch && (!checks.task || t.digest === step.digest))
-    if (i < 0) return done(out('no such release'))
+    // (a release that was answered is told from one that was never owed: by what was written with the answer)
+    if (i < 0) return done(out(st.answered.some((x) => x.fetch === step.fetch && x.digest === step.digest) ? 'released before' : 'no such release'))
     if (step.answer === 'lost') return done(out('still owed'))
     const [t] = st.tasks.splice(i, 1) as [State['tasks'][number]]
     st.answered.push({ fetch: t.fetch, digest: t.digest })
@@ -701,15 +756,7 @@ export function apply (before: State, step: Step, checks: Checks = ALL, pieces =
     // the call is made; what the carrier says is what the caller knows of it
     if (step.answer === 'refused') return done(out('refused by the carrier', [], [], [h]))
     if (step.answer === 'lost') return done(out('not known whether the carrier took it', [], [], [h]))
-    const wrote: string[] = []
-    if (h.what === 'message' || h.what === 'work') { const x = st.sends.find((y) => y.kind === h.what && y.digest === h.doc); if (x) { x.took = [...(x.took ?? []), h.n]; wrote.push(`send ${x.act} carried attempt ${h.n}`) } }
-    if (h.what === 'ack') {
-      const o = st.owed.find((y) => y.digest === h.doc && y.to === h.to)
-      if (o) { o.sent = true; wrote.push(`ack for ${o.digest} carried`) }
-      // the other givings out of this acknowledgement are void from here on: if it comes to be owed again, that
-      // is a new giving out, and an older order does not stand for it
-      st.offers = st.offers.filter((x) => !(x.what === 'ack' && x.doc === h.doc && x.to === h.to))
-    }
+    const wrote = noted(st, h)
     return done(out('took', wrote, [], [h]))
   }
 
