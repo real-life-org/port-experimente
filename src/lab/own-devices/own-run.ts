@@ -47,8 +47,9 @@ export function more (b: State, a: State): More {
     closed: b.tasks.filter((t) => !has(a.tasks, t)).map((t) => [t.fetch, t.digest]),
     owedAt: a.owed.filter((o) => !b.owed.some((x) => x.digest === o.digest && x.to === o.to)).map((o) => ({ digest: o.digest, at: o.at })),
     proofAt: a.entries.slice(b.entries.length).flatMap((e) => (e.kind === 'finding' || e.kind === 'fact' ? [e.proof.at] : [])),
-    // (an answered release is two things in a write: the task that goes and the answer that is remembered)
-    cost: changed + keys ? changed + keys + (a.answered.length - b.answered.length) + 1 : 0,
+    // (an answered release is two things in a write: the task that goes and the answer that is remembered; a
+    // stock that comes into place is two as well: the stock, and that it came into place, with its day)
+    cost: changed + keys ? changed + keys + (a.answered.length - b.answered.length) + (a.placed.length - b.placed.length) + 1 : 0,
   }
 }
 /** what the state shows the carrier took in a step, as values: an attempt of a send (by the digest of its message
@@ -490,11 +491,6 @@ export function judge (c: Case, lines: Line[]): Fault[] {
       const tookRows = l.rows.filter((row) => / carried( attempt \d+)?$/.test(row))
       if (tookRows.length !== due.length) faults.push({ ...at, what: `the change of state has ${tookRows.length} row(s) of something the carrier took [${tookRows.join('; ')}], and this step stands for ${due.length}` })
       if (none ? made.length !== 0 : !eq(made, [asked])) faults.push({ ...at, what: none ? `the device says it made no call and one was made: ${made.map(showOffer).join('; ')}` : `the step asks for one call with ${showOffer(asked)} and the calls made were [${made.map(showOffer).join('; ')}]` })
-    } else if (l.did.t === 'note') {
-      // a note written apart from its call: no call, and what the state shows is this giving out, where it is noted
-      if ((l.saw.called ?? []).length) faults.push({ ...at, what: 'a note called the carrier' })
-      const due: Took[] = l.saw.answer !== 'noted' ? [] : l.did.hand.what === 'ack' ? [{ what: 'ack', doc: l.did.hand.doc, to: l.did.hand.to }] : [{ what: 'send', doc: l.did.hand.doc, n: l.did.n }]
-      if (!eq(l.took, due)) faults.push({ ...at, what: `the state shows the carrier took ${JSON.stringify(l.took)}, and this note stands for ${JSON.stringify(due)}` })
     } else {
       if ((l.saw.called ?? []).length) faults.push({ ...at, what: 'a step that is no hand-over called the carrier' })
       // and nothing is taken by the carrier in a step that is no hand-over
@@ -587,7 +583,6 @@ export function describe (s: Step): string {
     case 'work': return 'one piece of the work a stock left'
     case 'clock': return `the clock goes to day ${s.to}`
     case 'carry': return `the device is to take ${showOffer({ ...s.hand, n: s.n })} to the carrier; if it makes the call, the carrier answers: ${s.answer}`
-    case 'note': return `the carrier took ${showOffer({ ...s.hand, n: s.n })}: that is written, apart from the call`
     case 'report': return `the carrier reports of ${showOffer({ ...s.hand, n: s.n })}: ${s.status}`
     default: return s.t
   }

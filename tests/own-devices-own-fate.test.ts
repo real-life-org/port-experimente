@@ -1,7 +1,7 @@
 // A write and what became of it (src/lab/own-devices/own-fate.ts, OWN.md rule 13).
 import { describe, expect, test } from 'vitest'
 import { CASES } from '../src/lab/own-devices/own-cases'
-import { attempt, commit, device, GUARDS, plan, runAll, type Attempt, type Device, type Do, type Fate } from '../src/lab/own-devices/own-fate'
+import { attempt, device, foreign, GUARDS, late, runAll, type Attempt, type Device, type Do, type Fate } from '../src/lab/own-devices/own-fate'
 import { dig, durable, empty, type Hand, type Offer, type Step, type Stock } from '../src/lab/own-devices/own-rule'
 import { inPieces, record, unitOf } from '../src/lab/own-devices/own-run'
 
@@ -92,7 +92,9 @@ describe('a write and its fate', () => {
         expect(t.a.saw, at).toEqual(attempt(before, steps[k]!, 'lost, not written').a.saw)
         expect(t.a.committed, at).toBe(true)
         // nothing else is done before it is cleared
-        for (const other of [steps[k]!, { t: 'resume' }, { t: 'work' }, { t: 'fetch', fetch: 'f-x', doc: { kind: 'other', digest: 'd-x', toKey: 'own-1', fromKey: 'peer-1' } }] as Step[]) {
+        const others = [steps[k]!, { t: 'resume' }, { t: 'work' }, { t: 'open', as: INSTALL }, { t: 'fetch', fetch: 'f-x', doc: { kind: 'other', digest: 'd-x', toKey: 'own-1', fromKey: 'peer-1' } },
+          ...before.st.sends.flatMap((x) => (x.took ?? []).map((m): Step => ({ t: 'report', hand: { what: x.kind, doc: x.digest, to: x.target }, n: m, status: 'failed' })))] as Step[]
+        for (const other of others) {
           const o = attempt(t.dev, other)
           expect(o.a.saw, at).toEqual({ answer: 'unsure: a write is to be cleared first', wrote: [], handed: [] })
           expect(o.dev, at).toEqual(t.dev)
@@ -101,6 +103,8 @@ describe('a write and its fate', () => {
         expect(cl.a.saw, at).toEqual({ answer: 'cleared: it was written', wrote: [], handed: [] })
         expect(durable(cl.dev.st), at).toBe(durable(after.st))
         expect(cl.dev.head, at).toBe(after.head)
+        // and the holder is open or not, and its round stands, as the write leaves it
+        expect([cl.dev.st.open, cl.dev.st.tour], at).toEqual([after.st.open, after.st.tour])
         const gone = after.st.offers.filter((o) => !before.st.offers.some((x) => same(o, x)))
         expect(cl.dev.st.offers, at).toEqual(after.st.offers.filter((o) => !gone.some((x) => same(o, x))))
         for (const o of gone) {
@@ -140,6 +144,45 @@ describe('a write and its fate', () => {
     const r = go(fresh(), ...steps.slice(0, 10))
     expect(last(go(r.dev, steps[9]!)).saw.answer).toBe('same act')
     expect(last(go(r.dev, { t: 'read', act: 'a2', lines: ['another line'] })).saw.answer).toBe('refused: the act stands for another mark')
+    // the lines it was asked for, all of them and no other: one more line is another mark, whether the device
+    // has that line or not; the order and a line named twice make no difference
+    const line = (steps[9] as Extract<Step, { t: 'read' }>).lines[0]!
+    expect(last(go(r.dev, { t: 'read', act: 'a2', lines: [line, 'extra'] })).saw.answer).toBe('refused: the act stands for another mark')
+    expect(last(go(r.dev, { t: 'read', act: 'a2', lines: [line, line] })).saw.answer).toBe('same act')
+    const m2: Step = { t: 'fetch', fetch: 'f7', doc: { kind: 'message', digest: 'd-m2', toKey: 'own-1', fromKey: 'peer-1', mid: 'm2', body: 'two' } }
+    const two = go(fresh(), ...steps.slice(0, 9), { do: steps[9]!, fate: 'lost, written' }, { t: 'restart' }, { t: 'open', as: INSTALL }, m2)
+    expect(last(two).saw.answer).toBe('taken')
+    expect(last(go(two.dev, { t: 'read', act: 'a2', lines: [line, 'd-m2'] })).saw.answer).toBe('refused: the act stands for another mark')
+    expect(last(go(two.dev, steps[9]!)).saw.answer).toBe('same act')
+    // asked for a line the device has and one it has not: both are what the act was asked for
+    const wide = go(fresh(), ...steps.slice(0, 9), { t: 'read', act: 'a9', lines: [line, 'not there'] })
+    expect(last(go(wide.dev, { t: 'read', act: 'a9', lines: ['not there', line] })).saw.answer).toBe('same act')
+    expect(last(go(wide.dev, { t: 'read', act: 'a9', lines: [line] })).saw.answer).toBe('refused: the act stands for another mark')
+  })
+
+  test('the same act is the same send only with its contact, its text and what it was made again for; an act of the phone\'s and a send do not stand for one another', () => {
+    const c = the('again')
+    const steps = stepsOf('again')
+    const made = steps.findIndex((s, i) => s.t === 'send' && s.again !== undefined && sawOf('again')[i]!.answer === 'sent')
+    const sendAgain = steps[made] as Extract<Step, { t: 'send' }>
+    const r = go(fresh(), ...steps.slice(0, made + 1))
+    expect(last(r).saw.answer, c.id).toBe('sent')
+    expect(last(go(r.dev, sendAgain)).saw.answer).toBe('same act')
+    expect(last(go(r.dev, { ...sendAgain, again: undefined } as Step)).saw.answer).toBe('refused: the act stands for another send')
+    expect(last(go(r.dev, { ...sendAgain, again: 'another' })).saw.answer).toBe('refused: the act stands for another send')
+    expect(last(go(r.dev, { ...sendAgain, contact: 'c-G' })).saw.answer).toBe('refused: the act stands for another send')
+    expect(last(go(r.dev, { ...sendAgain, text: sendAgain.text + '!' })).saw.answer).toBe('refused: the act stands for another send')
+    // on a main device: a message whose act id reads like the phone's work is not that work
+    const main = stepsOf('main')
+    const k = main.findIndex((s) => s.t === 'act')
+    const act = main[k] as Extract<Step, { t: 'act' }>
+    const stock1 = stepsOf('pieces-stop').slice(1, 3)
+    const base = go(fresh(), main[0]!, ...stock1, { t: 'send', act: `phone-work ${act.name}`, contact: 'c-F', text: 'hi' })
+    expect(last(base).saw.answer).toBe('sent')
+    expect(last(go(base.dev, act)).saw).toEqual({ answer: 'refused: the act stands for another send', wrote: [], handed: [] })
+    const worked = go(fresh(), main[0]!, ...stock1, act)
+    expect(last(go(worked.dev, act)).saw.answer).toBe('same act')
+    expect(last(go(worked.dev, { t: 'send', act: `phone-work ${act.name}`, contact: 'c-F', text: 'hi' })).saw.answer).toBe('refused: the act stands for another send')
   })
 
   test('a stock whose answer did not come, with a later stock in place: whether the first came into place is read, with its day and content', () => {
@@ -252,6 +295,20 @@ describe('a write and its fate', () => {
       expect(r.dev.unsure).toBeNull()
     })
 
+    test('while a note is missing, known or not, nothing else is done: a report of an earlier attempt waits too', () => {
+      const early = go(fresh(), ...steps.slice(0, 7)).dev                       // attempt 1 taken and noted, attempt 2 given out
+      const second = steps[8] as Extract<Step, { t: 'carry' }>
+      const report: Step = { t: 'report', hand: a1, n: 1, status: 'delivered' }
+      expect(attempt(early, report).a.saw.answer).toBe('noted')
+      for (const fate of ['failed', 'lost, not written', 'lost, written'] as Fate[]) {
+        const u = attempt(early, second, fate).dev
+        const r = attempt(u, report)
+        expect(r.a.saw, fate).toEqual({ answer: 'unsure: a write is to be cleared first', wrote: [], handed: [] })
+        expect(r.dev, fate).toEqual(u)
+        expect(last(go(u, { t: 'clear' }, report)).saw.answer, fate).toBe('noted')
+      }
+    })
+
     test('the holder goes down before the note is there: the hand-over stays possible, and what was counted is not given out', () => {
       const r = go(base(), { do: carry, fate: 'lost, not written' }, { t: 'restart' }, { t: 'open', as: INSTALL })
       expect(r.dev.unsure).toBeNull()
@@ -274,47 +331,94 @@ describe('a write and its fate', () => {
       const down = go(lost.dev, { t: 'restart' }, { t: 'open', as: INSTALL })
       expect(down.dev.st.owed.map((o) => [o.given, o.sent ?? false])).toEqual([[2, false]])
       expect(round(down.dev).st.offers.filter((o) => o.what === 'ack').map((o) => o.n)).toEqual([3])
-      expect(last(go(down.dev, { t: 'note', hand: ackCarry.hand, n: 3 })).saw.answer).toBe('no such giving out')
-      // and a note for a send: only for an attempt that was counted, once
-      const sent = go(base(), { t: 'note', hand: a1, n: 1 }, { t: 'note', hand: a1, n: 1 }, { t: 'note', hand: a1, n: 2 })
-      expect(sent.as.slice(-3).map((a) => a.saw.answer)).toEqual(['noted', 'noted before', 'no such giving out'])
+    })
+
+    test('the note is no step: nothing from outside can have it written, and so a call that was never made, or one the carrier took before the duty arose anew, leaves no note', () => {
+      const s = stepsOf('carry-ack')
+      const ackCarry = s[7] as Extract<Step, { t: 'carry' }>
+      const dup: Step = { t: 'fetch', fetch: 'f2', doc: (s[3] as Extract<Step, { t: 'fetch' }>).doc }
+      const note = (h: Hand, n: number): Do => ({ t: 'note', hand: h, n }) as unknown as Do
+      // giving out 1 taken by the carrier and noted; the message comes again: owed anew, as giving out 3
+      const anew = go(fresh(), ...s.slice(0, 6), ackCarry, dup)
+      expect(anew.dev.st.owed.map((o) => [o.given, o.sent ?? false])).toEqual([[3, false]])
+      for (const n of [1, 2, 3]) {
+        const r = go(anew.dev, note(ackCarry.hand, n))
+        expect(last(r).saw, String(n)).toEqual({ answer: 'refused: no step', wrote: [], handed: [] })
+        expect(r.dev, String(n)).toEqual(anew.dev)
+      }
+      // the same after the note was lost and the holder went down
+      const down = go(fresh(), ...s.slice(0, 6), { do: ackCarry, fate: 'lost, not written' }, { t: 'restart' }, { t: 'open', as: INSTALL }, dup, note(ackCarry.hand, 1))
+      expect(last(down).saw.answer).toBe('refused: no step')
+      expect(down.dev.st.owed.map((o) => [o.given, o.sent ?? false])).toEqual([[3, false]])
+      // a send whose first giving out was never given out: no note, and so no report of that attempt
+      const sent = go(fresh(), ...start.slice(0, 3), { do: start[3]!, fate: 'lost, written' }, { t: 'clear' }, { t: 'carry', hand: a1, n: 1, answer: 'took' }, note(a1, 1), { t: 'report', hand: a1, n: 1, status: 'delivered' })
+      expect(sent.as.slice(-3).map((a) => a.saw.answer)).toEqual(['no such offer', 'refused: no step', 'no such attempt'])
+      expect(sent.dev.st.sends[0]!.took).toBeUndefined()
+      // and the rule itself has no such step
+      expect(() => go(fresh(), ...start, { t: 'note', hand: a1, n: 1 } as unknown as Do)).not.toThrow()
     })
   })
 
-  test('a plan fits the head it was made on: with the head moved it is not written, and the step is planned anew', () => {
+  test('a plan fits the device it was made on: with the head moved it is not written, and the step is planned anew', () => {
     const dev = go(fresh(), ...start.slice(0, 3)).dev
-    // the send is planned; before it is written a stock that blocks the contact comes into place
-    const p = plan(dev, start[3]!)
-    expect(p.out.answer).toBe('sent')
-    const moved = go(dev, { t: 'stock', stock: blocked }).dev
-    expect(commit(moved, p)).toBeNull()
-    let now = moved
-    for (let n = 0; now.st.pending.length && n < 20; n++) now = attempt(now, { t: 'work' }).dev
-    const anew = attempt(now, start[3]!)
-    expect(anew.a.saw).toEqual({ answer: 'refused: blocked', wrote: [], handed: [] })
-    expect(anew.dev.st.sends).toEqual([])
+    const works: Do[] = [{ t: 'work' }, { t: 'work' }, { t: 'work' }]
+    // the send is planned; before it is written a stock that blocks the contact comes into place and does its work
+    const l = late(dev, start[3]!, [{ t: 'stock', stock: blocked }, ...works])
+    expect(l.dev.st.pending).toEqual([])
+    expect([l.void, l.a.saw]).toEqual([true, { answer: 'refused: blocked', wrote: [], handed: [] }])
+    expect([l.dev.st.sends, l.dev.st.offers, l.dev.st.stock!.rev]).toEqual([[], [], 2])
     // the other order: the send is written first, bound to its channel, and the stock stops it
-    let other = go(dev, start[3]!, { t: 'stock', stock: blocked }).dev
-    for (let n = 0; other.st.pending.length && n < 20; n++) other = attempt(other, { t: 'work' }).dev
+    const other = go(dev, start[3]!, { t: 'stock', stock: blocked }, ...works).dev
     expect(other.st.sends.map((x) => [x.act, x.retry])).toEqual([['a1', 'stopped: blocked']])
-    // on its own head the plan is written
-    expect(commit(dev, p)!.st.sends.map((x) => x.act)).toEqual(['a1'])
+    // with nothing in between the plan is written
+    const fits = late(dev, start[3]!, [])
+    expect([fits.void, fits.dev.st.sends.map((x) => x.act)]).toEqual([false, ['a1']])
+    // what the holder did since counts too, also where it wrote nothing: a giving out used up by a call the carrier
+    // refused does not come back with an older plan of a resume, and the clock is not turned back
+    const sent = go(dev, start[3]!).dev
+    const used = late(sent, { t: 'resume' }, [{ t: 'carry', hand: a1, n: 1, answer: 'refused' }])
+    expect(used.void).toBe(true)
+    expect(used.dev.st.offers).toEqual([{ ...a1, n: 2 }])
+    expect(last(go(used.dev, { t: 'carry', hand: a1, n: 1, answer: 'took' })).saw.answer).toBe('no such offer')
+    const later = late(sent, { t: 'resume' }, [{ t: 'clock', to: 50 }])
+    expect([later.void, later.dev.st.now, later.a.saw.wrote]).toEqual([true, 50, ['send a1 stopped: past its life']])
+  })
+
+  test('opening, and the wrong opening: after the head is read the holder is open or closed as the write leaves it', () => {
+    // an empty store: the installation is written and the answer does not come
+    const made = go(fresh(), { do: start[0]!, fate: 'lost, written' }, { t: 'clear' }, start[1]!)
+    expect(made.as.map((a) => a.saw.answer)).toEqual(['not known whether it was written', 'cleared: it was written', 'applied'])
+    const not = go(fresh(), { do: start[0]!, fate: 'lost, not written' }, { t: 'clear' }, start[1]!, start[0]!, start[1]!)
+    expect(not.as.map((a) => a.saw.answer)).toEqual(['not known whether it was written', 'cleared: it was not written', 'not open', 'made', 'applied'])
+    // the store is found not to be this installation's while the holder is open and a send was given out: the
+    // holder closes whatever becomes of the write of the halt, and what was given out is gone
+    const wrong: Step = { t: 'open', as: null }
+    for (const fate of ['failed', 'lost, not written', 'lost, written'] as Fate[]) {
+      const r = go(fresh(), ...start, { do: wrong, fate })
+      expect([r.dev.st.open, r.dev.st.offers, r.dev.st.halted !== null], fate).toEqual([false, [], fate === 'lost, written'])
+      const c = fate === 'failed' ? r : go(r.dev, { t: 'clear' })
+      expect([c.dev.st.open, c.dev.st.offers], fate).toEqual([false, []])
+      expect(last(go(c.dev, { t: 'carry', hand: a1, n: 1, answer: 'took' })).saw.called ?? [], fate).toEqual([])
+      // opened as what it is, it is halted where that was written, and open again where it was not
+      expect(last(go(c.dev, { t: 'open', as: INSTALL })).saw.answer, fate).toBe(fate === 'lost, written' ? 'halted: a device\'s store, opened as a single holder' : 'opened')
+    }
   })
 
   describe('a guard taken away', () => {
     test('head: an old plan is written over what came since, and the stock that blocked is gone', () => {
       const dev = go(fresh(), ...start.slice(0, 3)).dev
-      const p = plan(dev, start[3]!)
-      const moved = go(dev, { t: 'stock', stock: blocked }).dev
-      const bad = commit(moved, p, { ...GUARDS, head: false })!
-      expect([bad.st.stock!.rev, bad.st.sends.map((x) => x.retry)]).toEqual([1, ['running']])
+      const bad = late(dev, start[3]!, [{ t: 'stock', stock: blocked }], { ...GUARDS, head: false })
+      expect([bad.void, bad.dev.st.stock!.rev, bad.dev.st.sends.map((x) => x.retry)]).toEqual([false, 1, ['running']])
+      // and a giving out that was used up comes back, so the carrier is called twice with it
+      const sent = go(dev, start[3]!).dev
+      const again = late(sent, { t: 'resume' }, [{ t: 'carry', hand: a1, n: 1, answer: 'refused' }], { ...GUARDS, head: false })
+      expect(last(go(again.dev, { t: 'carry', hand: a1, n: 1, answer: 'took' })).saw.called).toEqual([{ ...a1, n: 1 }])
     })
     test('receipt: a write of another is taken for the write that was tried, and a send that is not there counts as written', () => {
       const dev = go(fresh(), ...start.slice(0, 3)).dev
       const lost = attempt(dev, start[3]!, 'lost, not written').dev
-      // another holder writes on the same store (beyond the model, which has one holder: only to move the head)
-      const foreign = commit({ ...lost, unsure: null }, plan({ ...lost, unsure: null }, { t: 'stock', stock: blocked }))!
-      const mine: Device = { ...foreign, unsure: lost.unsure }
+      const mine = foreign(lost, { t: 'stock', stock: blocked })
+      expect(mine.head).toBe(lost.head + 1)
       expect(attempt(mine, { t: 'clear' }).a.saw.answer).toBe('cleared: it was not written')
       const bad = attempt(mine, { t: 'clear' }, 'written', { ...GUARDS, receipt: false })
       expect([bad.a.saw.answer, bad.dev.st.sends.length]).toEqual(['cleared: it was written', 0])
@@ -337,6 +441,28 @@ describe('a write and its fate', () => {
       const r = runAll([{ do: steps[4]!, fate: 'failed' }, { t: 'clear' }], base, g)
       expect(r.as.flatMap((a) => a.saw.called ?? [])).toEqual([{ ...a1, n: 1 }, { ...a1, n: 1 }])
     })
+  })
+
+  test('an attempt is kept whole: the head it started from, what was asked, the write that was tried, the plan with what it would leave, the unit of a piece, the commit and the answer', () => {
+    const steps = stepsOf('pieces-stop')
+    const r = go(fresh(), ...steps.slice(0, 8), { do: steps[8]!, fate: 'lost, not written' }, { t: 'clear' }, steps[8]!)
+    const [lost, , done] = r.as.slice(-3) as [Attempt, Attempt, Attempt]
+    expect(lost.unit).toEqual({ rev: 2, phase: 'keys', i: 0, unit: 'own-1', next: 3 })
+    expect([lost.from, lost.head, lost.committed, lost.plan!.head, lost.write]).toEqual([done.from, done.from, false, done.from + 1, { t: 'work' }])
+    expect(lost.plan).toEqual(done.plan)
+    expect(lost.id).toBe(done.id)
+    expect(done.plan!.state).toBe(durable(r.dev.st))
+    expect([lost.saw.answer, lost.plan!.out.answer]).toEqual(['not known whether it was written', 'worked'])
+    // a clearing that writes a note keeps both: what was asked (to clear) and the write that was tried (the note)
+    const c = stepsOf('carry')
+    const n = go(fresh(), ...c.slice(0, 4), { do: c[4]!, fate: 'failed' }, { t: 'clear' })
+    expect([last(n).did, last(n).write]).toEqual([{ t: 'clear' }, { t: 'note', taken: { ...a1, n: 1 } }])
+    // two plans of the same step on the same head that would leave different things have different marks
+    const sent = go(fresh(), ...start)
+    const early = attempt(sent.dev, { t: 'resume' }, 'lost, not written').a
+    const lateOne = attempt(go(sent.dev, { t: 'clock', to: 50 }).dev, { t: 'resume' }, 'lost, not written').a
+    expect([early.from, early.write]).toEqual([lateOne.from, lateOne.write])
+    expect(early.id).not.toBe(lateOne.id)
   })
 
   test('the acknowledgement of a send whose write was lost and is there ends it like any other', () => {

@@ -243,30 +243,44 @@ owes the sister is written as a debt and stays one.
 13. **A write and what became of it.** A step that writes is an
     attempt at the store, and the store has a head: a number that goes
     up by one with every write, and the mark of the write that made it
-    (the step with all its input, and the head it was planned on). A
-    plan fits the head it was made on and no other: with the head moved
-    it is not written, nothing it would have given out is given out,
-    and the step is planned anew. An attempt is written and answered;
+    (the head it was planned on, the step with all its input, and all
+    it would leave in the store). A plan fits the device it was made on
+    and no other: the head, and what the holder had in its head (what
+    was given out, the day, where a round stood). With one of them
+    changed it is not written, nothing it would have given out is given
+    out, and the step is planned anew. An attempt is written and answered;
     or it fails and the holder knows it (nothing is written, nothing is
     given out); or its answer does not come, and then it is there or it
     is not, and the holder sees the same in both. The holder does not
     find out by doing the step again: it reads the head for the mark of
     the write it tried, and until it has done so it does nothing else
-    (the clock and a restart are not its doing). Found, it goes on from
-    what was written and gives out nothing of the plan: what is still
+    (the clock and a restart are not its doing; what comes in meanwhile,
+    a report too, has to come again). Found, it goes on from what was
+    written, open or closed as the write leaves it, and gives out
+    nothing of the plan: what is still
     owed is given out anew when it is next looked at, as a new giving
     out with a new number, so a number that was counted and never given
     out can never be carried. Not found, the step may be done anew, on
     the head as it now is and by the checks of that day. A call at the
     carrier that was made stays made whatever becomes of its note: the
     call is never made again to find out; the note alone is written, as
-    a write of its own with a fate of its own. A holder that went down
+    a write of its own with a fate of its own. That note is no step:
+    nothing that comes to the device from outside can ask for it; only
+    the holder that made the call and still knows it did writes it, and
+    before anything else, so that nothing can come between a call and
+    its note. A holder that finds the store not to be its own closes
+    whatever becomes of the write of the halt, and what it had given
+    out is gone. A holder that went down
     has forgotten the write it was unsure of, and the call; then what
     was written says what is there. The same act with the same input is
     the same send or the same mark (`same act`), and with other input
-    it is refused; a stock that is older than the one in place says
-    whether it ever came into place, with its day, from what was
-    written when it did; an answer to a release says `released before`
+    it is refused: for a send the contact, the text and what it was
+    made again for; for a mark the lines it was asked for, as a set,
+    all of them and no other (they are kept beside the lines it
+    marked); an act of the phone's work and a send do not stand for one
+    another, whatever the act is called; a stock of the revision in place says `same` or `conflict` as
+    before, and one that is older says whether it ever came into
+    place, with its day, from what was written when it did; an answer to a release says `released before`
     where that was written, and `no such release` where none was owed;
     a pickup that the mediator brings again is a second pickup, and a
     piece of work or a resume simply goes on from where the store
@@ -380,20 +394,31 @@ durable changed, the head did not move, nothing new can be carried; the
 holder is told so or reads it; the step done anew is the step as it
 was, and the rest of the run is the run as it was, answer for answer,
 to the same durable end. Lost and written: the holder is told what it
-is told when the write is not there; before it has read the head, every
-other step is turned away and changes nothing; reading finds the write;
-what is durable is what the step wrote; none of what the plan would
-have given out can be carried, and a round later still does not give
-out that number. A call that was made is in the record once, whatever
+is told when the write is not there; before it has read the head, the
+steps tried are turned away and change nothing (the step itself, a
+resume, a piece of work, an opening, a pickup, and a report of every
+attempt the carrier took; the clock and a restart are not turned away);
+reading finds the write; what is durable is what the step wrote, the
+head is the head, and the holder is open or closed and its round stands
+as the write leaves it; none of what the plan would have given out can
+be carried, and a round later still does not give out that number. A call that was made is in the record once, whatever
 the fate of its note and of the note's own write. For a piece of work,
-the stock, the place, the unit and the stock next in line are named
-before the attempt, and what stands after the clearing is held to them.
-Single runs fix the rest of rule 13: the same act with other input, the
-older stock after a later one, the answered release, the report, the
-holder that goes down before a note is there, and a plan held to its
-head (a send planned, a stock that blocks written first: the plan is
-void, and planned anew the send is refused and leaves no trace; in the
-other order the send is bound and the stock stops it). Each of the five
+the stock, the place, the unit and the stock next in line are kept
+with the attempt before it is tried, and in five cases what stands
+after the clearing is held to them. An attempt is kept whole: the head
+it started from, what was asked, the write that was tried (for a
+clearing that writes a note: the note), what the plan would leave in
+the store and at which head, whether it was written, and what the
+holder was told.
+Single runs fix the rest of rule 13: the same act with other input
+(each part of the input by itself), the older stock after a later one,
+the answered release, the report, the opening and the wrong opening in
+every fate, the holder that goes down before a note is there, that a
+note cannot be asked for from outside, and a plan held to its device (a
+send planned, a stock that blocks written first: the plan is void, and
+planned anew the send is refused and leaves no trace; in the other
+order the send is bound and the stock stops it; a giving out used up
+without a write, or the clock moved, makes an older plan void too). Each of the five
 things this layer holds to can be taken away, and for each a run then
 shows the damage: an old plan written over a newer stock; a write of
 another taken for the write that was tried; a step done before the
@@ -1460,7 +1485,11 @@ model's names; the real keys, ids and digests differ from run to run.
   in pages with local work in between are the store's to show, with
   the model as what must come out. The mark of the last write is kept
   in the head, one mark: that is enough for one holder that clears a
-  write before it does anything else, and not for more. The stocks
+  write before it does anything else, and not for more: the device is
+  used one step after the other, and reading the head always gives
+  what is there (a reading that fails is not in the model). What comes
+  in while a write is not cleared is turned away and not kept: that it
+  comes again is taken as given. The stocks
   that came into place are written down one by one and never cleaned
   up. After a holder went down with a call made and no note, the
   carrier may be given the same thing again; that the carrier and the

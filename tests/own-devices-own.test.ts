@@ -424,7 +424,7 @@ describe('the rule: what stands in the state, by identity', () => {
       { kind: 'sent', place: 1, act: 'a1', digest: dig('message', 'a1', 'peer-1'), mid: dig('mid', 'a1'), label: 'pair/1', text: dig('text', 'hi') },
       { kind: 'finding', place: 2, ref: dig('message', 'a1', 'peer-1'), act: 'a1', quittance: ack, label: 'pair/1', by: 'inst-L', proof: { key: 'own-1', peer: 'peer-1', of: { back: 'own-1', target: 'peer-1' }, stock: 1, admission: 'adm-1', generation: 1, at: 0 } },
       { kind: 'got', place: 3, digest: doc, mid: 'm1', label: 'pair/1', text: dig('text', 'hello'), original: doc },
-      { kind: 'read', place: 4, act: 'a2', lines: [doc] },
+      { kind: 'read', place: 4, act: 'a2', lines: [doc], asked: [doc] },
     ])
     expect(v.end.contents).toEqual([dig('text', 'hi'), ack, dig('text', 'hello'), doc])
     expect(v.end.tasks).toEqual([])

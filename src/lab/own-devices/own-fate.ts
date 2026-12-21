@@ -10,20 +10,30 @@
 // has done so it does nothing else.
 //
 // The store has a head: a number that goes up by one with every write, and
-// the mark of the write that made it (its step with all its input, and the
-// head it was planned on). A plan fits the head it was made on and no other.
+// the mark of the write that made it (the head it was planned on, its step
+// with all its input, and all it would leave in the store). A plan fits the
+// device it was made on and no other: the head, and what the holder had in
+// its head.
 //
-// Each attempt is kept apart as: the head it started from, the step with its
-// input, the whole plan, whether it was really written, and what the holder
-// was told.
-import { ALL, apply, dig, type Checks, type Offer, type Out, type State, type Step } from './own-rule'
+// The device is used through `attempt` (and `runAll`), one step after the
+// other. `late` and `foreign` are for the checks alone: a plan that comes to
+// the store after other steps, and a write by another holder, which the
+// model does not have.
+//
+// Each attempt is kept apart as: the head it started from, the step that was
+// asked for, the write that was really tried with its input, the whole plan
+// (what it would leave in the store, at which head, what it would answer and
+// give out), for a piece of work the unit it stood at and the stock next in
+// line, whether it was really written, and what the holder was told.
+import { ALL, apply, dig, durable, noteTaken, type Checks, type Offer, type Out, type State, type Step, type Transition } from './own-rule'
+import { unitOf } from './own-run'
 
 export type Fate = 'written' | 'failed' | 'lost, written' | 'lost, not written'
 export const FATES: Fate[] = ['written', 'failed', 'lost, written', 'lost, not written']
 
 /** What this layer holds to, each of which a run can take away to see what then goes wrong. */
 export interface Guards {
-  head: boolean      // a plan is written only on the head it was made on
+  head: boolean      // a plan is written only on the device it was made on
   receipt: boolean   // a write counts as the one that was tried only by its mark, not by the head having moved
   lock: boolean      // while a write is not cleared, the holder does nothing else
   quiet: boolean     // what a plan would have given out is not given out when its answer did not come
@@ -31,90 +41,105 @@ export interface Guards {
 }
 export const GUARDS: Guards = { head: true, receipt: true, lock: true, quiet: true, once: true }
 
+/** what a holder has in its head beside what is given out: whether it is open, and where a resume's round stands */
+interface Mind { open: boolean, tour: State['tour'] }
 /** A write the holder has no answer for (or, with `known`, knows to have failed while the call it belongs to
  *  was made). Not durable: a holder that goes down has forgotten it. `note`: the giving out the carrier took in
- *  the same step, whose note may be missing. `tour`: where a resume's round stands if the write is there, and if
- *  it is not. */
-export interface Unsure { from: number, id: string, known: boolean, note?: Offer, tour: { written: State['tour'], not: State['tour'] } }
+ *  the same step, whose note may be missing. `mind`: what the holder has in its head if the write is there, and
+ *  if it is not. */
+export interface Unsure { from: number, id: string, known: boolean, note?: Offer, mind: { written: Mind, not: Mind } }
 export interface Device { st: State, head: number, receipt: string | null, unsure: Unsure | null }
-export interface Plan { from: number, id: string, step: Step, state: State, out: Out }
 export type Do = Step | { t: 'clear' }
-/** One step at the device, as it went. `plan`: what the rule made of it (null: the holder did not get to plan).
- *  `fate`: null where the plan writes nothing, so nothing was tried at the store. `committed`: the write is in
- *  the store. `saw`: what the holder was told and what it gave out. `head`: the head after the step. */
-export interface Attempt { from: number, id: string | null, did: Do, plan: Out | null, fate: Fate | null, committed: boolean, saw: Out, head: number }
+/** a write that is tried: a step, or the note of a call (which is no step: only a clearing writes it) */
+export type Write = Step | { t: 'note', taken: Offer }
+interface Plan { from: number, mind: string, id: string, write: Write, state: State, out: Out }
+/** where a piece of work stood before it was tried: the stock, the phase and place, the unit, and the stock that
+ *  is next in line */
+export interface Unit { rev: number, phase: Transition['phase'], i: number, unit: string | null, next: number | null }
+/** One step at the device, as it went. `did`: what was asked for. `write`: what was planned (null: the holder
+ *  did not get to plan). `plan`: what the rule made of it: what it would answer and give out, the durable state
+ *  it would leave, and the head that would then stand. `fate`: null where the plan writes nothing, so nothing
+ *  was tried at the store. `committed`: the write is in the store. `saw`: what the holder was told and what it
+ *  gave out. `head`: the head after the step. */
+export interface Attempt { from: number, id: string | null, did: Do, write: Write | null, plan: { out: Out, state: string, head: number } | null, unit: Unit | null, fate: Fate | null, committed: boolean, saw: Out, head: number }
 
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x))
 export const device = (st: State): Device => ({ st: clone(st), head: 0, receipt: null, unsure: null })
-/** the durable part of one state with what a holder has in its head from another */
-const mix = (durableOf: State, holderOf: State): State => ({ ...clone(durableOf), open: holderOf.open, offers: clone(holderOf.offers), now: holderOf.now, tour: clone(holderOf.tour) })
 const sameOffer = (a: Offer, b: Offer): boolean => a.what === b.what && a.doc === b.doc && a.to === b.to && a.n === b.n
+/** what the holder has in its head, as one mark: a plan made with another is void */
+const mindOf = (st: State): string => JSON.stringify([st.open, st.offers, st.now, st.tour])
 
-/** the plan of a step on the device as it stands: made on its head, and named by that head and the step */
-export function plan (dev: Device, step: Step, checks: Checks = ALL, pieces = true): Plan {
-  const r = apply(dev.st, clone(step), checks, pieces)
-  return { from: dev.head, id: dig('write', dev.head, JSON.stringify(step)), step: clone(step), state: r.state, out: r.out }
+function plan (dev: Device, write: Write, checks: Checks, pieces: boolean): Plan {
+  const r = write.t === 'note' ? noteTaken(dev.st, write.taken) : apply(dev.st, clone(write), checks, pieces)
+  return { from: dev.head, mind: mindOf(dev.st), id: dig('write', dev.head, JSON.stringify(write), durable(r.state)), write: clone(write), state: r.state, out: r.out }
 }
-/** A plan is written: only on the head it was made on. Null: the head has moved, and the plan is void (what it
- *  would have given out is not given out; the step is planned anew). */
-export function commit (dev: Device, p: Plan, guards: Guards = GUARDS): Device | null {
-  if (guards.head && dev.head !== p.from) return null
+/** A plan is written: only on the device it was made on. Null: the head has moved, or the holder has done
+ *  something since; the plan is void. */
+function commit (dev: Device, p: Plan, guards: Guards): Device | null {
+  if (guards.head && (dev.head !== p.from || mindOf(dev.st) !== p.mind)) return null
   return { ...dev, st: clone(p.state), head: dev.head + 1, receipt: p.id }
 }
 
 const told = (answer: string, called?: Offer[]): Out => ({ answer, wrote: [], handed: [], ...(called ? { called } : {}) })
+const unitBefore = (st: State): Unit | null => { const t = st.pending[0]; return t ? { rev: t.rev, phase: t.phase, i: t.i, unit: unitOf(st), next: st.pending[1]?.rev ?? null } : null }
 
 /** One step at the device with the fate its write has, if it writes. */
 export function attempt (dev: Device, did: Do, fate: Fate = 'written', guards: Guards = GUARDS, checks: Checks = ALL, pieces = true): { dev: Device, a: Attempt } {
-  const none = (saw: Out, next: Device = dev): { dev: Device, a: Attempt } => ({ dev: next, a: { from: dev.head, id: null, did: clone(did), plan: null, fate: null, committed: false, saw, head: next.head } })
   if (did.t === 'clear') return clear(dev, fate, guards, checks, pieces)
+  // only what a step is comes in here: the note of a call is the holder's own, written by a clearing
+  if ((did as { t: string }).t === 'note') return { dev, a: { from: dev.head, id: null, did: clone(did), write: null, plan: null, unit: null, fate: null, committed: false, saw: told('refused: no step'), head: dev.head } }
   // the world's clock and the holder going down are not the holder's doing: nothing keeps them from happening
-  if (dev.unsure && guards.lock && did.t !== 'restart' && did.t !== 'clock') return none(told('unsure: a write is to be cleared first'))
-  const p = plan(dev, did, checks, pieces)
-  const unsure = did.t === 'restart' ? null : dev.unsure
-  if (!p.out.wrote.length) return { dev: { ...dev, st: p.state, unsure }, a: { from: dev.head, id: p.id, did: clone(did), plan: p.out, fate: null, committed: false, saw: p.out, head: dev.head } }
+  if (dev.unsure && guards.lock && did.t !== 'restart' && did.t !== 'clock') return { dev, a: { from: dev.head, id: null, did: clone(did), write: null, plan: null, unit: null, fate: null, committed: false, saw: told('unsure: a write is to be cleared first'), head: dev.head } }
+  return settle(did.t === 'restart' ? { ...dev, unsure: null } : dev, did, plan(dev, did, checks, pieces), fate, guards)
+}
+
+/** a plan comes to the store, with its fate */
+function settle (dev: Device, did: Do, p: Plan, fate: Fate, guards: Guards): { dev: Device, a: Attempt } {
+  const a = { from: dev.head, id: p.id, did: clone(did), write: p.write, plan: { out: p.out, state: durable(p.state), head: dev.head + 1 }, unit: p.write.t === 'work' ? unitBefore(dev.st) : null }
+  if (!p.out.wrote.length) return { dev: { ...dev, st: p.state }, a: { ...a, fate: null, committed: false, saw: p.out, head: dev.head } }
   if (fate === 'written') {
-    const next = commit({ ...dev, unsure }, p, guards) as Device
-    return { dev: next, a: { from: dev.head, id: p.id, did: clone(did), plan: p.out, fate, committed: true, saw: p.out, head: next.head } }
+    const next = commit(dev, p, guards) as Device
+    return { dev: next, a: { ...a, fate, committed: true, saw: p.out, head: next.head } }
   }
-  // No answer, or a failure: the holder has not what the plan would have put in its head. What the step used up
-  // before the write is used up (a giving out that was taken to the carrier); nothing new is given out.
-  const holder: State = { ...clone(dev.st), offers: dev.st.offers.filter((o) => p.state.offers.some((x) => sameOffer(o, x))) }
-  if (!guards.quiet && fate !== 'failed') holder.offers = clone(p.state.offers)
+  // No answer, or a failure. What the holder has in its head: it is open as it was, a round stands where it
+  // stood, and what the step used up before the write is used up (a giving out that was taken to the carrier);
+  // nothing new is given out. One thing the holder does whatever becomes of the write: where it found the store
+  // not to be its own, it closes, and with that what was given out is gone.
+  const closes = dev.st.open && !p.state.open
+  const before: Mind = closes ? { open: false, tour: null } : { open: dev.st.open, tour: clone(dev.st.tour) }
+  let offers = closes ? [] : dev.st.offers.filter((o) => p.state.offers.some((x) => sameOffer(o, x)))
+  if (!guards.quiet && fate !== 'failed') offers = clone(p.state.offers)
   const committed = fate === 'lost, written'
-  const st = mix(committed ? p.state : dev.st, holder)
+  const st: State = { ...clone(committed ? p.state : dev.st), open: before.open, tour: before.tour, offers, now: dev.st.now }
   // a call the carrier took is made, whatever becomes of its note
-  const note = did.t === 'carry' && did.answer === 'took' ? p.out.called?.[0] : undefined
-  const tour = { written: clone(p.state.tour), not: clone(dev.st.tour) }
-  const next: Device = { st, head: dev.head + (committed ? 1 : 0), receipt: committed ? p.id : dev.receipt, unsure: fate === 'failed' ? (note ? { from: dev.head, id: p.id, known: true, note, tour } : unsure) : { from: dev.head, id: p.id, known: false, ...(note ? { note } : {}), tour } }
-  const saw = fate === 'failed' ? told(note ? 'the carrier took it; the note is not written' : 'failed: nothing was written', p.out.called) : told('not known whether it was written', p.out.called)
-  return { dev: next, a: { from: dev.head, id: p.id, did: clone(did), plan: p.out, fate, committed, saw, head: next.head } }
+  const note = p.write.t === 'carry' && p.write.answer === 'took' ? p.out.called?.[0] : p.write.t === 'note' ? p.write.taken : undefined
+  const mind = { written: { open: p.state.open, tour: clone(p.state.tour) }, not: before }
+  const unsure: Unsure | null = fate === 'failed' ? (note ? { from: dev.head, id: p.id, known: true, note, mind } : dev.unsure) : { from: dev.head, id: p.id, known: false, ...(note ? { note } : {}), mind }
+  const saw = fate === 'failed' ? told(note && p.write.t === 'carry' ? 'the carrier took it; the note is not written' : 'failed: nothing was written', p.out.called) : told('not known whether it was written', p.out.called)
+  return { dev: { st, head: dev.head + (committed ? 1 : 0), receipt: committed ? p.id : dev.receipt, unsure }, a: { ...a, fate, committed, saw, head: dev.head + (committed ? 1 : 0) } }
 }
 
 /** The holder reads the head for the write it has no answer for. It is there if the head carries its mark; then
- *  the holder goes on from what was written, and gives out nothing of the plan (what is owed is given out anew
- *  when it is next looked at, as a new giving out). It is not there otherwise; then the step may be done anew,
- *  on the head as it now is. A call that was made stays made: where its note is not there, the note alone is
- *  written, as a write of its own with a fate of its own. */
+ *  the holder goes on from what was written (open or not as the write leaves it), and gives out nothing of the
+ *  plan (what is owed is given out anew when it is next looked at, as a new giving out). It is not there
+ *  otherwise; then the step may be done anew, on the device as it now is. A call that was made stays made: where
+ *  its note is not there, the note alone is written, as a write of its own with a fate of its own. Reading the
+ *  head has no fate here: it gives what is there. */
 function clear (dev: Device, fate: Fate, guards: Guards, checks: Checks, pieces: boolean): { dev: Device, a: Attempt } {
   const u = dev.unsure
-  const base = { from: dev.head, id: null, did: { t: 'clear' as const }, plan: null, fate: null, committed: false }
+  const base = { from: dev.head, id: null, did: { t: 'clear' as const }, write: null, plan: null, unit: null, fate: null, committed: false }
   if (!u) return { dev, a: { ...base, saw: told('nothing to clear'), head: dev.head } }
   const written = !u.known && (guards.receipt ? dev.receipt === u.id : dev.head > u.from)
-  if (written) return { dev: { ...dev, st: { ...dev.st, tour: clone(u.tour.written) }, unsure: null }, a: { ...base, saw: told('cleared: it was written'), head: dev.head } }
-  const free: Device = { ...dev, st: { ...dev.st, tour: clone(u.tour.not) }, unsure: null }
+  const withMind = (m: Mind): Device => ({ ...dev, st: { ...dev.st, open: m.open, tour: clone(m.tour) }, unsure: null })
+  if (written) return { dev: withMind(u.mind.written), a: { ...base, saw: told('cleared: it was written'), head: dev.head } }
+  const free = withMind(u.mind.not)
   if (!u.note) return { dev: free, a: { ...base, saw: told('cleared: it was not written'), head: dev.head } }
-  if (!guards.once) {
-    // (the fault this guards against: the whole step again, and with it the call)
-    const again = attempt({ ...free, st: { ...free.st, offers: [...free.st.offers, clone(u.note)] } }, { t: 'carry', hand: { what: u.note.what, doc: u.note.doc, to: u.note.to }, n: u.note.n, answer: 'took' }, fate, guards, checks, pieces)
-    return { dev: again.dev, a: { ...again.a, did: { t: 'clear' }, saw: { ...again.a.saw, answer: `cleared: it was not written; ${again.a.saw.answer}` } } }
-  }
-  const n = attempt(free, { t: 'note', hand: { what: u.note.what, doc: u.note.doc, to: u.note.to }, n: u.note.n }, fate, guards, checks, pieces)
-  // the note's own write may fail or lose its answer: then it is the note that is to be cleared, and the giving out
-  // it is for stays with it
-  const next: Device = n.a.fate === 'failed' ? { ...n.dev, unsure: { from: dev.head, id: n.a.id as string, known: true, note: u.note, tour: { written: clone(free.st.tour), not: clone(free.st.tour) } } }
-    : n.dev.unsure ? { ...n.dev, unsure: { ...n.dev.unsure, note: u.note } } : n.dev
-  return { dev: next, a: { ...n.a, did: { t: 'clear' }, saw: { ...n.a.saw, answer: `cleared: it was not written; the note: ${n.a.saw.answer}` } } }
+  const say = (r: { dev: Device, a: Attempt }, how: string): { dev: Device, a: Attempt } => ({ dev: r.dev, a: { ...r.a, did: { t: 'clear' }, saw: { ...r.a.saw, answer: `cleared: it was not written; ${how}${r.a.saw.answer}` } } })
+  // (the fault `once` guards against: the whole step again, and with it the call)
+  if (!guards.once) return say(settle(free, { t: 'clear' }, plan({ ...free, st: { ...free.st, offers: [...free.st.offers, clone(u.note)] } }, { t: 'carry', hand: { what: u.note.what, doc: u.note.doc, to: u.note.to }, n: u.note.n, answer: 'took' }, checks, pieces), fate, { ...guards, head: false }), '')
+  // the note's own write may fail or lose its answer: then it is the note that is to be cleared, and the giving
+  // out it is for stays with it
+  return say(settle(free, { t: 'clear' }, plan(free, { t: 'note', taken: u.note }, checks, pieces), fate, guards), 'the note: ')
 }
 
 /** A run of steps at a device, each with its fate (`written` where none is named). */
@@ -127,4 +152,21 @@ export function runAll (steps: Array<Do | { do: Do, fate: Fate }>, start: Device
     as.push(r.a); dev = r.dev
   }
   return { dev, as }
+}
+
+/** For the checks alone: a step is planned, then other steps are done at the device, and only then the plan
+ *  comes to the store. `void`: the plan did not fit any more and was dropped (nothing of it written or given
+ *  out); the step was then planned anew on the device as it stood, and `a` is that attempt. */
+export function late (dev: Device, did: Step, between: Do[], guards: Guards = GUARDS, checks: Checks = ALL): { dev: Device, a: Attempt, void: boolean } {
+  const p = plan(dev, did, checks, true)
+  const now = runAll(between, dev, guards, checks).dev
+  const next = commit(now, p, guards)
+  if (next === null) return { ...attempt(now, did, 'written', guards, checks), void: true }
+  return { dev: next, a: { from: now.head, id: p.id, did: clone(did), write: p.write, plan: { out: p.out, state: durable(p.state), head: now.head + 1 }, unit: null, fate: 'written', committed: true, saw: p.out, head: next.head }, void: false }
+}
+/** For the checks alone, and beyond the model, which has one holder: another holder writes on the same store.
+ *  Only the store changes: its content, its head and the mark in it. */
+export function foreign (dev: Device, did: Step, checks: Checks = ALL): Device {
+  const p = plan({ ...dev, unsure: null }, did, checks, true)
+  return { ...dev, st: { ...clone(p.state), open: dev.st.open, tour: clone(dev.st.tour), offers: clone(dev.st.offers), now: dev.st.now }, head: dev.head + 1, receipt: p.id }
 }
