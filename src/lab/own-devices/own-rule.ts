@@ -128,6 +128,10 @@ export interface State {
   answered: Array<{ fetch: string, digest: string }>
   /** stocks in place whose work is still to be done, oldest first (only where the work is done in pieces) */
   pending: Transition[]
+  /** sends the person made while the device was being brought up to date: kept, oldest first, and made by the
+   *  device itself when it is up to date, by the checks of that day. `at`: the day the person made it (its life
+   *  counts from there). `ended`: it was not sent, and why; it stays, to be shown */
+  orders: Array<{ act: string, contact: string, text: string, again?: string, at: number, ended?: string }>
   /** every stock that came into place, in order: its revision, the day, and a mark of its content. What a stock
    *  left behind does not say this once a later stock is in place and its work is done */
   placed: Array<{ rev: number, at: number, stock: string }>
@@ -145,7 +149,7 @@ export type Duty = { k: 'send', act: string } | { k: 'ack', digest: string, to: 
 /** one giving out of a thing for the carrier */
 export type Offer = Hand & { n: number }
 
-export const empty = (): State => ({ install: null, open: false, halted: null, stock: null, sends: [], done: [], seen: [], earned: [], owed: [], entries: [], contents: [], tasks: [], held: [], toldTo: 0, phones: [], keys: [], offers: [], now: 0, answered: [], pending: [], placed: [], tour: null })
+export const empty = (): State => ({ install: null, open: false, halted: null, stock: null, sends: [], done: [], seen: [], earned: [], owed: [], entries: [], contents: [], tasks: [], held: [], toldTo: 0, phones: [], keys: [], offers: [], now: 0, answered: [], pending: [], placed: [], orders: [], tour: null })
 /** what of a state is durable: all of it but whether the holder is open */
 export const durable = (st: State): string => JSON.stringify({ ...st, open: undefined, offers: undefined, now: undefined, tour: undefined })
 
@@ -160,6 +164,7 @@ export interface Checks {
   ready: boolean         // nothing is sent on a channel that is not ready
   again: boolean         // a send is made again only for one that was stopped and is not known to be delivered
   wait: boolean          // while the work on a stock is not done, what may depend on it waits
+  queue: boolean         // a send that comes while an earlier one is kept is kept behind it
   own: boolean           // a piece of that work goes by the stock and the day of its own stock, not by today's
   slot: boolean          // the place among what is kept moves on only past an original that stays
   ahead: boolean         // a new stock is held to the keys the stocks still in work will have let go
@@ -172,7 +177,7 @@ export interface Checks {
   body: boolean          // a message id that was completed is not taken again with another body
   task: boolean          // an answer ends only the release it answers: this pickup and this document
 }
-export const ALL: Checks = { role: true, opening: true, released: true, blocked: true, life: true, room: true, ready: true, again: true, wait: true, own: true, slot: true, ahead: true, last: true, monotone: true, whole: true, stop: true, end: true, peer: true, body: true, task: true }
+export const ALL: Checks = { role: true, opening: true, released: true, blocked: true, life: true, room: true, ready: true, again: true, wait: true, queue: true, own: true, slot: true, ahead: true, last: true, monotone: true, whole: true, stop: true, end: true, peer: true, body: true, task: true }
 
 /** One thing handed to the carrier. `doc`: the digest of the document (for a release: of the document the pickup
  *  brought); `to`: the key it goes to (for a release: the pickup it releases). */
@@ -288,7 +293,16 @@ function stopWhy (s: Stock, x: Send): string | null {
 }
 const channelsOf = (s: Stock): Channel[] => s.rels.flatMap((r) => r.channels)
 /** work on a stock is still to be done: what the person is shown as "being brought up to date" */
-export const syncing = (st: State): boolean => st.pending.length > 0
+export const syncing = (st: State): boolean => st.pending.length > 0 || st.orders.some((o) => o.ended === undefined)
+/** the same, said of one conversation: every conversation shows it while the device is being brought up to date
+ *  (which of them the work will touch is not known before the work is done) */
+export function syncingIn (st: State, contact: string): boolean {
+  const c = st.stock ? contactOf(st.stock, contact) : undefined
+  if (!st.stock || !c) return false
+  // while work on a stock is left, which conversation it will touch is not known: every one says so; with only
+  // sends kept, the conversations they are for are known, by the ids the contacts have now
+  return st.pending.length > 0 || st.orders.some((o) => o.ended === undefined && contactOf(st.stock as Stock, o.contact) === c)
+}
 
 /** that the carrier took one giving out, written: with the send its attempt, with the acknowledgement that it
  *  is not owed any more (the other givings out of it are void from here on: if it comes to be owed again, that
@@ -573,6 +587,8 @@ export function apply (before: State, step: Step, checks: Checks = ALL, pieces =
     // (an act of this name that is no work of the phone's is another act: a message can be given any act id)
     const had = st.sends.find((x) => x.act === `phone-work ${step.name}`)
     if (had) return done(out(had.kind === 'work' ? 'same act' : 'refused: the act stands for another send'))
+    // a send that is kept has its act from the moment it is kept, and keeps it when it ends unsent
+    if (st.orders.some((x) => x.act === `phone-work ${step.name}`)) return done(out('refused: the act stands for another send'))
     st.sends.push({ kind: 'work', act: `phone-work ${step.name}`, contact: '', digest: dig('work', step.name), mid: '', label: '', back: '', target: 'the-peer', at: st.now, attempts: 1, retry: 'running' })
     return done(out('done', [`send phone-work ${step.name}`], [{ what: 'work', doc: dig('work', step.name), to: 'the-peer' }]))
   }
@@ -610,43 +626,66 @@ export function apply (before: State, step: Step, checks: Checks = ALL, pieces =
     return done(out('applied', [...new Set(wrote)]))
   }
 
+  /** A send is made, as things stand: the text within its bound, within its life from the day `at`, the checks of
+   *  a send made again, the one choice of a channel. It writes all of the send or nothing. */
+  const make = (x: { act: string, contact: string, text: string, again?: string }, at: number): Out => {
+    if ([...x.text].length > LIMITS.text) return (out('refused: the text is too long'))
+    if (checks.life && pastLife(st.now, at)) return (out('refused: past its life'))
+    if (x.again !== undefined && checks.again) {
+      // Made again for an earlier send: the same text to the same contact (by the ids the contact has today),
+      // and only when nothing of the earlier tries still runs and none of them is known to be delivered. The
+      // friend may have got an earlier one and then gets both; that is what the mark on the new send says.
+      const old = st.sends.find((y) => y.kind === 'message' && y.act === x.again)
+      if (!old) return (out('refused: no such send to make again'))
+      const tries = triesOf(st, old)
+      if (tries.some((t) => st.entries.some((e) => e.kind === 'finding' && e.ref === t.digest))) return (out('refused: it was delivered'))
+      if (tries.some((t) => t.retry === 'running')) return (out('refused: it is still running'))
+      const whom = st.stock ? contactOf(st.stock, old.contact) : undefined
+      if (!whom || whom !== (st.stock ? contactOf(st.stock, x.contact) : undefined)) return (out('refused: not the contact of the send to make again'))
+      const first = st.entries.find((e) => e.kind === 'sent' && e.act === old.act)
+      if (!first || first.kind !== 'sent' || first.text !== dig('text', x.text)) return (out('refused: not the text of the send to make again'))
+    }
+    const c = choose(st, x.contact, checks)
+    if (!c.ok) return (out(`refused: ${c.why}`))
+    const mid = dig('mid', x.act), digest = dig('message', x.act, c.ch.peerKey)
+    st.sends.push({ kind: 'message', act: x.act, contact: x.contact, digest, mid, label: c.ch.label, back: c.ch.ownKey, target: c.ch.peerKey, at, attempts: 1, retry: 'running', ...(x.again !== undefined ? { again: x.again } : {}) })
+    const p = place(), text = dig('text', x.text)
+    st.entries.push({ kind: 'sent', place: p, act: x.act, digest, mid, label: c.ch.label, text })
+    return (out('sent', [x.again !== undefined ? `send ${x.act} again for ${x.again}` : `send ${x.act}`, `entry ${p} sent`, ...content(text), `debt to the sister from ${st.toldTo + 1}`], [{ what: 'message', doc: digest, to: c.ch.peerKey }]))
+  }
+
   if (step.t === 'work') {
-    if (!st.pending.length) return done(out('nothing to do'))
-    const p = piece()
-    return done(out('worked', [...p.rows, ...p.progress]))
+    if (st.pending.length) { const p = piece(); return done(out('worked', [...p.rows, ...p.progress])) }
+    // With the work on the stocks done, the sends the person made meanwhile are made, one to a piece, oldest
+    // first: each by the checks of the day of the piece, as if it were sent now, but with its life counted from
+    // the day the person made it. One that may not be sent ends with the reason, and stays to be shown.
+    const o = st.orders.find((x) => x.ended === undefined)
+    if (!o) return done(out('nothing to do'))
+    const r = make(o, o.at)
+    if (r.answer === 'sent') { st.orders.splice(st.orders.indexOf(o), 1); return done(out('worked', [`order ${o.act} sent`, ...r.wrote], r.handed)) }
+    o.ended = r.answer.replace(/^refused: /, 'not sent: ')
+    return done(out('worked', [`order ${o.act} ${o.ended}`]))
   }
 
   if (step.t === 'send') {
-    if (busy()) return done(out('busy'))
     // the same act again is the same send only with what it was made with: the contact, the text, and what it
-    // was made again for
+    // was made again for; that holds for a send that is kept as for one that was made
     const was = st.sends.find((x) => x.act === step.act)
     if (was) {
       const e = st.entries.find((y) => y.kind === 'sent' && y.act === step.act)
       return done(out(was.kind === 'message' && was.contact === step.contact && was.again === step.again && e?.kind === 'sent' && e.text === dig('text', step.text) ? 'same act' : 'refused: the act stands for another send'))
     }
-    if ([...step.text].length > LIMITS.text) return done(out('refused: the text is too long'))
-    if (step.again !== undefined && checks.again) {
-      // Made again for an earlier send: the same text to the same contact (by the ids the contact has today),
-      // and only when nothing of the earlier tries still runs and none of them is known to be delivered. The
-      // friend may have got an earlier one and then gets both; that is what the mark on the new send says.
-      const old = st.sends.find((x) => x.kind === 'message' && x.act === step.again)
-      if (!old) return done(out('refused: no such send to make again'))
-      const tries = triesOf(st, old)
-      if (tries.some((t) => st.entries.some((e) => e.kind === 'finding' && e.ref === t.digest))) return done(out('refused: it was delivered'))
-      if (tries.some((t) => t.retry === 'running')) return done(out('refused: it is still running'))
-      const whom = st.stock ? contactOf(st.stock, old.contact) : undefined
-      if (!whom || whom !== (st.stock ? contactOf(st.stock, step.contact) : undefined)) return done(out('refused: not the contact of the send to make again'))
-      const first = st.entries.find((e) => e.kind === 'sent' && e.act === old.act)
-      if (!first || first.kind !== 'sent' || first.text !== dig('text', step.text)) return done(out('refused: not the text of the send to make again'))
+    const ord = st.orders.find((x) => x.act === step.act)
+    if (ord) return done(out(ord.contact === step.contact && ord.text === step.text && ord.again === step.again ? 'same act' : 'refused: the act stands for another send'))
+    // While the device is being brought up to date the send is not made, and it is not lost: it is kept, with the
+    // day, and made by the device itself afterwards. A send that comes while an earlier one is still kept is kept
+    // behind it, so that none overtakes another.
+    if (busy() || (checks.queue && st.orders.some((x) => x.ended === undefined))) {
+      if ([...step.text].length > LIMITS.text) return done(out('refused: the text is too long'))
+      st.orders.push({ act: step.act, contact: step.contact, text: step.text, ...(step.again !== undefined ? { again: step.again } : {}), at: st.now })
+      return done(out('kept: it is sent when the device is up to date', [`order ${step.act}`]))
     }
-    const c = choose(st, step.contact, checks)
-    if (!c.ok) return done(out(`refused: ${c.why}`))
-    const mid = dig('mid', step.act), digest = dig('message', step.act, c.ch.peerKey)
-    st.sends.push({ kind: 'message', act: step.act, contact: step.contact, digest, mid, label: c.ch.label, back: c.ch.ownKey, target: c.ch.peerKey, at: st.now, attempts: 1, retry: 'running', ...(step.again !== undefined ? { again: step.again } : {}) })
-    const p = place(), text = dig('text', step.text)
-    st.entries.push({ kind: 'sent', place: p, act: step.act, digest, mid, label: c.ch.label, text })
-    return done(out('sent', [step.again !== undefined ? `send ${step.act} again for ${step.again}` : `send ${step.act}`, `entry ${p} sent`, ...content(text), `debt to the sister from ${st.toldTo + 1}`], [{ what: 'message', doc: digest, to: c.ch.peerKey }]))
+    return done(make(step, st.now))
   }
 
   if (step.t === 'read') {
@@ -787,7 +826,7 @@ export interface Line { way: 'out' | 'in', id: string, text: string, read?: bool
  *  act. */
 /** what is shown of a send's retry: while the work on a stock is not done, a send that is written as running may
  *  be about to be stopped, and is shown as being checked, not as running */
-const shown = (st: State, retry: string | undefined): string | undefined => (retry === 'running' && syncing(st) ? 'being checked' : retry)
+const shown = (st: State, retry: string | undefined): string | undefined => (retry === 'running' && st.pending.length > 0 ? 'being checked' : retry)
 
 export function conversation (st: State, contact: string): Line[] {
   const c = st.stock ? contactOf(st.stock, contact) : undefined
@@ -800,6 +839,8 @@ export function conversation (st: State, contact: string): Line[] {
     if (e.kind === 'got' && labels.has(e.label)) lines.push({ way: 'in', id: pair(e.label, e.mid), text: e.text, read: read.has(e.digest) })
     if (e.kind === 'sent' && labels.has(e.label)) lines.push({ way: 'out', id: e.act, text: e.text, delivered: found.has(e.digest), retry: shown(st, st.sends.find((s) => s.act === e.act)?.retry), ...(st.sends.find((s) => s.act === e.act)?.again !== undefined ? { again: st.sends.find((s) => s.act === e.act)!.again } : {}) })
   }
+  // sends that are kept come last, as the person made them; one that was not sent stays, with the reason
+  for (const o of st.orders) if (contactOf(st.stock, o.contact) === c) lines.push({ way: 'out', id: o.act, text: dig('text', o.text), delivered: false, retry: o.ended ?? 'kept: to be sent', ...(o.again !== undefined ? { again: o.again } : {}) })
   return lines
 }
 
@@ -808,4 +849,11 @@ export function conversation (st: State, contact: string): Line[] {
 export function sent (st: State): Array<{ act: string, contact: string, label: string, target: string, delivered: boolean, retry: string, again?: string, carried?: number[], reported?: string }> {
   const found = new Set(st.entries.flatMap((e) => (e.kind === 'finding' ? [e.ref] : [])))
   return st.sends.filter((s) => s.kind === 'message').map((s) => ({ act: s.act, contact: s.contact, label: s.label, target: s.target, delivered: found.has(s.digest), retry: shown(st, s.retry) as string, ...(s.again !== undefined ? { again: s.again } : {}), ...(s.took?.length ? { carried: s.took } : {}), ...(s.report ? { reported: s.report.status } : {}) }))
+}
+
+/** Every send that is kept or ended unsent, by its act, whatever the stock in place says of its contact: the
+ *  contact it was made for, its text, the day the person made it, and how it stands. One whose contact is gone
+ *  from the stock is in no conversation, and is still here. */
+export function keptSends (st: State): Array<{ act: string, contact: string, text: string, at: number, state: string, again?: string }> {
+  return st.orders.map((o) => ({ act: o.act, contact: o.contact, text: dig('text', o.text), at: o.at, state: o.ended ?? 'kept: to be sent', ...(o.again !== undefined ? { again: o.again } : {}) }))
 }

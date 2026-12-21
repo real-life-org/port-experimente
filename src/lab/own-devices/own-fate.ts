@@ -57,7 +57,7 @@ export type Write = Step | { t: 'note', taken: Offer }
 interface Plan { from: number, mind: string, id: string, write: Write, state: State, out: Out }
 /** where a piece of work stood before it was tried: the stock, the phase and place, the unit, and the stock that
  *  is next in line */
-export interface Unit { rev: number, phase: Transition['phase'], i: number, unit: string | null, next: number | null }
+export type Unit = { rev: number, phase: Transition['phase'], i: number, unit: string | null, next: number | null } | { order: string }
 /** One step at the device, as it went. `did`: what was asked for. `write`: what was planned (null: the holder
  *  did not get to plan). `plan`: what the rule made of it: what it would answer and give out, the durable state
  *  it would leave, and the head that would then stand. `fate`: null where the plan writes nothing, so nothing
@@ -85,7 +85,8 @@ function commit (dev: Device, p: Plan, guards: Guards): Device | null {
 }
 
 const told = (answer: string, called?: Offer[]): Out => ({ answer, wrote: [], handed: [], ...(called ? { called } : {}) })
-const unitBefore = (st: State): Unit | null => { const t = st.pending[0]; return t ? { rev: t.rev, phase: t.phase, i: t.i, unit: unitOf(st), next: st.pending[1]?.rev ?? null } : null }
+/** (with no stock in work a piece is for the oldest send that is kept: its act) */
+const unitBefore = (st: State): Unit | null => { const t = st.pending[0]; if (t) return { rev: t.rev, phase: t.phase, i: t.i, unit: unitOf(st), next: st.pending[1]?.rev ?? null }; const o = st.orders.find((x) => x.ended === undefined); return o ? { order: o.act } : null }
 
 /** One step at the device with the fate its write has, if it writes. */
 export function attempt (dev: Device, did: Do, fate: Fate = 'written', guards: Guards = GUARDS, checks: Checks = ALL, pieces = true): { dev: Device, a: Attempt } {
