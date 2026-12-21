@@ -1543,6 +1543,10 @@ describe('the work a stock leaves, done in pieces', () => {
     const off = record(one.c, { ...ALL, life: false }).lines
     expect(judge(bent(one.c, off), agree(off)).map((f) => f.what).some((w) => w.includes('is past its life at this resume and the durable state does not show the stop once') || w.includes('went out past the life of its send'))).toBe(true)
   })
+  test('a stock that comes into place costs four: the stock, that it came into place, that its work is to do, and the head', () => {
+    const l = record(the('pieces-stop')).lines[1]!
+    expect([l.did.t, l.saw.wrote, l.more!.cost]).toEqual(['stock', ['stock 1', 'work on stock 1 to do'], 4])
+  })
   test('the stock in work after a piece is the one named before it: a record in which the stock next in line is gone after a closing piece fails', () => {
     const raw = record(the('pieces-stop')).lines
     const k = raw.findIndex((l) => l.work?.before && l.work.next !== null && l.work.after?.rev === l.work.next)

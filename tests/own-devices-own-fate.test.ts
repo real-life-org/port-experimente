@@ -309,6 +309,20 @@ describe('a write and its fate', () => {
       }
     })
 
+    test('what the holder is told is a copy: changing the answer does not change what the holder notes', () => {
+      // attempt 2 counted and never given out; attempt 1 carried, its note missing
+      for (const fate of ['failed', 'lost, not written'] as Fate[]) {
+        const dev = go(fresh(), ...start, { do: { t: 'resume' }, fate: 'lost, written' }, { t: 'clear' }).dev
+        expect([dev.st.sends[0]!.attempts, dev.st.offers]).toEqual([2, [{ ...a1, n: 1 }]])
+        const c = attempt(dev, { t: 'carry', hand: a1, n: 1, answer: 'took' }, fate)
+        c.a.saw.called![0]!.n = 2
+        c.a.plan!.out.called![0]!.n = 2
+        const r = go(c.dev, { t: 'clear' }, { t: 'report', hand: a1, n: 2, status: 'delivered' })
+        expect(r.dev.st.sends[0]!.took, fate).toEqual([1])
+        expect(last(r).saw.answer, fate).toBe('no such attempt')
+      }
+    })
+
     test('the holder goes down before the note is there: the hand-over stays possible, and what was counted is not given out', () => {
       const r = go(base(), { do: carry, fate: 'lost, not written' }, { t: 'restart' }, { t: 'open', as: INSTALL })
       expect(r.dev.unsure).toBeNull()
@@ -354,8 +368,11 @@ describe('a write and its fate', () => {
       const sent = go(fresh(), ...start.slice(0, 3), { do: start[3]!, fate: 'lost, written' }, { t: 'clear' }, { t: 'carry', hand: a1, n: 1, answer: 'took' }, note(a1, 1), { t: 'report', hand: a1, n: 1, status: 'delivered' })
       expect(sent.as.slice(-3).map((a) => a.saw.answer)).toEqual(['no such offer', 'refused: no step', 'no such attempt'])
       expect(sent.dev.st.sends[0]!.took).toBeUndefined()
-      // and the rule itself has no such step
-      expect(() => go(fresh(), ...start, { t: 'note', hand: a1, n: 1 } as unknown as Do)).not.toThrow()
+      // nothing else that is no step comes in either: a pickup under another name is no pickup
+      const odd = { ...(s[3] as object), t: 'other' } as unknown as Do
+      const o = go(fresh(), ...s.slice(0, 3), odd)
+      expect(last(o).saw).toEqual({ answer: 'refused: no step', wrote: [], handed: [] })
+      expect(o.dev).toEqual(go(fresh(), ...s.slice(0, 3)).dev)
     })
   })
 
@@ -380,6 +397,13 @@ describe('a write and its fate', () => {
     expect(used.void).toBe(true)
     expect(used.dev.st.offers).toEqual([{ ...a1, n: 2 }])
     expect(last(go(used.dev, { t: 'carry', hand: a1, n: 1, answer: 'took' })).saw.answer).toBe('no such offer')
+    // and a holder that went down and was opened again is another holder: no plan outlives that
+    const reborn = late(dev, start[3]!, [{ t: 'restart' }, { t: 'open', as: INSTALL }])
+    expect([reborn.void, reborn.a.saw.answer]).toEqual([true, 'sent'])
+    // the test access itself: only a plan that writes, only on a holder with nothing to clear
+    expect(() => late(dev, { t: 'open', as: INSTALL }, [])).toThrow('writes nothing')
+    expect(() => late(attempt(dev, start[3]!, 'lost, written').dev, { t: 'resume' }, [])).toThrow('a write to clear')
+    expect(() => foreign(dev, { t: 'open', as: INSTALL })).toThrow('writes nothing')
     const later = late(sent, { t: 'resume' }, [{ t: 'clock', to: 50 }])
     expect([later.void, later.dev.st.now, later.a.saw.wrote]).toEqual([true, 50, ['send a1 stopped: past its life']])
   })
@@ -390,6 +414,9 @@ describe('a write and its fate', () => {
     expect(made.as.map((a) => a.saw.answer)).toEqual(['not known whether it was written', 'cleared: it was written', 'applied'])
     const not = go(fresh(), { do: start[0]!, fate: 'lost, not written' }, { t: 'clear' }, start[1]!, start[0]!, start[1]!)
     expect(not.as.map((a) => a.saw.answer)).toEqual(['not known whether it was written', 'cleared: it was not written', 'not open', 'made', 'applied'])
+    // the first installation fails for certain: the holder knows, is not open, and makes it anew
+    const failed = go(fresh(), { do: start[0]!, fate: 'failed' }, { t: 'clear' }, start[1]!, start[0]!, start[1]!)
+    expect(failed.as.map((a) => a.saw.answer)).toEqual(['failed: nothing was written', 'nothing to clear', 'not open', 'made', 'applied'])
     // the store is found not to be this installation's while the holder is open and a send was given out: the
     // holder closes whatever becomes of the write of the halt, and what was given out is gone
     const wrong: Step = { t: 'open', as: null }
@@ -453,6 +480,9 @@ describe('a write and its fate', () => {
     expect(lost.id).toBe(done.id)
     expect(done.plan!.state).toBe(durable(r.dev.st))
     expect([lost.saw.answer, lost.plan!.out.answer]).toEqual(['not known whether it was written', 'worked'])
+    // a step that writes nothing leaves the head where it is, in the plan too
+    const quiet = last(go(r.dev, { t: 'open', as: INSTALL }))
+    expect([quiet.fate, quiet.from, quiet.plan!.head, quiet.head]).toEqual([null, r.dev.head, r.dev.head, r.dev.head])
     // a clearing that writes a note keeps both: what was asked (to clear) and the write that was tried (the note)
     const c = stepsOf('carry')
     const n = go(fresh(), ...c.slice(0, 4), { do: c[4]!, fate: 'failed' }, { t: 'clear' })

@@ -245,8 +245,9 @@ owes the sister is written as a debt and stays one.
     up by one with every write, and the mark of the write that made it
     (the head it was planned on, the step with all its input, and all
     it would leave in the store). A plan fits the device it was made on
-    and no other: the head, and what the holder had in its head (what
-    was given out, the day, where a round stood). With one of them
+    and no other: the head, and what the holder had in its head (which
+    life of the holder it is, whether it is open, what was given out,
+    the day, where a round stood). With one of them
     changed it is not written, nothing it would have given out is given
     out, and the step is planned anew. An attempt is written and answered;
     or it fails and the holder knows it (nothing is written, nothing is
@@ -268,7 +269,9 @@ owes the sister is written as a debt and stays one.
     nothing that comes to the device from outside can ask for it; only
     the holder that made the call and still knows it did writes it, and
     before anything else, so that nothing can come between a call and
-    its note. A holder that finds the store not to be its own closes
+    its note. What the holder is told is a copy: nothing done with an
+    answer changes what the holder knows of its call. Nothing that is
+    no step comes in at the device at all. A holder that finds the store not to be its own closes
     whatever becomes of the write of the halt, and what it had given
     out is gone. A holder that went down
     has forgotten the write it was unsure of, and the call; then what
@@ -414,11 +417,13 @@ Single runs fix the rest of rule 13: the same act with other input
 (each part of the input by itself), the older stock after a later one,
 the answered release, the report, the opening and the wrong opening in
 every fate, the holder that goes down before a note is there, that a
-note cannot be asked for from outside, and a plan held to its device (a
+note cannot be asked for from outside nor changed through the answer
+of its call, and a plan held to its device (a
 send planned, a stock that blocks written first: the plan is void, and
 planned anew the send is refused and leaves no trace; in the other
 order the send is bound and the stock stops it; a giving out used up
-without a write, or the clock moved, makes an older plan void too). Each of the five
+without a write, the clock moved, or the holder gone down and opened
+again makes an older plan void too). Each of the five
 things this layer holds to can be taken away, and for each a run then
 shows the damage: an old plan written over a newer stock; a write of
 another taken for the write that was tried; a step done before the
