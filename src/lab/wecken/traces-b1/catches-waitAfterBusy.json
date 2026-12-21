@@ -1,0 +1,96 @@
+{
+  "name": "catches-waitAfterBusy",
+  "shows": "The shortest schedule a player fails that holds delivery back while a rate-limited order is parked.",
+  "setup": {
+    "ids": {
+      "i1": [
+        "a1"
+      ]
+    },
+    "limit": {
+      "busy": 1,
+      "logins": 1,
+      "posts": 1,
+      "crashes": 1
+    }
+  },
+  "begin": [
+    {
+      "o": 1,
+      "t": "r:i1",
+      "v": "1",
+      "tok": 1
+    }
+  ],
+  "steps": [
+    {
+      "send": 1,
+      "effect": {
+        "sent": [
+          {
+            "o": 1,
+            "t": "r:i1",
+            "v": "1",
+            "tok": 1
+          }
+        ]
+      },
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": ""
+          }
+        },
+        "others": [],
+        "foreign": 0
+      }
+    },
+    {
+      "busy": 1,
+      "effect": {
+        "result": "busy"
+      },
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": ""
+          }
+        },
+        "others": [],
+        "foreign": 0
+      }
+    },
+    {
+      "reply": 1,
+      "effect": {},
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": ""
+          }
+        },
+        "others": [],
+        "foreign": 0
+      }
+    },
+    {
+      "post": true,
+      "effect": {},
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": ""
+          }
+        },
+        "others": [],
+        "foreign": 0
+      }
+    }
+  ],
+  "rest": {
+    "gw": [],
+    "med": {},
+    "net": [],
+    "back": []
+  }
+}
