@@ -249,7 +249,10 @@
             "channel": "current"
           }
         ],
-        "foreign": 0
+        "foreign": 0,
+        "deleted": [
+          "i2"
+        ]
       }
     },
     {
@@ -275,7 +278,10 @@
             "channel": "current"
           }
         ],
-        "foreign": 0
+        "foreign": 0,
+        "deleted": [
+          "i2"
+        ]
       }
     },
     {
@@ -299,7 +305,10 @@
             "channel": "current"
           }
         ],
-        "foreign": 0
+        "foreign": 0,
+        "deleted": [
+          "i2"
+        ]
       }
     },
     {
@@ -323,7 +332,10 @@
             "channel": "current"
           }
         ],
-        "foreign": 0
+        "foreign": 0,
+        "deleted": [
+          "i2"
+        ]
       }
     },
     {
@@ -347,7 +359,10 @@
             "channel": "current"
           }
         ],
-        "foreign": 0
+        "foreign": 0,
+        "deleted": [
+          "i2"
+        ]
       }
     },
     {
@@ -381,7 +396,10 @@
             "channel": "current"
           }
         ],
-        "foreign": 0
+        "foreign": 0,
+        "deleted": [
+          "i2"
+        ]
       }
     },
     {
@@ -407,7 +425,10 @@
             "channel": "current"
           }
         ],
-        "foreign": 0
+        "foreign": 0,
+        "deleted": [
+          "i2"
+        ]
       }
     },
     {
@@ -431,7 +452,10 @@
             "channel": "current"
           }
         ],
-        "foreign": 0
+        "foreign": 0,
+        "deleted": [
+          "i2"
+        ]
       }
     }
   ],

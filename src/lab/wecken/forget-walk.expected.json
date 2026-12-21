@@ -1,0 +1,105 @@
+{
+  "order": {
+    "states": 397,
+    "transitions": 627,
+    "atRest": 381,
+    "problems": [],
+    "limits": [
+      "open limit (N4): an order sent before the deregistration, or a gateway state rolled back, brings an entry back",
+      "open promise (Z4c): what a deletion could not deregister stays at the services"
+    ]
+  },
+  "orderCrash": {
+    "states": 13972,
+    "transitions": 26134,
+    "atRest": 11427,
+    "problems": [],
+    "limits": [
+      "open promise (Z4c): what a deletion could not deregister stays at the services"
+    ]
+  },
+  "lastDelete": {
+    "states": 2262,
+    "transitions": 4357,
+    "atRest": 2193,
+    "problems": [],
+    "limits": [
+      "open promise (Z4c): what a deletion could not deregister stays at the services"
+    ]
+  },
+  "gatewayLost": {
+    "states": 838,
+    "transitions": 1945,
+    "atRest": 32,
+    "problems": [],
+    "limits": []
+  },
+  "gatewayOlder": {
+    "states": 8308,
+    "transitions": 14798,
+    "atRest": 890,
+    "problems": [],
+    "limits": []
+  },
+  "gatewayDelete": {
+    "states": 1228,
+    "transitions": 2280,
+    "atRest": 1046,
+    "problems": [],
+    "limits": [
+      "open limit (N4): an order sent before the deregistration, or a gateway state rolled back, brings an entry back",
+      "open promise (Z4c): what a deletion could not deregister stays at the services"
+    ]
+  },
+  "invitation": {
+    "states": 2693,
+    "transitions": 5409,
+    "atRest": 156,
+    "problems": [],
+    "limits": []
+  },
+  "guest": {
+    "states": 5063,
+    "transitions": 9827,
+    "atRest": 4774,
+    "problems": [],
+    "limits": [
+      "open promise (Z4c): what a deletion could not deregister stays at the services"
+    ]
+  },
+  "lastUse": {
+    "states": 282,
+    "transitions": 646,
+    "atRest": 19,
+    "problems": [],
+    "limits": []
+  },
+  "reinstall": {
+    "states": 2152,
+    "transitions": 4436,
+    "atRest": 162,
+    "problems": [],
+    "limits": []
+  },
+  "restore": {
+    "states": 1372,
+    "transitions": 2548,
+    "atRest": 75,
+    "problems": [],
+    "limits": []
+  },
+  "added": {
+    "states": 755,
+    "transitions": 1157,
+    "atRest": 66,
+    "problems": [],
+    "limits": []
+  },
+  "joinedB2": {
+    "states": 105085,
+    "transitions": 192374,
+    "atRest": 6079,
+    "problems": [],
+    "limits": []
+  }
+}

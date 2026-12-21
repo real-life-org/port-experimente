@@ -28,9 +28,9 @@
     "limits": []
   },
   "busyPost": {
-    "states": 36264,
-    "transitions": 84560,
-    "atRest": 3534,
+    "states": 37428,
+    "transitions": 87476,
+    "atRest": 3566,
     "problems": [],
     "limits": []
   },
@@ -60,7 +60,9 @@
     "transitions": 11747,
     "atRest": 412,
     "problems": [],
-    "limits": []
+    "limits": [
+      "open promise (Z4c): what a deletion could not deregister stays at the services"
+    ]
   },
   "capacity": {
     "states": 2955,

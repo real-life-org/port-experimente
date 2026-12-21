@@ -25,10 +25,12 @@ under way. A foreign controller `F` with handles on our token (setup
 notifications allowed, the token, the accounts in use, the identities
 alive), what it knows (durable: its handle per identity `mine`, handles to
 empty `old`, per target what it sent and what is confirmed `known`, the
-orders whose outcome is unknown `open`), and what is under way (lost in a
-restart: prepared orders `ready`, the order under way per target `fly`,
-targets that wait for a reason to try again `wait`, handles to probe at
-this login `probe`). A target is a registration (`r:<identity>`), a
+orders whose outcome is unknown `open`, the handles a login still owes a
+probe `probe`), and what is under way (lost in a restart: prepared orders
+`ready`, the order under way per target `fly`, targets that wait for a
+reason to try again `wait`). A probe outlives a restart since B2: a gateway
+restart, a login, and a restart of the process before the probe went out
+left the lost handle unfound (`FORGETTING.md`). A target is a registration (`r:<identity>`), a
 handle's allowlist (`g:<handle>`) or an account's entry (`m:<account>`).
 
 **Events.** The world: notifications forbidden or allowed (`forbid`,
@@ -261,9 +263,8 @@ each the services end the same; a trace shows the order sent or missing.
 All 38 fail an exported trace, 26 a named one, 12 only a generated one
 (`catches-busyMeansConfirmed`, `catches-busyMedCrash`, `catches-forgetOpen`, `catches-ignoreAfterLoss`, `catches-noFromGateway`, `catches-replayLost`, `catches-skipEmptyProbe`, `catches-skipOldProbe`, `catches-trustTimeout`, `catches-waitAfterBusy`, `catches-waitForProbeAfterRotation`, `catches-waitOtherLogin`).
 
-For B2: `guestSet` (a guest login sets our handle at a foreign mediator)
-and `restoreDeviceState` (a restored identity takes over the old device's
-controller, channel and handle) need guest accounts and devices.
+`guestSet` and `restoreDeviceState` need guest accounts and devices: B2,
+`FORGETTING.md`.
 
 **The list is open.** A mutant found later is added to `mutants.ts`; the
 export then finds a trace that catches it, or the mutant is named with the
@@ -343,6 +344,8 @@ arrival: whether the push service hands it on and the device shows
 anything is C's.
 
 ## What B1 leaves out
+
+(B2 takes up the first three; `FORGETTING.md`.)
 
 - Deleting beyond one identity of two: the order of deregistrations, a
   deletion inventory retried later, Z4c (the gateway's removal deadline,

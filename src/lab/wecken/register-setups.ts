@@ -49,3 +49,35 @@ export const SETUPS_B = {
   joined: { ids: { i1: ['a1', 'a2'] }, fifo: true, limit: { rotations: 1, crashes: 1, losses: 1 } },
 } satisfies Record<string, Setup>
 export type NameB = keyof typeof SETUPS_B
+
+// The setups of flow B2 (Astra 28, section 6: order, gateway, addresses and devices), walked the same way.
+export const SETUPS_B2 = {
+  // order: a deletion with or without network while orders are under way; orders overtake each other
+  order: { ids: { i1: ['a1'] }, limit: { deletes: 1 } },
+  // two handle generations, a deletion, a restart; in order
+  orderCrash: { ids: { i1: ['a1'] }, fifo: true, limit: { rotations: 1, deletes: 1, crashes: 1 } },
+  // the last identity deleted with or without network; a lost deregistration; the push service drops a dead token's handle
+  lastDelete: { ids: { i1: ['a1', 'a2'] }, fifo: true, limit: { deletes: 1, losses: 1, unreg: 1 } },
+  // a gateway without a store restarts; the installation does not see it; a login probes; delivery alongside
+  gatewayLost: { ids: { i1: ['a1', 'a2'] }, fifo: true, limit: { restarts: 1, logins: 1, posts: 1 } },
+  // a gateway with a store: a snapshot written later or not at all, a restart loads it; notifications forbidden; a login
+  gatewayOlder: { ids: { i1: ['a1'] }, store: true, fifo: true, limit: { saves: 1, restarts: 1, toggles: 1, logins: 1 } },
+  // the same with a deletion: an older snapshot brings an emptied handle back (N4's limit)
+  gatewayDelete: { ids: { i1: ['a1'] }, store: true, fifo: true, limit: { saves: 1, restarts: 1, deletes: 1 } },
+  // an invitation: a handle at the shared-connect DID; it expires, is discarded or completes; an answer lost
+  invitation: { ids: { i1: ['a1', 'inv'] }, fifo: true, limit: { ends: 1, timeouts: 1, losses: 1 } },
+  // a guest account at a foreign mediator: no handle of ours there; removed at the end of use or at a deletion
+  guest: { ids: { i1: ['a1', 'g1'] }, guests: ['g1'], fifo: true, limit: { ends: 1, deletes: 1, losses: 1 } },
+  // an address used by two relationships, another by one: only the last use ends an address
+  lastUse: { ids: { i1: ['a1', 'a2'] }, rels: { r1: 'a1', r2: 'a1', r3: 'a2' }, fifo: true, limit: { parts: 2 } },
+  // reinstalled on the same device: the old installation's handle and entries stay; its token is dead
+  reinstall: { ids: { i1: ['a1'] }, before: 'reinstall', fifo: true, limit: { toggles: 1, unreg: 1, crashes: 1 } },
+  // restored on a new device, the old one lost: the backup holds no push data; the old handle stays
+  restore: { ids: { i1: ['a1', 'a2'] }, before: 'lost', fifo: true, limit: { toggles: 1, ends: 1 } },
+  // a further device of the identity with its own account and handle (one mailbox per device)
+  added: { ids: { i1: ['a1'] }, before: 'added', fifo: true, limit: { rotations: 1, toggles: 1 } },
+  // the joining variant: an account and a guest account, answers, the gateway restarts unseen, the guest address
+  // ends, the process restarts, a login
+  joinedB2: { ids: { i1: ['a1', 'g1'] }, guests: ['g1'], fifo: true, limit: { restarts: 1, crashes: 1, logins: 1, ends: 1 } },
+} satisfies Record<string, Setup>
+export type NameB2 = keyof typeof SETUPS_B2

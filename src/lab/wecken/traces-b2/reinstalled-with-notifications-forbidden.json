@@ -1,0 +1,138 @@
+{
+  "name": "reinstalled-with-notifications-forbidden",
+  "shows": "Reinstalled with notifications forbidden: the account still names the old handle; the new installation does not take it as empty and clears it (D3).",
+  "setup": {
+    "ids": {
+      "i1": [
+        "a1"
+      ]
+    },
+    "before": "reinstall",
+    "fifo": true,
+    "limit": {
+      "toggles": 1,
+      "unreg": 1,
+      "crashes": 1
+    }
+  },
+  "begin": [
+    {
+      "o": 1,
+      "t": "r:i1",
+      "v": "1",
+      "tok": 1
+    }
+  ],
+  "steps": [
+    {
+      "forbid": true,
+      "effect": {
+        "prepared": [
+          {
+            "o": 2,
+            "t": "m:a1",
+            "v": "",
+            "tok": 1
+          }
+        ]
+      },
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": "d1",
+            "gateway": "allows",
+            "channel": "old"
+          }
+        },
+        "others": [],
+        "foreign": 0
+      }
+    },
+    {
+      "send": 1,
+      "effect": {
+        "dropped": true
+      },
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": "d1",
+            "gateway": "allows",
+            "channel": "old"
+          }
+        },
+        "others": [],
+        "foreign": 0
+      }
+    },
+    {
+      "send": 2,
+      "effect": {
+        "sent": [
+          {
+            "o": 2,
+            "t": "m:a1",
+            "v": "",
+            "tok": 1,
+            "n": 1
+          }
+        ]
+      },
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": "d1",
+            "gateway": "allows",
+            "channel": "old"
+          }
+        },
+        "others": [],
+        "foreign": 0
+      }
+    },
+    {
+      "land": 2,
+      "effect": {
+        "result": "ok"
+      },
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": ""
+          }
+        },
+        "others": [],
+        "foreign": 0
+      }
+    },
+    {
+      "reply": 2,
+      "effect": {},
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": ""
+          }
+        },
+        "others": [],
+        "foreign": 0
+      }
+    }
+  ],
+  "rest": {
+    "gw": [
+      {
+        "h": "d1",
+        "tok": 0,
+        "ctl": "D",
+        "for": "i1",
+        "allow": "M"
+      }
+    ],
+    "med": {
+      "a1": ""
+    },
+    "net": [],
+    "back": []
+  }
+}

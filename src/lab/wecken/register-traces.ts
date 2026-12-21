@@ -11,9 +11,9 @@ import { held, keyOf, walk } from './register-walk'
 export type Effect = { prepared?: Order[], sent?: Order[], dropped?: true, result?: string }
 /** What C gets after every step: per account what the mediator holds and what the gateway does with a ring for it; a
  *  possible ring is no arrival. `foreign`: live handles of other controllers on our token (they can ring us, B5). */
-export type Reach = { accounts: Record<string, { set: string, gateway?: 'allows' | 'refuses' | 'unknown handle', channel?: 'current' | 'old' }>, others: { h: string, allow: string, channel: 'current' | 'old' }[], foreign: number }
+export type Reach = { accounts: Record<string, { set: string, gateway?: 'allows' | 'refuses' | 'unknown handle', channel?: 'current' | 'old' }>, others: { h: string, allow: string, channel: 'current' | 'old' }[], foreign: number, deleted?: string[] }
 export type Step = Event & { effect: Effect, reach: Reach }
-export type Rest = Pick<State, 'gw' | 'med' | 'net' | 'back'>
+export type Rest = Pick<State, 'gw' | 'med' | 'net' | 'back' | 'kacc' | 'snap'>
 /** `begin`: the orders the installation prepares as it starts */
 export type Trace = { name: string, shows: string, setup: Setup, begin: Order[], steps: Step[], rest: Rest }
 
@@ -35,9 +35,11 @@ export const reachOf = (setup: Setup, s: State): Reach => ({
   // our live handles no account entry names: an old handle still allowed can be rung by whoever still holds it
   others: s.gw.filter((h) => h.ctl === 'C' && !h.gone && !Object.values(s.med).includes(h.h)).map((h) => ({ h: h.h, allow: h.allow, channel: h.tok === s.tok && s.chan ? 'current' : 'old' })),
   foreign: s.gw.filter((h) => h.ctl !== 'C' && !h.gone && h.allow && h.tok === s.tok).length,
+  // B2: identities deleted on this device; a ring for their accounts has no effect there (N4, N7)
+  ...(Object.values(s.alive).some((x) => !x) ? { deleted: Object.keys(s.alive).filter((i) => !s.alive[i]) } : {}),
 })
-export const restOf = (s: State): Rest => ({ gw: s.gw, med: s.med, net: s.net, back: s.back })
-const atRest = (s: State): boolean => !s.ready.length && !Object.keys(s.fly).length
+export const restOf = (s: State): Rest => ({ gw: s.gw, med: s.med, net: s.net, back: s.back, ...(s.kacc ? { kacc: s.kacc } : {}), ...(s.snap ? { snap: s.snap } : {}) })
+export const atRest = (s: State): boolean => !s.ready.length && !Object.keys(s.fly).length
 
 /** Replay steps from the start; a step that cannot happen throws. */
 export function replay (setup: Setup, steps: Event[]): { state: State, steps: Step[], trail: State[] } {
@@ -52,8 +54,8 @@ export function replay (setup: Setup, steps: Event[]): { state: State, steps: St
   return { state: cur, steps: done, trail }
 }
 
-const has = (x: Event[], k: string): boolean => x.some((e) => k in e)
-const at = (x: Event[], k: string, from = 0): number => x.findIndex((e, i) => i >= from && k in e)
+export const has = (x: Event[], k: string): boolean => x.some((e) => k in e)
+export const at = (x: Event[], k: string, from = 0): number => x.findIndex((e, i) => i >= from && k in e)
 const nth = (x: Event[], k: string, n: number): number => x.map((e, i) => (k in e ? i : -1)).filter((i) => i >= 0)[n - 1] ?? Infinity
 const after = (x: Event[], k: string, from: number): number => x.filter((e, i) => i > from && k in e).length
 /** Whether the events `es` occur in `x` in this order (each the first match after the one before): what a trace
@@ -63,13 +65,13 @@ export const order = (x: Event[], ...es: Event[]): boolean => {
   for (const e of es) { const k = JSON.stringify(e); from = x.findIndex((y, i) => i > from && JSON.stringify(y) === k); if (from < 0) return false }
   return true
 }
-const quiet = (s: State): boolean => !s.net.length && !s.back.length
-const fine = (setup: Setup, s: State): boolean => quiet(s) && !held(setup, s).length
+export const quiet = (s: State): boolean => !s.net.length && !s.back.length
+export const fine = (setup: Setup, s: State): boolean => quiet(s) && !held(setup, s).length
 const ours = (s: State): number => s.gw.filter((h) => h.ctl === 'C').length
 /** `then`: the schedule of the named case, continued with services that reliably succeed; `by`: a schedule written by
  *  hand, continued the same way, where the order shown leads to the same state as a shorter one (the walk keeps that) */
 /** `limit`: the case ends at the open limit of E5, so the wanted state does not hold there */
-type Case = { name: string, shows: string, setup: NameB, want?: (x: Event[], s: State) => boolean, then?: string, by?: Event[], limit?: true }
+export type Case<N extends string = NameB> = { name: string, shows: string, setup: N, want?: (x: Event[], s: State) => boolean, then?: string, by?: Event[], limit?: true }
 const S = (n: NameB): Setup => SETUPS_B[n]
 /** Everything set up with services that succeed, then the events `es`. */
 const ready = (n: NameB, ...es: Event[]): Event[] => [...finish(S(n), start(S(n))), ...es]
@@ -102,7 +104,7 @@ export const CASES: Case[] = [
   { name: 'channel-change', setup: 'twoAccounts', shows: 'The channel changes: a new handle is registered, provisioned and set at both accounts; the old one is emptied and stays at the gateway until a sweep.', want: (x, s) => s.tok === 2 && s.gw.some((h) => h.h === 'h1' && !h.allow), by: ready('twoAccounts', { rotate: true }) },
   { name: 'two-identities-two-handles', setup: 'twoIds', shows: 'Two identities on one installation: one handle each on the same channel, never shared (D5).', want: (x, s) => fine(S('twoIds'), s) && !!s.med.a1 && !!s.med.a2 && s.med.a1 !== s.med.a2 },
   { name: 'identity-deleted-with-network', setup: 'twoIds', shows: 'One identity is deleted with network: its account is cleared and its handle emptied, sent at the deletion, and the deletion ends at once (D7, N8). The other identity keeps its handle and the channel (L1).', want: (x, s) => !s.med.a2 && !!s.med.a1, by: ready('twoIds', { del: 'i2', net: true }) },
-  { name: 'identity-deleted-without-network', setup: 'twoIds', shows: 'Deleted without network: nothing is sent; the account entry and the allowed handle stay at the services (Z4c, an open promise).', want: (x, s) => !!s.med.a2 && !!s.med.a1 && s.gw.every((h) => h.allow === 'M'), by: ready('twoIds', { del: 'i2', net: false }) },
+  { name: 'identity-deleted-without-network', setup: 'twoIds', limit: true, shows: 'Deleted without network: nothing is sent; the account entry and the allowed handle stay at the services (Z4c, an open promise).', want: (x, s) => !!s.med.a2 && !!s.med.a1 && s.gw.every((h) => h.allow === 'M'), by: ready('twoIds', { del: 'i2', net: false }) },
   { name: 'deleted-while-the-other-awaits-an-answer', setup: 'twoIds', shows: 'One identity is deleted while the other\'s order is under way; the other finishes as if nothing happened.', want: (x, s) => fine(S('twoIds'), s) && s.deleted.i2 === true && !!s.med.a1 && (() => { const i = at(x, 'del'), t = replay(S('twoIds'), x.slice(0, i)).state; return Object.keys(t.fly).some((k) => k === 'g:h1' || k === 'm:a1') })() },
   { name: 'fifth-registration-refused', setup: 'capacity', shows: 'Three places of the token are taken by a foreign controller: the fourth registration gets a handle, the fifth is refused ("too many handles") and parked, with no endless repetition.', want: (x, s) => quiet(s) && !!s.med.a1 && !s.med.a2 && s.gw.filter((h) => !h.gone).length === 4 && !has(x, 'foreign') },
   { name: 'place-freed-by-emptying-and-sweep', setup: 'capacity', shows: 'The foreign controller empties a handle, the gateway sweeps it, and at the next login the refused identity registers.', want: (x, s) => !!s.med.a2 && !!s.med.a1, by: ready('capacity', { foreign: true }, { sweep: 'f1' }, { login: true }) },
@@ -127,7 +129,7 @@ export function fails (t: Trace, m: MutationB): boolean {
   } catch { return true }
 }
 /** The rule's work with services that reliably succeed, as events. */
-function finish (setup: Setup, s: State): Event[] {
+export function finish (setup: Setup, s: State): Event[] {
   const out: Event[] = []
   for (let cur = s; ;) {
     const e: Event | null = cur.ready[0] ? { send: cur.ready[0].o } : cur.net[0] ? { land: cur.net[0].o } : cur.back[0] ? { reply: cur.back[0].o } : Object.keys(cur.fly)[0] ? { timeout: Object.keys(cur.fly)[0] as string } : null
@@ -156,8 +158,11 @@ function catcher (setup: Setup, m: MutationB): Event[] | null {
   return null
 }
 
-export function build (): Trace[] {
-  const out: Trace[] = [], sched: Record<string, Event[]> = {}
+/** The traces of a flow: its cases, then a catching trace for each mutant no case catches. B1 by default; B2 passes its
+ *  own (register-forget.ts). */
+export function build<N extends string> (all: Case<N>[] = CASES as Case<N>[], setups: Record<N, Setup> = SETUPS_B as Record<N, Setup>,
+  mutants: Partial<Record<MutationB, { setup: N, fault: string }>> = MUTANTS_B as Partial<Record<MutationB, { setup: N, fault: string }>>): Trace[] {
+  const out: Trace[] = [], sched: Record<string, Event[]> = {}, SETUPS_B = setups, CASES = all
   for (const name of [...new Set(CASES.map((c) => c.setup))]) {
     const cases = CASES.filter((c) => c.setup === name && c.want && !c.by), setup = SETUPS_B[name]
     walk(setup, (x, s) => { for (const c of cases) if (!(c.name in sched) && c.want?.(x, s)) sched[c.name] = x })
@@ -169,7 +174,7 @@ export function build (): Trace[] {
     if (!atRest(run.state) || (go && !c.limit && !fine(setup, run.state)) || (c.want && !c.want(x, run.state))) throw new Error(`${c.name} does not end as it says`)
     out.push({ name: c.name, shows: c.shows, setup, begin: run.trail[0]?.ready ?? [], steps: run.steps, rest: restOf(run.state) })
   }
-  for (const [m, { setup, fault }] of Object.entries(MUTANTS_B) as [MutationB, typeof MUTANTS_B[MutationB]][]) {
+  for (const [m, { setup, fault }] of Object.entries(mutants) as [MutationB, { setup: N, fault: string }][]) {
     if (out.some((t) => fails(t, m))) continue
     const x = catcher(SETUPS_B[setup], m)
     if (!x) throw new Error(`no trace can catch ${m} in ${setup}`)

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import { MUTANTS_B, WALK_BLIND_B } from '../src/lab/wecken/mutants'
-import { start, step, type Event, type MutationB, type Order, type State } from '../src/lab/wecken/register'
+import { start, step, type Event, type MutationB1 as MutationB, type Order, type State } from '../src/lab/wecken/register'
 import { SETUPS_B, type NameB } from '../src/lab/wecken/register-setups'
 import { build, CASES, fails, replay, restOf, type Trace } from '../src/lab/wecken/register-traces'
 import { own, reliable, walk } from '../src/lab/wecken/register-walk'

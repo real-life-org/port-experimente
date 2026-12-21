@@ -9,16 +9,24 @@ import { events, start, step, type Event, type Order, type Setup, type State } f
 // accounts in use, the identities alive) and from what the services hold. From the rule it takes start, step, events.
 const M = 'M'
 const idOf = (setup: Setup, a: string): string => Object.keys(setup.ids).find((i) => setup.ids[i]?.includes(a)) as string
-/** D3, E1, L2 */
-const wants = (setup: Setup, s: State, i: string): boolean => !!s.alive[i] && s.allowed && (setup.ids[i] ?? []).some((a) => s.use[a])
+const isGuest = (setup: Setup, a: string): boolean => (setup.guests ?? []).includes(a)
+/** L2: an address is in use until its last relationship ends */
+const inUse = (setup: Setup, s: State, a: string): boolean => {
+  const rs = Object.entries(setup.rels ?? {}).filter(([, b]) => b === a)
+  return !!s.use[a] && (!rs.length || rs.some(([r]) => s.rel?.[r]))
+}
+/** D3, E1, L2; a guest account never wants our handle (L3) */
+const wants = (setup: Setup, s: State, i: string): boolean => !!s.alive[i] && s.allowed && (setup.ids[i] ?? []).some((a) => !isGuest(setup, a) && inUse(setup, s, a))
 /** the events of the person, the OS and delivery, made here and not taken from the rule; everything else is the wake path */
-const WORLD = ['forbid', 'allow', 'rotate', 'end', 'del', 'login', 'crash', 'post']
+const WORLD = ['forbid', 'allow', 'rotate', 'end', 'part', 'del', 'login', 'crash', 'post']
 export const world = (setup: Setup): Event[] => [{ forbid: true }, { allow: true }, { rotate: true }, ...Object.values(setup.ids).flat().map((a) => ({ end: a })),
+  ...Object.keys(setup.rels ?? {}).map((r) => ({ part: r })),
   ...Object.keys(setup.ids).flatMap((i) => [{ del: i, net: true }, { del: i, net: false }]), { login: true }, { crash: true }, { post: true }]
 
 export const keyOf = (s: State): string => JSON.stringify(s)
 /** What the person, the OS and delivery hold, without the wake path. */
-export const strip = (s: State): State => ({ ...s, gw: [], med: {}, net: [], back: [], svc: {}, wire: {}, log: {}, mine: {}, old: {}, known: {}, open: [], ready: [], fly: {}, wait: {}, probe: [] })
+// the push channel exists for waking alone: giving it up is the wake path's (Z4b)
+export const strip = (s: State): State => ({ ...s, chan: true, gw: [], med: {}, net: [], back: [], svc: {}, wire: {}, log: {}, mine: {}, old: {}, known: {}, open: [], ready: [], fly: {}, wait: {}, probe: [], snap: undefined, kacc: undefined })
 const fresh = (prev: State, next: State): Order[] => next.net.filter((x) => !prev.net.some((y) => y.o === x.o))
 
 /** What must never happen, at the step from `prev` to `next` by `e`. */
@@ -27,20 +35,25 @@ export function never (setup: Setup, prev: State, next: State, e: Event): string
   for (const h of next.gw) if (h.ctl === 'C' && h.allow && h.allow !== M) out.push('our handle lets another mediator ring (N5)')
   for (const [a, h] of Object.entries(next.med)) { const r = h ? handle(h) : undefined; if (r?.ctl === 'C' && r.for !== idOf(setup, a)) out.push('an account holds the handle of another identity (D5)') }
   if (prev.chan && !next.chan && Object.values(next.alive).some(Boolean)) out.push('the channel is given up while another identity uses it (L1)')
+  for (const g of setup.guests ?? []) if (next.med[g]) out.push('our handle is set at a foreign mediator (L3)')
+  // another device's handle and account are its own (D8): an order of ours never names them
+  for (const x of fresh(prev, next)) if (x.t[0] === 'g' ? handle(x.t.slice(2))?.ctl === 'D' : x.t[0] === 'm' && !idOf(setup, x.t.slice(2))) out.push('an order names another device\'s handle or account (D8)')
   if ('del' in e) {
     if (next.alive[e.del]) out.push('deleting waits (N8)')
     if (!e.net) return out
     // Z4b: with network every possible deregistration goes out at the deletion, before the keys are gone
     const sent = fresh(prev, next), clears = (t: string): boolean => sent.some((x) => x.t === t && x.v === '')
-    const due = [...(setup.ids[e.del] ?? []).map((a) => `m:${a}`), ...prev.gw.filter((h) => h.ctl === 'C' && h.for === e.del && !h.gone && h.allow).map((h) => `g:${h.h}`)]
+    const due = [...(setup.ids[e.del] ?? []).flatMap((a) => isGuest(setup, a) ? (prev.kacc?.[a] ? [`x:${a}`] : []) : [`m:${a}`]), ...prev.gw.filter((h) => h.ctl === 'C' && h.for === e.del && !h.gone && h.allow).map((h) => `g:${h.h}`)]
     if (due.some((t) => !clears(t))) out.push('a deletion with network leaves a possible deregistration unsent (Z4b)')
+    if (!Object.values(next.alive).some(Boolean) && next.chan) out.push('the last identity is deleted with network and the channel is kept (Z4b)')
     return out
   }
   // E5: an order goes out only for what the world wants at the moment it is sent (a registration for the current token)
   for (const x of fresh(prev, next)) {
     const k = x.t[0], y = x.t.slice(2), h = handle(k === 'g' ? y : x.v)
     const ok = k === 'r' ? wants(setup, prev, y) && x.tok === prev.tok
-      : k === 'm' ? (x.v ? wants(setup, prev, idOf(setup, y)) && !!prev.use[y] && h?.for === idOf(setup, y) && h.tok === prev.tok : !(wants(setup, prev, idOf(setup, y)) && prev.use[y]))
+      : k === 'x' ? !x.v && !(prev.alive[idOf(setup, y)] && inUse(setup, prev, y))
+      : k === 'm' ? (x.v ? wants(setup, prev, idOf(setup, y)) && inUse(setup, prev, y) && h?.for === idOf(setup, y) && h.tok === prev.tok : !(wants(setup, prev, idOf(setup, y)) && inUse(setup, prev, y)))
         : x.v ? !!h?.for && wants(setup, prev, h.for) && h.tok === prev.tok : !(h?.for && wants(setup, prev, h.for) && h.tok === prev.tok && !h.gone)
     if (!ok) out.push('an order is sent that the wanted state does not ask for (E5)')
   }
@@ -59,23 +72,41 @@ export function held (setup: Setup, s: State): string[] {
   const LIMIT = 'open limit (E5): a late write whose answer was lost stays wrong'
   const say = (bad: boolean, words: string, limit: boolean): void => { if (bad) out.push(limit ? LIMIT : words) }
   for (const i of Object.keys(setup.ids)) {
-    if (!s.alive[i]) continue
+    if (!s.alive[i]) { out.push(...remains(setup, s, i)); continue }
+    for (const g of (setup.ids[i] ?? []).filter((a) => isGuest(setup, a))) say(!inUse(setup, s, g) && !!s.kacc?.[g], 'a guest account stays at the foreign mediator after its last use (L3)', hidden(`x:${g}`))
     const ours = s.gw.filter((h) => h.ctl === 'C' && h.for === i && !h.gone), live = ours.filter((h) => h.allow === M && h.tok === s.tok)
     const gLimit = ours.some((h) => hidden(`g:${h.h}`)), accounts = setup.ids[i] ?? []
     if (!wants(setup, s, i)) {
-      for (const a of accounts) say(!!s.med[a], 'wake stays set at the mediator though it is not wanted (D3, L2)', hidden(`m:${a}`))
+      for (const a of accounts.filter((b) => !isGuest(setup, b))) say(!!s.med[a], 'wake stays set at the mediator though it is not wanted (D3, L2)', hidden(`m:${a}`))
       say(ours.some((h) => h.allow), 'a handle stays allowed though waking is not wanted (D3)', gLimit)
       continue
     }
     if (!live.length && full && !ours.some((h) => h.tok === s.tok)) continue
     say(live.length !== 1, `an identity has ${live.length} handles that can wake it (E1)`, gLimit)
-    for (const a of accounts) {
-      say(!!s.use[a] && s.med[a] !== live[0]?.h, 'an account in use does not hold its identity\'s handle (E1)', hidden(`m:${a}`) || gLimit)
-      say(!s.use[a] && !!s.med[a], 'an account no longer used still holds a handle (L2)', hidden(`m:${a}`))
+    for (const a of accounts.filter((b) => !isGuest(setup, b))) {
+      say(inUse(setup, s, a) && s.med[a] !== live[0]?.h, 'an account in use does not hold its identity\'s handle (E1)', hidden(`m:${a}`) || gLimit)
+      say(!inUse(setup, s, a) && !!s.med[a], 'an account no longer used still holds a handle (L2)', hidden(`m:${a}`))
     }
     say(ours.some((h) => h !== live[0] && h.allow), 'a superseded handle stays allowed', gLimit)
   }
   return [...new Set(out)]
+}
+
+/** What stays at the services for a deleted identity, once the work has ended (B2). Nothing, if it was deleted with
+ *  network and its deregistrations took effect (Z4b). What stays otherwise is named, not counted as kept or broken:
+ *  without network, or where a deregistration was lost (network alone guarantees nothing), Z4c, an open promise; where
+ *  an order sent before the deletion landed after it, or a gateway restart brought an older state back, N4's limit
+ *  (Anton, 20 December 2026). Anything else is broken. */
+function remains (setup: Setup, s: State, i: string): string[] {
+  const out: string[] = [], late = (t: string): boolean => !!s.log[t]?.late && !!s.log[t]?.v
+  const left = [...(setup.ids[i] ?? []).flatMap((a) => isGuest(setup, a) ? (s.kacc?.[a] ? [`x:${a}`] : []) : s.med[a] ? [`m:${a}`] : []),
+    ...s.gw.filter((h) => h.ctl === 'C' && h.for === i && !h.gone && h.allow).map((h) => `g:${h.h}`)]
+  for (const t of left) {
+    if (late(t) || (t[0] === 'g' && !!setup.store && (s.svc.restarts ?? 0) > 0)) out.push('open limit (N4): an order sent before the deregistration, or a gateway state rolled back, brings an entry back')
+    else if (s.deleted[i] === false || s.svc[`owed ${t}`]) out.push('open promise (Z4c): what a deletion could not deregister stays at the services')
+    else out.push('a deregistration sent at the deletion does not take effect (Z4b)')
+  }
+  return out
 }
 
 /** Z3: every event of the world can happen exactly when it can without the wake path and leaves the same world; every
@@ -124,7 +155,7 @@ function cleared (setup: Setup, s: State): string[] {
   const out: string[] = []
   for (const i of Object.keys(setup.ids)) {
     if (!s.alive[i]) continue
-    for (const a of setup.ids[i] ?? []) if (!(wants(setup, s, i) && s.use[a]) && (s.med[a] || s.wire[`m:${a}`]) && s.wire[`m:${a}`] !== '') out.push('a clearing is not sent at once (D12)')
+    for (const a of (setup.ids[i] ?? []).filter((b) => !isGuest(setup, b))) if (!(wants(setup, s, i) && inUse(setup, s, a)) && (s.med[a] || s.wire[`m:${a}`]) && s.wire[`m:${a}`] !== '') out.push('a clearing is not sent at once (D12)')
     // every handle of an identity that does not want waking, and every handle on an old token
     for (const h of s.gw) if (h.ctl === 'C' && h.for === i && !h.gone && (!wants(setup, s, i) || h.tok !== s.tok) && (h.allow || s.wire[`g:${h.h}`]) && s.wire[`g:${h.h}`] !== '') out.push('a clearing is not sent at once (D12)')
   }
@@ -166,7 +197,7 @@ export function walk (setup: Setup, found?: (schedule: Event[], s: State) => voi
       const nk = keyOf(n)
       if (!seen.has(nk)) { seen.set(nk, { from: k, by: e }); todo.push(n) }
     }
-    if (setup.wake !== false) { for (const p of same(setup, s)) problems.add(p); for (const p of lively(setup, s)) (p.startsWith('open limit') ? limits : problems).add(p) }
+    if (setup.wake !== false) { for (const p of same(setup, s)) problems.add(p); for (const p of lively(setup, s)) (p.startsWith('open ') ? limits : problems).add(p) }
     if (s.ready.length || Object.keys(s.fly).length) continue
     atRest++
     found?.(scheduleOf(k), s)

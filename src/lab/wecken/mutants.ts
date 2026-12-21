@@ -2,8 +2,8 @@
 // fail at least one exported trace (tests/wecken-traces.test.ts); traces.ts exports, for a mutant no named trace
 // catches, the shortest schedule on which it differs from the rule. The first six are the brief's; the others come from
 // the reviews (#229, Astra 24 to 26).
-import type { MutationB } from './register'
-import type { NameB } from './register-setups'
+import type { MutationB1, MutationB2 } from './register'
+import type { NameB, NameB2 } from './register-setups'
 import type { Mutation } from './rule'
 import type { Name } from './setups'
 
@@ -58,7 +58,7 @@ export const TRACE_BLIND: Partial<Record<Mutation, string>> = {}
 // Flow B1 (register.ts): the start mutants of Astra 28 that registering and changing can show. `guestSet` (a guest
 // login sets our handle at a foreign mediator) and `restoreDeviceState` (a restored identity takes over the old
 // device's controller, channel and handle) need guest accounts and devices: flow B2.
-export const MUTANTS_B: Record<MutationB, { setup: NameB, fault: string, walk?: string }> = {
+export const MUTANTS_B: Record<MutationB1, { setup: NameB, fault: string, walk?: string }> = {
   neverRegister: { setup: 'single', fault: 'never sets up waking', walk: 'an identity has 0 handles that can wake it (E1)' },
   firstAccountOnly: { setup: 'twoAccounts', fault: 'gives the handle to the first account of an identity only', walk: 'an account in use does not hold its identity\'s handle (E1)' },
   sharedHandle: { setup: 'twoIds', fault: 'lets two identities share one handle', walk: 'an account holds the handle of another identity (D5)' },
@@ -102,9 +102,25 @@ export const MUTANTS_B: Record<MutationB, { setup: NameB, fault: string, walk?: 
   busyMedCrash: { setup: 'busyPost', fault: 'keeps a rate-limited account entry waiting across a restart' },
 }
 /** B1 mutants the walk cannot see, with the reason; a trace catches each. */
-export const WALK_BLIND_B: Partial<Record<MutationB, string>> = {
+export const WALK_BLIND_B: Partial<Record<MutationB1, string>> = {
   skipOldProbe: 'an old handle confirmed empty stays empty whether it is probed or not; the walk judges the services, a trace shows the probe',
   replayLost: 'the extra order sets what is already set; the services look the same, a trace shows the extra order',
   skipEmptyProbe: 'a lost empty handle is found anyway when the wanted value changes; the services look the same, a trace shows the missing probe',
   busyMedCrash: 'the login owed to the rate limit repairs what the restart did not try; a trace shows the order the rule sends after the restart',
 }
+
+// Flow B2 (register.ts, SETUPS_B2): the two start mutants of Astra 28 left for B2 (`guestSet`, `restoreDeviceState`;
+// `waitForDelete` and `eraseBeforeSend` are caught in B1 already), and one faulty player for each part B2 adds.
+export const MUTANTS_B2: Record<MutationB2, { setup: NameB2, fault: string, walk?: string }> = {
+  guestSet: { setup: 'guest', fault: 'sets our handle at a guest account of a foreign mediator', walk: 'our handle is set at a foreign mediator (L3)' },
+  restoreDeviceState: { setup: 'restore', fault: 'takes over the old device\'s controller, channel and handle with the identity', walk: 'an order names another device\'s handle or account (D8)' },
+  keepGuest: { setup: 'guest', fault: 'never removes a guest account at the end of its use', walk: 'a guest account stays at the foreign mediator after its last use (L3)' },
+  firstUseEnds: { setup: 'lastUse', fault: 'ends an address with the first of its relationships', walk: 'an order is sent that the wanted state does not ask for (E5)' },
+  keepChannel: { setup: 'lastDelete', fault: 'keeps the push channel when the last identity is deleted with network', walk: 'the last identity is deleted with network and the channel is kept (Z4b)' },
+  freshAfterReinstall: { setup: 'reinstall', fault: 'takes the account entries as empty after a reinstall', walk: 'a clearing is not sent at once (D12)' },
+  timeoutMeansLost: { setup: 'invitation', fault: 'takes a provision that timed out as a lost handle and registers anew', walk: 'a superseded handle stays allowed' },
+  probeLostInCrash: { setup: 'joinedB2', fault: 'drops the probe a login owes in a restart of the process', walk: 'an identity has 0 handles that can wake it (E1)' },
+  guestLeftAtDelete: { setup: 'guest', fault: 'leaves the guest account out of the deregistrations at a deletion', walk: 'a deletion with network leaves a possible deregistration unsent (Z4b)' },
+}
+/** B2 mutants the walk cannot see, with the reason; a trace catches each. */
+export const WALK_BLIND_B2: Partial<Record<MutationB2, string>> = {}

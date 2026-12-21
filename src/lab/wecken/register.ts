@@ -1,7 +1,8 @@
-// Waking, flow B1: registering and changing. A small model, not the library: a state is plain data and `step` is the
-// whole rule. The walk (register-walk.ts) runs every schedule of a small setup (register-setups.ts); the traces
-// (traces-b1/*.json) are written from it. Deleting is here only as far as two identities need it (one deleted while the
-// other works); its order, the gateway's store, addresses and devices are flow B2.
+// Waking, flows B1 (registering and changing) and B2 (deleting and restarting). A small model, not the library: a state
+// is plain data and `step` is the whole rule. The walk (register-walk.ts) runs every schedule of a small setup
+// (register-setups.ts); the traces (traces-b1/, traces-b2/) are written from it. B2 adds, each only where a setup asks
+// for it: the gateway's store (`store`, `snap`), guest accounts at a foreign mediator (`guests`, `kacc`), relationships
+// that share an address (`rels`, `rel`), and what an earlier installation or another device left (`before`).
 //
 // One installation: its push channel (the token, `tok`, and whether the OS still has it, `chan`), its controller `C`,
 // its identities and their accounts, all at our mediator `M`. The gateway, the mediator and the network stand as
@@ -20,8 +21,8 @@
 //   network    an order lands, is rate-limited, or is lost; an answer arrives, twice, or never; in any order.
 //
 // The installation keeps apart what it wants (from the world: notifications allowed, the token, the accounts in use,
-// the identities alive), what it knows (`mine`, `old`, `known`, `open`: durable) and what is under way (`ready`,
-// `fly`, `wait`, `probe`: lost in a restart). Registering, provisioning, setting and clearing are effects of the rule:
+// the identities alive), what it knows (`mine`, `old`, `known`, `open`, and `probe`, the probes a login owes: durable)
+// and what is under way (`ready`, `fly`, `wait`: lost in a restart). Registering, provisioning, setting and clearing are effects of the rule:
 // after every step it prepares the orders it owes (`plan`). Preparing, sending, taking effect at the service and the
 // answer are separate steps; one order per target is under way at a time; a stale order is dropped right before the
 // send. Allowlists and account entries are confirmed by order numbers per target (REGISTERING.md, "Confirming by
@@ -29,22 +30,30 @@
 // confirmation back, the wanted value is sent at once when it changes (D12), and an unconfirmed target waits after a
 // time-out until the next reason. At every login every handle is probed (E4: the probe is a provision).
 
-export type MutationB = 'neverRegister' | 'firstAccountOnly' | 'sharedHandle' | 'deleteChannel' | 'clearSharedHandle' | 'foreignTrigger'
+export type MutationB = MutationB1 | MutationB2
+export type MutationB1 = 'neverRegister' | 'firstAccountOnly' | 'sharedHandle' | 'deleteChannel' | 'clearSharedHandle' | 'foreignTrigger'
   | 'capableMeansHeld' | 'anyFailureMeansLost' | 'staleSet' | 'staleAnswer' | 'lateProvision' | 'forgetAfterCrash' | 'rotationLeaks'
   | 'clearFirstOnly' | 'waitForDelete' | 'eraseBeforeSend' | 'registerForever' | 'waitForRegistration'
   | 'waitAfterBusy' | 'skipOldProbe' | 'staleRegister' | 'staleEmpty' | 'forgetPendingEnd' | 'trustTimeout' | 'busyMeansConfirmed'
   | 'rotateSet' | 'rotateProvision' | 'parkWanted' | 'ignoreAfterLoss' | 'waitForProbeAfterRotation' | 'oldConfirms' | 'forgetOpen' | 'sameNumber'
   | 'noFromGateway' | 'replayLost' | 'skipEmptyProbe' | 'waitOtherLogin' | 'busyMedCrash'
+export type MutationB2 = 'guestSet' | 'restoreDeviceState' | 'keepGuest' | 'firstUseEnds' | 'keepChannel' | 'freshAfterReinstall' | 'timeoutMeansLost' | 'guestLeftAtDelete' | 'probeLostInCrash'
 /** The bounds of the walk: how often the world and the services may do each thing. */
-export const LIMIT = { toggles: 0, rotations: 0, ends: 0, deletes: 0, logins: 0, crashes: 0, posts: 0, losses: 0, dups: 0, busy: 0, sweeps: 0, foreign: 0, timeouts: 0, unreg: 0 }
+export const LIMIT = { toggles: 0, rotations: 0, ends: 0, deletes: 0, logins: 0, crashes: 0, posts: 0, losses: 0, dups: 0, busy: 0, sweeps: 0, foreign: 0, timeouts: 0, unreg: 0, restarts: 0, saves: 0, parts: 0 }
 export type Limit = typeof LIMIT
 /** `ids`: identity → its accounts; `foreign`: live handles of a foreign controller on our token; `wake: false` takes the
  *  whole wake path away (Z3); `fifo`: orders land in the order sent (a bound of the walk where overtaking is not the
  *  case under study); `anyAnswer`: answers come back in any order, otherwise in the order given. */
-export type Setup = { ids: Record<string, string[]>, cap?: number, foreign?: number, limit?: Partial<Limit>, fifo?: true, anyAnswer?: true, wake?: false, mutate?: MutationB }
+/** B2: `store`: the gateway keeps a snapshot it may load on a restart; `guests`: accounts at a foreign mediator `K`
+ *  (L3: no handle of ours there, removed at the end of use); `rels`: relationship → the address (account) it uses, an
+ *  address ends with its last relationship; `before`: what an earlier installation left (`reinstall`, the same device;
+ *  `lost`, a restore on a new device, the old one lost) or another device of the identity with its own account `b1`
+ *  (`added`): the handle `d1` of controller `D` on token 0. */
+export type Setup = { ids: Record<string, string[]>, cap?: number, foreign?: number, limit?: Partial<Limit>, fifo?: true, anyAnswer?: true, wake?: false, mutate?: MutationB
+  store?: true, guests?: string[], rels?: Record<string, string>, before?: 'reinstall' | 'lost' | 'added' }
 export const HOME = 'M', CAP = 4
 /** A handle at the gateway; `for` is a note of the model (which identity's registration made it), not a gateway field. */
-export type Handle = { h: string, tok: number, ctl: 'C' | 'F', for?: string, allow: string, gone?: true }
+export type Handle = { h: string, tok: number, ctl: 'C' | 'F' | 'D', for?: string, allow: string, gone?: true }
 /** `t`: the target, `r:<identity>` (register), `g:<handle>` (provision) or `m:<account>` (wake/set); `v` the value. */
 /** `o`: the order's id on the wire; `n`: its number at its target, given at the send (allowlists and entries) */
 export type Order = { o: number, t: string, v: string, tok: number, n?: number }
@@ -65,11 +74,14 @@ export type State = {
   // the installation: durable, then volatile
   mine: Record<string, string>, old: Record<string, string>, known: Record<string, Known>, open: Order[]
   ready: Order[], fly: Record<string, Order>, wait: Record<string, string>, probe: string[]
+  // B2, present only where the setup asks: the gateway's snapshot on disk, the guest accounts that exist at `K`, the
+  // relationships still alive (the world)
+  snap?: Record<string, { allow: string, gone?: true }>, kacc?: Record<string, boolean>, rel?: Record<string, boolean>
 }
 export type Event =
   | { forbid: true } | { allow: true } | { rotate: true } | { end: string } | { del: string, net: boolean } | { login: true } | { crash: true } | { post: true }
   | { land: number } | { busy: number } | { lose: number } | { dup: number } | { reply: number } | { sweep: string } | { unreg: string } | { foreign: true }
-  | { send: number } | { timeout: string }
+  | { send: number } | { timeout: string } | { part: string } | { restart: true } | { save: true }
 
 export const limits = (setup: Setup): Limit => ({ ...LIMIT, ...setup.limit })
 export const accounts = (setup: Setup): string[] => Object.values(setup.ids).flat()
@@ -81,12 +93,31 @@ export function start (setup: Setup): State {
     gw: Array.from({ length: setup.foreign ?? 0 }, (_, n) => ({ h: `f${n + 1}`, tok: 1, ctl: 'F' as const, allow: 'K' })), med: {}, net: [], back: [], svc: {}, wire: {}, log: {},
     mine: {}, old: {}, known: Object.fromEntries(all.map((a) => [`m:${a}`, fresh()])), open: [], ready: [], fly: {}, wait: {}, probe: [],
   }
+  if (setup.rels) s.rel = Object.fromEntries(Object.keys(setup.rels).map((r) => [r, true]))
+  if (setup.guests) { s.kacc = Object.fromEntries(setup.guests.map((g) => [g, true])); for (const g of setup.guests) s.known[`x:${g}`] = { n: 0, v: 'K', ok: true, from: 0 } }
+  const i1 = ids[0] as string
+  if (setup.before) {
+    // what the earlier installation or the other device left: its handle, on its token, under its controller; device-
+    // bound push data is not in the identity's backup, so the installation knows nothing of it (E1, section 8 B)
+    s.gw.push({ h: 'd1', tok: 0, ctl: 'D', for: i1, allow: HOME })
+    if (setup.before === 'added') s.med.b1 = 'd1'
+    else for (const a of setup.ids[i1] ?? []) if (!guest(setup, a)) { s.med[a] = 'd1'; if (setup.mutate !== 'freshAfterReinstall') s.known[`m:${a}`] = { n: 0, v: '?', ok: false, from: 0 } }
+    if (setup.mutate === 'restoreDeviceState') { s.mine[i1] = 'd1'; s.known['g:d1'] = { n: 0, v: HOME, ok: true, from: 0 } }
+  }
+  if (setup.store) s.snap = snapshot(s)
   if (setup.wake !== false) plan(setup, s)
   return s
 }
+const guest = (setup: Setup, a: string): boolean => !!setup.guests?.includes(a)
+const snapshot = (s: State): Record<string, { allow: string, gone?: true }> => Object.fromEntries(s.gw.map((h) => [h.h, h.gone ? { allow: h.allow, gone: true } : { allow: h.allow }]))
+/** L2: an address is in use while its account is and, where relationships use it, until the last of them ends. */
+export function used (setup: Setup, s: State, a: string): boolean {
+  const rs = Object.keys(setup.rels ?? {}).filter((r) => setup.rels?.[r] === a)
+  return !!s.use[a] && (!rs.length || (setup.mutate === 'firstUseEnds' ? rs.every((r) => s.rel?.[r]) : rs.some((r) => s.rel?.[r])))
+}
 
 /** D3, E1, L2: an identity wants waking while it is alive, notifications are allowed and one of its accounts is in use. */
-const on = (setup: Setup, s: State, i: string): boolean => !!s.alive[i] && s.allowed && (setup.ids[i] ?? []).some((a) => s.use[a])
+const on = (setup: Setup, s: State, i: string): boolean => !!s.alive[i] && s.allowed && (setup.ids[i] ?? []).some((a) => !guest(setup, a) && used(setup, s, a))
 /** A new order's id: one above every id still alive (prepared, under way, in the network, timed out). An id comes back
  *  only once nothing anywhere can name it, so equal situations are equal states. */
 const nextId = (s: State): number => 1 + Math.max(0, ...[...s.ready, ...s.net, ...s.back, ...Object.values(s.fly), ...s.open].map((x) => x.o))
@@ -97,10 +128,11 @@ const owner = (s: State, h: string): string | undefined => Object.keys(s.mine).f
 export function want (setup: Setup, s: State, t: string): string | undefined {
   const k = t[0], x = t.slice(2), mut = setup.mutate, first = Object.keys(setup.ids)[0]
   if (k === 'r') return on(setup, s, x) && !s.mine[x] && mut !== 'neverRegister' && (mut !== 'sharedHandle' || x === first) ? `${s.tok}` : undefined
+  if (k === 'x') return !s.alive[idOf(setup, x)] ? undefined : used(setup, s, x) || mut === 'keepGuest' ? 'K' : ''   // L3: removed at the end of use
   if (k === 'm') {
     const i = idOf(setup, x)
-    if (!s.alive[i]) return undefined
-    if (!on(setup, s, i) || !s.use[x]) return ''
+    if (!s.alive[i] || (guest(setup, x) && mut !== 'guestSet')) return undefined   // L3: no handle of ours at `K`
+    if (!on(setup, s, i) || !used(setup, s, x)) return ''
     return mut === 'firstAccountOnly' && setup.ids[i]?.[0] !== x ? undefined : s.mine[i]
   }
   const i = Object.keys(s.mine).find((j) => s.mine[j] === x)
@@ -109,9 +141,9 @@ export function want (setup: Setup, s: State, t: string): string | undefined {
   return on(setup, s, i) ? (mut === 'foreignTrigger' ? 'K,M' : HOME) : ''
 }
 const targets = (setup: Setup, s: State): string[] =>
-  [...Object.keys(setup.ids).map((i) => `r:${i}`), ...accounts(setup).map((a) => `m:${a}`), ...new Set([...Object.values(s.mine), ...Object.keys(s.old)].map((h) => `g:${h}`))]
+  [...Object.keys(setup.ids).map((i) => `r:${i}`), ...accounts(setup).map((a) => `m:${a}`), ...(setup.guests ?? []).map((g) => `x:${g}`), ...new Set([...Object.values(s.mine), ...Object.keys(s.old)].map((h) => `g:${h}`))]
 const targetsOf = (setup: Setup, s: State, i: string): string[] =>
-  [`r:${i}`, ...(setup.ids[i] ?? []).map((a) => `m:${a}`), ...Object.keys(s.old).filter((h) => s.old[h] === i).map((h) => `g:${h}`), ...(s.mine[i] ? [`g:${s.mine[i]}`] : [])]
+  [`r:${i}`, ...(setup.ids[i] ?? []).flatMap((a) => guest(setup, a) ? [`m:${a}`, `x:${a}`] : [`m:${a}`]), ...Object.keys(s.old).filter((h) => s.old[h] === i).map((h) => `g:${h}`), ...(s.mine[i] ? [`g:${s.mine[i]}`] : [])]
 
 /** The rule's effect after every step: an order for each target that owes one (rule 4), unless one is prepared or
  *  under way. A registration is owed while the identity has no handle, unless it waits. */
@@ -139,6 +171,7 @@ function apply (setup: Setup, s: State, x: Order): string {
     s.gw.push({ h, tok: x.tok, ctl: 'C', for: y, allow: '' }); return h
   }
   if (k === 'g') { const h = s.gw.find((z) => z.h === y && !z.gone); if (!h) return 'unknown'; h.allow = x.v; return 'ok' }
+  if (k === 'x') { if (s.kacc) s.kacc[y] = !!x.v; return 'ok' }       // messaging/account/remove/0.1 (source, not measured)
   s.med[y] = x.v; return 'ok'
 }
 
@@ -182,6 +215,7 @@ const copy = (s: State): State => ({
   net: [...s.net], back: s.back.map((a) => ({ ...a })), svc: { ...s.svc }, wire: { ...s.wire }, mine: { ...s.mine }, old: { ...s.old },
   known: Object.fromEntries(Object.entries(s.known).map(([t, k]) => [t, { ...k }])), open: [...s.open], ready: [...s.ready], fly: { ...s.fly },
   wait: { ...s.wait }, probe: [...s.probe], log: { ...s.log },
+  ...(s.snap ? { snap: { ...s.snap } } : {}), ...(s.kacc ? { kacc: { ...s.kacc } } : {}), ...(s.rel ? { rel: { ...s.rel } } : {}),
 })
 const take = <T extends { o: number }>(xs: T[], o: number): T | undefined => { const i = xs.findIndex((x) => x.o === o); return i < 0 ? undefined : xs.splice(i, 1)[0] }
 
@@ -199,7 +233,11 @@ export function step (setup: Setup, prev: State, e: Event): State | null {
     if (wake) for (const i of Object.keys(s.mine)) { if (mut !== 'rotationLeaks') s.old[s.mine[i] as string] = i; delete s.mine[i] }
   } else if ('end' in e) {
     if (!s.use[e.end] || !count(s.world, 'ends')) return null
-    s.use[e.end] = false                                     // L2: this account stops being used
+    s.use[e.end] = false                                     // L2: this account stops being used (an invitation expires,
+                                                             // is discarded or completes; a guest address ends)
+  } else if ('part' in e) {
+    if (!s.rel?.[e.part] || !count(s.world, 'parts')) return null
+    s.rel[e.part] = false                                    // a relationship ends; its address ends with its last one
   } else if ('del' in e) {
     const i = e.del
     if (!s.alive[i] || (mut === 'waitForDelete' && Object.values(s.fly).length > 0) || !count(s.world, 'deletes')) return null
@@ -208,7 +246,10 @@ export function step (setup: Setup, prev: State, e: Event): State | null {
       // D7, Z4b: with network, every possible deregistration is sent before the keys go; nothing waits for it
       if (e.net && mut !== 'eraseBeforeSend') {
         const hs = Object.keys(s.old).filter((h) => s.old[h] === i).concat(s.mine[i] ? [s.mine[i] as string] : [])
-        for (const t of [...(setup.ids[i] ?? []).map((a) => `m:${a}`), ...hs.map((h) => `g:${h}`)]) { s.net.push({ o: nextId(s), t, v: '', tok: s.tok, n: (s.known[t]?.n ?? 0) + 1 }); s.wire[t] = '' }
+        const acc = (setup.ids[i] ?? []).map((a) => guest(setup, a) ? (mut === 'guestLeftAtDelete' || !s.kacc?.[a] ? '' : `x:${a}`) : `m:${a}`).filter(Boolean)
+        for (const t of [...acc, ...hs.map((h) => `g:${h}`)]) { s.net.push({ o: nextId(s), t, v: '', tok: s.tok, n: (s.known[t]?.n ?? 0) + 1 }); s.wire[t] = '' }
+        // the last identity gone: the push channel is given up too (Z4b; L1: only when no other identity uses it)
+        if (!Object.values(s.alive).some(Boolean) && mut !== 'keepChannel') s.chan = false
       }
       const mineTs = new Set(targetsOf(setup, s, i))
       delete s.mine[i]; for (const h of Object.keys(s.old)) if (s.old[h] === i) delete s.old[h]
@@ -221,7 +262,9 @@ export function step (setup: Setup, prev: State, e: Event): State | null {
   } else if ('login' in e) {
     if (!count(s.world, 'logins')) return null
     // the login a failure was owed has come, for every target with nothing under way
-    for (const k of Object.keys(s.svc)) if (k.startsWith('owed ') && !s.fly[k.slice(5)]) delete s.svc[k]
+    // (the services' record) what was lost for a deleted identity stays lost: no login of it will come
+    const dead = (t: string): boolean => { const y = t.slice(2), i = t[0] === 'g' ? s.gw.find((h) => h.h === y)?.for : idOf(setup, y); return i !== undefined && !s.alive[i] }
+    for (const k of Object.keys(s.svc)) if (k.startsWith('owed ') && !s.fly[k.slice(5)] && !dead(k.slice(5))) delete s.svc[k]
     if (wake) {
       // a login is a reason to try again, and every handle is probed once (E4)
       const keep = (mut === 'ignoreAfterLoss' && s.allowed) || (mut === 'waitOtherLogin' && Object.keys(s.fly).length > 0)
@@ -235,7 +278,9 @@ export function step (setup: Setup, prev: State, e: Event): State | null {
     if (!count(s.world, 'crashes')) return null
     if (wake) {
       s.wait = mut === 'busyMedCrash' ? Object.fromEntries(Object.entries(s.wait).filter(([t]) => t[0] === 'm' && !s.open.some((x) => x.t === t))) : {}
-      s.ready = []; s.fly = {}; s.probe = []                    // what was under way stays in `open`
+      // what was under way stays in `open`; the probe a login owes stays too (B2: a gateway restart, a login, then a
+      // restart of the process before the probe went out left the lost handle unfound until the next login)
+      s.ready = []; s.fly = {}; if (mut === 'probeLostInCrash') s.probe = []
       if (mut === 'forgetOpen') s.open = []
       if (mut === 'forgetAfterCrash') for (const as of Object.values(setup.ids)) { const t = `m:${as[as.length - 1]}`, d = as.length > 1 ? want(setup, s, t) : undefined, K = s.known[t]; if (d !== undefined && K) s.known[t] = { ...K, v: d, ok: true } }
     }
@@ -268,8 +313,18 @@ export function step (setup: Setup, prev: State, e: Event): State | null {
     const h = s.gw.find((x) => x.h === e.sweep && !x.gone && !x.allow)
     if (!h || !count(s.svc, 'sweeps')) return null
     h.gone = true                                            // its own TTL has passed
+  } else if ('restart' in e) {
+    // the gateway restarts (B3): without a store every handle is lost; with one, what the snapshot holds comes back, an
+    // older state without warning, and what came after it is lost. The installation does not see it (E4).
+    if (!count(s.svc, 'restarts')) return null
+    for (const h of s.gw) { const k = s.snap?.[h.h]; if (!k || k.gone) h.gone = true; else { h.allow = k.allow; delete h.gone } }
+    s.svc['owed restart'] = 1
+  } else if ('save' in e) {
+    if (!s.snap || !count(s.svc, 'saves')) return null     // written later, at most once a second; it can fail (not happen)
+    s.snap = snapshot(s)
   } else if ('unreg' in e) {
-    const h = s.gw.find((x) => x.h === e.unreg && !x.gone && x.tok !== s.tok)
+    // a handle whose token is dead: an old one, or ours given up; the other device's while its token lives, never
+    const h = s.gw.find((x) => x.h === e.unreg && !x.gone && (x.ctl === 'D' ? setup.before === 'reinstall' : x.tok !== s.tok || !s.chan))
     if (!h || !count(s.svc, 'unreg')) return null
     h.gone = true                                            // the push service reports this handle's old token unregistered
   } else if ('foreign' in e) {
@@ -303,6 +358,7 @@ export function step (setup: Setup, prev: State, e: Event): State | null {
     if (!s.net.some((y) => y.o === x.o)) s.svc[`owed ${x.t}`] = 1   // the order or its answer is gone
     const K = s.known[x.t]
     if (mut === 'trustTimeout' && K && x.t[0] === 'm' && x.v === '') { K.ok = true; s.open = s.open.filter((y) => y.o !== x.o) } else s.wait[x.t] = want(setup, s, x.t) ?? ''
+    if (mut === 'timeoutMeansLost' && x.t[0] === 'g' && x.v) { const i = owner(s, x.t.slice(2)); if (i !== undefined && s.mine[i] === x.t.slice(2)) delete s.mine[i] }
   }
   if (wake) plan(setup, s)
   return s
@@ -312,14 +368,15 @@ export function step (setup: Setup, prev: State, e: Event): State | null {
 export function * events (setup: Setup, s: State): Generator<Event> {
   yield { forbid: true }; yield { allow: true }; yield { rotate: true }
   for (const a of accounts(setup)) yield { end: a }
+  for (const r of Object.keys(setup.rels ?? {})) yield { part: r }
   for (const i of Object.keys(setup.ids)) { yield { del: i, net: true }; yield { del: i, net: false } }
   yield { login: true }; yield { crash: true }; yield { post: true }
   for (const x of s.net) { if (!setup.fifo || x === s.net[0]) { yield { land: x.o }; yield { busy: x.o } } yield { lose: x.o } }
   // answers come back in the order they were given (orders may overtake each other, answers do not); any may be lost
   for (const a of s.back) { if (setup.anyAnswer || a === s.back[0]) { yield { reply: a.o }; yield { dup: a.o } } yield { lose: a.o } }
   for (const h of s.gw) if (!h.gone && !h.allow) yield { sweep: h.h }
-  for (const h of s.gw) if (!h.gone && h.tok !== s.tok) yield { unreg: h.h }
-  yield { foreign: true }
+  for (const h of s.gw) if (!h.gone && (h.tok !== s.tok || !s.chan)) yield { unreg: h.h }
+  yield { foreign: true }; yield { restart: true }; yield { save: true }
   if (s.ready[0]) yield { send: s.ready[0].o }          // the installation sends what it prepared in order
   for (const t of Object.keys(s.fly)) yield { timeout: t }
 }

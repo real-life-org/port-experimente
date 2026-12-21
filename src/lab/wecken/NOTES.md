@@ -109,11 +109,11 @@ what building it found.
 | `answers` | one account: a loss, a rate limit, a time-out, a login | 11 109 | 18 830 | 1 024 |  |
 | `twoLogins` | one account: a loss, a time-out, two logins | 2 555 | 4 606 | 189 |  |
 | `doubled` | one account: a doubled answer, a time-out, a login | 3 048 | 5 517 | 379 |  |
-| `busyPost` | one account: a rate limit, a login, a restart, a delivery step | 36 264 | 84 560 | 3 534 |  |
+| `busyPost` | one account: a rate limit, a login, a restart, a delivery step | 37 428 | 87 476 | 3 566 |  |
 | `restart` | one account: a restart, a sweep | 9 443 | 16 639 | 483 |  |
 | `overtaken` | one account: a toggle, two time-outs, a login; overtaking | 117 970 | 223 501 | 8 001 |  |
 | `twoAccounts` | two accounts of one identity: a change of channel, an old token unregistered, an end of use, a toggle | 43 950 | 98 402 | 2 255 |  |
-| `twoIds` | two identities: a deletion, a loss | 5 659 | 11 747 | 412 |  |
+| `twoIds` | two identities: a deletion, a loss | 5 659 | 11 747 | 412 | Z4c |
 | `capacity` | two identities, three foreign handles: emptying, sweep, login | 2 955 | 6 164 | 116 |  |
 | `endings` | two accounts: an end of use, a time-out; overtaking, answers in any order | 5 135 | 12 058 | 384 |  |
 | `endCrash` | two accounts: an end of use, a time-out, a restart | 15 779 | 33 528 | 775 |  |
@@ -124,9 +124,9 @@ what building it found.
 | `rotateLogin` | one account: a change of channel, an old token unregistered, a login, a delivery step | 4 384 | 10 894 | 210 |  |
 | `lostClear` | one account: a toggle, a time-out, a loss | 1 291 | 2 083 | 96 |  |
 | `joined` | two accounts: a change of channel, a restart, a loss | 52 960 | 109 906 | 659 |  |
-| all | | 390 542 | 789 847 | 22 673 | |
+| all | | 391 706 | 792 763 | 22 705 | |
 
-No problem in any setup; `lateLost` meets the open limit of E5. 44 traces are exported (`traces-b1/`).
+No problem in any setup; `lateLost` meets the open limit of E5, `twoIds` the open promise Z4c (judged since B2). `busyPost` grew in B2, when the probe a login owes became durable. 44 traces are exported (`traces-b1/`).
 
 `register-walk.expected.json` pins them (`tests/wecken-b1.test.ts`). At
 rest: nothing prepared and nothing under way at the installation.
@@ -191,3 +191,22 @@ rest: nothing prepared and nothing under way at the installation.
   exception is narrowed to the write that stands, differs and whose answer
   was lost; a second copy of an answer changes nothing, also for a
   registration; D12 is checked for old handles too.
+
+# Waking, flow B2: notes
+
+The rule's additions, the counts per setup, the mutants and the traces:
+`FORGETTING.md`. 13 setups, 144 407 states, no problem; the open limits
+met are N4's (`order`, `gatewayDelete`) and the open promise Z4c (`order`,
+`orderCrash`, `lastDelete`, `gatewayDelete`, `guest`). 24 traces
+(`traces-b2/`), 23 named, one generated (`catches-timeoutMeansLost`).
+
+- **A probe a login owes outlives a restart.** Found by the walk of the
+  joining variant: a gateway restart, a login, a restart of the process
+  before the probe went out; the lost handle stayed unfound until the next
+  login. Mutant `probeLostInCrash`.
+- **The last identity gives up the channel.** With network, a deletion
+  that leaves no identity gives up the push channel too (Z4b, L1); the
+  push service can then report the token, and the gateway drops what is
+  left on it. Without network the channel stays (Z4c).
+- **The open limit of B1 is unchanged** (a late write whose answer is lost);
+  a decision of its own follows.
