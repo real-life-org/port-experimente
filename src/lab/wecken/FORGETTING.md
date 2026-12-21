@@ -54,7 +54,9 @@ sets or clears each.
 **Deleting.** A deletion with network sends, in the step that erases the
 identity, a clearing for every account at our mediator, an emptying for
 every handle of the identity, the removal of each guest account, and, when
-no other identity is left, gives up the push channel (Z4b, L1). It waits
+no other identity is left, gives up the push channel (Z4b, L1; giving up
+the channel at the last identity is derived from Z4b and L1, confirmed as
+that reading, not decided on its own). It waits
 for nothing (D7, N8). No order among these is required: a cleared account
 is not rung, and an emptied handle refuses the ring; each alone ends the
 wake. Without network nothing is sent.
@@ -207,9 +209,10 @@ mediator does not learn it in the production profile (D9).
 
 ## What B2 leaves out
 
-- Deleting an identity on one device while another device keeps it: what
-  the other device does is its own (D8); whether a deletion on one device
-  deletes the identity everywhere is the multi-device plan's.
+- Left out on purpose: whether a deletion on one device deletes the
+  identity on every device. That belongs to the multi-device strand. Here a
+  deletion deregisters this device's accounts, handles and channel only;
+  what another device does is its own (D8).
 - Keyring's mediator (L3: its own case); a guest account's lifetime at the
   foreign mediator (not measured).
 - Orders of an uninstalled installation still under way after the
