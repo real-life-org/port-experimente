@@ -75,7 +75,8 @@ const settle = (setup: Parameters<typeof step>[0], s: State): State => reliable(
 
 // 1. A handle the gateway answered "unknown handle" can come back from an older snapshot: it is emptied again.
 test('a handle answered "unknown handle" and brought back by an older snapshot is emptied again', () => {
-  const setup = SETUPS_B2.gatewaySwept
+  // the setup's own bound has one login; this schedule takes a second, the one the restart owes
+  const setup = { ...SETUPS_B2.gatewaySwept, limit: { ...SETUPS_B2.gatewaySwept.limit, logins: 2 } }
   let s = go(setup, settle(setup, start(setup)), { save: true }, { forbid: true })
   s = go(setup, settle(setup, s), { sweep: 'h1' }, { login: true })
   s = go(setup, settle(setup, s), { restart: true }, { login: true })
