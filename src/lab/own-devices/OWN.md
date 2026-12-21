@@ -224,11 +224,22 @@ owes the sister is written as a debt and stays one.
     into place while work is left; it is held to the keys the stocks in
     work will have let go, and to nothing else of their work.
     While work is left, what may depend on it waits and writes nothing:
-    every pickup (an acknowledgement too), every send (the work can
-    change which channel is ready, and would stop a new send for a block
-    that is gone since), a message on its way to the carrier (the order
-    for it is not used up), and of a resume the whole part that is for
-    messages, the stop of a send past its life too. What does not
+    every pickup (an acknowledgement too), a message on its way to the
+    carrier (the order for it is not used up), and of a resume the whole
+    part that is for messages, the stop of a send past its life too.
+    A send the person makes meanwhile is not made (the work can change
+    which channel is ready, and would stop a new send for a block that
+    is gone since) and is not lost: it is kept, in one write, with the
+    day, and nothing is given out for it. When no work on a stock is
+    left the device makes the kept sends itself, one to a piece, oldest
+    first, each by the checks of that day as if it were sent then, but
+    with its life counted from the day the person made it. One that may
+    not be made then (the contact blocked or gone, no channel ready,
+    past its life, the checks of a send made again) ends with the
+    reason and stays, to be shown. While a send is kept, a send that
+    comes is kept behind it, so that none overtakes another; pickups do
+    not wait for kept sends. A text that is too long is turned away at
+    once. The same act with the same input is the same kept send. What does not
     depend on it goes on: acknowledgements and releases that are owed,
     answers to releases, reports, the mark of reading for the lines that
     are there, the clock, a restart, and on a main device the phone's
@@ -291,10 +302,14 @@ owes the sister is written as a debt and stays one.
 14. **The views.** The conversation with a contact is a function of the
    entries, the sends and the stock in place. Every send of the device
    can be read by what it was bound to when it was made, also when its
-   contact is gone. Whether work on a stock is left is a view too (the
-   device is being brought up to date); while it is, a send that is
-   written as running is shown as being checked, not as running, and
-   what is taken already is there to be read.
+   contact is gone. Whether the device is being brought up to date is
+   a view too: work on a stock is left, or a send is kept. While it
+   is, every conversation of a contact the stock has says so as well
+   (which of them the work will touch is not known before it is done),
+   a send that is written as running is shown as being checked, not as
+   running, a kept send stands last in its conversation as kept, and
+   what is taken already is there to be read. A kept send that was not
+   made stays in its conversation with the reason.
 
 ## How it is checked
 
@@ -351,7 +366,10 @@ compared is less: the durable end, and what holds between the pieces
 (what was given out before a restart is gone, so a later step that
 would carry it answers otherwise, and rightly).
 Between the pieces the record is held to more: what must wait got
-"busy" and wrote nothing; no message went out while work was left; each
+"busy" and wrote nothing; a send was kept with its one row, or turned
+away, and never made; a piece with no stock in work made the oldest
+kept send or ended it, and touched nothing else; no kept send was left
+at the end; no message went out while work was left; each
 piece moved the work on by its one unit to the unit that follows. Of
 what a piece changes these things are held to its unit: a send it
 stops is the send it stood at; an original that goes, a document that
@@ -366,7 +384,7 @@ of the write, the entries of the register of keys it brought in or
 changed, and its head; the budget (`LIMITS.rows`) was set before the
 runs and is 14, the most seen is 12 (a message taken, as a piece), and
 the stock that does its work at once costs more. And no work was left
-at the end. Four cases are written in pieces, with things
+at the end. Five cases are written in pieces, with things
 asked of the device in between. For those the verdict lets a stock's
 stops be written by its pieces, each once, in the phase that is for
 them, forbids everything that goes out from the moment the stock is in
@@ -429,6 +447,13 @@ shows the damage: an old plan written over a newer stock; a write of
 another taken for the write that was tried; a step done before the
 write is cleared; an order for a send that is not in the store; the
 carrier called twice with one giving out.
+
+The verdict follows the kept sends from the inputs: a send is kept
+only while the device is not up to date and made at once only when it
+is; a piece with no stock in work is for the oldest kept send; the
+sends the state shows as made in a step are exactly those the step
+stands for, with the contact, the key, what it was made again for and
+the day the person made it; and none is made past its life.
 
 Which cases there are, which transitions each carries, and the sequence
 of the whole run with exactly what it gives out for the carrier are fixed in
@@ -1233,7 +1258,7 @@ Verdict of the record: every step as expected, the start's too, and every transi
 | start 4 | fetch f2: message d["doc","k2","kept 2",1,1] for own-1 from peer-1 (k2: "kept 2") | held: not released | held f2 d["doc","k2","kept 2",1,1]; debt to the phone: d["doc","k2","kept 2",1,1]; task release f2 given out 1 | release of pickup f2 (d["doc","k2","kept 2",1,1]) |  | yes |  |
 | step 0 | stock 2: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 open] | applied | stock 2; work on stock 2 to do | nothing |  | yes | placed |
 | step 1 | fetch f3: message d["doc","k3","kept 3",1,1] for own-1 from peer-1 (k3: "kept 3") | busy | nothing | nothing |  | yes | waits |
-| step 2 | send a1 to c-F: "hi" | busy | nothing | nothing |  | yes | draft |
+| step 2 | send a1 to c-F: "hi" | kept: it is sent when the device is up to date | order a1 | nothing |  | yes | kept |
 | step 3 | one piece of the work a stock left | worked | work on stock 2 at kept 0 | nothing |  | yes |  |
 | step 4 | one piece of the work a stock left | worked | done ["pair/1","k1"]; entry 1 got; content d["text","kept 1"]; content d["doc","k1","kept 1",1,1]; ack owed for d["doc","k1","kept 1",1,1]; earned pair/1; debt to the sister from 1; outcome of d["doc","k1","kept 1",1,1]; held f1 d["doc","k1","kept 1",1,1] done; debt to the phone ended: f1 d["doc","k1","kept 1",1,1] | nothing |  | yes | first |
 | step 5 | read r1: d["doc","k1","kept 1",1,1], d["doc","k2","kept 2",1,1] | marked | entry 2 read; debt to the sister from 1 | nothing |  | yes | visible |
@@ -1241,13 +1266,15 @@ Verdict of the record: every step as expected, the start's too, and every transi
 | step 7 | resume | resumed: more to look at | task release f1 given out 2 | release of pickup f1 (d["doc","k1","kept 1",1,1]) |  | yes |  |
 | step 8 | resume | resumed | task release f2 given out 2 | release of pickup f2 (d["doc","k2","kept 2",1,1]) |  | yes | part |
 | step 9 | one piece of the work a stock left | worked | done ["pair/1","k2"]; entry 3 got; content d["text","kept 2"]; content d["doc","k2","kept 2",1,1]; ack owed for d["doc","k2","kept 2",1,1]; debt to the sister from 1; outcome of d["doc","k2","kept 2",1,1]; held f2 d["doc","k2","kept 2",1,1] done; debt to the phone ended: f2 d["doc","k2","kept 2",1,1]; work on stock 2 done | nothing |  | yes | second |
-| step 10 | fetch f3: message d["doc","k3","kept 3",1,1] for own-1 from peer-1 (k3: "kept 3") | taken | done ["pair/1","k3"]; entry 4 got; content d["text","kept 3"]; content d["doc","k3","kept 3",1,1]; ack owed for d["doc","k3","kept 3",1,1]; debt to the sister from 1; outcome of d["doc","k3","kept 3",1,1]; task release f3 given out 1 | ack for d["doc","k3","kept 3",1,1] → peer-1; release of pickup f3 (d["doc","k3","kept 3",1,1]) |  | yes | goes |
+| step 10 | one piece of the work a stock left | worked | order a1 sent; send a1; entry 4 sent; content d["text","hi"]; debt to the sister from 1 | message d["message","a1","peer-1"] → peer-1 |  | yes | sentLater |
+| step 11 | fetch f3: message d["doc","k3","kept 3",1,1] for own-1 from peer-1 (k3: "kept 3") | taken | done ["pair/1","k3"]; entry 5 got; content d["text","kept 3"]; content d["doc","k3","kept 3",1,1]; ack owed for d["doc","k3","kept 3",1,1]; debt to the sister from 1; outcome of d["doc","k3","kept 3",1,1]; task release f3 given out 1 | ack for d["doc","k3","kept 3",1,1] → peer-1; release of pickup f3 (d["doc","k3","kept 3",1,1]) |  | yes | goes |
 
 Transitions the case must carry (checked: a step of the case names each; the text is what is meant by it):
 
 - `placed`: the stock comes into place in a write of its own, with its work left to do
 - `waits`: a pickup waits while that work is not done
-- `draft`: and so does a send: nothing is written of it
+- `kept`: a send is not made and not lost: it is kept
+- `sentLater`: with the work done the device makes the kept send itself, on the channel the kept message has made ready
 - `first`: a piece takes the first kept message; its place among the kept is the next one's
 - `visible`: what is taken is there to be read at once: the mark of reading takes the line that is there and not the one still kept
 - `ackGoes`: what is owed for it goes out while the work goes on, one thing of the round at a time
@@ -1336,6 +1363,41 @@ Transitions the case must carry (checked: a step of the case names each; the tex
 - `ahead`: the third stock is held to the key the first will have let go, though no piece has written that yet: it is not taken, and the stocks in work stand as they were
 - `letGo`: the piece for that key then writes that it was let go
 
+### kept-send
+
+Meant (the author's words, not checked): the person sends while the device is being brought up to date: the sends are kept and the device makes them itself afterwards, in their order, by the checks of that day.
+
+Verdict of the record: every step as expected, the start's too, and every transition named by one step.
+
+| Step | Done | Answer | Wrote in its one write | Given out for the carrier, in order | Called at the carrier | The write is the change of state | Carries |
+|---|---|---|---|---|---|---|---|
+| start 0 | open as inst-L of adm-1/1 (following) | made | installation inst-L of adm-1/1 as following | nothing |  | yes |  |
+| start 1 | stock 1: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 open] | applied | stock 1; work on stock 1 to do | nothing |  | yes |  |
+| start 2 | one piece of the work a stock left | worked | work on stock 1 done | nothing |  | yes |  |
+| start 3 | send a1 to c-F: "hi" | sent | send a1; entry 1 sent; content d["text","hi"]; debt to the sister from 1 | message d["message","a1","peer-1"] → peer-1 |  | yes |  |
+| step 0 | stock 2: contacts c-F→r-F; r-F blocked [pair/1 own-1/peer-1 open] | applied | stock 2; work on stock 2 to do | nothing |  | yes |  |
+| step 1 | send b1 to c-F: "ho" | kept: it is sent when the device is up to date | order b1 | nothing |  | yes | kept |
+| step 2 | send b1 to c-F: "ho" | same act | nothing | nothing |  | yes | same |
+| step 3 | send b1 to c-F: "other words" | refused: the act stands for another send | nothing | nothing |  | yes |  |
+| step 4 | one piece of the work a stock left | worked | work on stock 2 at stops 0 | nothing |  | yes |  |
+| step 5 | one piece of the work a stock left | worked | send a1 stopped: blocked; work on stock 2 done | nothing |  | yes |  |
+| step 6 | send c1 to c-F: "later" | kept: it is sent when the device is up to date | order c1 | nothing |  | yes | behind |
+| step 7 | one piece of the work a stock left | worked | order b1 not sent: blocked | nothing |  | yes | ended |
+| step 8 | stock 3: contacts c-F→r-F; r-F [pair/1 own-1/peer-1 open] | applied | stock 3; work on stock 3 to do | nothing |  | yes |  |
+| step 9 | one piece of the work a stock left | worked | work on stock 3 at stops 0 | nothing |  | yes |  |
+| step 10 | one piece of the work a stock left | worked | work on stock 3 done | nothing |  | yes |  |
+| step 11 | one piece of the work a stock left | worked | order c1 sent; send c1; entry 2 sent; content d["text","later"]; debt to the sister from 1 | message d["message","c1","peer-1"] → peer-1 |  | yes | sent |
+| step 12 | one piece of the work a stock left | nothing to do | nothing | nothing |  | yes | done |
+
+Transitions the case must carry (checked: a step of the case names each; the text is what is meant by it):
+
+- `kept`: a send made while work on a stock is left is kept, with one row and nothing given out
+- `same`: the same act with the same input is the same send, kept once
+- `behind`: a send that comes when the work on the stock is done and an earlier send is still kept is kept behind it
+- `ended`: a kept send that may not be made when its turn comes ends with the reason and stays to be shown: the stock that blocks is in place
+- `sent`: a kept send whose turn comes after the block is lifted is made, and its message given out
+- `done`: then nothing is left to do
+
 ### A check taken away
 
 For each check: the case that then fails, the first step that differs, and what is seen there instead. "Also": later observations of the same run in which the unallowed effect itself shows.
@@ -1345,19 +1407,20 @@ For each check: the case that then fails, the first step that differs, and what 
 | role | role | step 0 | answer | done | following-device | step 0 handed: work d["work","trust"] → the-peer / step 1 handed: work d["work","trust"] → the-peer | none |
 | opening | opening | step 0 | answer | opened | halted: a device's store, opened as a single holder |  | halt-open, main |
 | released | not-released | step 0 | answer | sent | refused: not-released | step 1 answer: taken / step 1 handed: ack for d["doc","m1","hello",1,1] → peer-1; release of pickup f1 (d["doc","m1","hello",1,1]) | scan, scan-refused, time-kept, room, pieces, pieces-order |
-| blocked | blocked | step 0 | answer | sent | refused: blocked | step 1 answer: taken | pieces-order |
+| blocked | blocked | step 0 | answer | sent | refused: blocked | step 1 answer: taken | pieces-order, kept-send |
 | ready | earned | step 0 | answer | sent | refused: not-ready |  | two-rels |
 | again | again | step 0 | answer | sent | refused: it is still running |  | none |
 | last | carry | step 7 | answer | took | not carried: the send is stopped: blocked | step 7 called: message d["message","a1","peer-1"] → peer-1 | time, time-ack, pieces-stop |
 | life | time | step 3 | answer | took | not carried: the message is past its life | step 3 called: message d["message","a1","peer-1"] → peer-1 | time-kept |
 | room | room | step 0 | answer | held: not released | left at the mediator: no room to keep it |  | none |
-| wait | pieces | step 1 | answer | taken | busy |  | pieces-stop |
+| wait | pieces | step 1 | answer | taken | busy |  | pieces-stop, kept-send |
+| queue | kept-send | step 6 | answer | refused: blocked | kept: it is sent when the device is up to date |  | none |
 | own | pieces-order | step 3 | wrote | done ["pair/1","m1"]; entry 1 got; content d["text","hello"]; content d["doc","m1","hello",1,1]; ack owed for d["doc","m1","hello",1,1]; earned pair/1; debt to the sister from 1; outcome of d["doc","m1","hello",1,1]; held f1 d["doc","m1","hello",1,1] done; debt to the phone ended: f1 d["doc","m1","hello",1,1]; work on stock 2 done | done ["pair/1","m1"]; ack owed for d["doc","m1","hello",1,1]; outcome of d["doc","m1","hello",1,1]; held f1 d["doc","m1","hello",1,1] done; debt to the phone ended: f1 d["doc","m1","hello",1,1]; work on stock 2 done |  | pieces-stop |
 | slot | room | step 2 | wrote | stock 2; done ["pair/1","k1"]; entry 1 got; content d["text","kept 1"]; content d["doc","k1","kept 1",1,1]; ack owed for d["doc","k1","kept 1",1,1]; earned pair/1; debt to the sister from 1; outcome of d["doc","k1","kept 1",1,1]; held f1 d["doc","k1","kept 1",1,1] done; debt to the phone ended: f1 d["doc","k1","kept 1",1,1]; done ["pair/1","k3"]; entry 2 got; content d["text","kept 3"]; content d["doc","k3","kept 3",1,1]; ack owed for d["doc","k3","kept 3",1,1]; outcome of d["doc","k3","kept 3",1,1]; held f3 d["doc","k3","kept 3",1,1] done; debt to the phone ended: f3 d["doc","k3","kept 3",1,1] | stock 2; done ["pair/1","k1"]; entry 1 got; content d["text","kept 1"]; content d["doc","k1","kept 1",1,1]; ack owed for d["doc","k1","kept 1",1,1]; earned pair/1; debt to the sister from 1; outcome of d["doc","k1","kept 1",1,1]; held f1 d["doc","k1","kept 1",1,1] done; debt to the phone ended: f1 d["doc","k1","kept 1",1,1]; done ["pair/1","k2"]; entry 2 got; content d["text","kept 2"]; content d["doc","k2","kept 2",1,1]; ack owed for d["doc","k2","kept 2",1,1]; outcome of d["doc","k2","kept 2",1,1]; held f2 d["doc","k2","kept 2",1,1] done; debt to the phone ended: f2 d["doc","k2","kept 2",1,1]; done ["pair/1","k3"]; entry 3 got; content d["text","kept 3"]; content d["doc","k3","kept 3",1,1]; ack owed for d["doc","k3","kept 3",1,1]; outcome of d["doc","k3","kept 3",1,1]; held f3 d["doc","k3","kept 3",1,1] done; debt to the phone ended: f3 d["doc","k3","kept 3",1,1] |  | pieces |
 | ahead | pieces-keys | step 2 | answer | applied | refused: the key own-1 was let go and the stock holds it again |  | none |
 | monotone | stock | step 0 | answer | applied | older: it never came into place |  | none |
 | whole | stock | step 3 | answer | applied | incomplete: contact c-F names a relationship that is not in the stock |  | none |
-| stop | stop | step 0 | wrote | stock 2 | stock 2; send a1 stopped: the channel has ended | step 1 handed: message d["message","a1","peer-1"] → peer-1 | stop-block, stop-gone, earned, union, rel-gone, key-gone, again, stop-restart, carry, pieces-stop |
+| stop | stop | step 0 | wrote | stock 2 | stock 2; send a1 stopped: the channel has ended | step 1 handed: message d["message","a1","peer-1"] → peer-1 | stop-block, stop-gone, earned, union, rel-gone, key-gone, again, stop-restart, carry, pieces-stop, kept-send |
 | end | whole | step 3 | wrote | entry 2 finding; content d["ack","a1",1]; debt to the sister from 1; outcome of d["ack","a1",1]; task release f1 given out 1 | entry 2 finding; content d["ack","a1",1]; send a1 ended: delivered; debt to the sister from 1; outcome of d["ack","a1",1]; task release f1 given out 1 | step 12 handed: message d["message","a1","peer-1"] → peer-1; ack for d["doc","m1","hello",1,1] → peer-1; release of pickup f2 (d["doc","m1","hello",1,1]) | two-sends, two-rels, again |
 | peer | peer | step 0 | answer | taken | refused: not from the peer of this channel | step 1 answer: delivered | none |
 | body | blocked | step 3 | answer | known: acknowledged anew, no second line | refused: the same message id with another body |  | none |
@@ -1472,9 +1535,10 @@ model's names; the real keys, ids and digests differ from run to run.
 - **More of the work in pieces.** The waiting is coarse: while any work
   is left, every pickup and every send waits. A library may let through
   what cannot depend on the work that is left, if it comes to the same.
-  A send that waits is not taken as an order: nothing is written of it,
-  and the person sends again (whether the device should keep it and
-  send it later is a question to the person who decides). A document
+  A send made meanwhile is kept and made by the device afterwards
+  (decided 21 Dec); how many sends are kept has no bound here, a kept
+  send cannot be taken back, and one that ended unsent is never
+  cleaned up. A document
   still at the mediator can run out of its life while the device waits.
   The rows counted are the model's and no measure of bytes; a unit that
   is too large for any write is not in the model. Stocks must come in
