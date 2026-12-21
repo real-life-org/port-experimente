@@ -1448,6 +1448,38 @@ describe('the work a stock leaves, done in pieces', () => {
     expect(keptSends(after)).toEqual([{ act: 'b1', contact: 'c-F', text: dig('text', 'ho'), at: 3, state: 'not sent: unknown-contact' }])
     expect(inP([b1], after).answers).toEqual(['same act'])
   })
+  test('a message that was made has its line, and the line names the send: a kept send that is made and then acknowledged is delivered in the conversation and in the list of sends, also after a restart; a state whose entry names another document, message id or channel fails', () => {
+    const c = the('kept-send')
+    const v = run(c)
+    const c1 = v.end.sends.find((x) => x.act === 'c1')!
+    const ack: Step = { t: 'fetch', fetch: 'f-c1', doc: { kind: 'ack', digest: 'd-ack-c1', toKey: c1.back, fromKey: c1.target, ref: c1.digest } }
+    const done = inP([ack, { t: 'restart' }, { t: 'open', as: v.end.install }], v.end)
+    expect(done.answers[0]).toBe('delivered')
+    expect(sent(done.state).find((x) => x.act === 'c1')!.delivered).toBe(true)
+    expect(conversation(done.state, 'c-F').find((l) => l.id === 'c1')!.delivered).toBe(true)
+    // the state before and after the piece that made c1, with the entry bent
+    const k = v.lines.findIndex((l) => l.rows.includes('order c1 sent'))
+    let before = empty()
+    for (const l of v.lines.slice(0, k)) before = apply(before, l.did, ALL, true).state
+    const after = apply(before, v.lines[k]!.did, ALL, true).state
+    expect(rows(before, after).filter((r) => r.startsWith('GONE'))).toEqual([])
+    for (const f of ['digest', 'mid', 'label'] as const) {
+      const bent: State = JSON.parse(JSON.stringify(after))
+      const e = bent.entries.find((x) => x.kind === 'sent' && x.act === 'c1')! as Extract<State['entries'][number], { kind: 'sent' }>
+      e[f] = 'broken'
+      expect(rows(before, bent), f).toContain('GONE or wrong: the entry of send c1')
+    }
+    // an entry of a send with no send, a send with no entry, and two entries for one send
+    const noSend: State = JSON.parse(JSON.stringify(after)); noSend.sends = noSend.sends.filter((x) => x.act !== 'c1')
+    expect(rows(before, noSend)).toContain('GONE or wrong: an entry of a send that was not made: c1')
+    const noEntry: State = JSON.parse(JSON.stringify(after)); noEntry.entries = noEntry.entries.filter((x) => !(x.kind === 'sent' && x.act === 'c1'))
+    expect(rows(before, noEntry)).toContain('GONE or wrong: the entry of send c1')
+    // the same holds for a send made at once
+    const direct = through(c.start.slice(0, 3).map((s) => s.do)).state
+    const sentNow = apply(direct, c.start[3]!.do, ALL, true).state
+    const bentNow: State = JSON.parse(JSON.stringify(sentNow)); (bentNow.entries[0] as Extract<State['entries'][number], { kind: 'sent' }>).digest = 'broken'
+    expect([rows(direct, sentNow).filter((r) => r.startsWith('GONE')), rows(direct, bentNow).includes('GONE or wrong: the entry of send a1')]).toEqual([[], true])
+  })
   test('with only sends kept, the conversations they are for say so and no other; a send that runs is shown as being checked only while work on a stock is left', () => {
     const c = the('kept-send')
     const mid = record({ ...c, steps: c.steps.slice(0, 7) }).end          // stock 2 done; b1 and c1 kept for c-F

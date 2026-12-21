@@ -305,7 +305,8 @@ owes the sister is written as a debt and stays one.
     piece of work or a resume simply goes on from where the store
     stands.
 14. **The views.** The conversation with a contact is a function of the
-   entries, the sends and the stock in place. Every send of the device
+   entries, the sends, the sends that are kept, the stock in place and
+   whether work on a stock is left. Every send of the device
    can be read by what it was bound to when it was made, also when its
    contact is gone. Whether the device is being brought up to date is
    a view too: work on a stock is left, or a send is kept. While work
@@ -380,7 +381,7 @@ Between the pieces the record is held to more: what must wait got
 "busy" and wrote nothing; a send was kept with its one row, or turned
 away, and never made; a piece with no stock in work made the oldest
 kept send or ended it, made no other send, stopped none and changed
-nothing of what is kept; no kept send was left at the end; no message went out while work was left; each
+nothing of what is kept; no kept send was left at the end; no message went out while work on a stock was left; each
 piece moved the work on by its one unit to the unit that follows. Of
 what a piece changes these things are held to its unit: a send it
 stops is the send it stood at; an original that goes, a document that
@@ -467,6 +468,10 @@ stands for, with the contact, the key, what it was made again for and
 the day the person made it and the text the person gave; and none is
 made past its life. A kept send in the state is the send that was
 made, whole, and nothing of it changes afterwards but that it ended.
+A message that was made, at once or by a piece, has exactly one new
+line, and that line names the send: its document, its message id and
+its channel (the conversation finds a delivery by the line, the list
+of sends by the send; they must name the same document).
 Why a kept send ended unsent is fixed by the cases, not worked out by
 the verdict.
 

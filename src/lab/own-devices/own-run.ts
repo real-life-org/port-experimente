@@ -66,6 +66,8 @@ export interface Verdict { case: string, passed: boolean, faults: Fault[], first
 
 const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x))
 const eq = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
+/** equal field for field, in whatever order the fields were written */
+const same = (a: object, b: object): boolean => eq(Object.entries(a).sort(([x], [y]) => (x < y ? -1 : 1)), Object.entries(b).sort(([x], [y]) => (x < y ? -1 : 1)))
 const seen = (o: Out): Seen => copy({ answer: o.answer, wrote: o.wrote, handed: o.handed, ...(o.called ? { called: o.called } : {}) })
 const hands = (s: Seen): string => s.handed.map(showHand).join('; ')
 
@@ -98,6 +100,17 @@ export function rows (b: State, a: State): string[] {
     if (!eq({ ...o, retry: 0, attempts: 0, took: 0, report: 0 }, { ...s, retry: 0, attempts: 0, took: 0, report: 0 })) r.push(`GONE the binding of send ${s.act}`)
   }
   for (const o of b.sends) if (!a.sends.some((x) => x.act === o.act)) r.push(`GONE send ${o.act}`)
+  // A message that was made has its line: exactly one new entry of its act, and that entry names this send (its
+  // document, its message id, its channel). The conversation finds a finding by the entry and the list of sends
+  // finds it by the send: the two must name the same document. And no entry of a send comes without its send.
+  const fresh = a.entries.slice(b.entries.length)
+  for (const x of a.sends) {
+    if (x.kind !== 'message' || b.sends.some((y) => y.act === x.act)) continue
+    const mine = fresh.filter((e) => e.kind === 'sent' && e.act === x.act)
+    const e = mine[0]
+    if (mine.length !== 1 || e?.kind !== 'sent' || e.digest !== x.digest || e.mid !== x.mid || e.label !== x.label) r.push(`GONE or wrong: the entry of send ${x.act}`)
+  }
+  for (const e of fresh) if (e.kind === 'sent' && !a.sends.some((x) => x.kind === 'message' && x.act === e.act && !b.sends.some((y) => y.act === x.act))) r.push(`GONE or wrong: an entry of a send that was not made: ${e.act}`)
   b.entries.forEach((e, i) => { if (!eq(e, a.entries[i])) r.push(`GONE entry ${e.place}`) })
   const added = a.entries.slice(b.entries.length)
   for (const e of added) r.push(`entry ${e.place} ${e.kind}`)
@@ -225,7 +238,7 @@ const line = (c: Case, part: 'start' | 'step', step: number, s: CaseStep, st: St
   if (s.do.t === 'stock' && r.out.answer === 'applied' && !eq(r.state.stock, s.do.stock)) changed.push('GONE or wrong: the stock in place is not the stock that was taken')
   // a send that is kept is the send that was made: the state holds its whole input, and the day
   const d = s.do
-  for (const o of r.state.orders) if (!st.orders.some((x) => x.act === o.act) && (d.t !== 'send' || !eq(o, { act: d.act, contact: d.contact, text: d.text, ...(d.again !== undefined ? { again: d.again } : {}), at: st.now }))) changed.push(`GONE or wrong: the kept send ${o.act} is not the send that was made`)
+  for (const o of r.state.orders) if (!st.orders.some((x) => x.act === o.act) && (d.t !== 'send' || !same(o, { act: d.act, contact: d.contact, text: d.text, ...(d.again !== undefined ? { again: d.again } : {}), at: st.now }))) changed.push(`GONE or wrong: the kept send ${o.act} is not the send that was made`)
   return { case: c.id, part, step, did: copy(s.do), saw: seen(r.out), expected: copy(s.see), rows: changed, stops: stops(st, r.state), kept: kept(st, r.state), took: took(st, r.state), ...(s.the ? { the: s.the } : {}), work: { before: copy(st.pending[0] ?? null), after: copy(r.state.pending[0] ?? null), held: [st.held.length, r.state.held.length], sends: st.sends.filter((x) => x.kind === 'message').length, waiting: st.pending.length, unit: unitOf(st), next: st.pending[1]?.rev ?? null, order: st.pending.length ? null : st.orders.find((o) => o.ended === undefined)?.act ?? null, left: r.state.orders.filter((o) => o.ended === undefined).length }, more: more(st, r.state), made: r.state.sends.filter((x) => x.kind === 'message' && !st.sends.some((y) => y.act === x.act)).map((x) => ({ act: x.act, contact: x.contact, doc: x.digest, to: x.target, at: x.at, ...(x.again !== undefined ? { again: x.again } : {}), text: ((e) => (e?.kind === 'sent' ? e.text : null))(r.state.entries.find((y) => y.kind === 'sent' && y.act === x.act)) })) }
 }
 /** the unit the oldest stock in work stands at: the own key of a channel, the act of a message, or the pickup and
