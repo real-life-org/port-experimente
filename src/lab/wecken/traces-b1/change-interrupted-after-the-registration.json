@@ -124,7 +124,8 @@
             "o": 1,
             "t": "m:a1",
             "v": "h1",
-            "tok": 1
+            "tok": 1,
+            "n": 1
           }
         ]
       },
@@ -155,7 +156,8 @@
             "o": 2,
             "t": "m:a2",
             "v": "h1",
-            "tok": 1
+            "tok": 1,
+            "n": 1
           }
         ]
       },
@@ -186,7 +188,8 @@
             "o": 3,
             "t": "g:h1",
             "v": "M",
-            "tok": 1
+            "tok": 1,
+            "n": 1
           }
         ]
       },
@@ -405,7 +408,8 @@
             "o": 2,
             "t": "g:h1",
             "v": "",
-            "tok": 2
+            "tok": 2,
+            "n": 2
           }
         ]
       },
@@ -538,7 +542,8 @@
             "o": 4,
             "t": "g:h1",
             "v": "",
-            "tok": 2
+            "tok": 2,
+            "n": 3
           }
         ]
       },
@@ -661,85 +666,23 @@
     },
     {
       "reply": 1,
-      "effect": {},
-      "reach": {
-        "accounts": {
-          "a1": {
-            "set": "h1",
-            "gateway": "refuses",
-            "channel": "old"
-          },
-          "a2": {
-            "set": "h1",
-            "gateway": "refuses",
-            "channel": "old"
-          }
-        },
-        "others": [
-          {
-            "h": "h2",
-            "allow": "",
-            "channel": "current"
-          },
-          {
-            "h": "h3",
-            "allow": "",
-            "channel": "current"
-          }
-        ],
-        "foreign": 0
-      }
-    },
-    {
-      "reply": 2,
-      "effect": {},
-      "reach": {
-        "accounts": {
-          "a1": {
-            "set": "h1",
-            "gateway": "refuses",
-            "channel": "old"
-          },
-          "a2": {
-            "set": "h1",
-            "gateway": "refuses",
-            "channel": "old"
-          }
-        },
-        "others": [
-          {
-            "h": "h2",
-            "allow": "",
-            "channel": "current"
-          },
-          {
-            "h": "h3",
-            "allow": "",
-            "channel": "current"
-          }
-        ],
-        "foreign": 0
-      }
-    },
-    {
-      "reply": 3,
       "effect": {
         "prepared": [
           {
             "o": 5,
             "t": "m:a1",
-            "v": "h3",
+            "v": "h2",
             "tok": 2
           },
           {
             "o": 6,
             "t": "m:a2",
-            "v": "h3",
+            "v": "h2",
             "tok": 2
           },
           {
             "o": 7,
-            "t": "g:h3",
+            "t": "g:h2",
             "v": "M",
             "tok": 2
           }
@@ -780,8 +723,9 @@
           {
             "o": 5,
             "t": "m:a1",
-            "v": "h3",
-            "tok": 2
+            "v": "h2",
+            "tok": 2,
+            "n": 2
           }
         ]
       },
@@ -820,8 +764,9 @@
           {
             "o": 6,
             "t": "m:a2",
-            "v": "h3",
-            "tok": 2
+            "v": "h2",
+            "tok": 2,
+            "n": 2
           }
         ]
       },
@@ -859,9 +804,10 @@
         "sent": [
           {
             "o": 7,
-            "t": "g:h3",
+            "t": "g:h2",
             "v": "M",
-            "tok": 2
+            "tok": 2,
+            "n": 1
           }
         ]
       },
@@ -901,7 +847,7 @@
       "reach": {
         "accounts": {
           "a1": {
-            "set": "h3",
+            "set": "h2",
             "gateway": "refuses",
             "channel": "current"
           },
@@ -913,7 +859,7 @@
         },
         "others": [
           {
-            "h": "h2",
+            "h": "h3",
             "allow": "",
             "channel": "current"
           }
@@ -929,12 +875,12 @@
       "reach": {
         "accounts": {
           "a1": {
-            "set": "h3",
+            "set": "h2",
             "gateway": "refuses",
             "channel": "current"
           },
           "a2": {
-            "set": "h3",
+            "set": "h2",
             "gateway": "refuses",
             "channel": "current"
           }
@@ -946,7 +892,7 @@
             "channel": "old"
           },
           {
-            "h": "h2",
+            "h": "h3",
             "allow": "",
             "channel": "current"
           }
@@ -962,12 +908,12 @@
       "reach": {
         "accounts": {
           "a1": {
-            "set": "h3",
+            "set": "h2",
             "gateway": "allows",
             "channel": "current"
           },
           "a2": {
-            "set": "h3",
+            "set": "h2",
             "gateway": "allows",
             "channel": "current"
           }
@@ -979,7 +925,69 @@
             "channel": "old"
           },
           {
-            "h": "h2",
+            "h": "h3",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
+        "foreign": 0
+      }
+    },
+    {
+      "reply": 2,
+      "effect": {},
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": "h2",
+            "gateway": "allows",
+            "channel": "current"
+          },
+          "a2": {
+            "set": "h2",
+            "gateway": "allows",
+            "channel": "current"
+          }
+        },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "old"
+          },
+          {
+            "h": "h3",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
+        "foreign": 0
+      }
+    },
+    {
+      "reply": 3,
+      "effect": {},
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": "h2",
+            "gateway": "allows",
+            "channel": "current"
+          },
+          "a2": {
+            "set": "h2",
+            "gateway": "allows",
+            "channel": "current"
+          }
+        },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "old"
+          },
+          {
+            "h": "h3",
             "allow": "",
             "channel": "current"
           }
@@ -993,12 +1001,12 @@
       "reach": {
         "accounts": {
           "a1": {
-            "set": "h3",
+            "set": "h2",
             "gateway": "allows",
             "channel": "current"
           },
           "a2": {
-            "set": "h3",
+            "set": "h2",
             "gateway": "allows",
             "channel": "current"
           }
@@ -1010,7 +1018,7 @@
             "channel": "old"
           },
           {
-            "h": "h2",
+            "h": "h3",
             "allow": "",
             "channel": "current"
           }
@@ -1024,12 +1032,12 @@
       "reach": {
         "accounts": {
           "a1": {
-            "set": "h3",
+            "set": "h2",
             "gateway": "allows",
             "channel": "current"
           },
           "a2": {
-            "set": "h3",
+            "set": "h2",
             "gateway": "allows",
             "channel": "current"
           }
@@ -1041,7 +1049,7 @@
             "channel": "old"
           },
           {
-            "h": "h2",
+            "h": "h3",
             "allow": "",
             "channel": "current"
           }
@@ -1055,12 +1063,12 @@
       "reach": {
         "accounts": {
           "a1": {
-            "set": "h3",
+            "set": "h2",
             "gateway": "allows",
             "channel": "current"
           },
           "a2": {
-            "set": "h3",
+            "set": "h2",
             "gateway": "allows",
             "channel": "current"
           }
@@ -1072,7 +1080,7 @@
             "channel": "old"
           },
           {
-            "h": "h2",
+            "h": "h3",
             "allow": "",
             "channel": "current"
           }
@@ -1086,12 +1094,12 @@
       "reach": {
         "accounts": {
           "a1": {
-            "set": "h3",
+            "set": "h2",
             "gateway": "allows",
             "channel": "current"
           },
           "a2": {
-            "set": "h3",
+            "set": "h2",
             "gateway": "allows",
             "channel": "current"
           }
@@ -1103,7 +1111,7 @@
             "channel": "old"
           },
           {
-            "h": "h2",
+            "h": "h3",
             "allow": "",
             "channel": "current"
           }
@@ -1126,19 +1134,19 @@
         "tok": 2,
         "ctl": "C",
         "for": "i1",
-        "allow": ""
+        "allow": "M"
       },
       {
         "h": "h3",
         "tok": 2,
         "ctl": "C",
         "for": "i1",
-        "allow": "M"
+        "allow": ""
       }
     ],
     "med": {
-      "a1": "h3",
-      "a2": "h3"
+      "a1": "h2",
+      "a2": "h2"
     },
     "net": [],
     "back": []

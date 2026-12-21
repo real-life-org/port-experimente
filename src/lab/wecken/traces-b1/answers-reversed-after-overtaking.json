@@ -11,8 +11,7 @@
     "anyAnswer": true,
     "limit": {
       "ends": 1,
-      "timeouts": 1,
-      "logins": 1
+      "timeouts": 1
     }
   },
   "begin": [
@@ -124,7 +123,8 @@
             "o": 1,
             "t": "m:a1",
             "v": "h1",
-            "tok": 1
+            "tok": 1,
+            "n": 1
           }
         ]
       },
@@ -208,7 +208,8 @@
             "o": 2,
             "t": "m:a2",
             "v": "h1",
-            "tok": 1
+            "tok": 1,
+            "n": 1
           }
         ]
       },
@@ -239,7 +240,8 @@
             "o": 3,
             "t": "g:h1",
             "v": "M",
-            "tok": 1
+            "tok": 1,
+            "n": 1
           }
         ]
       },
@@ -270,7 +272,8 @@
             "o": 4,
             "t": "m:a1",
             "v": "",
-            "tok": 1
+            "tok": 1,
+            "n": 2
           }
         ]
       },
@@ -339,10 +342,28 @@
     },
     {
       "reply": 1,
+      "effect": {},
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": "h1",
+            "gateway": "refuses",
+            "channel": "current"
+          },
+          "a2": {
+            "set": ""
+          }
+        },
+        "others": [],
+        "foreign": 0
+      }
+    },
+    {
+      "reply": 4,
       "effect": {
         "prepared": [
           {
-            "o": 5,
+            "o": 4,
             "t": "m:a1",
             "v": "",
             "tok": 1
@@ -365,32 +386,15 @@
       }
     },
     {
-      "reply": 4,
-      "effect": {},
-      "reach": {
-        "accounts": {
-          "a1": {
-            "set": "h1",
-            "gateway": "refuses",
-            "channel": "current"
-          },
-          "a2": {
-            "set": ""
-          }
-        },
-        "others": [],
-        "foreign": 0
-      }
-    },
-    {
-      "send": 5,
+      "send": 4,
       "effect": {
         "sent": [
           {
-            "o": 5,
+            "o": 4,
             "t": "m:a1",
             "v": "",
-            "tok": 1
+            "tok": 1,
+            "n": 3
           }
         ]
       },
@@ -454,7 +458,7 @@
       }
     },
     {
-      "land": 5,
+      "land": 4,
       "effect": {
         "result": "ok"
       },
@@ -510,7 +514,7 @@
       }
     },
     {
-      "reply": 5,
+      "reply": 4,
       "effect": {},
       "reach": {
         "accounts": {

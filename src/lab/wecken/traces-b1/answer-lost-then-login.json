@@ -1,6 +1,6 @@
 {
   "name": "answer-lost-then-login",
-  "shows": "An answer is lost; the order times out and is parked, with no endless repetition; the next login asserts it again and probes the handle.",
+  "shows": "The provision takes effect and its answer is lost; the order times out and the target waits, with no endless repetition; the next login probes the handle and confirms it.",
   "setup": {
     "ids": {
       "i1": [
@@ -9,11 +9,9 @@
     },
     "limit": {
       "losses": 1,
-      "dups": 1,
       "busy": 1,
       "timeouts": 1,
-      "logins": 1,
-      "posts": 1
+      "logins": 1
     }
   },
   "begin": [
@@ -110,7 +108,8 @@
             "o": 1,
             "t": "m:a1",
             "v": "h1",
-            "tok": 1
+            "tok": 1,
+            "n": 1
           }
         ]
       },
@@ -170,7 +169,8 @@
             "o": 2,
             "t": "g:h1",
             "v": "M",
-            "tok": 1
+            "tok": 1,
+            "n": 1
           }
         ]
       },
@@ -187,13 +187,30 @@
       }
     },
     {
+      "land": 2,
+      "effect": {
+        "result": "ok"
+      },
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": "h1",
+            "gateway": "allows",
+            "channel": "current"
+          }
+        },
+        "others": [],
+        "foreign": 0
+      }
+    },
+    {
       "lose": 2,
       "effect": {},
       "reach": {
         "accounts": {
           "a1": {
             "set": "h1",
-            "gateway": "refuses",
+            "gateway": "allows",
             "channel": "current"
           }
         },
@@ -208,7 +225,7 @@
         "accounts": {
           "a1": {
             "set": "h1",
-            "gateway": "refuses",
+            "gateway": "allows",
             "channel": "current"
           }
         },
@@ -232,7 +249,7 @@
         "accounts": {
           "a1": {
             "set": "h1",
-            "gateway": "refuses",
+            "gateway": "allows",
             "channel": "current"
           }
         },
@@ -248,7 +265,8 @@
             "o": 3,
             "t": "g:h1",
             "v": "M",
-            "tok": 1
+            "tok": 1,
+            "n": 2
           }
         ]
       },
@@ -256,7 +274,7 @@
         "accounts": {
           "a1": {
             "set": "h1",
-            "gateway": "refuses",
+            "gateway": "allows",
             "channel": "current"
           }
         },

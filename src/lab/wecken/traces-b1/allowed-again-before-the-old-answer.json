@@ -1,19 +1,15 @@
 {
-  "name": "catches-forgetPendingEnd",
-  "shows": "The shortest schedule a player fails that leaves the clearing of an ended account to the next login when a set for it is confirmed.",
+  "name": "allowed-again-before-the-old-answer",
+  "shows": "Astra 30: a set times out, notifications are forbidden, the clearing is confirmed, notifications are allowed again and the set goes out anew; then the old set lands and answers. An older number never confirms: the account holds the handle.",
   "setup": {
     "ids": {
       "i1": [
-        "a1",
-        "a2"
+        "a1"
       ]
     },
-    "fifo": true,
     "limit": {
-      "rotations": 1,
-      "ends": 1,
-      "toggles": 1,
-      "unreg": 1
+      "toggles": 2,
+      "timeouts": 1
     }
   },
   "begin": [
@@ -41,9 +37,6 @@
         "accounts": {
           "a1": {
             "set": ""
-          },
-          "a2": {
-            "set": ""
           }
         },
         "others": [],
@@ -58,9 +51,6 @@
       "reach": {
         "accounts": {
           "a1": {
-            "set": ""
-          },
-          "a2": {
             "set": ""
           }
         },
@@ -86,12 +76,6 @@
           },
           {
             "o": 2,
-            "t": "m:a2",
-            "v": "h1",
-            "tok": 1
-          },
-          {
-            "o": 3,
             "t": "g:h1",
             "v": "M",
             "tok": 1
@@ -101,9 +85,6 @@
       "reach": {
         "accounts": {
           "a1": {
-            "set": ""
-          },
-          "a2": {
             "set": ""
           }
         },
@@ -125,7 +106,8 @@
             "o": 1,
             "t": "m:a1",
             "v": "h1",
-            "tok": 1
+            "tok": 1,
+            "n": 1
           }
         ]
       },
@@ -133,8 +115,24 @@
         "accounts": {
           "a1": {
             "set": ""
-          },
-          "a2": {
+          }
+        },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
+        "foreign": 0
+      }
+    },
+    {
+      "timeout": "m:a1",
+      "effect": {},
+      "reach": {
+        "accounts": {
+          "a1": {
             "set": ""
           }
         },
@@ -150,13 +148,143 @@
     },
     {
       "forbid": true,
+      "effect": {
+        "prepared": [
+          {
+            "o": 3,
+            "t": "m:a1",
+            "v": "",
+            "tok": 1
+          }
+        ]
+      },
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": ""
+          }
+        },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
+        "foreign": 0
+      }
+    },
+    {
+      "send": 2,
+      "effect": {
+        "dropped": true
+      },
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": ""
+          }
+        },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
+        "foreign": 0
+      }
+    },
+    {
+      "send": 3,
+      "effect": {
+        "sent": [
+          {
+            "o": 3,
+            "t": "m:a1",
+            "v": "",
+            "tok": 1,
+            "n": 2
+          }
+        ]
+      },
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": ""
+          }
+        },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
+        "foreign": 0
+      }
+    },
+    {
+      "land": 3,
+      "effect": {
+        "result": "ok"
+      },
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": ""
+          }
+        },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
+        "foreign": 0
+      }
+    },
+    {
+      "reply": 3,
       "effect": {},
       "reach": {
         "accounts": {
           "a1": {
             "set": ""
+          }
+        },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
+        "foreign": 0
+      }
+    },
+    {
+      "allow": true,
+      "effect": {
+        "prepared": [
+          {
+            "o": 2,
+            "t": "m:a1",
+            "v": "h1",
+            "tok": 1
           },
-          "a2": {
+          {
+            "o": 3,
+            "t": "g:h1",
+            "v": "M",
+            "tok": 1
+          }
+        ]
+      },
+      "reach": {
+        "accounts": {
+          "a1": {
             "set": ""
           }
         },
@@ -181,9 +309,6 @@
             "set": "h1",
             "gateway": "refuses",
             "channel": "current"
-          },
-          "a2": {
-            "set": ""
           }
         },
         "others": [],
@@ -192,25 +317,13 @@
     },
     {
       "reply": 1,
-      "effect": {
-        "prepared": [
-          {
-            "o": 4,
-            "t": "m:a1",
-            "v": "",
-            "tok": 1
-          }
-        ]
-      },
+      "effect": {},
       "reach": {
         "accounts": {
           "a1": {
             "set": "h1",
             "gateway": "refuses",
             "channel": "current"
-          },
-          "a2": {
-            "set": ""
           }
         },
         "others": [],
@@ -220,7 +333,15 @@
     {
       "send": 2,
       "effect": {
-        "dropped": true
+        "sent": [
+          {
+            "o": 2,
+            "t": "m:a1",
+            "v": "h1",
+            "tok": 1,
+            "n": 3
+          }
+        ]
       },
       "reach": {
         "accounts": {
@@ -228,9 +349,6 @@
             "set": "h1",
             "gateway": "refuses",
             "channel": "current"
-          },
-          "a2": {
-            "set": ""
           }
         },
         "others": [],
@@ -240,40 +358,13 @@
     {
       "send": 3,
       "effect": {
-        "prepared": [
-          {
-            "o": 5,
-            "t": "g:h1",
-            "v": "",
-            "tok": 1
-          }
-        ],
-        "dropped": true
-      },
-      "reach": {
-        "accounts": {
-          "a1": {
-            "set": "h1",
-            "gateway": "refuses",
-            "channel": "current"
-          },
-          "a2": {
-            "set": ""
-          }
-        },
-        "others": [],
-        "foreign": 0
-      }
-    },
-    {
-      "send": 4,
-      "effect": {
         "sent": [
           {
-            "o": 4,
-            "t": "m:a1",
-            "v": "",
-            "tok": 1
+            "o": 3,
+            "t": "g:h1",
+            "v": "M",
+            "tok": 1,
+            "n": 1
           }
         ]
       },
@@ -283,9 +374,6 @@
             "set": "h1",
             "gateway": "refuses",
             "channel": "current"
-          },
-          "a2": {
-            "set": ""
           }
         },
         "others": [],
@@ -293,16 +381,9 @@
       }
     },
     {
-      "send": 5,
+      "land": 2,
       "effect": {
-        "sent": [
-          {
-            "o": 5,
-            "t": "g:h1",
-            "v": "",
-            "tok": 1
-          }
-        ]
+        "result": "ok"
       },
       "reach": {
         "accounts": {
@@ -310,9 +391,6 @@
             "set": "h1",
             "gateway": "refuses",
             "channel": "current"
-          },
-          "a2": {
-            "set": ""
           }
         },
         "others": [],
@@ -320,94 +398,49 @@
       }
     },
     {
-      "land": 4,
+      "land": 3,
       "effect": {
         "result": "ok"
       },
       "reach": {
         "accounts": {
           "a1": {
-            "set": ""
-          },
-          "a2": {
-            "set": ""
-          }
-        },
-        "others": [
-          {
-            "h": "h1",
-            "allow": "",
+            "set": "h1",
+            "gateway": "allows",
             "channel": "current"
           }
-        ],
+        },
+        "others": [],
         "foreign": 0
       }
     },
     {
-      "land": 5,
-      "effect": {
-        "result": "ok"
-      },
-      "reach": {
-        "accounts": {
-          "a1": {
-            "set": ""
-          },
-          "a2": {
-            "set": ""
-          }
-        },
-        "others": [
-          {
-            "h": "h1",
-            "allow": "",
-            "channel": "current"
-          }
-        ],
-        "foreign": 0
-      }
-    },
-    {
-      "reply": 4,
+      "reply": 2,
       "effect": {},
       "reach": {
         "accounts": {
           "a1": {
-            "set": ""
-          },
-          "a2": {
-            "set": ""
-          }
-        },
-        "others": [
-          {
-            "h": "h1",
-            "allow": "",
+            "set": "h1",
+            "gateway": "allows",
             "channel": "current"
           }
-        ],
+        },
+        "others": [],
         "foreign": 0
       }
     },
     {
-      "reply": 5,
+      "reply": 3,
       "effect": {},
       "reach": {
         "accounts": {
           "a1": {
-            "set": ""
-          },
-          "a2": {
-            "set": ""
-          }
-        },
-        "others": [
-          {
-            "h": "h1",
-            "allow": "",
+            "set": "h1",
+            "gateway": "allows",
             "channel": "current"
           }
-        ],
+        },
+        "others": [],
         "foreign": 0
       }
     }
@@ -419,11 +452,11 @@
         "tok": 1,
         "ctl": "C",
         "for": "i1",
-        "allow": ""
+        "allow": "M"
       }
     ],
     "med": {
-      "a1": ""
+      "a1": "h1"
     },
     "net": [],
     "back": []

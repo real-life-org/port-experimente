@@ -1,6 +1,6 @@
 {
   "name": "catches-busyMeansConfirmed",
-  "shows": "The shortest schedule a player fails that takes a rate limit as a confirmation.",
+  "shows": "The shortest schedule a player fails that takes a rate-limited provision as confirmed.",
   "setup": {
     "ids": {
       "i1": [
@@ -8,12 +8,10 @@
       ]
     },
     "limit": {
-      "losses": 1,
-      "dups": 1,
       "busy": 1,
-      "timeouts": 1,
       "logins": 1,
-      "posts": 1
+      "posts": 1,
+      "crashes": 1
     }
   },
   "begin": [
@@ -25,78 +23,6 @@
     }
   ],
   "steps": [
-    {
-      "send": 1,
-      "effect": {
-        "sent": [
-          {
-            "o": 1,
-            "t": "r:i1",
-            "v": "1",
-            "tok": 1
-          }
-        ]
-      },
-      "reach": {
-        "accounts": {
-          "a1": {
-            "set": ""
-          }
-        },
-        "others": [],
-        "foreign": 0
-      }
-    },
-    {
-      "busy": 1,
-      "effect": {
-        "result": "busy"
-      },
-      "reach": {
-        "accounts": {
-          "a1": {
-            "set": ""
-          }
-        },
-        "others": [],
-        "foreign": 0
-      }
-    },
-    {
-      "reply": 1,
-      "effect": {},
-      "reach": {
-        "accounts": {
-          "a1": {
-            "set": ""
-          }
-        },
-        "others": [],
-        "foreign": 0
-      }
-    },
-    {
-      "login": true,
-      "effect": {
-        "prepared": [
-          {
-            "o": 1,
-            "t": "r:i1",
-            "v": "1",
-            "tok": 1
-          }
-        ]
-      },
-      "reach": {
-        "accounts": {
-          "a1": {
-            "set": ""
-          }
-        },
-        "others": [],
-        "foreign": 0
-      }
-    },
     {
       "send": 1,
       "effect": {
@@ -182,7 +108,8 @@
             "o": 1,
             "t": "m:a1",
             "v": "h1",
-            "tok": 1
+            "tok": 1,
+            "n": 1
           }
         ]
       },
@@ -210,7 +137,140 @@
             "o": 2,
             "t": "g:h1",
             "v": "M",
+            "tok": 1,
+            "n": 1
+          }
+        ]
+      },
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": ""
+          }
+        },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
+        "foreign": 0
+      }
+    },
+    {
+      "busy": 2,
+      "effect": {
+        "result": "busy"
+      },
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": ""
+          }
+        },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
+        "foreign": 0
+      }
+    },
+    {
+      "reply": 2,
+      "effect": {},
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": ""
+          }
+        },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
+        "foreign": 0
+      }
+    },
+    {
+      "crash": true,
+      "effect": {
+        "prepared": [
+          {
+            "o": 2,
+            "t": "m:a1",
+            "v": "h1",
             "tok": 1
+          },
+          {
+            "o": 3,
+            "t": "g:h1",
+            "v": "M",
+            "tok": 1
+          }
+        ]
+      },
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": ""
+          }
+        },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
+        "foreign": 0
+      }
+    },
+    {
+      "send": 2,
+      "effect": {
+        "sent": [
+          {
+            "o": 2,
+            "t": "m:a1",
+            "v": "h1",
+            "tok": 1,
+            "n": 2
+          }
+        ]
+      },
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": ""
+          }
+        },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
+        "foreign": 0
+      }
+    },
+    {
+      "send": 3,
+      "effect": {
+        "sent": [
+          {
+            "o": 3,
+            "t": "g:h1",
+            "v": "M",
+            "tok": 1,
+            "n": 2
           }
         ]
       },
@@ -256,6 +316,23 @@
         "accounts": {
           "a1": {
             "set": "h1",
+            "gateway": "refuses",
+            "channel": "current"
+          }
+        },
+        "others": [],
+        "foreign": 0
+      }
+    },
+    {
+      "land": 3,
+      "effect": {
+        "result": "ok"
+      },
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": "h1",
             "gateway": "allows",
             "channel": "current"
           }
@@ -281,6 +358,21 @@
     },
     {
       "reply": 2,
+      "effect": {},
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": "h1",
+            "gateway": "allows",
+            "channel": "current"
+          }
+        },
+        "others": [],
+        "foreign": 0
+      }
+    },
+    {
+      "reply": 3,
       "effect": {},
       "reach": {
         "accounts": {

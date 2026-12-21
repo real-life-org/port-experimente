@@ -199,14 +199,6 @@
     {
       "send": 3,
       "effect": {
-        "prepared": [
-          {
-            "o": 5,
-            "t": "g:h1",
-            "v": "",
-            "tok": 2
-          }
-        ],
         "dropped": true
       },
       "reach": {
@@ -260,69 +252,9 @@
       }
     },
     {
-      "send": 5,
-      "effect": {
-        "sent": [
-          {
-            "o": 5,
-            "t": "g:h1",
-            "v": "",
-            "tok": 2
-          }
-        ]
-      },
-      "reach": {
-        "accounts": {
-          "a1": {
-            "set": ""
-          },
-          "a2": {
-            "set": ""
-          }
-        },
-        "others": [
-          {
-            "h": "h1",
-            "allow": "",
-            "channel": "old"
-          }
-        ],
-        "foreign": 0
-      }
-    },
-    {
       "land": 4,
       "effect": {
         "result": "h2"
-      },
-      "reach": {
-        "accounts": {
-          "a1": {
-            "set": ""
-          },
-          "a2": {
-            "set": ""
-          }
-        },
-        "others": [
-          {
-            "h": "h1",
-            "allow": "",
-            "channel": "old"
-          },
-          {
-            "h": "h2",
-            "allow": "",
-            "channel": "current"
-          }
-        ],
-        "foreign": 0
-      }
-    },
-    {
-      "land": 5,
-      "effect": {
-        "result": "ok"
       },
       "reach": {
         "accounts": {
@@ -353,19 +285,19 @@
       "effect": {
         "prepared": [
           {
-            "o": 6,
+            "o": 1,
             "t": "m:a1",
             "v": "h2",
             "tok": 2
           },
           {
-            "o": 7,
+            "o": 2,
             "t": "m:a2",
             "v": "h2",
             "tok": 2
           },
           {
-            "o": 8,
+            "o": 3,
             "t": "g:h2",
             "v": "M",
             "tok": 2
@@ -397,14 +329,15 @@
       }
     },
     {
-      "send": 6,
+      "send": 1,
       "effect": {
         "sent": [
           {
-            "o": 6,
+            "o": 1,
             "t": "m:a1",
             "v": "h2",
-            "tok": 2
+            "tok": 2,
+            "n": 1
           }
         ]
       },
@@ -433,14 +366,15 @@
       }
     },
     {
-      "send": 7,
+      "send": 2,
       "effect": {
         "sent": [
           {
-            "o": 7,
+            "o": 2,
             "t": "m:a2",
             "v": "h2",
-            "tok": 2
+            "tok": 2,
+            "n": 1
           }
         ]
       },
@@ -469,14 +403,15 @@
       }
     },
     {
-      "send": 8,
+      "send": 3,
       "effect": {
         "sent": [
           {
-            "o": 8,
+            "o": 3,
             "t": "g:h2",
             "v": "M",
-            "tok": 2
+            "tok": 2,
+            "n": 1
           }
         ]
       },
@@ -505,7 +440,7 @@
       }
     },
     {
-      "land": 6,
+      "land": 1,
       "effect": {
         "result": "ok"
       },
@@ -531,7 +466,7 @@
       }
     },
     {
-      "land": 7,
+      "land": 2,
       "effect": {
         "result": "ok"
       },
@@ -559,7 +494,7 @@
       }
     },
     {
-      "land": 8,
+      "land": 3,
       "effect": {
         "result": "ok"
       },
@@ -587,7 +522,7 @@
       }
     },
     {
-      "reply": 5,
+      "reply": 1,
       "effect": {},
       "reach": {
         "accounts": {
@@ -613,7 +548,7 @@
       }
     },
     {
-      "reply": 6,
+      "reply": 2,
       "effect": {},
       "reach": {
         "accounts": {
@@ -639,33 +574,7 @@
       }
     },
     {
-      "reply": 7,
-      "effect": {},
-      "reach": {
-        "accounts": {
-          "a1": {
-            "set": "h2",
-            "gateway": "allows",
-            "channel": "current"
-          },
-          "a2": {
-            "set": "h2",
-            "gateway": "allows",
-            "channel": "current"
-          }
-        },
-        "others": [
-          {
-            "h": "h1",
-            "allow": "",
-            "channel": "old"
-          }
-        ],
-        "foreign": 0
-      }
-    },
-    {
-      "reply": 8,
+      "reply": 3,
       "effect": {},
       "reach": {
         "accounts": {

@@ -1,80 +1,104 @@
 {
   "single": {
-    "states": 4256,
-    "transitions": 10050,
-    "atRest": 34,
+    "states": 9302,
+    "transitions": 19687,
+    "atRest": 202,
     "problems": []
   },
   "answers": {
-    "states": 84376,
-    "transitions": 211710,
-    "atRest": 7536,
+    "states": 21675,
+    "transitions": 31836,
+    "atRest": 2034,
+    "problems": []
+  },
+  "doubled": {
+    "states": 4861,
+    "transitions": 8376,
+    "atRest": 586,
+    "problems": []
+  },
+  "busyPost": {
+    "states": 62738,
+    "transitions": 139235,
+    "atRest": 6720,
     "problems": []
   },
   "restart": {
-    "states": 8210,
-    "transitions": 16087,
-    "atRest": 106,
+    "states": 12813,
+    "transitions": 22285,
+    "atRest": 493,
     "problems": []
   },
   "overtaken": {
-    "states": 153162,
-    "transitions": 323383,
-    "atRest": 3605,
+    "states": 169587,
+    "transitions": 313389,
+    "atRest": 7636,
     "problems": []
   },
   "twoAccounts": {
-    "states": 57283,
-    "transitions": 138493,
-    "atRest": 464,
+    "states": 56677,
+    "transitions": 124626,
+    "atRest": 1255,
     "problems": []
   },
   "twoIds": {
-    "states": 4189,
-    "transitions": 9618,
-    "atRest": 225,
+    "states": 9284,
+    "transitions": 17675,
+    "atRest": 687,
     "problems": []
   },
   "capacity": {
-    "states": 2025,
-    "transitions": 4500,
-    "atRest": 34,
+    "states": 16101,
+    "transitions": 28511,
+    "atRest": 631,
     "problems": []
   },
   "endings": {
-    "states": 53672,
-    "transitions": 164741,
-    "atRest": 648,
+    "states": 8589,
+    "transitions": 18993,
+    "atRest": 519,
     "problems": []
   },
   "endCrash": {
-    "states": 28456,
-    "transitions": 63347,
-    "atRest": 395,
+    "states": 32652,
+    "transitions": 67722,
+    "atRest": 1111,
     "problems": []
   },
   "forbidCrash": {
-    "states": 11894,
-    "transitions": 22899,
-    "atRest": 268,
+    "states": 8579,
+    "transitions": 15088,
+    "atRest": 401,
+    "problems": []
+  },
+  "toggleBack": {
+    "states": 12872,
+    "transitions": 21755,
+    "atRest": 369,
+    "problems": []
+  },
+  "crashOvertake": {
+    "states": 15350,
+    "transitions": 26424,
+    "atRest": 533,
     "problems": []
   },
   "rotateLogin": {
-    "states": 1752,
-    "transitions": 3770,
-    "atRest": 20,
+    "states": 5398,
+    "transitions": 12923,
+    "atRest": 226,
     "problems": []
   },
   "lostClear": {
-    "states": 1562,
-    "transitions": 2750,
-    "atRest": 74,
+    "states": 1743,
+    "transitions": 2599,
+    "atRest": 110,
     "problems": []
   },
   "joined": {
-    "states": 79626,
-    "transitions": 184364,
-    "atRest": 92,
+    "states": 84074,
+    "transitions": 164531,
+    "atRest": 761,
     "problems": []
   }
 }

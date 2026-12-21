@@ -13,12 +13,12 @@ const idOf = (setup: Setup, a: string): string => Object.keys(setup.ids).find((i
 const wants = (setup: Setup, s: State, i: string): boolean => !!s.alive[i] && s.allowed && (setup.ids[i] ?? []).some((a) => s.use[a])
 /** the events of the person, the OS and delivery, made here and not taken from the rule; everything else is the wake path */
 const WORLD = ['forbid', 'allow', 'rotate', 'end', 'del', 'login', 'crash', 'post']
-const world = (setup: Setup): Event[] => [{ forbid: true }, { allow: true }, { rotate: true }, ...Object.values(setup.ids).flat().map((a) => ({ end: a })),
+export const world = (setup: Setup): Event[] => [{ forbid: true }, { allow: true }, { rotate: true }, ...Object.values(setup.ids).flat().map((a) => ({ end: a })),
   ...Object.keys(setup.ids).flatMap((i) => [{ del: i, net: true }, { del: i, net: false }]), { login: true }, { crash: true }, { post: true }]
 
 export const keyOf = (s: State): string => JSON.stringify(s)
 /** What the person, the OS and delivery hold, without the wake path. */
-export const strip = (s: State): State => ({ ...s, gw: [], med: {}, net: [], back: [], svc: {}, mine: {}, old: {}, conf: {}, loose: [], ready: [], fly: {}, park: {}, redo: [] })
+export const strip = (s: State): State => ({ ...s, gw: [], med: {}, net: [], back: [], svc: {}, wire: {}, mine: {}, old: {}, known: {}, open: [], ready: [], fly: {}, wait: [], probe: [] })
 const fresh = (prev: State, next: State): Order[] => next.net.filter((x) => !prev.net.some((y) => y.o === x.o))
 
 /** What must never happen, at the step from `prev` to `next` by `e`. */
@@ -47,13 +47,16 @@ export function never (setup: Setup, prev: State, next: State, e: Event): string
   return out
 }
 
+const targetOf = (setup: Setup, s: State, t: string): string | undefined => (t[0] === 'm' ? idOf(setup, t.slice(2)) : s.gw.find((h) => h.h === t.slice(2))?.for)
 /** Whether the services hold the wanted state: per identity that wants waking exactly one live handle on the token,
  *  allowed for our mediator, set at each account in use and at none other, every other handle of it empty; per
  *  identity that does not, nothing set and nothing allowed. Unless the token is full. */
 export function held (setup: Setup, s: State): string[] {
   const out: string[] = [], full = s.gw.filter((h) => !h.gone && h.tok === s.tok).length >= (setup.cap ?? 4)
   for (const i of Object.keys(setup.ids)) {
-    if (!s.alive[i]) continue
+    // E5's limit: a target written by an order that landed after a newer one and whose answer was lost (the services'
+    // own record); the installation cannot know, and a trace shows it
+    if (!s.alive[i] || Object.keys(s.svc).some((k) => k.startsWith('hidden ') && targetOf(setup, s, k.slice(7)) === i)) continue
     const ours = s.gw.filter((h) => h.ctl === 'C' && h.for === i && !h.gone), live = ours.filter((h) => h.allow === M && h.tok === s.tok)
     if (!wants(setup, s, i)) {
       if (setup.ids[i]?.some((a) => s.med[a])) out.push('wake stays set at the mediator though it is not wanted (D3, L2)')
@@ -109,13 +112,30 @@ export function reliable (setup: Setup, s: State): State | null {
     cur = next
   }
 }
+/** D12, D3, L2: once the own work has ended, every account entry and allowlist of a living identity that is not
+ *  wanted has had a clearing sent last, wherever something is or was set there. */
+function cleared (setup: Setup, s: State): string[] {
+  const out: string[] = []
+  for (const i of Object.keys(setup.ids)) {
+    if (!s.alive[i]) continue
+    for (const a of setup.ids[i] ?? []) if (!(wants(setup, s, i) && s.use[a]) && (s.med[a] || s.wire[`m:${a}`]) && s.wire[`m:${a}`] !== '') out.push('a clearing is not sent at once (D12)')
+    if (!wants(setup, s, i)) for (const h of s.gw) if (h.ctl === 'C' && h.for === i && !h.gone && (h.allow || s.wire[`g:${h.h}`]) && s.wire[`g:${h.h}`] !== '') out.push('a clearing is not sent at once (D12)')
+  }
+  return [...new Set(out)]
+}
+
 /** From `s`: the own work ends; with reliable services the wanted state holds. A login is owed to the installation only
- *  after a failure whose end it cannot see: a lost order or answer, a rate limit, a full token (facts of the services). */
+ *  after a failure whose end it cannot see (a lost order or answer, a rate limit, a full token) and before the next real
+ *  login: one per such failure. */
 export function lively (setup: Setup, s: State): string[] {
-  if (!own(setup, s)) return ['the own work does not end']
+  const mine = own(setup, s)
+  if (!mine) return ['the own work does not end']
+  const now = cleared(setup, mine)
+  if (now.length) return now
   const open: Setup = { ...setup, limit: { ...setup.limit, logins: 99, timeouts: 99 } }, a = reliable(open, s)
   if (!a) return ['the work does not end with services that succeed']
-  if (!held(setup, a).length || !((a.svc.losses ?? 0) + (a.svc.busy ?? 0) + (a.svc.full ?? 0))) return held(setup, a)
+  // one login, and only while a failure since the last login is owed one (the services' record, `owed`)
+  if (!held(setup, a).length || !a.svc.owed) return held(setup, a)
   const b = reliable(open, step(open, a, { login: true }) as State)
   return b ? held(setup, b) : ['the work does not end with services that succeed']
 }
@@ -130,7 +150,7 @@ export function walk (setup: Setup, found?: (schedule: Event[], s: State) => voi
   const scheduleOf = (k: string): Event[] => { const out: Event[] = []; for (let c = seen.get(k); c?.by; c = seen.get(c.from as string)) out.unshift(c.by); return out }
   for (let i = 0; i < todo.length; i++) {
     const s = todo[i] as State, k = keyOf(s)
-    for (const e of events(setup, s)) {
+    for (const e of [...world(setup), ...[...events(setup, s)].filter((x) => !WORLD.includes(Object.keys(x)[0] as string))]) {
       const n = step(setup, s, e)
       if (!n) continue
       transitions++

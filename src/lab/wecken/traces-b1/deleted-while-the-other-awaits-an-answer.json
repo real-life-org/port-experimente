@@ -149,8 +149,10 @@
       }
     },
     {
-      "lose": 2,
-      "effect": {},
+      "land": 2,
+      "effect": {
+        "result": "h2"
+      },
       "reach": {
         "accounts": {
           "a1": {
@@ -163,6 +165,11 @@
         "others": [
           {
             "h": "h1",
+            "allow": "",
+            "channel": "current"
+          },
+          {
+            "h": "h2",
             "allow": "",
             "channel": "current"
           }
@@ -178,7 +185,8 @@
             "o": 3,
             "t": "m:a1",
             "v": "h1",
-            "tok": 1
+            "tok": 1,
+            "n": 1
           }
         ]
       },
@@ -194,6 +202,11 @@
         "others": [
           {
             "h": "h1",
+            "allow": "",
+            "channel": "current"
+          },
+          {
+            "h": "h2",
             "allow": "",
             "channel": "current"
           }
@@ -210,7 +223,8 @@
             "o": 5,
             "t": "m:a2",
             "v": "",
-            "tok": 1
+            "tok": 1,
+            "n": 1
           }
         ]
       },
@@ -226,6 +240,11 @@
         "others": [
           {
             "h": "h1",
+            "allow": "",
+            "channel": "current"
+          },
+          {
+            "h": "h2",
             "allow": "",
             "channel": "current"
           }
@@ -249,15 +268,19 @@
             "set": ""
           }
         },
-        "others": [],
+        "others": [
+          {
+            "h": "h2",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
     {
-      "land": 5,
-      "effect": {
-        "result": "ok"
-      },
+      "lose": 5,
+      "effect": {},
       "reach": {
         "accounts": {
           "a1": {
@@ -269,7 +292,37 @@
             "set": ""
           }
         },
-        "others": [],
+        "others": [
+          {
+            "h": "h2",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
+        "foreign": 0
+      }
+    },
+    {
+      "reply": 2,
+      "effect": {},
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": "h1",
+            "gateway": "refuses",
+            "channel": "current"
+          },
+          "a2": {
+            "set": ""
+          }
+        },
+        "others": [
+          {
+            "h": "h2",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -287,25 +340,13 @@
             "set": ""
           }
         },
-        "others": [],
-        "foreign": 0
-      }
-    },
-    {
-      "reply": 5,
-      "effect": {},
-      "reach": {
-        "accounts": {
-          "a1": {
-            "set": "h1",
-            "gateway": "refuses",
+        "others": [
+          {
+            "h": "h2",
+            "allow": "",
             "channel": "current"
-          },
-          "a2": {
-            "set": ""
           }
-        },
-        "others": [],
+        ],
         "foreign": 0
       }
     },
@@ -317,7 +358,8 @@
             "o": 4,
             "t": "g:h1",
             "v": "M",
-            "tok": 1
+            "tok": 1,
+            "n": 1
           }
         ]
       },
@@ -332,7 +374,13 @@
             "set": ""
           }
         },
-        "others": [],
+        "others": [
+          {
+            "h": "h2",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -352,7 +400,13 @@
             "set": ""
           }
         },
-        "others": [],
+        "others": [
+          {
+            "h": "h2",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     },
@@ -370,7 +424,13 @@
             "set": ""
           }
         },
-        "others": [],
+        "others": [
+          {
+            "h": "h2",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
         "foreign": 0
       }
     }
@@ -383,11 +443,17 @@
         "ctl": "C",
         "for": "i1",
         "allow": "M"
+      },
+      {
+        "h": "h2",
+        "tok": 1,
+        "ctl": "C",
+        "for": "i2",
+        "allow": ""
       }
     ],
     "med": {
-      "a1": "h1",
-      "a2": ""
+      "a1": "h1"
     },
     "net": [],
     "back": []

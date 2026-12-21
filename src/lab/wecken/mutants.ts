@@ -68,7 +68,7 @@ export const MUTANTS_B: Record<MutationB, { setup: NameB, fault: string, walk?: 
   capableMeansHeld: { setup: 'answers', fault: 'takes `wakeCapable: true` as the gateway holding the handle', walk: 'an identity has 0 handles that can wake it (E1)' },
   anyFailureMeansLost: { setup: 'answers', fault: 'registers anew after a rate limit, as if the handle were lost', walk: 'a superseded handle stays allowed' },
   staleSet: { setup: 'twoAccounts', fault: 'sends a set prepared before the channel changed', walk: 'an order is sent that the wanted state does not ask for (E5)' },
-  staleAnswer: { setup: 'overtaken', fault: 'takes a late answer as confirming the newer order', walk: 'wake stays set at the mediator though it is not wanted (D3, L2)' },
+  staleAnswer: { setup: 'lostClear', fault: 'takes a late answer as confirming the newer order', walk: 'wake stays set at the mediator though it is not wanted (D3, L2)' },
   lateProvision: { setup: 'twoAccounts', fault: 'sends a provision prepared before its handle was retired', walk: 'an order is sent that the wanted state does not ask for (E5)' },
   forgetAfterCrash: { setup: 'joined', fault: 'forgets in a restart that the second account is still to be changed', walk: 'an account in use does not hold its identity\'s handle (E1)' },
   rotationLeaks: { setup: 'twoAccounts', fault: 'leaves the old handle allowed after the channel changed', walk: 'a superseded handle stays allowed' },
@@ -78,15 +78,22 @@ export const MUTANTS_B: Record<MutationB, { setup: NameB, fault: string, walk?: 
   registerForever: { setup: 'capacity', fault: 'registers again and again while the token is full', walk: 'the work does not end with services that succeed' },
   waitForRegistration: { setup: 'single', fault: 'holds delivery back until waking is set up', walk: 'the wake path holds the world back: post' },
   // Astra 29
-  waitAfterBusy: { setup: 'answers', fault: 'holds delivery back while a rate-limited order is parked', walk: 'the wake path holds the world back: post' },
+  waitAfterBusy: { setup: 'busyPost', fault: 'holds delivery back while a rate-limited order is parked', walk: 'the wake path holds the world back: post' },
   skipOldProbe: { setup: 'rotateLogin', fault: 'probes only the current handles at a login' },
   staleRegister: { setup: 'twoAccounts', fault: 'sends a registration prepared for the old token after the channel changed', walk: 'an order is sent that the wanted state does not ask for (E5)' },
   staleEmpty: { setup: 'single', fault: 'sends an emptying prepared before notifications were allowed again', walk: 'an order is sent that the wanted state does not ask for (E5)' },
-  forgetPendingEnd: { setup: 'twoAccounts', fault: 'leaves the clearing of an ended account to the next login when a set for it is confirmed', walk: 'an account no longer used still holds a handle (L2)' },
+  forgetPendingEnd: { setup: 'twoAccounts', fault: 'leaves the clearing of an ended account to the next login when a set for it is confirmed', walk: 'a clearing is not sent at once (D12)' },
   trustTimeout: { setup: 'lostClear', fault: 'takes a clearing that timed out as done', walk: 'wake stays set at the mediator though it is not wanted (D3, L2)' },
-  busyMeansConfirmed: { setup: 'answers', fault: 'takes a rate limit as a confirmation', walk: 'an account in use does not hold its identity\'s handle (E1)' },
+  busyMeansConfirmed: { setup: 'busyPost', fault: 'takes a rate-limited provision as confirmed', walk: 'an identity has 0 handles that can wake it (E1)' },
   rotateSet: { setup: 'twoAccounts', fault: 'sends a set of the handle the channel change retired', walk: 'an order is sent that the wanted state does not ask for (E5)' },
   rotateProvision: { setup: 'twoAccounts', fault: 'sends a provision of the handle the channel change retired', walk: 'an order is sent that the wanted state does not ask for (E5)' },
+  // Astra 30, and the confirmation by order numbers
+  parkWanted: { setup: 'lostClear', fault: 'lets a target that waits after a time-out wait even when the wanted value changed', walk: 'a clearing is not sent at once (D12)' },
+  ignoreAfterLoss: { setup: 'answers', fault: 'does not try account entries again at a login while notifications are allowed', walk: 'an account in use does not hold its identity\'s handle (E1)' },
+  waitForProbeAfterRotation: { setup: 'rotateLogin', fault: 'holds delivery back while old handles are kept', walk: 'the wake path holds the world back: post' },
+  oldConfirms: { setup: 'endings', fault: 'lets the answer to an older number confirm', walk: 'an account no longer used still holds a handle (L2)' },
+  forgetOpen: { setup: 'crashOvertake', fault: 'loses the orders of unknown outcome in a restart', walk: 'wake stays set at the mediator though it is not wanted (D3, L2)' },
+  sameNumber: { setup: 'endings', fault: 'gives a new order the number of the one before', walk: 'an account no longer used still holds a handle (L2)' },
 }
 /** B1 mutants the walk cannot see, with the reason; a trace catches each. */
 export const WALK_BLIND_B: Partial<Record<MutationB, string>> = {

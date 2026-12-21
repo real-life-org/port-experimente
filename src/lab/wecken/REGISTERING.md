@@ -24,11 +24,12 @@ under way. A foreign controller `F` with handles on our token (setup
 **The installation keeps apart** what it wants (derived from the world:
 notifications allowed, the token, the accounts in use, the identities
 alive), what it knows (durable: its handle per identity `mine`, handles to
-empty `old`, the confirmed value per target `conf`, orders whose outcome is
-unknown `loose`, targets in doubt `redo`), and what is under way (lost in
-a restart: prepared orders `ready`, the order under way per target `fly`,
-parked values `park`). A target is a registration (`r:<identity>`),
-a handle's allowlist (`g:<handle>`) or an account's entry (`m:<account>`).
+empty `old`, per target what it sent and what is confirmed `known`, the
+orders whose outcome is unknown `open`), and what is under way (lost in a
+restart: prepared orders `ready`, the order under way per target `fly`,
+targets that wait for a reason to try again `wait`, handles to probe at
+this login `probe`). A target is a registration (`r:<identity>`), a
+handle's allowlist (`g:<handle>`) or an account's entry (`m:<account>`).
 
 **Events.** The world: notifications forbidden or allowed (`forbid`,
 `allow`), the channel changes (`rotate`), an account stops being used
@@ -37,36 +38,67 @@ login (`login`), a restart (`crash`), a delivery step (`post`, Z3). The
 services: an order takes effect (`land`) or is rate-limited (`busy`); an
 order or an answer is lost (`lose`); an answer comes twice (`dup`); the
 gateway sweeps a handle whose TTL has passed (`sweep`); the push service
-reports an old token permanently unregistered and the gateway drops its
-handles (`unreg`); the foreign controller empties a handle (`foreign`);
+reports a handle's old token permanently unregistered and the gateway drops
+that handle (`unreg`); the foreign controller empties a handle (`foreign`);
 the installation hears an answer (`reply`). The installation's
 own: `send` (the first prepared order) and `timeout`.
 
 **Effects, not inputs.** Registering, provisioning, setting and clearing
-are effects of the rule: after every step it prepares an order for each
-target whose known value is not the wanted one, that is in doubt, or
-where an earlier order whose outcome is unknown asks for another value than
-the one now wanted, unless one is under way, prepared, or parked with that
-value (`plan`). Preparing, sending, taking effect and the answer are
-separate steps. One order per target is under way at a time. A prepared
+are effects of the rule: after every step it prepares the orders the rule
+below asks for (`plan`). Preparing, sending, taking effect and the answer
+are separate steps. One order per target is under way at a time. A prepared
 order no longer wanted is dropped right before the send (Bauregel 3).
 
-**Doubt.** The answer to the order under way confirms its value and covers
-every earlier order of the target whose outcome is unknown. A late answer
-(an order that timed out, or was under way at a restart) confirms only what
-is wanted, with nothing under way and no doubt. If it contradicts the
-wanted value, the target is in doubt, durably, and the order now under way
-loses its power to confirm, since either may have landed last; only the
-answer to an order sent after it settles the doubt (Astra 29). A timed-out
-order is parked with its value until the next login; at every login what
-is uncertain is asserted again and every handle probed, old ones included
-(E4: the probe is a provision).
+### Confirming by order numbers (Astra 30; also the proposal for the library)
 
-**Decision (d)** (Anton, 20 December 2026): when an order's outcome is
-unknown and the wanted state changes, the installation sets or clears at
-once, not at the next login. "Unknown handle"
-is the only proof of loss; the installation then registers anew. A
-deletion with network sends every possible deregistration at once and
+For each allowlist and each account entry (not for registrations, which are
+not idempotent):
+
+**State, durable.** `n`, the number of the newest order sent to the target,
+counted per target; `v`, its value; `ok`, whether that order is confirmed;
+`from`, the lowest number that may still confirm; and the set of orders
+sent whose outcome is unknown (`open`, with number and value). They outlive
+a restart.
+
+**Rules.**
+
+1. Each order sent gets the next number of its target. The newest order is
+   unconfirmed until its answer comes.
+2. An answer takes its order out of `open`. It confirms only if it belongs
+   to the newest number and that number is not below `from`. The answer to
+   an older number never confirms anything.
+3. An older order that answers it took effect with another value than the
+   newest one may have landed after the newest. Then the target is no
+   longer confirmed, and no order sent so far may confirm it (`from` moves
+   past the newest). A new order follows.
+4. The installation sends a new order when the wanted value differs from
+   the value of the newest order: at once, also while an earlier order is
+   uncertain (D12, Anton, 20 December 2026). It also sends one when the
+   newest order is unconfirmed and nothing is under way, unless the target
+   waits. A target waits after its newest order timed out or was
+   rate-limited, until the next reason: an answer for the target, a change
+   of the wanted value, a login or a restart.
+5. A target is confirmed when its newest order is confirmed with the
+   wanted value. Older orders still unknown were sent before it, and so
+   timed out before it was sent: it has overwritten them once. They cause
+   no further work and stay in `open`, so their late answer is recognised
+   (rule 3).
+6. At every login each handle is probed once (E4: the probe is a
+   provision). "Unknown handle", the one proof of loss, drops the handle
+   and the installation registers anew.
+
+**What must never happen.** An older answer confirms; a confirmation
+survives an older answer of another value; the newest value differs from
+the wanted one with nothing prepared or under way; a lost order makes work
+at every later login.
+
+**Its limit (E5, N4).** An older order that lands after the newest one,
+and whose answer is lost, leaves the target wrong without the installation
+knowing. The oracle names such a target from the services' own record (an
+order that landed after a newer one, its answer lost) and does not count it
+against the rule; traces show it.
+
+A deletion with network sends every possible deregistration at once and
 erases the identity in the same step; it waits for nothing (D7, N8).
 
 ## The world, as measured
@@ -76,7 +108,7 @@ erases the identity in the same step; it waits for nothing (D7, N8).
 | Every registration makes a new handle; a token holds 4 live handles across controllers; emptied handles count until swept. | `limit.token` (judged); source `store.rs`; the 4 is a configurable default |
 | There is no deletion operation; a sweep drops a handle with an empty list, never provisioned or emptied, once its own TTL has passed. A provisioned handle stays. | `life.sweep` (judged, two sweep periods); the rest from the source (`store.rs:608-615`, the TTL checked per handle) |
 | The TTL counts from registration (default 3600 s, sweep every 60 s); here each such handle may go at any moment. | `life.sweep`; time as a distribution |
-| A push service answering that a token is permanently unregistered makes the gateway drop the handle, provisioned or not; here for an old token after a channel change. | source `api.rs:604-611`; not measured (the echo sender never answers so) |
+| A push service answering that a token is permanently unregistered makes the gateway drop the handle it rang, provisioned or not; here a handle on an old token after a channel change. | source `api.rs:604-611`; not measured (the echo sender never answers so) |
 | A provision of an unknown handle is `taskFailed` "unknown handle"; a rate limit is `taskFailed` too. | `judgeHeld`; README "the code alone is not enough" |
 | The existence probe is a provision and can restore an allowlist. | `restart.*`, B3 |
 | A rotated channel leaves the old handle at the gateway. | `chan.rotate` (observed) |
@@ -91,12 +123,18 @@ Each setup is walked whole within its bounds (`register-setups.ts`):
 | Setup | Part (Astra 28, section 6) | Bounds |
 |---|---|---|
 | `single` | one account | two toggles of notifications, one sweep, one delivery step |
-| `answers` | one account | one loss, one doubled answer, one rate limit, one time-out, one login, one delivery step |
+| `answers` | one account | one loss, one rate limit, one time-out, one login |
+| `doubled` | one account | one doubled answer, one time-out, one login |
+| `busyPost` | one account | one rate limit, one login, one restart, one delivery step |
 | `restart` | one account | one restart, one sweep |
 | `overtaken` | one account | one toggle, two time-outs, one login; orders overtake each other |
+| `toggleBack` | one account | two toggles, one time-out; orders overtake each other |
+| `crashOvertake` | one account | one toggle, one restart; orders overtake each other |
+| `forbidCrash` | one account | one toggle, one time-out, one restart; FIFO |
+| `rotateLogin` | one account | one change of channel, one handle's old token unregistered, one login, one delivery step; FIFO |
 | `lostClear` | one account | one toggle, one time-out, one loss; FIFO |
-| `twoAccounts` | two accounts of one identity | one change of channel, the old token unregistered, one account ends, one toggle; FIFO |
-| `endings` | two accounts of one identity | one account ends, one time-out, one login; orders overtake each other, answers in any order |
+| `twoAccounts` | two accounts of one identity | one change of channel, one handle's old token unregistered, one account ends, one toggle; FIFO |
+| `endings` | two accounts of one identity | one account ends, one time-out; orders overtake each other, answers in any order |
 | `endCrash` | two accounts of one identity | one account ends, one time-out, one restart; FIFO |
 | `twoIds` | two identities | one deletion (with or without network), one loss; FIFO |
 | `capacity` | capacity | three foreign handles on the token, one emptied by `F`, one sweep, one login; FIFO |
@@ -135,22 +173,29 @@ a delivery step or a deletion back.
 **The work ends, from every state**, checked twice:
 
 - with the installation's own steps alone (an answer still waiting is
-  lost): it must end; endless repetition or a stuck order is reported;
+  lost): it must end; endless repetition or a stuck order is reported. And
+  then every account entry and allowlist of a living identity that is not
+  wanted, where something is or was set, has had a clearing sent last
+  (D12: at once, not at a later login);
 - with services that reliably succeed (orders in order, no loss): the
-  wanted state must hold. A login is given first only where the services
-  failed in a way the installation cannot see end: an order or answer lost,
-  a rate limit, a full token (Astra 29: no login as a gift). For
+  wanted state must hold. A login is given first only while a failure the
+  installation cannot see end is owed one: an order or answer lost, a
+  time-out whose message is gone, a rate limit or a full token heard. A real
+  login with nothing under way settles what is owed; so there is one login
+  per failure, never one as a gift (Astra 29, 30). For
   each identity that wants waking: exactly one live handle on the current
   token allowing our mediator, set at every account in use and at no other,
   every other handle of it empty or gone. For each that does not (D3:
   notifications forbidden, derived in part; L2: no account in use): nothing
-  set, nothing allowed. Unless the token is full (capacity).
+  set, nothing allowed. Unless the token is full (capacity), or a target
+  of the identity was written by an order that landed after a newer one and
+  whose answer was lost (E5's limit, from the services' own record).
 
 The oracle shares no code or table with the rule: it has its own word on
 who wants waking, which identity a handle belongs to (the model's note on
 the handle, `for`), and which events are the world's; it makes the world's
-events itself. From the rule it takes only `start`, `step`, and `events`
-for the events of the wake path.
+events itself, in the walk and in the Z3 check. From the rule it takes only
+`start`, `step`, and `events` for the events of the wake path.
 
 ## N4 and E5: what holds and what does not
 
@@ -168,8 +213,11 @@ back gateway is B2's. Wakes handed over before the deregistration are C's.
 
 ## Mutations: faulty players
 
-The start mutants of Astra 28 that B1 can show (18 of 20) and nine from
-Astra 29, in `mutants.ts` (`MUTANTS_B`). Each is walked in its setup and
+The start mutants of Astra 28 that B1 can show (18 of 20), nine from
+Astra 29, three from Astra 30 and three against the confirmation by order
+numbers (`oldConfirms`, `forgetOpen`, `sameNumber`), in `mutants.ts`
+(`MUTANTS_B`); `busyMeansConfirmed` is Astra's narrower form (a
+rate-limited provision taken as confirmed). Each is walked in its setup and
 must be reported with the words named there (`tests/wecken-b1.test.ts`),
 or be named in `WALK_BLIND_B` with the reason; each must fail an exported
 trace (a step it cannot take, another step, another end, or own work still
@@ -177,12 +225,11 @@ open at the end). Where no named trace catches one, the export searches the
 shortest schedule on which it differs from the rule and writes it as
 `traces-b1/catches-<mutant>.json`.
 
-Today: 27 mutants. The walk reports 26; `WALK_BLIND_B` names one,
+Today: 33 mutants. The walk reports 32; `WALK_BLIND_B` names one,
 `skipOldProbe`: an old handle confirmed empty stays empty whether a login
 probes it or not, so the services look the same; a trace shows the probe.
-All 27 fail an exported trace, 22 a named one, five only a generated one
-(`catches-busyMeansConfirmed`, `catches-forgetPendingEnd`,
-`catches-skipOldProbe`, `catches-trustTimeout`, `catches-waitAfterBusy`).
+All 33 fail an exported trace, 26 a named one, 7 only a generated one
+(`catches-busyMeansConfirmed`, `catches-forgetOpen`, `catches-ignoreAfterLoss`, `catches-skipOldProbe`, `catches-trustTimeout`, `catches-waitAfterBusy`, `catches-waitForProbeAfterRotation`).
 
 For B2: `guestSet` (a guest login sets our handle at a foreign mediator)
 and `restoreDeviceState` (a restored identity takes over the old device's
@@ -195,7 +242,7 @@ reason it cannot be caught.
 ## Traces
 
 Each is the shortest schedule the walk finds to a state with the case's
-outcome and the installation's own work at rest. Eighteen start from a
+outcome and the installation's own work at rest. Nineteen start from a
 schedule written by hand and then run on with services that succeed (those
 with `by` in `register-traces.ts`: the set-up done, then the change the
 case is about, or the exact order of a review's counter-example), because
@@ -207,14 +254,17 @@ dropped before the send; the service's result) and what C gets after it
 (`reach`); each trace also names the orders prepared at the start
 (`begin`).
 
+- `traces-b1/allowed-again-before-the-old-answer.json`
 - `traces-b1/answer-lost-then-login.json`
 - `traces-b1/answer-twice.json`
 - `traces-b1/answers-reversed-after-overtaking.json`
 - `traces-b1/catches-busyMeansConfirmed.json`
-- `traces-b1/catches-forgetPendingEnd.json`
+- `traces-b1/catches-forgetOpen.json`
+- `traces-b1/catches-ignoreAfterLoss.json`
 - `traces-b1/catches-skipOldProbe.json`
 - `traces-b1/catches-trustTimeout.json`
 - `traces-b1/catches-waitAfterBusy.json`
+- `traces-b1/catches-waitForProbeAfterRotation.json`
 - `traces-b1/change-interrupted-after-the-first-set.json`
 - `traces-b1/change-interrupted-after-the-provision.json`
 - `traces-b1/change-interrupted-after-the-registration.json`
