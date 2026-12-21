@@ -257,8 +257,9 @@ another end, or own work still open at the end). Where no named trace
 catches one, the export searches the shortest schedule on which it differs
 from the rule and writes it as `traces-b1/catches-<mutant>.json`.
 
-Today: 38 mutants. The walk reports 34; `WALK_BLIND_B` names four with the
-reason: `skipOldProbe`, `replayLost`, `skipEmptyProbe`, `busyMedCrash`. In
+Today: 38 mutants. The walk reports 33; `WALK_BLIND_B` names five with the
+reason: `skipOldProbe`, `replayLost`, `skipEmptyProbe`, `busyMedCrash`, and,
+since B2 made the probe a login owes durable, `busyMeansConfirmed`. In
 each the services end the same; a trace shows the order sent or missing.
 All 38 fail an exported trace, 26 a named one, 12 only a generated one
 (`catches-busyMeansConfirmed`, `catches-busyMedCrash`, `catches-forgetOpen`, `catches-ignoreAfterLoss`, `catches-noFromGateway`, `catches-replayLost`, `catches-skipEmptyProbe`, `catches-skipOldProbe`, `catches-trustTimeout`, `catches-waitAfterBusy`, `catches-waitForProbeAfterRotation`, `catches-waitOtherLogin`).

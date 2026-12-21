@@ -84,7 +84,7 @@ export const MUTANTS_B: Record<MutationB1, { setup: NameB, fault: string, walk?:
   staleEmpty: { setup: 'single', fault: 'sends an emptying prepared before notifications were allowed again', walk: 'an order is sent that the wanted state does not ask for (E5)' },
   forgetPendingEnd: { setup: 'twoAccounts', fault: 'leaves the clearing of an ended account to the next login when a set for it is confirmed', walk: 'a clearing is not sent at once (D12)' },
   trustTimeout: { setup: 'lostClear', fault: 'takes a clearing that timed out as done', walk: 'wake stays set at the mediator though it is not wanted (D3, L2)' },
-  busyMeansConfirmed: { setup: 'busyPost', fault: 'takes a rate-limited provision as confirmed', walk: 'an identity has 0 handles that can wake it (E1)' },
+  busyMeansConfirmed: { setup: 'busyPost', fault: 'takes a rate-limited provision as confirmed' },
   rotateSet: { setup: 'twoAccounts', fault: 'sends a set of the handle the channel change retired', walk: 'an order is sent that the wanted state does not ask for (E5)' },
   rotateProvision: { setup: 'twoAccounts', fault: 'sends a provision of the handle the channel change retired', walk: 'an order is sent that the wanted state does not ask for (E5)' },
   // Astra 30, and the confirmation by order numbers
@@ -107,6 +107,7 @@ export const WALK_BLIND_B: Partial<Record<MutationB1, string>> = {
   replayLost: 'the extra order sets what is already set; the services look the same, a trace shows the extra order',
   skipEmptyProbe: 'a lost empty handle is found anyway when the wanted value changes; the services look the same, a trace shows the missing probe',
   busyMedCrash: 'the login owed to the rate limit repairs what the restart did not try; a trace shows the order the rule sends after the restart',
+  busyMeansConfirmed: 'since B2 the probe a login owes outlives a restart, and the login owed to the rate limit probes the handle; the services end the same, a trace shows the provision the rule sends again',
 }
 
 // Flow B2 (register.ts, SETUPS_B2): the two start mutants of Astra 28 left for B2 (`guestSet`, `restoreDeviceState`;

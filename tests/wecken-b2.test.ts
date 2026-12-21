@@ -58,8 +58,9 @@ test('the limit of N4: only an order sent before the deletion, or an older gatew
   expect(t.steps[back]?.reach.deleted).toEqual(['i1'])
   const g = traces.find((x) => x.name === 'older-snapshot-after-the-deletion') as Trace, r = g.steps.findIndex((s) => 'restart' in s)
   expect(g.steps.slice(g.steps.findIndex((s) => 'del' in s) + 1).flatMap((s) => s.effect.sent ?? [])).toEqual([])
-  expect(g.steps[r - 1]?.reach.others).toEqual([{ h: 'h1', allow: '', channel: 'current' }])
-  expect(g.steps[r]?.reach.others).toEqual([{ h: 'h1', allow: 'M', channel: 'current' }])
+  // the last identity gone, the channel was given up: the handle's channel is an old one
+  expect(g.steps[r - 1]?.reach.others).toEqual([{ h: 'h1', allow: '', channel: 'old' }])
+  expect(g.steps[r]?.reach.others).toEqual([{ h: 'h1', allow: 'M', channel: 'old' }])
 })
 
 test.each(Object.keys(MUTANTS_B2) as MutationB2[])('a player that %s fails an exported trace', (m) => {

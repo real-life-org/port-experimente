@@ -158,7 +158,10 @@ volatile, the restart dropped it, and the lost handle stayed unfound until
 the next login (a login was owed to the gateway restart, and it had come).
 The probe a login owes is now durable (`probeLostInCrash` is the old rule;
 `gateway-lost-login-then-restart`). This changes B1's rule: `busyPost`
-holds 37 428 states now, not 36 264.
+holds 37 428 states now, not 36 264, and B1's `busyMeansConfirmed` (a
+rate-limited provision taken as confirmed) is no longer seen by the walk:
+the login owed to the rate limit probes the handle; its trace still
+catches it (`WALK_BLIND_B`).
 
 ## Traces
 
