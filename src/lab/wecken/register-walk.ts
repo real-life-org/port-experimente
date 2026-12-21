@@ -3,7 +3,7 @@
 // happen; every state against the same world without the wake path (Z3); and from every state the work is run on twice:
 // with the installation's own steps alone (it must end), and with services that reliably succeed, then a sweep and a
 // login (the wanted state must then hold, or the token be full).
-import { events, start, step, type Event, type Order, type Setup, type State } from './register'
+import { events, LIMIT, start, step, type Event, type Order, type Setup, type State } from './register'
 
 // The oracle's own words, apart from the rule: what it judges it derives from the world (notifications, the token, the
 // accounts in use, the identities alive) and from what the services hold. From the rule it takes start, step, events.
@@ -21,9 +21,32 @@ const wants = (setup: Setup, s: State, i: string): boolean => !!s.alive[i] && s.
 const WORLD = ['forbid', 'allow', 'rotate', 'end', 'part', 'del', 'login', 'crash', 'post']
 export const world = (setup: Setup): Event[] => [{ forbid: true }, { allow: true }, { rotate: true }, ...Object.values(setup.ids).flat().map((a) => ({ end: a })),
   ...Object.keys(setup.rels ?? {}).map((r) => ({ part: r })),
-  ...Object.keys(setup.ids).flatMap((i) => [{ del: i, net: true }, { del: i, net: false }]), { login: true }, { crash: true }, { post: true }]
+  ...Object.keys(setup.ids).flatMap((i) => [{ del: i, net: true }, { del: i, net: true, keep: true as const }, { del: i, net: false }]), { login: true }, { crash: true }, { post: true }]
 
-export const keyOf = (s: State): string => JSON.stringify(s)
+/** The world as the oracle reads it, and its own step of it (Astra 34: the world is not moved by the rule's `step`
+ *  alone): notifications, the token, accounts and relationships in use, identities alive or deleted, delivery steps
+ *  and how often each thing happened. Null where the event cannot happen. */
+type World = Pick<State, 'allowed' | 'tok' | 'use' | 'alive' | 'deleted' | 'rel' | 'posted' | 'world'>
+const worldOf = (s: State): World => ({ allowed: s.allowed, tok: s.tok, use: s.use, alive: s.alive, deleted: s.deleted, rel: s.rel, posted: s.posted, world: s.world })
+function moved (setup: Setup, s: State, e: Event): World | null {
+  const w: World = { ...worldOf(s), use: { ...s.use }, alive: { ...s.alive }, deleted: { ...s.deleted }, rel: s.rel ? { ...s.rel } : undefined, world: { ...s.world } }
+  const L = { ...LIMIT, ...setup.limit } as Record<string, number>
+  const once = (k: string): boolean => (w.world[k] ?? 0) < (L[k] ?? 0) && ((w.world[k] = (w.world[k] ?? 0) + 1), true)
+  if ('forbid' in e || 'allow' in e) { if (w.allowed === 'allow' in e || !once('toggles')) return null; w.allowed = 'allow' in e }
+  else if ('rotate' in e) { if (!once('rotations')) return null; w.tok++ }
+  else if ('end' in e) { if (!w.use[e.end] || !once('ends')) return null; w.use[e.end] = false }
+  else if ('part' in e) { if (!w.rel?.[e.part] || !once('parts')) return null; w.rel[e.part] = false }
+  else if ('del' in e) {
+    const last = !Object.keys(w.alive).some((j) => j !== e.del && w.alive[j])
+    if (!w.alive[e.del] || (e.keep && !(e.net && last)) || !once('deletes')) return null
+    w.alive[e.del] = false; w.deleted[e.del] = e.net
+  } else if ('login' in e) { if (!once('logins')) return null }
+  else if ('crash' in e) { if (!once('crashes')) return null }
+  else if ('post' in e) { if (w.posted >= (L.posts ?? 0)) return null; w.posted++ }
+  return w
+}
+
+export const keyOf = (s: State | World): string => JSON.stringify(s)
 /** What the person, the OS and delivery hold, without the wake path. */
 // the push channel exists for waking alone: giving it up is the wake path's (Z4b)
 export const strip = (s: State): State => ({ ...s, chan: true, gw: [], med: {}, net: [], back: [], svc: {}, wire: {}, log: {}, mine: {}, old: {}, known: {}, open: [], ready: [], fly: {}, wait: {}, probe: [], snap: undefined, kacc: undefined })
@@ -40,12 +63,14 @@ export function never (setup: Setup, prev: State, next: State, e: Event): string
   for (const x of fresh(prev, next)) if (x.t[0] === 'g' ? handle(x.t.slice(2))?.ctl === 'D' : x.t[0] === 'm' && !idOf(setup, x.t.slice(2))) out.push('an order names another device\'s handle or account (D8)')
   if ('del' in e) {
     if (next.alive[e.del]) out.push('deleting waits (N8)')
-    if (!e.net) return out
+    if (!e.net) { if (fresh(prev, next).length) out.push('a deletion without network sends something (D7)'); return out }
+    if (fresh(prev, next).some((x) => x.v !== '')) out.push('a deletion sends more than deregistrations (Z4b)')
     // Z4b: with network every possible deregistration goes out at the deletion, before the keys are gone
     const sent = fresh(prev, next), clears = (t: string): boolean => sent.some((x) => x.t === t && x.v === '')
     const due = [...(setup.ids[e.del] ?? []).flatMap((a) => isGuest(setup, a) ? (prev.kacc?.[a] ? [`x:${a}`] : []) : [`m:${a}`]), ...prev.gw.filter((h) => h.ctl === 'C' && h.for === e.del && !h.gone && h.allow).map((h) => `g:${h.h}`)]
     if (due.some((t) => !clears(t))) out.push('a deletion with network leaves a possible deregistration unsent (Z4b)')
-    if (!Object.values(next.alive).some(Boolean) && next.chan) out.push('the last identity is deleted with network and the channel is kept (Z4b)')
+    // the attempt to give up the channel is the installation's; that it succeeds is the OS's (it can fail, `keep`)
+    if (!Object.values(next.alive).some(Boolean) && next.wire.chan !== 'off') out.push('the last identity is deleted with network and the channel is kept (Z4b)')
     return out
   }
   // E5: an order goes out only for what the world wants at the moment it is sent (a registration for the current token)
@@ -54,7 +79,10 @@ export function never (setup: Setup, prev: State, next: State, e: Event): string
     const ok = k === 'r' ? wants(setup, prev, y) && x.tok === prev.tok
       : k === 'x' ? !x.v && !(prev.alive[idOf(setup, y)] && inUse(setup, prev, y))
       : k === 'm' ? (x.v ? wants(setup, prev, idOf(setup, y)) && inUse(setup, prev, y) && h?.for === idOf(setup, y) && h.tok === prev.tok : !(wants(setup, prev, idOf(setup, y)) && inUse(setup, prev, y)))
-        : x.v ? !!h?.for && wants(setup, prev, h.for) && h.tok === prev.tok : !(h?.for && wants(setup, prev, h.for) && h.tok === prev.tok && !h.gone)
+        : x.v ? !!h?.for && wants(setup, prev, h.for) && h.tok === prev.tok
+          // emptying: never a live handle the identity wants, unless the gateway once answered it "unknown handle"
+          // (then it may come back from an older snapshot, and the installation empties it; Astra 34)
+          : !(h?.for && wants(setup, prev, h.for) && h.tok === prev.tok && !h.gone) || !!prev.svc[`unknown ${y}`]
     if (!ok) out.push('an order is sent that the wanted state does not ask for (E5)')
   }
   return out
@@ -63,31 +91,35 @@ export function never (setup: Setup, prev: State, next: State, e: Event): string
 /** Whether the services hold the wanted state: per identity that wants waking exactly one live handle on the token,
  *  allowed for our mediator, set at each account in use and at none other, every other handle of it empty; per
  *  identity that does not, nothing set and nothing allowed. Unless the token is full. */
-export function held (setup: Setup, s: State): string[] {
+/** `skip`: targets whose failure is owed a login and has not had it; a problem only at such targets is not counted
+ *  (Astra 34: the login given is for the target whose failure asks for it, and repairs nothing else). */
+export function held (setup: Setup, s: State, skip: Set<string> = new Set()): string[] {
   const out: string[] = [], full = s.gw.filter((h) => !h.gone && h.tok === s.tok).length >= (setup.cap ?? 4)
   // E5's limit, open (Astra 31; Anton to decide): a write that landed after a newer order of its target, stands, differs
   // from what the newest landed order wrote, and whose answer was lost. The installation cannot know; it is named,
   // not counted as kept.
   const hidden = (t: string): boolean => { const w = s.log[t]; return !!w?.late && !!w.lost && w.v !== w.topv }
   const LIMIT = 'open limit (E5): a late write whose answer was lost stays wrong'
-  const say = (bad: boolean, words: string, limit: boolean): void => { if (bad) out.push(limit ? LIMIT : words) }
+  const say = (bad: boolean, words: string, limit: boolean, at: string[] = []): void => { if (bad && !at.some((t) => skip.has(t))) out.push(limit ? LIMIT : words) }
   for (const i of Object.keys(setup.ids)) {
     if (!s.alive[i]) { out.push(...remains(setup, s, i)); continue }
-    for (const g of (setup.ids[i] ?? []).filter((a) => isGuest(setup, a))) say(!inUse(setup, s, g) && !!s.kacc?.[g], 'a guest account stays at the foreign mediator after its last use (L3)', hidden(`x:${g}`))
+    for (const g of (setup.ids[i] ?? []).filter((a) => isGuest(setup, a))) say(!inUse(setup, s, g) && !!s.kacc?.[g], 'a guest account stays at the foreign mediator after its last use (L3)', hidden(`x:${g}`), [`x:${g}`])
     const ours = s.gw.filter((h) => h.ctl === 'C' && h.for === i && !h.gone), live = ours.filter((h) => h.allow === M && h.tok === s.tok)
     const gLimit = ours.some((h) => hidden(`g:${h.h}`)), accounts = setup.ids[i] ?? []
+    // the gateway's targets of the identity: its registration and every handle ever made for it
+    const gT = [`r:${i}`, ...s.gw.filter((h) => h.ctl === 'C' && h.for === i).map((h) => `g:${h.h}`)]
     if (!wants(setup, s, i)) {
-      for (const a of accounts.filter((b) => !isGuest(setup, b))) say(!!s.med[a], 'wake stays set at the mediator though it is not wanted (D3, L2)', hidden(`m:${a}`))
-      say(ours.some((h) => h.allow), 'a handle stays allowed though waking is not wanted (D3)', gLimit)
+      for (const a of accounts.filter((b) => !isGuest(setup, b))) say(!!s.med[a], 'wake stays set at the mediator though it is not wanted (D3, L2)', hidden(`m:${a}`), [`m:${a}`])
+      say(ours.some((h) => h.allow), 'a handle stays allowed though waking is not wanted (D3)', gLimit, gT)
       continue
     }
     if (!live.length && full && !ours.some((h) => h.tok === s.tok)) continue
-    say(live.length !== 1, `an identity has ${live.length} handles that can wake it (E1)`, gLimit)
+    say(live.length !== 1, `an identity has ${live.length} handles that can wake it (E1)`, gLimit, gT)
     for (const a of accounts.filter((b) => !isGuest(setup, b))) {
-      say(inUse(setup, s, a) && s.med[a] !== live[0]?.h, 'an account in use does not hold its identity\'s handle (E1)', hidden(`m:${a}`) || gLimit)
-      say(!inUse(setup, s, a) && !!s.med[a], 'an account no longer used still holds a handle (L2)', hidden(`m:${a}`))
+      say(inUse(setup, s, a) && s.med[a] !== live[0]?.h, 'an account in use does not hold its identity\'s handle (E1)', hidden(`m:${a}`) || gLimit, [`m:${a}`, ...gT])
+      say(!inUse(setup, s, a) && !!s.med[a], 'an account no longer used still holds a handle (L2)', hidden(`m:${a}`), [`m:${a}`])
     }
-    say(ours.some((h) => h !== live[0] && h.allow), 'a superseded handle stays allowed', gLimit)
+    say(ours.some((h) => h !== live[0] && h.allow), 'a superseded handle stays allowed', gLimit, gT)
   }
   return [...new Set(out)]
 }
@@ -102,8 +134,10 @@ function remains (setup: Setup, s: State, i: string): string[] {
   const left = [...(setup.ids[i] ?? []).flatMap((a) => isGuest(setup, a) ? (s.kacc?.[a] ? [`x:${a}`] : []) : s.med[a] ? [`m:${a}`] : []),
     ...s.gw.filter((h) => h.ctl === 'C' && h.for === i && !h.gone && h.allow).map((h) => `g:${h.h}`)]
   for (const t of left) {
-    if (late(t) || (t[0] === 'g' && !!setup.store && (s.svc.restarts ?? 0) > 0)) out.push('open limit (N4): an order sent before the deregistration, or a gateway state rolled back, brings an entry back')
-    else if (s.deleted[i] === false || s.svc[`owed ${t}`]) out.push('open promise (Z4c): what a deletion could not deregister stays at the services')
+    // each exception only for its own cause (Astra 34): N4, an earlier order that landed after the deregistration, or this
+    // handle's list brought back by a gateway restart; Z4c, no network, or this deregistration lost on the way
+    if (late(t) || (t[0] === 'g' && !!s.svc[`back ${t.slice(2)}`])) out.push('open limit (N4): an order sent before the deregistration, or a gateway state rolled back, brings an entry back')
+    else if (s.deleted[i] === false || s.svc[`lost ${t}`]) out.push('open promise (Z4c): what a deletion could not deregister stays at the services')
     else out.push('a deregistration sent at the deletion does not take effect (Z4b)')
   }
   return out
@@ -116,9 +150,11 @@ export function same (setup: Setup, s: State): string[] {
   for (const e of [...world(setup), ...[...events(setup, s)].filter((x) => !WORLD.includes(Object.keys(x)[0] as string))]) {
     const w = step(setup, s, e), k = Object.keys(e)[0] as string
     if (!WORLD.includes(k)) { if (w && keyOf(strip(w)) !== keyOf(bare)) out.push(`the wake path changes the world: ${k}`); continue }
-    const p = step(plain, bare, e)
+    // the world without the wake path, as the oracle moves it itself (Astra 34), and as the rule moves it without waking
+    const p = moved(setup, bare, e), q = step(plain, bare, e)
     if ((w === null) !== (p === null)) out.push(`${w ? 'the wake path lets the world do more' : 'the wake path holds the world back'}: ${k}`)
-    else if (w && p && keyOf(strip(w)) !== keyOf(p)) out.push(`the world differs with the wake path after ${k}`)
+    else if (w && p && keyOf(worldOf(w)) !== keyOf(p)) out.push(`the world differs with the wake path after ${k}`)
+    if ((q === null) !== (p === null) || (q && p && keyOf(worldOf(q)) !== keyOf(p))) out.push(`the world moves otherwise than the oracle reads it: ${k}`)
   }
   return out
 }
@@ -156,8 +192,9 @@ function cleared (setup: Setup, s: State): string[] {
   for (const i of Object.keys(setup.ids)) {
     if (!s.alive[i]) continue
     for (const a of (setup.ids[i] ?? []).filter((b) => !isGuest(setup, b))) if (!(wants(setup, s, i) && inUse(setup, s, a)) && (s.med[a] || s.wire[`m:${a}`]) && s.wire[`m:${a}`] !== '') out.push('a clearing is not sent at once (D12)')
-    // every handle of an identity that does not want waking, and every handle on an old token
-    for (const h of s.gw) if (h.ctl === 'C' && h.for === i && !h.gone && (!wants(setup, s, i) || h.tok !== s.tok) && (h.allow || s.wire[`g:${h.h}`]) && s.wire[`g:${h.h}`] !== '') out.push('a clearing is not sent at once (D12)')
+    // every handle of an identity that does not want waking, and every handle on an old token, that is allowed or has a
+    // list still under way to it (a provision answered "unknown handle" wrote nothing)
+    for (const h of s.gw) if (h.ctl === 'C' && h.for === i && !h.gone && (!wants(setup, s, i) || h.tok !== s.tok) && (h.allow || s.net.some((x) => x.t === `g:${h.h}` && x.v)) && s.wire[`g:${h.h}`] !== '') out.push('a clearing is not sent at once (D12)')
   }
   return [...new Set(out)]
 }
@@ -172,8 +209,12 @@ export function lively (setup: Setup, s: State): string[] {
   if (now.length) return now
   const open: Setup = { ...setup, limit: { ...setup.limit, logins: 99, timeouts: 99 } }, a = reliable(open, s)
   if (!a) return ['the work does not end with services that succeed']
-  // one login, and only while a failure since the last login is owed one (the services' record, `owed`)
-  if (!held(setup, a).length || !Object.keys(a.svc).some((k) => k.startsWith('owed '))) return held(setup, a)
+  // one login, and only while a failure since the last login is owed one (the services' record, `owed`); it is given
+  // for those targets alone: everything else must hold without it (a gateway restart owes it to every gateway target)
+  const skip = new Set(Object.keys(a.svc).filter((k) => k.startsWith('owed ')).map((k) => k.slice(5)))
+  if (skip.has('restart')) for (const h of a.gw) skip.add(`g:${h.h}`), skip.add(`r:${h.for}`)
+  const rest = held(setup, a, skip)
+  if (rest.length || !skip.size) return rest.length ? rest : held(setup, a)
   const b = reliable(open, step(open, a, { login: true }) as State)
   return b ? held(setup, b) : ['the work does not end with services that succeed']
 }

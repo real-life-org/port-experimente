@@ -1,0 +1,61 @@
+{
+  "name": "catches-deleteOfflineGuest",
+  "shows": "The shortest schedule a player fails that sends the guest account's removal at a deletion without network.",
+  "setup": {
+    "ids": {
+      "i1": [
+        "a1",
+        "g1"
+      ]
+    },
+    "guests": [
+      "g1"
+    ],
+    "fifo": true,
+    "limit": {
+      "ends": 1,
+      "deletes": 1,
+      "losses": 1,
+      "posts": 1
+    }
+  },
+  "begin": [
+    {
+      "o": 1,
+      "t": "r:i1",
+      "v": "1",
+      "tok": 1
+    }
+  ],
+  "steps": [
+    {
+      "del": "i1",
+      "net": false,
+      "effect": {},
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": ""
+          },
+          "g1": {
+            "set": ""
+          }
+        },
+        "others": [],
+        "foreign": 0,
+        "deleted": [
+          "i1"
+        ]
+      }
+    }
+  ],
+  "rest": {
+    "gw": [],
+    "med": {},
+    "net": [],
+    "back": [],
+    "kacc": {
+      "g1": true
+    }
+  }
+}

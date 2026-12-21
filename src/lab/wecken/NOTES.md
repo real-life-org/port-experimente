@@ -110,21 +110,21 @@ what building it found.
 | `twoLogins` | one account: a loss, a time-out, two logins | 2 555 | 4 606 | 189 |  |
 | `doubled` | one account: a doubled answer, a time-out, a login | 3 048 | 5 517 | 379 |  |
 | `busyPost` | one account: a rate limit, a login, a restart, a delivery step | 37 428 | 87 476 | 3 566 |  |
-| `restart` | one account: a restart, a sweep | 9 443 | 16 639 | 483 |  |
+| `restart` | one account: a restart, a sweep | 19 962 | 37 794 | 576 |  |
 | `overtaken` | one account: a toggle, two time-outs, a login; overtaking | 117 970 | 223 501 | 8 001 |  |
-| `twoAccounts` | two accounts of one identity: a change of channel, an old token unregistered, an end of use, a toggle | 43 950 | 98 402 | 2 255 |  |
+| `twoAccounts` | two accounts of one identity: a change of channel, an old token unregistered, an end of use, a toggle | 27 672 | 55 958 | 1 305 |  |
 | `twoIds` | two identities: a deletion, a loss | 5 659 | 11 747 | 412 | Z4c |
-| `capacity` | two identities, three foreign handles: emptying, sweep, login | 2 955 | 6 164 | 116 |  |
+| `capacity` | two identities, three foreign handles: emptying, sweep, login | 4 323 | 8 727 | 164 |  |
 | `endings` | two accounts: an end of use, a time-out; overtaking, answers in any order | 5 135 | 12 058 | 384 |  |
 | `endCrash` | two accounts: an end of use, a time-out, a restart | 15 779 | 33 528 | 775 |  |
 | `forbidCrash` | one account: a toggle, a time-out, a restart | 5 602 | 9 867 | 427 |  |
 | `toggleBack` | one account: two toggles, a time-out; overtaking, answers in any order | 16 709 | 33 783 | 1 074 |  |
 | `lateLost` | one account: two toggles, a time-out, a loss; overtaking (the open limit) | 33 188 | 65 402 | 1 386 | E5 |
 | `crashOvertake` | one account: a toggle, a restart; overtaking | 12 921 | 22 724 | 743 |  |
-| `rotateLogin` | one account: a change of channel, an old token unregistered, a login, a delivery step | 4 384 | 10 894 | 210 |  |
+| `rotateLogin` | one account: a change of channel, an old token unregistered, a login, a delivery step | 2 788 | 6 242 | 116 |  |
 | `lostClear` | one account: a toggle, a time-out, a loss | 1 291 | 2 083 | 96 |  |
 | `joined` | two accounts: a change of channel, a restart, a loss | 52 960 | 109 906 | 659 |  |
-| all | | 391 706 | 792 763 | 22 705 | |
+| all | | 385 719 | 769 385 | 21 802 | |
 
 No problem in any setup; `lateLost` meets the open limit of E5, `twoIds` the open promise Z4c (judged since B2). `busyPost` grew in B2, when the probe a login owes became durable. 44 traces are exported (`traces-b1/`).
 
@@ -195,10 +195,11 @@ rest: nothing prepared and nothing under way at the installation.
 # Waking, flow B2: notes
 
 The rule's additions, the counts per setup, the mutants and the traces:
-`FORGETTING.md`. 13 setups, 144 407 states, no problem; the open limits
-met are N4's (`order`, `gatewayDelete`) and the open promise Z4c (`order`,
-`orderCrash`, `lastDelete`, `gatewayDelete`, `guest`). 24 traces
-(`traces-b2/`), 23 named, one generated (`catches-timeoutMeansLost`).
+`FORGETTING.md`. 16 setups, 413 191 states, no problem; the open limits
+met are N4's (`order`, `gatewayDelete`, `rollbackLate`) and the open
+promise Z4c (`order`, `orderCrash`, `lastDelete`, `gatewayDelete`,
+`rollbackLate`, `guest`, `restore`). 32 traces (`traces-b2/`), 24 named, 8
+generated.
 
 - **A probe a login owes outlives a restart.** Found by the walk of the
   joining variant: a gateway restart, a login, a restart of the process
@@ -210,3 +211,13 @@ met are N4's (`order`, `gatewayDelete`) and the open promise Z4c (`order`,
   left on it. Without network the channel stays (Z4c).
 - **The open limit of B1 is unchanged** (a late write whose answer is lost);
   a decision of its own follows.
+- **Astra 34.** A handle answered "unknown handle" came back from an older
+  snapshot and was forgotten: it is now kept to be emptied. The installation
+  read the foreign mediator's state for its guest account: it now reads its
+  own record. The login the oracle gives was given for every target: now
+  only for the target whose failure asks for it. The oracle moves the world
+  itself. N4 and Z4c are named only for their own cause. The channel give-up
+  can fail. The push service reports a token only for a handle it can ring.
+  B1's counts change where a handle is answered "unknown handle"
+  (`restart` 19 962, `capacity` 4 323) or emptied handles were reported
+  (`twoAccounts` 27 672, `rotateLogin` 2 788).

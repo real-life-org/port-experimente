@@ -15,7 +15,8 @@
     "limit": {
       "ends": 1,
       "deletes": 1,
-      "losses": 1
+      "losses": 1,
+      "posts": 1
     }
   },
   "begin": [

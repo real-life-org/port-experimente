@@ -1,14 +1,22 @@
 {
-  "name": "late-set-after-the-deletion",
-  "shows": "N4's limit (Anton, 20 December 2026): a set is under way, the identity is deleted with network, the clearing overtakes it and takes effect, and then the earlier set lands. The account can be rung again; only an order sent before the deletion can do this, and nobody is left to repair it. Such a ring has no effect on the device: the identity is gone there (N7; `reach.deleted`).",
+  "name": "catches-readGuestService",
+  "shows": "The shortest schedule a player fails that reads at the foreign mediator, not in its own record, whether the guest account is gone.",
   "setup": {
     "ids": {
       "i1": [
-        "a1"
+        "a1",
+        "g1"
       ]
     },
+    "guests": [
+      "g1"
+    ],
+    "fifo": true,
     "limit": {
-      "deletes": 1
+      "ends": 1,
+      "deletes": 1,
+      "losses": 1,
+      "posts": 1
     }
   },
   "begin": [
@@ -20,6 +28,31 @@
     }
   ],
   "steps": [
+    {
+      "end": "g1",
+      "effect": {
+        "prepared": [
+          {
+            "o": 2,
+            "t": "x:g1",
+            "v": "",
+            "tok": 1
+          }
+        ]
+      },
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": ""
+          },
+          "g1": {
+            "set": ""
+          }
+        },
+        "others": [],
+        "foreign": 0
+      }
+    },
     {
       "send": 1,
       "effect": {
@@ -36,6 +69,9 @@
         "accounts": {
           "a1": {
             "set": ""
+          },
+          "g1": {
+            "set": ""
           }
         },
         "others": [],
@@ -51,39 +87,8 @@
         "accounts": {
           "a1": {
             "set": ""
-          }
-        },
-        "others": [
-          {
-            "h": "h1",
-            "allow": "",
-            "channel": "current"
-          }
-        ],
-        "foreign": 0
-      }
-    },
-    {
-      "reply": 1,
-      "effect": {
-        "prepared": [
-          {
-            "o": 1,
-            "t": "m:a1",
-            "v": "h1",
-            "tok": 1
           },
-          {
-            "o": 2,
-            "t": "g:h1",
-            "v": "M",
-            "tok": 1
-          }
-        ]
-      },
-      "reach": {
-        "accounts": {
-          "a1": {
+          "g1": {
             "set": ""
           }
         },
@@ -98,13 +103,13 @@
       }
     },
     {
-      "send": 1,
+      "send": 2,
       "effect": {
         "sent": [
           {
-            "o": 1,
-            "t": "m:a1",
-            "v": "h1",
+            "o": 2,
+            "t": "x:g1",
+            "v": "",
             "tok": 1,
             "n": 1
           }
@@ -113,6 +118,33 @@
       "reach": {
         "accounts": {
           "a1": {
+            "set": ""
+          },
+          "g1": {
+            "set": ""
+          }
+        },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "current"
+          }
+        ],
+        "foreign": 0
+      }
+    },
+    {
+      "land": 2,
+      "effect": {
+        "result": "ok"
+      },
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": ""
+          },
+          "g1": {
             "set": ""
           }
         },
@@ -136,20 +168,25 @@
             "t": "m:a1",
             "v": "",
             "tok": 1,
-            "n": 2
+            "n": 1,
+            "del": true
           },
           {
             "o": 4,
-            "t": "g:h1",
+            "t": "x:g1",
             "v": "",
             "tok": 1,
-            "n": 1
+            "n": 2,
+            "del": true
           }
         ]
       },
       "reach": {
         "accounts": {
           "a1": {
+            "set": ""
+          },
+          "g1": {
             "set": ""
           }
         },
@@ -175,6 +212,9 @@
         "accounts": {
           "a1": {
             "set": ""
+          },
+          "g1": {
+            "set": ""
           }
         },
         "others": [
@@ -191,26 +231,6 @@
       }
     },
     {
-      "land": 1,
-      "effect": {
-        "result": "ok"
-      },
-      "reach": {
-        "accounts": {
-          "a1": {
-            "set": "h1",
-            "gateway": "refuses",
-            "channel": "old"
-          }
-        },
-        "others": [],
-        "foreign": 0,
-        "deleted": [
-          "i1"
-        ]
-      }
-    },
-    {
       "land": 4,
       "effect": {
         "result": "ok"
@@ -218,30 +238,19 @@
       "reach": {
         "accounts": {
           "a1": {
-            "set": "h1",
-            "gateway": "refuses",
-            "channel": "old"
+            "set": ""
+          },
+          "g1": {
+            "set": ""
           }
         },
-        "others": [],
-        "foreign": 0,
-        "deleted": [
-          "i1"
-        ]
-      }
-    },
-    {
-      "reply": 3,
-      "effect": {},
-      "reach": {
-        "accounts": {
-          "a1": {
-            "set": "h1",
-            "gateway": "refuses",
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
             "channel": "old"
           }
-        },
-        "others": [],
+        ],
         "foreign": 0,
         "deleted": [
           "i1"
@@ -254,12 +263,69 @@
       "reach": {
         "accounts": {
           "a1": {
-            "set": "h1",
-            "gateway": "refuses",
-            "channel": "old"
+            "set": ""
+          },
+          "g1": {
+            "set": ""
           }
         },
-        "others": [],
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "old"
+          }
+        ],
+        "foreign": 0,
+        "deleted": [
+          "i1"
+        ]
+      }
+    },
+    {
+      "reply": 2,
+      "effect": {},
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": ""
+          },
+          "g1": {
+            "set": ""
+          }
+        },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "old"
+          }
+        ],
+        "foreign": 0,
+        "deleted": [
+          "i1"
+        ]
+      }
+    },
+    {
+      "reply": 3,
+      "effect": {},
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": ""
+          },
+          "g1": {
+            "set": ""
+          }
+        },
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "old"
+          }
+        ],
         "foreign": 0,
         "deleted": [
           "i1"
@@ -272,12 +338,19 @@
       "reach": {
         "accounts": {
           "a1": {
-            "set": "h1",
-            "gateway": "refuses",
-            "channel": "old"
+            "set": ""
+          },
+          "g1": {
+            "set": ""
           }
         },
-        "others": [],
+        "others": [
+          {
+            "h": "h1",
+            "allow": "",
+            "channel": "old"
+          }
+        ],
         "foreign": 0,
         "deleted": [
           "i1"
@@ -296,9 +369,12 @@
       }
     ],
     "med": {
-      "a1": "h1"
+      "a1": ""
     },
     "net": [],
-    "back": []
+    "back": [],
+    "kacc": {
+      "g1": false
+    }
   }
 }

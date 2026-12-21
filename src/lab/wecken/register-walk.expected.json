@@ -35,9 +35,9 @@
     "limits": []
   },
   "restart": {
-    "states": 9443,
-    "transitions": 16639,
-    "atRest": 483,
+    "states": 19962,
+    "transitions": 37794,
+    "atRest": 576,
     "problems": [],
     "limits": []
   },
@@ -49,9 +49,9 @@
     "limits": []
   },
   "twoAccounts": {
-    "states": 43950,
-    "transitions": 98402,
-    "atRest": 2255,
+    "states": 27672,
+    "transitions": 55958,
+    "atRest": 1305,
     "problems": [],
     "limits": []
   },
@@ -65,9 +65,9 @@
     ]
   },
   "capacity": {
-    "states": 2955,
-    "transitions": 6164,
-    "atRest": 116,
+    "states": 4323,
+    "transitions": 8727,
+    "atRest": 164,
     "problems": [],
     "limits": []
   },
@@ -116,9 +116,9 @@
     "limits": []
   },
   "rotateLogin": {
-    "states": 4384,
-    "transitions": 10894,
-    "atRest": 210,
+    "states": 2788,
+    "transitions": 6242,
+    "atRest": 116,
     "problems": [],
     "limits": []
   },

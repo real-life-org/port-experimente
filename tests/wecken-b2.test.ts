@@ -1,11 +1,11 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import { MUTANTS_B2, WALK_BLIND_B2 } from '../src/lab/wecken/mutants'
-import { type Event, type MutationB2 } from '../src/lab/wecken/register'
+import { start, step, type Event, type MutationB2, type State } from '../src/lab/wecken/register'
 import { buildB2 } from '../src/lab/wecken/register-forget'
 import { SETUPS_B2, type NameB2 } from '../src/lab/wecken/register-setups'
 import { fails, replay, restOf, type Trace } from '../src/lab/wecken/register-traces'
-import { walk } from '../src/lab/wecken/register-walk'
+import { held, reliable, walk } from '../src/lab/wecken/register-walk'
 
 // Flow B2, deleting and restarting (src/lab/wecken/register.ts, SETUPS_B2): a check of a model, not of the library.
 // Built as B1 is (tests/wecken-b1.test.ts). Counts, open limits and traces are pinned.
@@ -48,13 +48,15 @@ test('the page names every trace, and only traces that exist', () => {
 // N4 (Anton, 20 December 2026): after the deregistration took effect, an entry comes back only through an order sent
 // before it, or a gateway state rolled back; C is told the identity is gone on the device (N7).
 test('the limit of N4: only an order sent before the deletion, or an older gateway state, brings an entry back', () => {
-  const t = traces.find((x) => x.name === 'late-set-after-the-deletion') as Trace, del = t.steps.findIndex((s) => 'del' in s)
+  const t = traces.find((x) => x.name === 'deregistration-undone-by-rollback-and-late-set') as Trace, del = t.steps.findIndex((s) => 'del' in s)
   const sentAfter = t.steps.slice(del + 1).flatMap((s) => s.effect.sent ?? [])
   const cleared = t.steps.findIndex((s, i) => i > del && 'land' in s && !s.reach.accounts.a1?.set)
-  const back = t.steps.findIndex((s, i) => i > cleared && !!s.reach.accounts.a1?.set)
+  const back = t.steps.findIndex((s, i) => i > cleared && s.reach.accounts.a1?.gateway === 'allows')
   expect(sentAfter).toEqual([])
   expect(cleared).toBeGreaterThan(del)
   expect(back).toBeGreaterThan(cleared)
+  // the ring is possible again: the account holds the handle, the gateway allows it, the channel is the current one
+  expect(t.steps[back]?.reach.accounts.a1).toEqual({ set: 'h1', gateway: 'allows', channel: 'current' })
   expect(t.steps[back]?.reach.deleted).toEqual(['i1'])
   const g = traces.find((x) => x.name === 'older-snapshot-after-the-deletion') as Trace, r = g.steps.findIndex((s) => 'restart' in s)
   expect(g.steps.slice(g.steps.findIndex((s) => 'del' in s) + 1).flatMap((s) => s.effect.sent ?? [])).toEqual([])
@@ -65,4 +67,43 @@ test('the limit of N4: only an order sent before the deletion, or an older gatew
 
 test.each(Object.keys(MUTANTS_B2) as MutationB2[])('a player that %s fails an exported trace', (m) => {
   expect(traces.some((t) => fails(t, m))).toBe(true)
+})
+
+// Astra 34, the counter-probes, each seen red first.
+const go = (setup: Parameters<typeof step>[0], s: State, ...es: Event[]): State => es.reduce((c, e) => step(setup, c, e) as State, s)
+const settle = (setup: Parameters<typeof step>[0], s: State): State => reliable(setup, s) as State
+
+// 1. A handle the gateway answered "unknown handle" can come back from an older snapshot: it is emptied again.
+test('a handle answered "unknown handle" and brought back by an older snapshot is emptied again', () => {
+  const setup = SETUPS_B2.gatewaySwept
+  let s = go(setup, settle(setup, start(setup)), { save: true }, { forbid: true })
+  s = go(setup, settle(setup, s), { sweep: 'h1' }, { login: true })
+  s = go(setup, settle(setup, s), { restart: true }, { login: true })
+  s = settle(setup, s)
+  expect(s.gw.find((h) => h.h === 'h1')?.allow).toBe('')
+  expect(held(setup, s)).toEqual([])
+})
+
+// 2. The installation decides from its own record: the same local state sends the same deregistrations, whether the
+// removal of the guest account was lost on the way there or its answer on the way back.
+test('a deletion sends the same deregistrations whether the removal or its answer was lost', () => {
+  const setup = SETUPS_B2.guest
+  const ended = go(setup, settle(setup, start(setup)), { end: 'g1' })
+  const sent = go(setup, ended, { send: ended.ready[0]?.o as number })
+  const o = sent.fly['x:g1']?.o as number
+  const lostOrder = go(setup, sent, { lose: o }), lostAnswer = go(setup, sent, { land: o }, { lose: o })
+  const local = (s: State) => JSON.stringify([s.mine, s.old, s.known, s.open, s.ready, s.fly, s.wait, s.probe])
+  expect(local(lostOrder)).toEqual(local(lostAnswer))
+  const orders = (s: State) => go(setup, s, { del: 'i1', net: true }).net.filter((x) => x.del).map((x) => x.t).sort()
+  expect(orders(lostOrder)).toEqual(orders(lostAnswer))
+  expect(orders(lostOrder)).toContain('x:g1')
+})
+
+// 3. N4's and Z4c's exceptions hold only for their own cause: a gateway restart before the first registration does
+// not make a later deletion without network an N4 case.
+test('N4 is named only where a deregistration took effect and an entry came back', () => {
+  const setup = SETUPS_B2.gatewayDelete
+  const s = go(setup, settle(setup, go(setup, start(setup), { restart: true })), { del: 'i1', net: false })
+  expect(held(setup, s).filter((p) => p.startsWith('open limit (N4)'))).toEqual([])
+  expect(held(setup, s).some((p) => p.startsWith('open promise (Z4c)'))).toBe(true)
 })

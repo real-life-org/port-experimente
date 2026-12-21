@@ -120,8 +120,20 @@ export const MUTANTS_B2: Record<MutationB2, { setup: NameB2, fault: string, walk
   keepChannel: { setup: 'lastDelete', fault: 'keeps the push channel when the last identity is deleted with network', walk: 'the last identity is deleted with network and the channel is kept (Z4b)' },
   freshAfterReinstall: { setup: 'reinstall', fault: 'takes the account entries as empty after a reinstall', walk: 'a clearing is not sent at once (D12)' },
   timeoutMeansLost: { setup: 'invitation', fault: 'takes a provision that timed out as a lost handle and registers anew', walk: 'a superseded handle stays allowed' },
+  // Astra 34
+  forgetLostHandle: { setup: 'gatewaySwept', fault: 'forgets for good a handle the gateway answered "unknown handle", though an older snapshot can bring it back', walk: 'a handle stays allowed though waking is not wanted (D3)' },
+  readGuestService: { setup: 'guest', fault: 'reads at the foreign mediator, not in its own record, whether the guest account is gone' },
+  clearOnlyOwn: { setup: 'restore', fault: 'clears at a deletion only the account entries it set itself, not those taken over', walk: 'a deletion with network leaves a possible deregistration unsent (Z4b)' },
+  dropAllProbesOnUnknown: { setup: 'twoLost', fault: 'drops every owed probe, prepared or not, when one handle is answered "unknown handle"', walk: 'an identity has 0 handles that can wake it (E1)' },
+  sleepWithGuest: { setup: 'guest', fault: 'holds delivery back while a guest account\'s removal is under way', walk: 'the wake path holds the world back: post' },
+  forgetSecondEnd: { setup: 'lastUse', fault: 'misses the end of a relationship that is not the first of its address', walk: 'the world moves otherwise than the oracle reads it: part' },
+  flushPendingRegister: { setup: 'order', fault: 'sends a prepared registration along with the deregistrations at a deletion', walk: 'a deletion sends more than deregistrations (Z4b)' },
+  deleteOfflineGuest: { setup: 'guest', fault: 'sends the guest account\'s removal at a deletion without network', walk: 'a deletion without network sends something (D7)' },
+  waitForInvitation: { setup: 'invitation', fault: 'holds the provision back while an account entry is under way or waits, as an uncertain invitation does', walk: 'an identity has 0 handles that can wake it (E1)' },
   probeLostInCrash: { setup: 'joinedB2', fault: 'drops the probe a login owes in a restart of the process', walk: 'an identity has 0 handles that can wake it (E1)' },
   guestLeftAtDelete: { setup: 'guest', fault: 'leaves the guest account out of the deregistrations at a deletion', walk: 'a deletion with network leaves a possible deregistration unsent (Z4b)' },
 }
 /** B2 mutants the walk cannot see, with the reason; a trace catches each. */
-export const WALK_BLIND_B2: Partial<Record<MutationB2, string>> = {}
+export const WALK_BLIND_B2: Partial<Record<MutationB2, string>> = {
+  readGuestService: 'it differs from the rule only after a removal whose order or answer was lost: the services end the same either way, since the removal is sent again; a trace shows the removal sent or not',
+}

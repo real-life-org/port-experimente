@@ -12,7 +12,8 @@
     "fifo": true,
     "limit": {
       "toggles": 1,
-      "ends": 1
+      "ends": 1,
+      "deletes": 1
     }
   },
   "begin": [

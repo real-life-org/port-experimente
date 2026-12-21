@@ -64,16 +64,25 @@ export const SETUPS_B2 = {
   gatewayOlder: { ids: { i1: ['a1'] }, store: true, fifo: true, limit: { saves: 1, restarts: 1, toggles: 1, logins: 1 } },
   // the same with a deletion: an older snapshot brings an emptied handle back (N4's limit)
   gatewayDelete: { ids: { i1: ['a1'] }, store: true, fifo: true, limit: { saves: 1, restarts: 1, deletes: 1 } },
+  // a sweep and a restart together (Astra 34): the emptied handle is swept, a login hears "unknown handle", and an
+  // older snapshot brings it back allowed
+  gatewaySwept: { ids: { i1: ['a1'] }, store: true, fifo: true, limit: { saves: 1, restarts: 1, toggles: 1, sweeps: 1, logins: 1 } },
+  // two identities, the gateway restarts without a store, a login (Astra 34)
+  twoLost: { ids: { i1: ['a1'], i2: ['a2'] }, fifo: true, limit: { restarts: 1, logins: 1 } },
+  // N4 in full (Astra 34): two identities on one channel, one deleted; a snapshot from before, a restart, and a set
+  // sent before the deletion lands after it: the account can be rung again
+  // (the other identity uses no account here: it keeps the channel, which is all this case needs of it)
+  rollbackLate: { ids: { i1: ['a1'], i2: [] }, store: true, limit: { saves: 1, restarts: 1, deletes: 1 } },
   // an invitation: a handle at the shared-connect DID; it expires, is discarded or completes; an answer lost
   invitation: { ids: { i1: ['a1', 'inv'] }, fifo: true, limit: { ends: 1, timeouts: 1, losses: 1 } },
   // a guest account at a foreign mediator: no handle of ours there; removed at the end of use or at a deletion
-  guest: { ids: { i1: ['a1', 'g1'] }, guests: ['g1'], fifo: true, limit: { ends: 1, deletes: 1, losses: 1 } },
+  guest: { ids: { i1: ['a1', 'g1'] }, guests: ['g1'], fifo: true, limit: { ends: 1, deletes: 1, losses: 1, posts: 1 } },
   // an address used by two relationships, another by one: only the last use ends an address
   lastUse: { ids: { i1: ['a1', 'a2'] }, rels: { r1: 'a1', r2: 'a1', r3: 'a2' }, fifo: true, limit: { parts: 2 } },
   // reinstalled on the same device: the old installation's handle and entries stay; its token is dead
   reinstall: { ids: { i1: ['a1'] }, before: 'reinstall', fifo: true, limit: { toggles: 1, unreg: 1, crashes: 1 } },
   // restored on a new device, the old one lost: the backup holds no push data; the old handle stays
-  restore: { ids: { i1: ['a1', 'a2'] }, before: 'lost', fifo: true, limit: { toggles: 1, ends: 1 } },
+  restore: { ids: { i1: ['a1', 'a2'] }, before: 'lost', fifo: true, limit: { toggles: 1, ends: 1, deletes: 1 } },
   // a further device of the identity with its own account and handle (one mailbox per device)
   added: { ids: { i1: ['a1'] }, before: 'added', fifo: true, limit: { rotations: 1, toggles: 1 } },
   // the joining variant: an account and a guest account, answers, the gateway restarts unseen, the guest address

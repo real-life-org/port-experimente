@@ -1,8 +1,8 @@
 {
   "order": {
-    "states": 397,
-    "transitions": 627,
-    "atRest": 381,
+    "states": 758,
+    "transitions": 1199,
+    "atRest": 742,
     "problems": [],
     "limits": [
       "open limit (N4): an order sent before the deregistration, or a gateway state rolled back, brings an entry back",
@@ -10,41 +10,65 @@
     ]
   },
   "orderCrash": {
-    "states": 13972,
-    "transitions": 26134,
-    "atRest": 11427,
+    "states": 23054,
+    "transitions": 42306,
+    "atRest": 20509,
     "problems": [],
     "limits": [
       "open promise (Z4c): what a deletion could not deregister stays at the services"
     ]
   },
   "lastDelete": {
-    "states": 2262,
-    "transitions": 4357,
-    "atRest": 2193,
+    "states": 1807,
+    "transitions": 3415,
+    "atRest": 1738,
     "problems": [],
     "limits": [
       "open promise (Z4c): what a deletion could not deregister stays at the services"
     ]
   },
   "gatewayLost": {
-    "states": 838,
-    "transitions": 1945,
-    "atRest": 32,
+    "states": 1026,
+    "transitions": 2357,
+    "atRest": 38,
     "problems": [],
     "limits": []
   },
   "gatewayOlder": {
-    "states": 8308,
-    "transitions": 14798,
-    "atRest": 890,
+    "states": 12736,
+    "transitions": 22560,
+    "atRest": 1152,
     "problems": [],
     "limits": []
   },
   "gatewayDelete": {
-    "states": 1228,
-    "transitions": 2280,
-    "atRest": 1046,
+    "states": 2520,
+    "transitions": 4502,
+    "atRest": 2324,
+    "problems": [],
+    "limits": [
+      "open limit (N4): an order sent before the deregistration, or a gateway state rolled back, brings an entry back",
+      "open promise (Z4c): what a deletion could not deregister stays at the services"
+    ]
+  },
+  "gatewaySwept": {
+    "states": 113127,
+    "transitions": 209372,
+    "atRest": 8025,
+    "problems": [],
+    "limits": []
+  },
+  "twoLost": {
+    "states": 3370,
+    "transitions": 6552,
+    "atRest": 54,
+    "problems": [],
+    "limits": []
+  },
+  "rollbackLate": {
+    "states": 42431,
+    "transitions": 85451,
+    "atRest": 40799,
     "problems": [],
     "limits": [
       "open limit (N4): an order sent before the deregistration, or a gateway state rolled back, brings an entry back",
@@ -59,9 +83,9 @@
     "limits": []
   },
   "guest": {
-    "states": 5063,
-    "transitions": 9827,
-    "atRest": 4774,
+    "states": 17924,
+    "transitions": 43908,
+    "atRest": 17346,
     "problems": [],
     "limits": [
       "open promise (Z4c): what a deletion could not deregister stays at the services"
@@ -82,11 +106,13 @@
     "limits": []
   },
   "restore": {
-    "states": 1372,
-    "transitions": 2548,
-    "atRest": 75,
+    "states": 20925,
+    "transitions": 39464,
+    "atRest": 19628,
     "problems": [],
-    "limits": []
+    "limits": [
+      "open promise (Z4c): what a deletion could not deregister stays at the services"
+    ]
   },
   "added": {
     "states": 755,
@@ -96,9 +122,9 @@
     "limits": []
   },
   "joinedB2": {
-    "states": 105085,
-    "transitions": 192374,
-    "atRest": 6079,
+    "states": 167631,
+    "transitions": 312378,
+    "atRest": 7542,
     "problems": [],
     "limits": []
   }

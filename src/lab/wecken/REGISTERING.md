@@ -88,8 +88,10 @@ a restart.
    newest order itself, when it timed out unconfirmed, is tried again at
    the next reason (rule 4), a login included.
 6. At every login each handle is probed once (E4: the probe is a
-   provision). "Unknown handle", the one proof of loss, drops the handle
-   and the installation registers anew.
+   provision). "Unknown handle", the one proof of loss, retires the handle
+   and the installation registers anew. The retired handle is kept to be
+   emptied, tried again at every login, since an older gateway snapshot can
+   bring it back (B2, Astra 34).
 
 **What must never happen.** An older answer confirms; a confirmation
 survives an older answer of another value; the newest value differs from

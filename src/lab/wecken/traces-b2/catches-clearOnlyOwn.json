@@ -1,0 +1,171 @@
+{
+  "name": "catches-clearOnlyOwn",
+  "shows": "The shortest schedule a player fails that clears at a deletion only the account entries it set itself, not those taken over.",
+  "setup": {
+    "ids": {
+      "i1": [
+        "a1",
+        "a2"
+      ]
+    },
+    "before": "lost",
+    "fifo": true,
+    "limit": {
+      "toggles": 1,
+      "ends": 1,
+      "deletes": 1
+    }
+  },
+  "begin": [
+    {
+      "o": 1,
+      "t": "r:i1",
+      "v": "1",
+      "tok": 1
+    }
+  ],
+  "steps": [
+    {
+      "del": "i1",
+      "net": true,
+      "effect": {
+        "sent": [
+          {
+            "o": 2,
+            "t": "m:a1",
+            "v": "",
+            "tok": 1,
+            "n": 1,
+            "del": true
+          },
+          {
+            "o": 3,
+            "t": "m:a2",
+            "v": "",
+            "tok": 1,
+            "n": 1,
+            "del": true
+          }
+        ]
+      },
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": "d1",
+            "gateway": "allows",
+            "channel": "old"
+          },
+          "a2": {
+            "set": "d1",
+            "gateway": "allows",
+            "channel": "old"
+          }
+        },
+        "others": [],
+        "foreign": 0,
+        "deleted": [
+          "i1"
+        ]
+      }
+    },
+    {
+      "land": 2,
+      "effect": {
+        "result": "ok"
+      },
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": ""
+          },
+          "a2": {
+            "set": "d1",
+            "gateway": "allows",
+            "channel": "old"
+          }
+        },
+        "others": [],
+        "foreign": 0,
+        "deleted": [
+          "i1"
+        ]
+      }
+    },
+    {
+      "land": 3,
+      "effect": {
+        "result": "ok"
+      },
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": ""
+          },
+          "a2": {
+            "set": ""
+          }
+        },
+        "others": [],
+        "foreign": 0,
+        "deleted": [
+          "i1"
+        ]
+      }
+    },
+    {
+      "reply": 2,
+      "effect": {},
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": ""
+          },
+          "a2": {
+            "set": ""
+          }
+        },
+        "others": [],
+        "foreign": 0,
+        "deleted": [
+          "i1"
+        ]
+      }
+    },
+    {
+      "reply": 3,
+      "effect": {},
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": ""
+          },
+          "a2": {
+            "set": ""
+          }
+        },
+        "others": [],
+        "foreign": 0,
+        "deleted": [
+          "i1"
+        ]
+      }
+    }
+  ],
+  "rest": {
+    "gw": [
+      {
+        "h": "d1",
+        "tok": 0,
+        "ctl": "D",
+        "for": "i1",
+        "allow": "M"
+      }
+    ],
+    "med": {
+      "a1": "",
+      "a2": ""
+    },
+    "net": [],
+    "back": []
+  }
+}

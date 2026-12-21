@@ -24,7 +24,10 @@ gateway restart (`restart`) loads the snapshot: an older state comes back
 without warning, and a handle the snapshot does not hold, or a gateway
 without a store, loses the handle. The installation does not see a restart
 (E4): the next login probes every handle, and "unknown handle" alone proves
-the loss; a new handle is registered and set.
+the loss; a new handle is registered and set. The lost handle is not
+forgotten: an older snapshot can bring it back, allowed (Astra 34). It stays
+among the handles to empty, is tried again at every login, and is emptied
+at a deletion.
 
 **Addresses.** An invitation is an account of the identity at its
 shared-connect DID: it holds the identity's handle until it expires, is
@@ -32,7 +35,9 @@ discarded or completes (`end`, L2). A guest account (`guests`) lives at a
 foreign mediator `K`: the guest login made it; our handle is never set
 there (L3); at the end of its use, or at a deletion with network, it is
 removed (`messaging/account/remove/0.1`; source, not measured), the
-removal confirmed by order numbers as B1 confirms every target.
+removal confirmed by order numbers as B1 confirms every target. Whether it
+is gone the installation reads from its own record, never from the foreign
+mediator: a removal not confirmed is sent again at a deletion (Astra 34).
 Relationships and addresses are apart (`rels`): an address ends with its
 last relationship (`part`).
 
@@ -56,8 +61,10 @@ identity, a clearing for every account at our mediator, an emptying for
 every handle of the identity, the removal of each guest account, and, when
 no other identity is left, gives up the push channel (Z4b, L1; giving up
 the channel at the last identity is derived from Z4b and L1, confirmed as
-that reading, not decided on its own). It waits
-for nothing (D7, N8). No order among these is required: a cleared account
+that reading, not decided on its own). The installation makes the attempt;
+the OS may fail it (`keep`), and then the channel stays. It waits
+for nothing (D7, N8). It sends nothing else: no registration prepared
+before. No order among these is required: a cleared account
 is not rung, and an emptied handle refuses the ring; each alone ends the
 wake. Without network nothing is sent.
 
@@ -66,15 +73,18 @@ wake. Without network nothing is sent.
 The oracle says, for every identity deleted, what stays at the services
 once the work has ended, and names it, neither kept nor broken:
 
-- **Z4c, an open promise.** Deleted without network, or a deregistration
-  lost on the way (network alone guarantees nothing): the account entries,
+- **Z4c, an open promise.** Deleted without network, or this very
+  deregistration lost on the way (network alone guarantees nothing; an
+  earlier loss at the same target does not count): the account entries,
   the allowed handle and the guest account stay. No service removes them
   within a named time (the gateway has no deletion and never sweeps an
   allowed handle; `binding/README.md`, B1).
 - **N4's limit (Anton, 20 December 2026).** After the deregistration took
   effect, an entry comes back only through an order sent before it (it
-  overtook the clearing on the way) or a gateway state rolled back (an older
-  snapshot loaded). Nobody is left to repair it. Such a ring has no effect
+  landed after the clearing) or a gateway state rolled back (a restart
+  brought this handle's list back from empty). Each only for its own cause:
+  a restart that brought nothing back makes no N4 case. Together they make
+  a ring possible again (`deregistration-undone-by-rollback-and-late-set`). Nobody is left to repair it. Such a ring has no effect
   on the device: the identity is gone there (N7). C gets that as
   `reach.deleted`.
 
@@ -91,19 +101,22 @@ Each setup is walked whole within its bounds (`register-setups.ts`,
 
 | Setup | Part (Astra 28, section 6) | Bounds | States | Open limits met |
 |---|---|---|---|---|
-| `order` | order | one deletion, with or without network; orders overtake each other | 397 | N4, Z4c |
-| `orderCrash` | order | one change of channel (two handle generations), one deletion, one restart; FIFO | 13 972 | Z4c |
-| `lastDelete` | order | two accounts; the last identity deleted, one loss, one dead token reported; FIFO | 2 262 | Z4c |
-| `gatewayLost` | gateway | two accounts; one gateway restart without store, one login, one delivery step; FIFO | 838 | |
-| `gatewayOlder` | gateway | a store; one snapshot written, one restart, one toggle, one login; FIFO | 8 308 | |
-| `gatewayDelete` | gateway | a store; one snapshot written, one restart, one deletion; FIFO | 1 228 | N4, Z4c |
+| `order` | order | one deletion, with or without network; orders overtake each other | 758 | N4, Z4c |
+| `orderCrash` | order | one change of channel (two handle generations), one deletion, one restart; FIFO | 23 054 | Z4c |
+| `lastDelete` | order | two accounts; the last identity deleted, one loss, one dead token reported; FIFO | 1 807 | Z4c |
+| `gatewayLost` | gateway | two accounts; one gateway restart without store, one login, one delivery step; FIFO | 1 026 | |
+| `gatewayOlder` | gateway | a store; one snapshot written, one restart, one toggle, one login; FIFO | 12 736 | |
+| `gatewayDelete` | gateway | a store; one snapshot written, one restart, one deletion; FIFO | 2 520 | N4, Z4c |
+| `gatewaySwept` | gateway | a store; one snapshot, one restart, one toggle, one sweep, one login; FIFO (Astra 34) | 113 127 | |
+| `twoLost` | gateway | two identities; one gateway restart without store, one login; FIFO (Astra 34) | 3 370 | |
+| `rollbackLate` | order, gateway | two identities on one channel; one snapshot, one restart, one deletion; orders overtake each other (Astra 34) | 42 431 | N4, Z4c |
 | `invitation` | addresses | an account and an invitation; one end, one time-out, one loss; FIFO | 2 693 | |
-| `guest` | addresses | an account and a guest account; one end, one deletion, one loss; FIFO | 5 063 | Z4c |
+| `guest` | addresses | an account and a guest account; one end, one deletion, one loss, one delivery step; FIFO | 17 924 | Z4c |
 | `lastUse` | addresses | two addresses, three relationships; two ends of a relationship; FIFO | 282 | |
 | `reinstall` | devices | the old installation's handle; one toggle, one dead token reported, one restart; FIFO | 2 152 | |
-| `restore` | devices | restored, the old device lost; two accounts; one toggle, one end; FIFO | 1 372 | |
+| `restore` | devices | restored, the old device lost; two accounts; one toggle, one end, one deletion; FIFO | 20 925 | Z4c |
 | `added` | devices | a further device with its own account; one change of channel, one toggle; FIFO | 755 | |
-| `joinedB2` | the joining variant | an account and a guest account; one gateway restart, one end, one restart, one login; FIFO | 105 085 | |
+| `joinedB2` | the joining variant | an account and a guest account; one gateway restart, one end, one restart, one login; FIFO | 167 631 | |
 
 No problem in any setup. Counts of transitions and states at rest:
 `forget-walk.expected.json` (`tests/wecken-b2.test.ts`). Overtaking with
@@ -116,20 +129,32 @@ walks the two generations in order, `order` the overtaking.
 **Never**, at every transition:
 - our handle is set at a foreign mediator (L3);
 - an order of ours names another device's handle or account (D8);
-- the last identity is deleted with network and the channel is kept (Z4b);
+- the last identity is deleted with network and the channel is not given
+  up, not even attempted (Z4b);
+- a deletion without network sends something (D7); a deletion with network
+  sends more than deregistrations (Z4b);
 - a deletion with network leaves a possible deregistration unsent,
   now with the guest accounts (Z4b);
 - an order is sent that the wanted state does not ask for (E5), now with
-  the last use of an address and the removal of a guest account.
+  the last use of an address and the removal of a guest account; emptying a
+  live handle is allowed where the gateway once answered it "unknown
+  handle".
 
 **The work ends, from every state**, as in B1, now also: a guest account
 of a living identity no longer used is removed (L3); after a gateway
 restart the login it is owed restores the wanted state; and for a deleted
-identity nothing stays but what N4 and Z4c name.
+identity nothing stays but what N4 and Z4c name. A login is given only for
+the targets whose failure asks for it (a gateway restart: every gateway
+target); everything else must hold without it (Astra 34).
 
 **Z3**: giving up the push channel is the wake path's; the gateway's
 snapshot and the guest accounts are the services'. The world without the
-wake path is the same.
+wake path is the same, and the oracle moves that world itself, with its own
+step of the world's events (Astra 34), not with the rule's `step`.
+
+**The push service** reports a token unregistered only in answer to a push
+(`api.rs:604-611`), so only for a handle that can be rung: never for an
+emptied one.
 
 ## Mutations: faulty players
 
@@ -144,15 +169,29 @@ in `mutants.ts` (`MUTANTS_B2`):
 | `restoreDeviceState` | takes over the old device's controller, channel and handle | `restore` | an order names another device's handle or account (D8) |
 | `keepGuest` | never removes a guest account | `guest` | a guest account stays at the foreign mediator after its last use (L3) |
 | `firstUseEnds` | ends an address with its first relationship | `lastUse` | an order is sent that the wanted state does not ask for (E5) |
-| `keepChannel` | keeps the channel when the last identity is deleted with network | `lastDelete` | the last identity is deleted with network and the channel is kept (Z4b) |
+| `keepChannel` | does not give the channel up when the last identity is deleted with network | `lastDelete` | the last identity is deleted with network and the channel is kept (Z4b) |
 | `freshAfterReinstall` | takes the account entries as empty after a reinstall | `reinstall` | a clearing is not sent at once (D12) |
 | `timeoutMeansLost` | takes a provision that timed out as a lost handle | `invitation` | a superseded handle stays allowed |
 | `guestLeftAtDelete` | leaves the guest account out at a deletion | `guest` | a deletion with network leaves a possible deregistration unsent (Z4b) |
 | `probeLostInCrash` | drops the probe a login owes in a restart | `joinedB2` | an identity has 0 handles that can wake it (E1) |
+| `forgetLostHandle` | forgets a handle answered "unknown handle" (B2 before Astra 34) | `gatewaySwept` | a handle stays allowed though waking is not wanted (D3) |
+| `readGuestService` | reads at the foreign mediator whether the guest account is gone | `guest` | (blind, below) |
+| `clearOnlyOwn` | clears at a deletion only the entries it set itself | `restore` | a deletion with network leaves a possible deregistration unsent (Z4b) |
+| `dropAllProbesOnUnknown` | drops every owed probe on one "unknown handle" | `twoLost` | an identity has 0 handles that can wake it (E1) |
+| `sleepWithGuest` | holds delivery back while a guest removal is under way | `guest` | the wake path holds the world back: post |
+| `forgetSecondEnd` | misses the end of a relationship that is not the first of its address | `lastUse` | the world moves otherwise than the oracle reads it: part |
+| `flushPendingRegister` | sends a prepared registration at a deletion | `order` | a deletion sends more than deregistrations (Z4b) |
+| `deleteOfflineGuest` | sends the guest removal at a deletion without network | `guest` | a deletion without network sends something (D7) |
+| `waitForInvitation` | holds the provision back while an account entry is under way or waits | `invitation` | an identity has 0 handles that can wake it (E1) |
 
-The walk finds each; none is blind. Each fails an exported trace, eight a
-named one, `timeoutMeansLost` only the generated
-`traces-b2/catches-timeoutMeansLost.json`. The list is open.
+18 mutants. The walk finds 17; `WALK_BLIND_B2` names `readGuestService`:
+the services end the same, since a removal not confirmed is sent again;
+`traces-b2/catches-readGuestService.json` shows the removal sent or not.
+Each fails an exported trace: ten a named one, eight a generated one
+(`catches-*`). The last nine come from Astra 34; `forgetSecondEnd` was
+green before the oracle moved the world itself, `waitForInvitation` before
+the login given was narrowed to its own targets (seen red against the old
+oracle, green there). The list is open.
 
 **What the walk found while building.** A gateway restart, a login, and a
 restart of the process before the login's probe went out: the probe was
@@ -173,10 +212,19 @@ hand and run on with services that succeed (`by` in `register-forget.ts`),
 as in B1; conditions check the order of events they claim.
 
 - `traces-b2/a-further-device.json`
+- `traces-b2/catches-clearOnlyOwn.json`
+- `traces-b2/catches-deleteOfflineGuest.json`
+- `traces-b2/catches-dropAllProbesOnUnknown.json`
+- `traces-b2/catches-forgetLostHandle.json`
+- `traces-b2/catches-forgetSecondEnd.json`
+- `traces-b2/catches-readGuestService.json`
+- `traces-b2/catches-sleepWithGuest.json`
 - `traces-b2/catches-timeoutMeansLost.json`
+- `traces-b2/channel-give-up-fails.json`
 - `traces-b2/deleted-then-restarted.json`
 - `traces-b2/deletion-after-the-channel-change.json`
 - `traces-b2/deregistration-lost.json`
+- `traces-b2/deregistration-undone-by-rollback-and-late-set.json`
 - `traces-b2/first-of-two-relationships-ends.json`
 - `traces-b2/gateway-lost-login-then-restart.json`
 - `traces-b2/gateway-restart-without-store.json`
@@ -188,7 +236,6 @@ as in B1; conditions check the order of events they claim.
 - `traces-b2/last-identity-deleted-with-network.json`
 - `traces-b2/last-identity-deleted-without-network.json`
 - `traces-b2/last-relationship-ends.json`
-- `traces-b2/late-set-after-the-deletion.json`
 - `traces-b2/older-snapshot-after-the-deletion.json`
 - `traces-b2/older-snapshot-loaded.json`
 - `traces-b2/reinstalled-old-token-dropped.json`

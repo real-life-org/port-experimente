@@ -1,6 +1,6 @@
 {
   "name": "last-identity-deleted-with-network",
-  "shows": "The last identity is deleted with network: both accounts cleared, the handle emptied and the push channel given up, all at the deletion (Z4b; L1: no other identity uses them). The push service then reports the token unregistered, and the gateway drops the handle.",
+  "shows": "The last identity is deleted with network: both accounts cleared, the handle emptied and the push channel given up, all at the deletion (Z4b; L1: no other identity uses them; giving up the channel is derived from both). An emptied handle is never rung, so the push service never reports its token; the gateway keeps it until a sweep.",
   "setup": {
     "ids": {
       "i1": [
@@ -346,21 +346,24 @@
             "t": "m:a1",
             "v": "",
             "tok": 1,
-            "n": 2
+            "n": 2,
+            "del": true
           },
           {
             "o": 2,
             "t": "m:a2",
             "v": "",
             "tok": 1,
-            "n": 2
+            "n": 2,
+            "del": true
           },
           {
             "o": 3,
             "t": "g:h1",
             "v": "",
             "tok": 1,
-            "n": 2
+            "n": 2,
+            "del": true
           }
         ]
       },
@@ -535,25 +538,6 @@
           "i1"
         ]
       }
-    },
-    {
-      "unreg": "h1",
-      "effect": {},
-      "reach": {
-        "accounts": {
-          "a1": {
-            "set": ""
-          },
-          "a2": {
-            "set": ""
-          }
-        },
-        "others": [],
-        "foreign": 0,
-        "deleted": [
-          "i1"
-        ]
-      }
     }
   ],
   "rest": {
@@ -563,8 +547,7 @@
         "tok": 1,
         "ctl": "C",
         "for": "i1",
-        "allow": "",
-        "gone": true
+        "allow": ""
       }
     ],
     "med": {
