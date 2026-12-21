@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
-import { draw, endOf, walk, walkCarried } from '../src/lab/wiedererkennung/enumerate'
-import { rule, start, type Setup, type Side } from '../src/lab/wiedererkennung/rule'
+import { draw, endAfterDeparture, endOf, walk, walkCarried, walkDeparture } from '../src/lab/wiedererkennung/enumerate'
+import { rule, start, type Setup, type Side, type State } from '../src/lab/wiedererkennung/rule'
 
 // Every schedule of two people with two devices each and two tuples
 // (src/lab/wiedererkennung/enumerate.ts, over the rule in rule.ts). A check
@@ -134,3 +134,95 @@ test('carried over, both chained: the schedule to the end with one head holds th
   for (const e of schedule.slice(0, 2)) s = r.apply(s, e).state
   expect(endOf(setup, s)).toBe('a: px head x owes p+x | b: px head x owes p+x')
 })
+
+// A relationship departs (R15), one device per person: every schedule of the walk, and each person may depart one of
+// its relationships at any moment. A mapping the person still owed over a pair with an end that left is delivered once
+// more or never went out: both branches. What is checked in the walk itself (enumerate.ts, `walkDeparture`), each
+// departure against the state before it: exactly the relationship named leaves; nothing the person keeps moves;
+// nothing of the counterpart changes; nothing a person holds names a tuple it left; at rest, once the time has passed
+// for what cannot be delivered, nothing is still owed.
+test('departures, two tuples, no time passing before rest: the checks hold, and the two group the tuples both still hold alike', () => {
+  const o = walkDeparture({ tuples: ['t1', 't2'], single: true })
+  expect(o.problems).toEqual([])
+  expect([o.states, o.judged, Object.keys(o.ends).length]).toEqual([948, 634, 25])
+  expect(o.apart).toEqual({})
+  // both left everything; one left everything after uniting; one left the older tuple and the counterpart's mapping rests
+  expect(o.ends).toMatchObject({ 'a: - left t1t2 | b: - left t1t2': 3, 'a: - left t1t2 | b: t1t2': 26, 'a: t2 left t1 | b: t1t2 rests t1+t2': 38 })
+  // the two outcomes of one race: b united the two by a's mapping, owes its answer and departs. The answer arrives
+  // (a holds one relationship) or never went out (a keeps two)
+  expect(o.ends).toMatchObject({ 'a: t1t2 | b: - left t1t2': 26, 'a: t1 t2 | b: - left t1t2': 6 })
+}, 240_000)
+
+test('departures, two tuples, with the time passing, an acknowledgement lost and a sign of life at any moment: the checks hold', () => {
+  const o = walkDeparture({ tuples: ['t1', 't2'], single: true, ackApart: true }, { ticks: 1, drops: 1, wakes: 1 })
+  expect(o.problems).toEqual([])
+  expect([o.states, o.judged, Object.keys(o.ends).length]).toEqual([56790, 21204, 29])
+  expect(o.apart).toEqual({})
+}, 600_000)
+
+test('departures, three tuples, no time passing before rest: the checks hold; the two group tuples both still hold differently only where one departed the tuple through which the other had joined them', () => {
+  const o = walkDeparture({ tuples: ['t1', 't2', 't3'], single: true })
+  expect(o.problems).toEqual([])
+  expect([o.states, o.judged, Object.keys(o.ends).length]).toEqual([468744, 388788, 307])
+  expect(o.apart).toEqual({
+    'a: t1 t3 left t2 | b: t1t2t3 rests t1+t2 t2+t3': 320,
+    'a: t1 t2 left t3 | b: t1t2t3 rests t1+t3 t2+t3': 284,
+    'a: t1t2t3 rests t1+t2 t2+t3 | b: t1 t3 left t2': 320,
+    'a: t1t2t3 rests t1+t3 t2+t3 | b: t1 t2 left t3': 284,
+  })
+}, 900_000)
+
+// That statement is about schedules in which no mapping rests before everything is delivered. With the time passing
+// on the way the two can differ after a departure for a reason that is not the departure: a mapping that rests (R14).
+test('with the time passing on the way, the two can differ after a departure that had nothing to do with it', () => {
+  const setup = { tuples: ['x', 'y', 'z'], single: true, ackApart: true }
+  const r = rule(setup)
+  let s = start()
+  // b unites x and y by a's mapping; b's answer is not fetched before the time passes for b: it rests. a opens and departs z
+  for (const e of [
+    { open: 'x', on: 'a1' }, { open: 'x', on: 'b1' }, { open: 'y', on: 'a1' }, { open: 'y', on: 'b1' }, { fetchProbe: 'y', on: 'a1' },
+    { fetchMapping: 'x+y', on: 'b1' }, { fetchAck: 'x+y', on: 'a1' }, { tick: 'b' },
+    { open: 'z', on: 'a1' }, { open: 'z', on: 'b1' }, { depart: 'z', on: 'a1' },
+  ] as const) s = r.apply(s, e).state
+  // (b also had a hit on a's probe on z, which names y; a no longer holds z, so that mapping rests too once the time has passed again)
+  s = r.settle(r.apply(r.settle(s).state, { tick: 'b' }).state).state
+  expect(endAfterDeparture(setup, s)).toBe('a: x y left z | b: xy z rests x+y y+z')
+  expect([r.outstanding(s, 'a'), r.outstanding(s, 'b')]).toEqual([[], []])
+})
+
+test('departures from a chain carried over: the chain leaves whole, the counterpart keeps its own, and its mapping rests where it could not be answered', () => {
+  const chain = { tuples: ['p', 'x'], rank: ['x', 'p'], single: true, ackApart: true, begin: { a: CHAIN, b: CHAIN } }
+  const o = walkDeparture(chain)
+  expect(o.problems).toEqual([])
+  expect(o.states).toBe(44)
+  expect(Object.keys(o.ends).sort()).toEqual(['a: - left px | b: - left px', 'a: - left px | b: px', 'a: - left px | b: px rests p+x', 'a: px | b: - left px', 'a: px rests p+x | b: - left px'].sort())
+  expect(o.apart).toEqual({})
+  const timed = walkDeparture(chain, { ticks: 1, drops: 1, wakes: 1 })
+  expect([timed.problems, timed.states, timed.apart]).toEqual([[], 1857, {}])
+}, 240_000)
+
+test('a departure with two devices per person is in the model only as the control run: without it the event cannot happen', () => {
+  const two = rule({ tuples: ['t1'] }), ctl = rule({ tuples: ['t1'], additive: true })
+  let s = start()
+  for (const e of [{ open: 't1', on: 'a1' }, { open: 't1', on: 'b1' }] as const) s = two.apply(s, e).state
+  expect([two.possible(s, { depart: 't1', on: 'a1' }), ctl.possible(s, { depart: 't1', on: 'a1' }), rule({ tuples: ['t1'], single: true }).possible(s, { depart: 't1', on: 'a1' })]).toEqual([false, true, true])
+})
+
+// The checks of the walk are checks: a rule that departs wrongly is found by the walk, each by the check that names
+// what it did. The wrong rules are the right one with something put back or taken after a departure.
+type Apply = ReturnType<typeof rule>['apply']
+const wrong = (after: (before: State, to: State, e: { depart: string, on: 'a1' | 'b1' }) => void) => (apply: Apply): Apply => (s, e) => {
+  const r = apply(s, e)
+  if ('depart' in e) { const n = JSON.parse(JSON.stringify(r.state)) as State; after(s, n, e as { depart: string, on: 'a1' | 'b1' }); return { state: n, effect: true } }
+  return r
+}
+test.each([
+  ['keeps what was acknowledged', { ackApart: true }, {}, wrong((b, n, e) => { n.people[e.on[0] as 'a' | 'b'].acknowledged = b.people[e.on[0] as 'a' | 'b'].acknowledged }), 'a person names a tuple it left'],
+  ['keeps what rests and what was woken', { ackApart: true }, { ticks: 1, wakes: 1 }, wrong((b, n, e) => { const p = e.on[0] as 'a' | 'b'; n.people[p].dormant = b.people[p].dormant; n.people[p].lapsed = b.people[p].lapsed; n.people[p].awake = b.people[p].awake }), 'a person names a tuple it left'],
+  ['takes every relationship of the device', {}, {}, wrong((_b, n, e) => { const p = e.on[0] as 'a' | 'b'; n.people[p].left = [...new Set([...n.people[p].left, ...n.devices[e.on].tuples])].sort(); n.devices[e.on].tuples = []; n.devices[e.on].probes = []; n.devices[e.on].owed = []; n.devices[e.on].united = []; n.devices[e.on].via = {}; n.people[p].waiting = []; n.people[p].acknowledged = [] }), 'a departure took other tuples than those of the relationship named'],
+  ['takes the probes that wait for the counterpart', {}, {}, wrong((_b, n, e) => { n.people[e.on[0] === 'a' ? 'b' : 'a'].waiting = [] }), 'a departure changed something of the counterpart'],
+  ['takes a probe kept on a tuple that stays', {}, {}, wrong((_b, n, e) => { n.devices[e.on].probes = [] }), 'a departure moved something of the person that stays: a tuple, a relationship, a head, a pair, a probe'],
+] as const)('the walk with departures finds a rule that %s', (_name, more, budget, wrap, problem) => {
+  const o = walkDeparture({ tuples: ['t1', 't2'], single: true, ...more }, budget, wrap)
+  expect(o.problems).toContain(problem)
+}, 600_000)

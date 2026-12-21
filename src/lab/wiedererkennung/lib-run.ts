@@ -95,6 +95,8 @@ const TAKES: Record<Kind, string | false> = {
   upgrade: false,   // both holders run one version of the library
   tick: false,   // no clock is moved
   wake: false,
+  depart: false,   // the rule's departure (R15) is not in the published library
+  lose: false,
 }
 const kindOf = (e: Event): Kind => (Object.keys(TAKES) as Kind[]).find((k) => k in e) as Kind
 /** the device each person acts on (a sync is no act of the person); the first one where it acts on two */

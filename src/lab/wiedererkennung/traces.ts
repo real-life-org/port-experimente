@@ -11,7 +11,8 @@ export type Step = Event & { effect: boolean, after: { relationships: Tuple[][],
 /** `readOnce`: a probe is read when fetched and never again; `noProvenHead`: only admitted pairs hit */
 export type Control = 'readOnce' | 'noProvenHead' | 'noReprobe'
 /** `heads` and `closed` (per person: the pairs that rest and the pairs that lapsed) are there for a start carried over or acknowledgements apart */
-export type Shown = { relationships: Record<Device, Tuple[][]>, candidates: Record<Person, Record<Tuple, Tuple[]>>, stillOwed: Record<Person, Pair[]>, heads?: Record<Person, Tuple[]>, closed?: Record<Person, { dormant: Pair[], lapsed: Pair[] }> }
+/** `left` (per person: the tuples of the relationships it departed) is there once someone departed */
+export type Shown = { relationships: Record<Device, Tuple[][]>, candidates: Record<Person, Record<Tuple, Tuple[]>>, stillOwed: Record<Person, Pair[]>, heads?: Record<Person, Tuple[]>, closed?: Record<Person, { dormant: Pair[], lapsed: Pair[] }>, left?: Record<Person, Tuple[]> }
 export type Trace = {
   name: string
   shows: string
@@ -32,6 +33,7 @@ const shown = (setup: Setup, s: State): Shown => {
       heads: { a: r.heads(s.devices.a1, s.people.a.acknowledged), b: r.heads(s.devices.b1, s.people.b.acknowledged) },
       closed: { a: { dormant: s.people.a.dormant, lapsed: s.people.a.lapsed }, b: { dormant: s.people.b.dormant, lapsed: s.people.b.lapsed } },
     } : {}),
+    ...(s.people.a.left.length + s.people.b.left.length ? { left: { a: s.people.a.left, b: s.people.b.left } } : {}),
   }
 }
 const extended = (setup: Setup): boolean => setup.begin !== undefined || setup.ackApart === true
@@ -131,6 +133,7 @@ export function build (): Trace[] {
       { fetchMapping: 't2+t3', on: 'a1' }, { fetchMapping: 't2+t3', on: 'b1' },
     ]),
     ...carriedOver(),
+    ...departures(),
   ]
 }
 
@@ -186,5 +189,45 @@ function carriedOver (): Trace[] {
     traceOf('proven-head-carried-over-other-rank', 'The schedule of proven-head-carried-over with p ranking above x. Once the chained pair has a fact, the head is p: x, which the one probe names, is no head and gives no hit. The other person\'s kept probe names p, its head now, and the proven pair joins it to its candidate x: the hit is on the other side. One relationship of all three.', three(['t', 'x', 'p']), proving, 'noProvenHead'),
     traceOf('two-grown-relationships', 'Four tuples, all open before anything is united. The two older ones are united and the two newer ones, on both sides: two relationships of two tuples each. Then one mapping that joins them is verified, first by one person. One relationship of all four on both sides, the head the tuple of the highest rank.', { tuples: ['t1', 't2', 't3', 't4'], single: true }, [...GROWN, { fetchMapping: 't1+t4', on: 'a1' }, { fetchMapping: 't1+t4', on: 'b1' }]),
     traceOf('crossed-before-the-upgrade', 'Under the earlier version the two people opened two tuples in opposite order; it did not admit the pair, and no probe is kept. Each upgrade sends the probe of the tuple that was opened with a candidate once more. Read by the rule, it hits: one relationship. Without the new probe nothing happens and it stays two relationships on both sides.', { tuples: ['x', 'y'], single: true, begin: { a: { chains: [['x'], ['y']], candidates: { x: [], y: ['x'] } }, b: { chains: [['x'], ['y']], candidates: { x: ['y'], y: [] } } } }, [{ upgrade: 'a' }, { upgrade: 'b' }], 'noReprobe'),
+  ]
+}
+
+/** A person departs a relationship: written by hand, one device per person (the control run has two). */
+function departures (): Trace[] {
+  const two: Setup = { tuples: ['t1', 't2'], single: true }, three: Setup = { tuples: ['t1', 't2', 't3'], single: true }
+  const chain: Setup = { tuples: ['p', 'x'], rank: ['x', 'p'], single: true, ackApart: true, begin: { a: CHAIN, b: CHAIN } }
+  return [
+    traceOf('departed-and-met-again', 'Two people share a tuple; one departs the relationship. They meet again. The one that left holds the new tuple alone, a new contact; its probe lists nothing. The other still holds the old tuple and lists it, which nobody there holds any more: no hit on either side. It keeps two relationships, one of them with nobody behind it.', two, [
+      { open: 't1', on: 'a1' }, { open: 't1', on: 'b1' }, { fetchProbe: 't1', on: 'a1' }, { fetchProbe: 't1', on: 'b1' },
+      { depart: 't1', on: 'a1' }, { open: 't2', on: 'a1' }, { open: 't2', on: 'b1' },
+    ]),
+    traceOf('departed-with-a-mapping-under-way', 'A person has a hit and owes its mapping over the two tuples, which it still holds apart; before the counterpart fetches the mapping it departs the older tuple. The pair is gone here with everything that named it. The mapping was under way: the counterpart fetches it once, verifies it, unites the two tuples and owes its answer, which nobody will take. When the time has passed its mapping rests. One relationship there, one tuple here.', two, [
+      { open: 't1', on: 'a1' }, { open: 't1', on: 'b1' }, { open: 't2', on: 'a1' }, { open: 't2', on: 'b1' }, { fetchProbe: 't2', on: 'a1' },
+      { depart: 't1', on: 'a1' }, { fetchMapping: 't1+t2', on: 'b1' }, { tick: 'b' },
+    ]),
+    traceOf('departed-after-uniting', 'Two tuples united on both sides, every mapping acknowledged. One person departs the relationship: both tuples leave it, and it holds nothing. The counterpart holds what it held. They meet a third time: a new contact for the one that left, a second relationship for the other.', three, [
+      { open: 't1', on: 'a1' }, { open: 't1', on: 'b1' }, { open: 't2', on: 'a1' }, { open: 't2', on: 'b1' }, { fetchProbe: 't2', on: 'a1' }, { fetchProbe: 't2', on: 'b1' },
+      { fetchMapping: 't1+t2', on: 'b1' }, { fetchMapping: 't1+t2', on: 'a1' },
+      { depart: 't2', on: 'a1' }, { open: 't3', on: 'a1' }, { open: 't3', on: 'b1' },
+    ]),
+    traceOf('departed-before-the-answer-left', 'The counterpart of departed-with-a-mapping-under-way, and the other outcome of that race. A person verifies the counterpart\'s mapping over two tuples, unites them and owes its answer; then it departs the relationship. Its answer had not gone out: it is gone with the departure. The counterpart, which had not united the two, keeps them apart, with its own mapping acknowledged and nothing owed.', { ...two, ackApart: true }, [
+      { open: 't1', on: 'a1' }, { open: 't1', on: 'b1' }, { open: 't2', on: 'a1' }, { open: 't2', on: 'b1' }, { fetchProbe: 't2', on: 'a1' },
+      { fetchMapping: 't1+t2', on: 'b1' }, { fetchAck: 't1+t2', on: 'a1' }, { depart: 't1', on: 'b1' }, { lose: 't1+t2', of: 'b' },
+    ]),
+    traceOf('departed-after-the-answer-left', 'The schedule of departed-before-the-answer-left up to the departure; here the answer was under way already. The counterpart fetches it, verifies it and unites the two tuples: one relationship there, with nobody behind it, and nothing owed.', { ...two, ackApart: true }, [
+      { open: 't1', on: 'a1' }, { open: 't1', on: 'b1' }, { open: 't2', on: 'a1' }, { open: 't2', on: 'b1' }, { fetchProbe: 't2', on: 'a1' },
+      { fetchMapping: 't1+t2', on: 'b1' }, { fetchAck: 't1+t2', on: 'a1' }, { depart: 't1', on: 'b1' }, { fetchMapping: 't1+t2', on: 'a1' },
+    ]),
+    traceOf('departed-the-tuple-between', 'Three tuples. The counterpart has united the first and the second by this person\'s mapping; this person still holds all three apart and owes two more mappings that would join the third through the second. It departs the second. The counterpart fetches the mapping that was under way and holds all three in one relationship, its own mappings resting once the time has passed; here the first and the third stay two relationships: a join made through a tuple that then left is not made on the side that left it. (A later tuple that each of the two is joined to would join them again.)', three, [
+      { open: 't1', on: 'a1' }, { open: 't2', on: 'a1' }, { open: 't3', on: 'a1' }, { open: 't1', on: 'b1' }, { open: 't2', on: 'b1' },
+      { fetchProbe: 't2', on: 'a1' }, { fetchMapping: 't1+t2', on: 'b1' }, { open: 't3', on: 'b1' }, { fetchProbe: 't3', on: 'a1' },
+      { depart: 't2', on: 'a1' }, { fetchMapping: 't2+t3', on: 'b1' }, { tick: 'b' },
+    ]),
+    traceOf('departed-a-chain-carried-over', 'Both chained x onto p under the earlier version and both upgraded; each owes its mapping over the chained pair. One person departs the relationship before anything is fetched: the whole chain leaves it. Its mapping was under way and is fetched once; the counterpart verifies it and keeps its chain, with its own mapping owed until the time has passed, then resting.', chain, [
+      { upgrade: 'a' }, { upgrade: 'b' }, { depart: 'x', on: 'a1' }, { fetchMapping: 'p+x', on: 'b1' }, { tick: 'b' },
+    ]),
+    traceOf('departure-undone-by-a-sibling', 'The control run for two devices (`additive`): a departure that is no fact of the person. A device departs the one relationship and forgets its tuple; its sibling, which was away, still holds it, and the next sync brings it back. Syncing that only adds up cannot carry a departure.', { tuples: ['t1'], additive: true }, [
+      { open: 't1', on: 'a1' }, { open: 't1', on: 'b1' }, { sync: 'a1', to: 'a2' }, { depart: 't1', on: 'a1' }, { sync: 'a2', to: 'a1' },
+    ]),
   ]
 }

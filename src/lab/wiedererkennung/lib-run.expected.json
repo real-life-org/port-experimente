@@ -1060,6 +1060,166 @@
       "asExpected": false,
       "draw": 1
     },
+    "departed-a-chain-carried-over": {
+      "runnable": false,
+      "why": "the trace starts with what an earlier version left or delivers acknowledgements apart; this run has no such step",
+      "notFollowed": [],
+      "afterStep": [],
+      "differsAt": [],
+      "holds": [],
+      "holdsDifferAt": [],
+      "atRest": null,
+      "sameAtRest": false,
+      "contacts": {
+        "a": 0,
+        "b": 0
+      },
+      "expected": {
+        "a": 0,
+        "b": 1
+      },
+      "asExpected": false
+    },
+    "departed-after-the-answer-left": {
+      "runnable": false,
+      "why": "the trace starts with what an earlier version left or delivers acknowledgements apart; this run has no such step",
+      "notFollowed": [],
+      "afterStep": [],
+      "differsAt": [],
+      "holds": [],
+      "holdsDifferAt": [],
+      "atRest": null,
+      "sameAtRest": false,
+      "contacts": {
+        "a": 0,
+        "b": 0
+      },
+      "expected": {
+        "a": 1,
+        "b": 0
+      },
+      "asExpected": false
+    },
+    "departed-after-uniting": {
+      "runnable": false,
+      "why": "step 9 is a depart; this run has no such step",
+      "notFollowed": [],
+      "afterStep": [],
+      "differsAt": [],
+      "holds": [],
+      "holdsDifferAt": [],
+      "atRest": null,
+      "sameAtRest": false,
+      "contacts": {
+        "a": 0,
+        "b": 0
+      },
+      "expected": {
+        "a": 1,
+        "b": 2
+      },
+      "asExpected": false
+    },
+    "departed-and-met-again": {
+      "runnable": false,
+      "why": "step 5 is a depart; this run has no such step",
+      "notFollowed": [],
+      "afterStep": [],
+      "differsAt": [],
+      "holds": [],
+      "holdsDifferAt": [],
+      "atRest": null,
+      "sameAtRest": false,
+      "contacts": {
+        "a": 0,
+        "b": 0
+      },
+      "expected": {
+        "a": 1,
+        "b": 2
+      },
+      "asExpected": false
+    },
+    "departed-before-the-answer-left": {
+      "runnable": false,
+      "why": "the trace starts with what an earlier version left or delivers acknowledgements apart; this run has no such step",
+      "notFollowed": [],
+      "afterStep": [],
+      "differsAt": [],
+      "holds": [],
+      "holdsDifferAt": [],
+      "atRest": null,
+      "sameAtRest": false,
+      "contacts": {
+        "a": 0,
+        "b": 0
+      },
+      "expected": {
+        "a": 2,
+        "b": 0
+      },
+      "asExpected": false
+    },
+    "departed-the-tuple-between": {
+      "runnable": false,
+      "why": "step 10 is a depart; this run has no such step",
+      "notFollowed": [],
+      "afterStep": [],
+      "differsAt": [],
+      "holds": [],
+      "holdsDifferAt": [],
+      "atRest": null,
+      "sameAtRest": false,
+      "contacts": {
+        "a": 0,
+        "b": 0
+      },
+      "expected": {
+        "a": 2,
+        "b": 1
+      },
+      "asExpected": false
+    },
+    "departed-with-a-mapping-under-way": {
+      "runnable": false,
+      "why": "step 6 is a depart; this run has no such step",
+      "notFollowed": [],
+      "afterStep": [],
+      "differsAt": [],
+      "holds": [],
+      "holdsDifferAt": [],
+      "atRest": null,
+      "sameAtRest": false,
+      "contacts": {
+        "a": 0,
+        "b": 0
+      },
+      "expected": {
+        "a": 1,
+        "b": 1
+      },
+      "asExpected": false
+    },
+    "departure-undone-by-a-sibling": {
+      "runnable": false,
+      "why": "step 4 is a depart; this run has no such step",
+      "notFollowed": [],
+      "afterStep": [],
+      "differsAt": [],
+      "holds": [],
+      "holdsDifferAt": [],
+      "atRest": null,
+      "sameAtRest": false,
+      "contacts": {
+        "a": 0,
+        "b": 0
+      },
+      "expected": {
+        "a": 1,
+        "b": 1
+      },
+      "asExpected": false
+    },
     "fresh-ones-first": {
       "runnable": true,
       "notFollowed": [
@@ -7062,6 +7222,166 @@
       },
       "asExpected": false,
       "draw": 1
+    },
+    "departed-a-chain-carried-over": {
+      "runnable": false,
+      "why": "the trace starts with what an earlier version left or delivers acknowledgements apart; this run has no such step",
+      "notFollowed": [],
+      "afterStep": [],
+      "differsAt": [],
+      "holds": [],
+      "holdsDifferAt": [],
+      "atRest": null,
+      "sameAtRest": false,
+      "contacts": {
+        "a": 0,
+        "b": 0
+      },
+      "expected": {
+        "a": 0,
+        "b": 1
+      },
+      "asExpected": false
+    },
+    "departed-after-the-answer-left": {
+      "runnable": false,
+      "why": "the trace starts with what an earlier version left or delivers acknowledgements apart; this run has no such step",
+      "notFollowed": [],
+      "afterStep": [],
+      "differsAt": [],
+      "holds": [],
+      "holdsDifferAt": [],
+      "atRest": null,
+      "sameAtRest": false,
+      "contacts": {
+        "a": 0,
+        "b": 0
+      },
+      "expected": {
+        "a": 1,
+        "b": 0
+      },
+      "asExpected": false
+    },
+    "departed-after-uniting": {
+      "runnable": false,
+      "why": "step 9 is a depart; this run has no such step",
+      "notFollowed": [],
+      "afterStep": [],
+      "differsAt": [],
+      "holds": [],
+      "holdsDifferAt": [],
+      "atRest": null,
+      "sameAtRest": false,
+      "contacts": {
+        "a": 0,
+        "b": 0
+      },
+      "expected": {
+        "a": 1,
+        "b": 2
+      },
+      "asExpected": false
+    },
+    "departed-and-met-again": {
+      "runnable": false,
+      "why": "step 5 is a depart; this run has no such step",
+      "notFollowed": [],
+      "afterStep": [],
+      "differsAt": [],
+      "holds": [],
+      "holdsDifferAt": [],
+      "atRest": null,
+      "sameAtRest": false,
+      "contacts": {
+        "a": 0,
+        "b": 0
+      },
+      "expected": {
+        "a": 1,
+        "b": 2
+      },
+      "asExpected": false
+    },
+    "departed-before-the-answer-left": {
+      "runnable": false,
+      "why": "the trace starts with what an earlier version left or delivers acknowledgements apart; this run has no such step",
+      "notFollowed": [],
+      "afterStep": [],
+      "differsAt": [],
+      "holds": [],
+      "holdsDifferAt": [],
+      "atRest": null,
+      "sameAtRest": false,
+      "contacts": {
+        "a": 0,
+        "b": 0
+      },
+      "expected": {
+        "a": 2,
+        "b": 0
+      },
+      "asExpected": false
+    },
+    "departed-the-tuple-between": {
+      "runnable": false,
+      "why": "step 10 is a depart; this run has no such step",
+      "notFollowed": [],
+      "afterStep": [],
+      "differsAt": [],
+      "holds": [],
+      "holdsDifferAt": [],
+      "atRest": null,
+      "sameAtRest": false,
+      "contacts": {
+        "a": 0,
+        "b": 0
+      },
+      "expected": {
+        "a": 2,
+        "b": 1
+      },
+      "asExpected": false
+    },
+    "departed-with-a-mapping-under-way": {
+      "runnable": false,
+      "why": "step 6 is a depart; this run has no such step",
+      "notFollowed": [],
+      "afterStep": [],
+      "differsAt": [],
+      "holds": [],
+      "holdsDifferAt": [],
+      "atRest": null,
+      "sameAtRest": false,
+      "contacts": {
+        "a": 0,
+        "b": 0
+      },
+      "expected": {
+        "a": 1,
+        "b": 1
+      },
+      "asExpected": false
+    },
+    "departure-undone-by-a-sibling": {
+      "runnable": false,
+      "why": "step 4 is a depart; this run has no such step",
+      "notFollowed": [],
+      "afterStep": [],
+      "differsAt": [],
+      "holds": [],
+      "holdsDifferAt": [],
+      "atRest": null,
+      "sameAtRest": false,
+      "contacts": {
+        "a": 0,
+        "b": 0
+      },
+      "expected": {
+        "a": 1,
+        "b": 1
+      },
+      "asExpected": false
     },
     "fresh-ones-first": {
       "runnable": true,
