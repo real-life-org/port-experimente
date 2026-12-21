@@ -252,23 +252,17 @@
       }
     },
     {
-      "allow": true,
-      "effect": {},
-      "reach": {
-        "accounts": {
-          "a1": {
-            "set": "h1",
-            "gateway": "allows",
-            "channel": "current"
-          }
-        },
-        "others": [],
-        "foreign": 0
-      }
-    },
-    {
       "reply": 2,
-      "effect": {},
+      "effect": {
+        "prepared": [
+          {
+            "o": 4,
+            "t": "g:h1",
+            "v": "",
+            "tok": 1
+          }
+        ]
+      },
       "reach": {
         "accounts": {
           "a1": {
@@ -283,10 +277,25 @@
     },
     {
       "timeout": "m:a1",
+      "effect": {},
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": "h1",
+            "gateway": "allows",
+            "channel": "current"
+          }
+        },
+        "others": [],
+        "foreign": 0
+      }
+    },
+    {
+      "allow": true,
       "effect": {
         "prepared": [
           {
-            "o": 4,
+            "o": 5,
             "t": "m:a1",
             "v": "h1",
             "tok": 1
@@ -308,9 +317,26 @@
     {
       "send": 4,
       "effect": {
+        "dropped": true
+      },
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": "h1",
+            "gateway": "allows",
+            "channel": "current"
+          }
+        },
+        "others": [],
+        "foreign": 0
+      }
+    },
+    {
+      "send": 5,
+      "effect": {
         "sent": [
           {
-            "o": 4,
+            "o": 5,
             "t": "m:a1",
             "v": "h1",
             "tok": 1,
@@ -331,10 +357,25 @@
       }
     },
     {
-      "land": 4,
+      "land": 5,
       "effect": {
         "result": "ok"
       },
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": "h1",
+            "gateway": "allows",
+            "channel": "current"
+          }
+        },
+        "others": [],
+        "foreign": 0
+      }
+    },
+    {
+      "reply": 5,
+      "effect": {},
       "reach": {
         "accounts": {
           "a1": {
@@ -352,25 +393,6 @@
       "effect": {
         "result": "ok"
       },
-      "reach": {
-        "accounts": {
-          "a1": {
-            "set": ""
-          }
-        },
-        "others": [
-          {
-            "h": "h1",
-            "allow": "M",
-            "channel": "current"
-          }
-        ],
-        "foreign": 0
-      }
-    },
-    {
-      "reply": 4,
-      "effect": {},
       "reach": {
         "accounts": {
           "a1": {

@@ -3,7 +3,7 @@ import { expect, test } from 'vitest'
 import { MUTANTS_B, WALK_BLIND_B } from '../src/lab/wecken/mutants'
 import { start, step, type Event, type MutationB, type Order, type State } from '../src/lab/wecken/register'
 import { SETUPS_B, type NameB } from '../src/lab/wecken/register-setups'
-import { build, fails, replay, restOf, type Trace } from '../src/lab/wecken/register-traces'
+import { build, CASES, fails, replay, restOf, type Trace } from '../src/lab/wecken/register-traces'
 import { own, reliable, walk } from '../src/lab/wecken/register-walk'
 
 // Flow B1, registering and changing (src/lab/wecken/register.ts): a check of a model, not of the library. What must
@@ -75,4 +75,18 @@ test('a change of the wanted value ends a wait (D12)', () => {
   s = go(go(s, { allow: true }), { end: 'a1' })
   const done = own(setup, s) as State
   expect(done.net.some((x) => x.t === 'm:a1' && x.v === '')).toBe(true)
+})
+
+// #244: the two overtaking traces claim an order of events, not only an end. Another schedule with the same end (the
+// one an earlier build exported) must fail the case's own condition.
+test.each([
+  ['allowed-again-before-the-old-answer', [{ send: 1 }, { land: 1 }, { reply: 1 }, { send: 1 }, { timeout: 'm:a1' }, { forbid: true }, { send: 2 }, { send: 3 }, { land: 3 }, { reply: 3 }, { allow: true }, { land: 1 }, { reply: 1 }, { send: 2 }, { send: 3 }, { land: 2 }, { land: 3 }, { reply: 2 }, { reply: 3 }]],
+  ['late-clearing-lost-stays-wrong', [{ send: 1 }, { land: 1 }, { reply: 1 }, { send: 1 }, { land: 1 }, { reply: 1 }, { send: 2 }, { forbid: true }, { land: 2 }, { send: 3 }, { allow: true }, { reply: 2 }, { timeout: 'm:a1' }, { send: 4 }, { land: 4 }, { land: 3 }, { reply: 4 }, { lose: 3 }]],
+] as [string, Event[]][])('trace %s holds its order: another schedule with the same end fails', (name, other) => {
+  const c = CASES.find((x) => x.name === name) as (typeof CASES)[number], t = traces.find((x) => x.name === name) as Trace
+  const alt = replay(SETUPS_B[c.setup], other)
+  expect(restOf(alt.state).med).toEqual(t.rest.med)                         // the same end
+  expect(c.want?.(other, alt.state)).toBe(false)                            // but not the order claimed
+  const claimed = t.steps.map(({ effect: _e, reach: _r, ...e }) => e as Event)
+  expect(c.want?.(claimed, replay(SETUPS_B[c.setup], claimed).state)).toBe(true)
 })

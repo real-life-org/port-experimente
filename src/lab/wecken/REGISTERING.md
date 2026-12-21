@@ -80,9 +80,11 @@ a restart.
    of the wanted value, a login or a restart.
 5. A target is confirmed when its newest order is confirmed with the
    wanted value. Older orders still unknown were sent before it, and so
-   timed out before it was sent: it has overwritten them once. They cause
-   no further work and stay in `open`, so their late answer is recognised
-   (rule 3).
+   timed out before it was sent: it has overwritten them once. Once the
+   newest order has confirmed the wanted value, they cause no further work
+   and stay in `open`, so their late answer is recognised (rule 3). The
+   newest order itself, when it timed out unconfirmed, is tried again at
+   the next reason (rule 4), a login included.
 6. At every login each handle is probed once (E4: the probe is a
    provision). "Unknown handle", the one proof of loss, drops the handle
    and the installation registers anew.
@@ -270,14 +272,16 @@ reason it cannot be caught.
 ## Traces
 
 Each is the shortest schedule the walk finds to a state with the case's
-outcome and the installation's own work at rest. Nineteen start from a
+outcome and the installation's own work at rest. Twenty start from a
 schedule written by hand and then run on with services that succeed (those
 with `by` in `register-traces.ts`: the set-up done, then the change the
 case is about, or the exact order of a review's counter-example), because
 the order they show leads to the same state as a shorter one, which the
 walk keeps. `deregistration-overtaken-repaired` runs on from
 `deregistration-overtaken`. `build` replays them all and checks that they
-end as they say. Every step carries its effect (orders prepared, sent,
+end as they say; where a trace claims an order of events (the overtaking
+traces), its condition checks that order too, so another schedule with the
+same end does not pass (#244). Every step carries its effect (orders prepared, sent,
 dropped before the send; the service's result) and what C gets after it
 (`reach`); each trace also names the orders prepared at the start
 (`begin`).

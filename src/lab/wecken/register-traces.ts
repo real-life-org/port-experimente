@@ -56,12 +56,20 @@ const has = (x: Event[], k: string): boolean => x.some((e) => k in e)
 const at = (x: Event[], k: string, from = 0): number => x.findIndex((e, i) => i >= from && k in e)
 const nth = (x: Event[], k: string, n: number): number => x.map((e, i) => (k in e ? i : -1)).filter((i) => i >= 0)[n - 1] ?? Infinity
 const after = (x: Event[], k: string, from: number): number => x.filter((e, i) => i > from && k in e).length
+/** Whether the events `es` occur in `x` in this order (each the first match after the one before): what a trace
+ *  claims about its order, checked, so that another schedule with the same end does not pass (#244). */
+export const order = (x: Event[], ...es: Event[]): boolean => {
+  let from = -1
+  for (const e of es) { const k = JSON.stringify(e); from = x.findIndex((y, i) => i > from && JSON.stringify(y) === k); if (from < 0) return false }
+  return true
+}
 const quiet = (s: State): boolean => !s.net.length && !s.back.length
 const fine = (setup: Setup, s: State): boolean => quiet(s) && !held(setup, s).length
 const ours = (s: State): number => s.gw.filter((h) => h.ctl === 'C').length
 /** `then`: the schedule of the named case, continued with services that reliably succeed; `by`: a schedule written by
  *  hand, continued the same way, where the order shown leads to the same state as a shorter one (the walk keeps that) */
-type Case = { name: string, shows: string, setup: NameB, want?: (x: Event[], s: State) => boolean, then?: string, by?: Event[] }
+/** `limit`: the case ends at the open limit of E5, so the wanted state does not hold there */
+type Case = { name: string, shows: string, setup: NameB, want?: (x: Event[], s: State) => boolean, then?: string, by?: Event[], limit?: true }
 const S = (n: NameB): Setup => SETUPS_B[n]
 /** Everything set up with services that succeed, then the events `es`. */
 const ready = (n: NameB, ...es: Event[]): Event[] => [...finish(S(n), start(S(n))), ...es]
@@ -104,8 +112,8 @@ export const CASES: Case[] = [
   { name: 'end-restart-before-the-correction', setup: 'endCrash', shows: 'Astra 29: a set for an account times out, its relationship ends, the set lands and its late answer arrives; the process ends before the correction is sent. The doubt is durable: after the restart the account is cleared.', want: (x, s) => !s.use.a1 && !s.med.a1 && s.world.crashes === 1, by: [{ send: 1 }, { land: 1 }, { reply: 1 }, { send: 1 }, { timeout: 'm:a1' }, { end: 'a1' }, { land: 1 }, { reply: 1 }, { crash: true }] },
   { name: 'forbid-restart-before-the-correction', setup: 'forbidCrash', shows: 'The loop review on #239: a set times out, notifications are forbidden, the set lands late and its answer arrives, and the process ends before the clearing is sent. The doubt is durable: after the restart the account is cleared.', want: (x, s) => !s.allowed && !s.med.a1 && s.world.crashes === 1, by: [{ send: 1 }, { land: 1 }, { reply: 1 }, { send: 1 }, { timeout: 'm:a1' }, { forbid: true }, { land: 1 }, { reply: 1 }, { crash: true }] },
   { name: 'forbid-late-set-no-restart', setup: 'forbidCrash', shows: 'The same without the restart, as a control: the late answer of the set brings the clearing.', want: (x, s) => !s.allowed && !s.med.a1 && !s.world.crashes, by: [{ send: 1 }, { land: 1 }, { reply: 1 }, { send: 1 }, { timeout: 'm:a1' }, { forbid: true }, { land: 1 }, { reply: 1 }] },
-  { name: 'allowed-again-before-the-old-answer', setup: 'toggleBack', shows: 'Astra 30: a set times out, notifications are forbidden, the clearing is confirmed, notifications are allowed again and the set goes out anew; then the old set lands and answers. An older number never confirms: the account holds the handle.', want: (x, s) => s.allowed && s.med.a1 === 'h1', by: [{ send: 1 }, { land: 1 }, { reply: 1 }, { send: 1 }, { timeout: 'm:a1' }, { forbid: true }, { send: 2 }, { send: 3 }, { land: 3 }, { reply: 3 }, { allow: true }, { land: 1 }, { reply: 1 }] },
-  { name: 'late-clearing-lost-stays-wrong', setup: 'lateLost', shows: 'The open limit of E5 (Astra 31; a decision is open): a clearing times out, notifications are allowed again and the set is confirmed; then the old clearing lands last and its answer is lost. The account stays empty, and no login repairs it: order numbers kept by the installation alone cannot see a write whose answer never comes. The oracle names this as an open limit.', want: (x, s) => s.allowed && atRest(s) && quiet(s) && held(S('lateLost'), s).some((p) => p.startsWith('open limit')) && !s.med.a1 },
+  { name: 'allowed-again-before-the-old-answer', setup: 'toggleBack', shows: 'Astra 30: a set times out, notifications are forbidden, the clearing is confirmed, notifications are allowed again and the set goes out anew; then the old set lands and answers. An older number never confirms: the account holds the handle.', want: (x, s) => s.allowed && s.med.a1 === 'h1' && order(x, { allow: true }, { send: 2 }, { land: 1 }) && order(x, { allow: true }, { send: 2 }, { reply: 1 }), by: [{ send: 1 }, { land: 1 }, { reply: 1 }, { send: 1 }, { timeout: 'm:a1' }, { forbid: true }, { send: 2 }, { send: 3 }, { land: 3 }, { reply: 3 }, { allow: true }, { send: 2 }, { send: 3 }, { land: 1 }, { reply: 1 }] },
+  { name: 'late-clearing-lost-stays-wrong', setup: 'lateLost', limit: true, shows: 'The open limit of E5 (Astra 31; a decision is open): a clearing times out, notifications are allowed again and the set is confirmed; then the old clearing lands last and its answer is lost. The account stays empty, and no login repairs it: order numbers kept by the installation alone cannot see a write whose answer never comes. The oracle names this as an open limit.', want: (x, s) => s.allowed && atRest(s) && quiet(s) && held(S('lateLost'), s).some((p) => p.startsWith('open limit')) && !s.med.a1 && order(x, { timeout: 'm:a1' }, { allow: true }, { send: 5 }, { reply: 5 }, { land: 3 }, { lose: 3 }), by: [{ send: 1 }, { land: 1 }, { reply: 1 }, { send: 1 }, { land: 1 }, { reply: 1 }, { send: 2 }, { forbid: true }, { land: 2 }, { send: 3 }, { reply: 2 }, { timeout: 'm:a1' }, { allow: true }, { send: 4 }, { send: 5 }, { land: 5 }, { reply: 5 }, { land: 3 }, { lose: 3 }] },
   { name: 'answers-reversed-after-overtaking', setup: 'endings', shows: 'Astra 29: a set times out, the relationship ends, the clearing is sent and lands, the old set lands after it, and the answers come back the other way round. The late answer of the set takes from the clearing its power to confirm; a new clearing follows.', want: (x, s) => !s.use.a1 && !s.med.a1, by: [{ send: 1 }, { land: 1 }, { reply: 1 }, { send: 1 }, { timeout: 'm:a1' }, { end: 'a1' }, { send: 2 }, { send: 3 }, { send: 4 }, { land: 4 }, { land: 1 }, { reply: 1 }, { reply: 4 }] },
   ...(['r', 'g', 'm'] as const).map((k): Case => ({ name: `change-interrupted-after-the-${{ r: 'registration', g: 'provision', m: 'first-set' }[k]}`, setup: 'joined', shows: `Two accounts set up; the channel changes and the process ends right after the ${{ r: 'registration', g: 'provision', m: 'first set' }[k]} of the change took effect. After the restart the change completes: the new handle at both accounts, the old one emptied.`, want: (x, s) => s.tok === 2 && s.world.crashes === 1, by: interrupted(k) })),
 ]
@@ -158,7 +166,7 @@ export function build (): Trace[] {
     const setup = SETUPS_B[c.setup], base = c.by ?? (c.then ? sched[c.then] : sched[c.name])
     if (!base) throw new Error(`no schedule for ${c.name}`)
     const go = c.then || c.by, x = go ? [...base, ...finish(setup, replay(setup, base).state)] : base, run = replay(setup, x)
-    if (!atRest(run.state) || (go && !fine(setup, run.state)) || (c.want && !c.want(x, run.state))) throw new Error(`${c.name} does not end as it says`)
+    if (!atRest(run.state) || (go && !c.limit && !fine(setup, run.state)) || (c.want && !c.want(x, run.state))) throw new Error(`${c.name} does not end as it says`)
     out.push({ name: c.name, shows: c.shows, setup, begin: run.trail[0]?.ready ?? [], steps: run.steps, rest: restOf(run.state) })
   }
   for (const [m, { setup, fault }] of Object.entries(MUTANTS_B) as [MutationB, typeof MUTANTS_B[MutationB]][]) {
