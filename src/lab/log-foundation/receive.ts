@@ -93,17 +93,21 @@ export function pickUp (w: World, key: string, via: Via, tuple: string, opts: { 
   } else if (!opts.wrong?.releaseWithoutOriginal) takeContent(d.r, original, doc.text)
   if (opts.stop === 'after the entry') return 'down'
   // (by now the device has both: an entry for the document in effect, written or found, and its original)
-  if (!opts.wrong?.releaseFirst) d.owes.push({ line: lineKey(via), doc: doc.id })
+  // (one release per document and line, however often the device picks it up before releasing)
+  if (!opts.wrong?.releaseFirst && !d.owes.some((o) => o.line === lineKey(via) && o.doc === doc.id)) d.owes.push({ line: lineKey(via), doc: doc.id })
   return known ? 'known' : 'held down'
 }
 const release1 = (w: World, line: string, doc: string): void => { w.waiting[line] = (w.waiting[line] ?? []).filter((x) => x.id !== doc) }
-/** the device releases at the mediator what it picked up and held down */
+/** The device releases at the mediator what it picked up and held down. Whether it may is asked again now, of its
+ *  log as it is at this moment: a device that has heard of its removal since it picked up releases nothing, and
+ *  what it took waits at the mediator for a device that stands. Returns how many documents were released. */
 export function release (w: World, key: string): number {
   const d = w.devices[key] as Device
-  const n = d.owes.length
-  for (const o of d.owes) release1(w, o.line, o.doc)
+  const owed = d.owes
   d.owes = []
-  return n
+  if (!stands(devices(d.r), key)) return 0
+  for (const o of owed) release1(w, o.line, o.doc)
+  return owed.length
 }
 
 export interface Owed { doc: string, via: Via, for: string }

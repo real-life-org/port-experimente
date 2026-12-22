@@ -106,6 +106,24 @@ describe('a device takes a document in', () => {
     expect(acknowledge(w, 'dev-B')).toEqual([{ doc: doc.id, via: L2 }])
     expect(w.friend[doc.id]!.status).toBe('delivered')
   })
+  test('a device that hears of its removal after it picked up and before it released releases nothing: the document waits, and a device that stands takes it in and acknowledges', () => {
+    const w = world()
+    const doc = friendSends(w, 'hello', L2)
+    expect(pickUp(w, 'dev-A', L2, 't1')).toBe('held down')
+    write(R(w, 'dev-B'), 'dev-B', 'remove', { device: 'dev-A' })
+    catchUp(R(w, 'dev-A'), R(w, 'dev-B'))                                    // A hears
+    expect([release(w, 'dev-A'), w.waiting[lineKey(L2)], w.devices['dev-A']!.owes]).toEqual([0, [doc], []])
+    lose(w, 'dev-A')
+    expect(pickUp(w, 'dev-B', L2, 't1')).toBe('held down')
+    expect([release(w, 'dev-B'), acknowledge(w, 'dev-B').length, w.friend[doc.id]!.status, view(w, 'dev-B')]).toEqual([1, 1, 'delivered', [['hello', true, ['dev-B']]]])
+  })
+  test('a document picked up twice before it is released is owed one release', () => {
+    const w = world()
+    friendSends(w, 'hello', L2)
+    expect([pickUp(w, 'dev-A', L2, 't1'), pickUp(w, 'dev-A', L2, 't1'), pickUp(w, 'dev-A', L2, 't1')]).toEqual(['held down', 'known', 'known'])
+    expect([w.devices['dev-A']!.owes, receipts(w, 'dev-A').length]).toEqual([[{ line: lineKey(L2), doc: 'm:1' }], 1])
+    expect([release(w, 'dev-A'), release(w, 'dev-A'), w.waiting[lineKey(L2)]]).toEqual([1, 0, []])
+  })
   test('a device that was removed and has not heard takes a document in and releases it: its entry stands beside the removal, and a device that gets it shows the document and acknowledges in its place', () => {
     const w = world()
     const doc = friendSends(w, 'hello', L2)
