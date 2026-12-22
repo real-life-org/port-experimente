@@ -52,6 +52,8 @@ async function carry (d, B, toB) {
   }
   return seen
 }
+/** the one request the device is asked about */
+const asked = async (d) => { const ps = (await d.e.h.prompts()).filter((p) => p.kind === 'encounter-confirm'); expect(ps.length).toBe(1); return ps[0].id }
 const cardOf = (r) => r.events.find((e) => e.type === 'encounter.shown').card
 const refusals = (seen) => seen.filter((s) => !/ (unique|duplicate-known)$/.test(s))
 /** where two holder states differ, as paths */
@@ -122,7 +124,7 @@ describe('a second device, from an empty holder, by the log alone', () => {
     const sc = await B.h.scan(cardOf(shown.result), { when: tick(), actId: 'b-scan', name: 'Bea' })
     let toB = []
     for (const o of sc.outbound) toB.push(...(await take(P.one, o.envelope, o.type)).outbound)
-    const decided = await act(P.one, { act: 'decide', choice: 'accept' })
+    const decided = await act(P.one, { act: 'decide', prompt: await asked(P.one), choice: 'accept' })
     expect(decided.result.ok).toBe(true)
     const seen = await carry(P.one, B, [...toB, ...decided.outbound])
     expect(refusals(seen)).toEqual([])
@@ -154,7 +156,7 @@ describe('the other answer', () => {
     const shown = await act(P.one, { act: 'show', name: 'Al' })
     const sc = await B.h.scan(cardOf(shown.result), { when: tick(), actId: 'b-scan', name: 'Bea' })
     for (const o of sc.outbound) await take(P.one, o.envelope, o.type)
-    const decided = await act(P.one, { act: 'decide', choice: 'decline' })
+    const decided = await act(P.one, { act: 'decide', prompt: await asked(P.one), choice: 'decline' })
     expect(decided.result.ok).toBe(true)
     await carry(P.one, B, decided.outbound)
     expect(await sync(P.two, P.one)).toEqual([])
@@ -163,6 +165,53 @@ describe('the other answer', () => {
     expect([await names(P.one), await names(P.two)].flat().filter((n) => n.endsWith('mutual'))).toEqual([])
     expect((await B.h.contacts()).filter((c) => c.verification === 'mutual')).toEqual([])
   }, 120_000)
+})
+
+describe('a decision is for the request it names', () => {
+  /** the person shows on the first device and the friend's request is taken in there */
+  async function requested (P, F, who) {
+    const shown = await act(P.one, { act: 'show', name: 'Al' })
+    const sc = await F.h.scan(cardOf(shown.result), { when: tick(), actId: 'scan-' + (++acts), name: who })
+    for (const o of sc.outbound) await take(P.one, o.envelope, o.type)
+    return asked(P.one)
+  }
+  test('two devices decline the same request before they hear of each other, and a new request comes in on the first: the second device\'s decision does not answer the new request', async () => {
+    const P = await person(), B = await friend(), C = await friend()
+    await act(P.one, { act: 'found', name: 'Al' })
+    const first = await requested(P, B, 'Bea')
+    await sync(P.two, P.one)
+    expect(await asked(P.two)).toBe(first)
+    expect((await act(P.one, { act: 'decide', prompt: first, choice: 'decline' })).result.ok).toBe(true)
+    expect((await act(P.two, { act: 'decide', prompt: first, choice: 'decline' })).result.ok).toBe(true)
+    const second = await requested(P, C, 'Cy')
+    expect(second).not.toBe(first)
+    await sync(P.one, P.two)
+    expect(await asked(P.one)).toBe(second)                    // still asked, and not answered by anyone
+    const late = devices(P.one.r).replay.find((e) => e.writer === 'dev-2')
+    expect(verdicts(P.one)[late.id]).toMatch(/^refused: /)
+    expect((await act(P.one, { act: 'decide', prompt: second, choice: 'accept' })).result.ok).toBe(true)
+    expect(await names(P.one)).toEqual(['Bea incoming', 'Cy mutual'])     // the declined one stays as it was; the new one is confirmed
+  }, 120_000)
+
+  for (const choice of ['accept', 'decline']) {
+    test(`a device that forgot what it had applied applies a decision (${choice}) again: the verdict of every entry is what it was`, async () => {
+      const P = await person(), B = await friend()
+      await act(P.one, { act: 'found', name: 'Al' })
+      const decided = await act(P.one, { act: 'decide', prompt: await requested(P, B, 'Bea'), choice })
+      await carry(P.one, B, decided.outbound)
+      await sync(P.two, P.one)
+      for (const d of [P.one, P.two]) {
+        const [before, shown] = [verdicts(d), await names(d)]
+        expect(before[devices(d.r).replay.find((e) => e.body.act === 'decide').id]).toBe('done')
+        d.applied = []; d.results = {}
+        await applyOpen(d)
+        const again = verdicts(d)
+        // (a document taken in is known the second time; an act answers as it did)
+        for (const e of devices(d.r).replay) expect([e.kind, again[e.id]]).toEqual([e.kind, e.kind === 'act' ? before[e.id] : before[e.id].replace(/^unique$/, 'duplicate-known')])
+        expect(await names(d)).toEqual(shown)
+      }
+    }, 120_000)
+  }
 })
 
 describe('what the second device must do, each shown by a run that does it wrong', () => {
@@ -261,7 +310,7 @@ describe('who gets the log, and applying it more than once', () => {
     expect(v.replay.length).toBe(17)
     expect(v.replay.map((e) => v.judged.find((j) => j.id === e.id).effect)).toEqual(Array(17).fill('in effect'))
     expect([v.received, v.acked, Object.keys(v.settings)]).toEqual([[], [], []])
-    const unknown = write(P.one.r, 'dev-1', 'act', { act: 'rotate', seed: 'aa', when: tick() })
+    const unknown = write(P.one.r, 'dev-1', 'act', { act: 'rotate', name: 'x', seed: 'aa', when: tick() })
     const junk = write(P.one.r, 'dev-1', 'took', { type: 'x', when: tick() }, ['oops'])
     const after = await act(P.one, { act: 'message', contact: (await P.one.e.h.contacts())[0].id, text: 'still' })
     expect(devices(P.one.r).judged.find((j) => j.id === unknown.id).effect).toBe('no effect: not the form of its kind')
@@ -270,6 +319,54 @@ describe('who gets the log, and applying it more than once', () => {
     await sync(P.two, P.one)
     expect(verdicts(P.two)).toEqual(verdicts(P.one))
     expect(differences(await P.one.e.read(), await P.two.e.read())).toEqual([])
+  }, 120_000)
+
+  test('entries an admitted device wrote without what their act needs have no effect; one the library cannot run is refused on every device alike; neither stops what follows, also when the log is applied again', async () => {
+    const { P } = await scanned()
+    const contact = (await P.one.e.h.contacts())[0].id
+    const w = (body) => write(P.one.r, 'dev-1', 'act', { seed: 'aa', when: tick(), ...body }).id
+    const formless = [
+      w({ act: 'decide', prompt: 'p', choice: 'maybe' }), w({ act: 'decide', choice: 'accept' }), w({ act: 'message' }), w({ act: 'message', contact }), w({ act: 'message', text: 'x' }),
+      w({ act: 'message', contact, text: 7 }), w({ act: 'depart' }), w({ act: 'scan', name: 'Al', card: 'no card' }), w({ act: 'scan', card: {} }), w({ act: 'show' }), w({ act: 'found', name: '' }),
+    ]
+    const refused = [w({ act: 'scan', name: 'Al', card: { not: 'a card' } }), w({ act: 'decide', prompt: 'no such request', choice: 'accept' }), w({ act: 'message', contact: 'c-nobody', text: 'x' }), w({ act: 'depart', contact: 'c-nobody' })]
+    const odd = ['null', '5', '[]', '"x"', '{}'].map((text) => write(P.one.r, 'dev-1', 'took', { type: 'x', when: tick() }, [text]).id)
+    // (a seed used a second time: the library throws, its pair label is not fresh; well-formed for the rule set,
+    // run by no device)
+    const [, thrown] = [w({ act: 'show', name: 'Al', seed: 'twice' }), w({ act: 'show', name: 'Al', seed: 'twice' })]
+    const shown = await act(P.one, { act: 'show', name: 'Al' })
+    expect(shown.result.ok).toBe(true)
+    expect(verdicts(P.one)[thrown]).toBe('refused: not run: Error')
+    expect(odd.map((id) => verdicts(P.one)[id])).toEqual(Array(5).fill('failed malformed'))
+    const judged = devices(P.one.r).judged
+    expect(formless.map((id) => judged.find((j) => j.id === id).effect)).toEqual(Array(formless.length).fill('no effect: not the form of its kind'))
+    for (const id of refused) expect(verdicts(P.one)[id]).toMatch(/^refused: /)
+    expect(formless.filter((id) => P.one.applied.includes(id))).toEqual([])
+    await sync(P.two, P.one)
+    expect(verdicts(P.two)).toEqual(verdicts(P.one))
+    expect(differences(await P.one.e.read(), await P.two.e.read())).toEqual([])
+    const before = verdicts(P.two)
+    P.two.applied = []; P.two.results = {}
+    await applyOpen(P.two)
+    for (const e of devices(P.two.r).replay.filter((e) => e.kind === 'act')) expect(verdicts(P.two)[e.id]).toBe(before[e.id])
+    expect(await names(P.two)).toEqual(['Bea mutual'])
+  }, 120_000)
+
+  test('the person acts while an earlier document\'s envelope is missing: the act is held down and the answer says that it waits and for which entry; when the envelope is here, it runs', async () => {
+    const { P, B } = await scanned()
+    await sync(P.two, P.one)
+    const back = await B.h.sendMessage((await B.h.contacts())[0].id, 'once', { when: tick(), actId: 'bm' + (++acts) })
+    const took = await take(P.one, back.outbound[0].envelope, back.outbound[0].type)
+    expect(took.disposition).toBe('unique')
+    catchUp(P.two.r, P.one.r, 50, [], party('dev-2'))         // the entry, not its content
+    const missing = devices(P.two.r).replay.at(-1).id
+    const shown = await act(P.two, { act: 'show', name: 'Al' })
+    expect([shown.result.ok, shown.result.code, shown.result.waitsFor, shown.outbound]).toEqual([false, 'waiting', missing, []])
+    expect(P.two.applied.includes(shown.result.entry)).toBe(false)
+    fetchContents(P.two.r, P.one.r, party('dev-2'))
+    await applyOpen(P.two)
+    expect([P.two.waits, P.two.results[shown.result.entry].ok]).toEqual([undefined, true])
+    expect(cardOf(P.two.results[shown.result.entry])).toBeTruthy()
   }, 120_000)
 
   test('a device that forgot what it had applied applies the log again: no act runs twice, every document is known, the contact stays', async () => {

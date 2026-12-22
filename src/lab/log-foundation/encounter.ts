@@ -74,7 +74,7 @@ export type Act =
   | { act: 'found', name: string }
   | { act: 'show', name: string }
   | { act: 'scan', card: unknown, name: string }
-  | { act: 'decide', choice: 'accept' | 'decline' }
+  | { act: 'decide', prompt: string, choice: 'accept' | 'decline' }
   | { act: 'message', contact: string, text: string }
   | { act: 'depart', contact: string }
 
@@ -88,6 +88,8 @@ export interface Device {
   applied: string[]
   results: Record<string, any>
   withheld: any[]
+  /** the entry that stops the line: its content has not come over yet (undefined: nothing waits) */
+  waits?: string
   /** what went out from this device, for entries it wrote itself */
   sent: any[]
   clock: () => number
@@ -103,19 +105,23 @@ async function run (d: Device, e: Entry, wrong: Wrong): Promise<any[]> {
   const o = { when, actId: e.id }
   const seeded = <T>(seed: string, f: () => Promise<T>): Promise<T> => (wrong.ownEntropy ? f() : d.e.under(seed, f))
   let r: any
-  if (e.kind === 'took') {
-    // (a content that is no envelope is a document the library would not take, not an error of the device)
-    let envelope: unknown
-    try { envelope = JSON.parse(d.r.contents[e.content[0] as string] as string) } catch { envelope = undefined }
-    r = envelope === undefined ? { disposition: 'failed', reason: 'not an envelope' } : await seeded('took|' + e.id, () => d.e.h.receive(envelope, when))
-  } else if (b.act === 'found') r = await seeded(b.seed, () => d.e.h.foundPersonalCommunity({ name: b.name }, o))
-  else if (b.act === 'show') r = await seeded(b.seed, () => d.e.h.show({ ...o, name: b.name }))
-  else if (b.act === 'scan') r = await seeded(b.seed, () => d.e.h.scan(b.card, { ...o, name: b.name }))
-  else if (b.act === 'message') r = await seeded(b.seed, () => d.e.h.sendMessage(b.contact, b.text, o))
-  else if (b.act === 'depart') r = await seeded(b.seed, () => d.e.h.depart(b.contact, o))
-  else {
-    const prompt = (await d.e.h.prompts()).find((p: any) => p.kind === 'encounter-confirm')
-    r = prompt ? await seeded(b.seed, () => d.e.h.decide(prompt.id, b.choice, o)) : { ok: false, code: 'no-prompt', outbound: [] }
+  try {
+    if (e.kind === 'took') {
+      // (a content that is no envelope is a document the library would not take, not an error of the device)
+      let envelope: unknown
+      try { envelope = JSON.parse(d.r.contents[e.content[0] as string] as string) } catch { envelope = undefined }
+      r = envelope === undefined ? { disposition: 'failed', reason: 'not an envelope' } : await seeded('took|' + e.id, () => d.e.h.receive(envelope, when))
+    } else if (b.act === 'found') r = await seeded(b.seed, () => d.e.h.foundPersonalCommunity({ name: b.name }, o))
+    else if (b.act === 'show') r = await seeded(b.seed, () => d.e.h.show({ ...o, name: b.name }))
+    else if (b.act === 'scan') r = await seeded(b.seed, () => d.e.h.scan(b.card, { ...o, name: b.name }))
+    else if (b.act === 'message') r = await seeded(b.seed, () => d.e.h.sendMessage(b.contact, b.text, o))
+    else if (b.act === 'depart') r = await seeded(b.seed, () => d.e.h.depart(b.contact, o))
+    // (the request the person answered is named in the entry: no other request stands in for it)
+    else r = await seeded(b.seed, () => d.e.h.decide(b.prompt, b.choice, o))
+  } catch (err) {
+    // an entry the library throws on (seen: a seed used a second time) is refused on every device alike, and does
+    // not stop the entries after it
+    r = { ok: false, code: 'not run: ' + (err instanceof Error ? err.name : 'error'), outbound: [] }
   }
   d.results[e.id] = r
   const more: any = await seeded('follows|' + e.id, () => d.e.h.resume(when))
@@ -139,10 +145,11 @@ export async function applyOpen (d: Device, wrong: Wrong = {}, byTime = false): 
   const replay = devices(d.r).replay
   // (tried for the limit in ENCOUNTER.md: the order of the entries' times instead of the order of the log)
   if (byTime) replay.sort((x, y) => (x.body as any).when - (y.body as any).when)
+  d.waits = undefined
   for (const e of replay) {
     if (d.applied.includes(e.id)) continue
     if (wrong.skipActs && e.kind === 'act' && e.writer !== d.key) { d.applied.push(e.id); continue }
-    if (e.kind === 'took' && !has(d.r.contents, e.content[0] as string)) break
+    if (e.kind === 'took' && !has(d.r.contents, e.content[0] as string)) { d.waits = e.id; break }
     const sent = await run(d, e, wrong)
     d.applied.push(e.id)
     ;(e.writer === d.key ? out : d.withheld).push(...sent)
@@ -152,11 +159,13 @@ export async function applyOpen (d: Device, wrong: Wrong = {}, byTime = false): 
 }
 
 /** The person acts on this device: the act is held down first, with a fresh seed and the device's time, and then
- *  applied like any entry. Returns the library's result and what goes out. */
+ *  applied like any entry. Returns the library's result and what goes out; where an earlier entry still waits for
+ *  its content, a result that says so (`waiting`, with that entry) instead. */
 export async function act (d: Device, a: Act): Promise<{ result: any, outbound: any[] }> {
   const e = write(d.r, d.key, 'act', { ...a, seed: randomBytes(32).toString('hex'), when: d.clock() })
   const outbound = await applyOpen(d)
-  return { result: d.results[e.id], outbound }
+  // (held down, but not run yet: an earlier document's content is missing; the act runs when it is here)
+  return { result: d.results[e.id] ?? { ok: false, code: 'waiting', waitsFor: d.waits, entry: e.id, outbound: [] }, outbound }
 }
 
 /** A document reaches this device from the carrier. It is held down as an entry, with the envelope as the entry's
@@ -172,7 +181,7 @@ export async function take (d: Device, envelope: any, type: string): Promise<{ d
   }
   const e = write(d.r, d.key, 'took', { type: short(type), when: d.clock() }, [text])
   const outbound = await applyOpen(d)
-  return { disposition: d.results[e.id]?.disposition ?? 'not applied', outbound }
+  return { disposition: d.results[e.id]?.disposition ?? `waiting for ${d.waits}`, outbound }
 }
 
 /** What the library made of every entry on this device, by entry: the disposition of a taken document, or whether

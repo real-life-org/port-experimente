@@ -2,7 +2,7 @@
 
 Bench: [`encounter.ts`](encounter.ts), run by
 [`tests/log-encounter.test.ts`](../../../tests/log-encounter.test.ts)
-(19 tests). It stands on the foundation, the exchange and the rule set of
+(24 tests). It stands on the foundation, the exchange and the rule set of
 devices ([FOUNDATION.md](FOUNDATION.md)) and uses the published library
 (`rltp-context` = `@real-life/trust-protocol` 0.51.0) unchanged.
 
@@ -17,7 +17,8 @@ independent, and what the devices share is the person's log.
 The bench tries one way to get there by the log alone, **replaying**:
 
 - the person's log carries what the person did (`act`: found, show, scan,
-  decide, message, depart; each with a seed and a time) and every document
+  decide, message, depart; each with a seed and a time, a decision with the
+  request it answers) and every document
   a device took in (`took`: the envelope is the entry's one content, with
   the time);
 - every device, the acting one included, applies an entry by the same
@@ -57,16 +58,20 @@ outside of it (the running engine, caches) is not compared.
 | The person scans on the first device. The second device, whose holder was empty, gets the log in pages of one and applies it: its stored holder state **equals** the first one's, entry by entry the library gave the same verdict, the friend refused nothing and holds the person under the name given. Nothing goes out from the second device, and what it holds back is, envelope by envelope, **what the first device sent**. The person then writes on the second device: the friend has that text, the answer shows on both devices with its text, the other device sends nothing, and the states are equal again. | `the person scans on the first device …` |
 | The same with the other role: the person shows, takes the friend's request in, and accepts it. | `the person shows on the first device and answers …` |
 | The person declines instead: the second device holds the same, and no one has a confirmed contact. | `the person shows on the first device and declines …` |
+| **A decision is for the request it names.** Two devices decline the same request before they hear of each other, and a new request comes in on the first: the second device's decision is refused there and does not answer the new request, which stays open until the person answers it. | `two devices decline the same request …` |
 | A key the person did not admit gets no entry. The seeds and the envelopes are in the log, so this is what keeps them with the person's devices. (Asking for a content by its name is the foundation's matter and not run again here.) | `a key the person did not admit …` |
 | Entries without their envelopes: a device applies up to the first document it does not have, also when a later one is there, and goes on when it has it. | `entries without their envelopes …` |
 | The entry of another device is here before its envelope, and the envelope itself comes from the carrier: no second entry; the document is the missing content, and the device goes on. | `the entry of another device is here before its envelope …` |
 | What a device wrote after the person removed it is not applied; neither is an `act` without a seed or a `took` without exactly one content. | `what a device wrote after the person removed it …` |
 | An entry of the two kinds is in effect and is nothing else (no setting, no reception). An act the bench does not know has no effect. A content that is no envelope counts as a refused document and stops nothing after it. | `an entry of the two kinds is in effect …` |
-| A device that forgot what it had applied applies the log again: the library runs no act a second time (same act id), every document is known, the contact stays, it can write. Afterwards its state differs from before only in a counter of commits, in how often a receipt was answered and in when the next answer is due. | `a device that forgot …` |
+| An act without what it needs (a decision without its request or with another answer than accept or decline, a message without contact or text, a removal without contact, a scan without a card, no name) has no effect. An act the library refuses, or throws on (seen: a seed used a second time), is refused on every device alike. Neither stops what follows, also when the log is applied again. | `entries an admitted device wrote without what their act needs …` |
+| The person acts while an earlier document's envelope is missing: the act is held down, and the answer says that it waits and for which entry. When the envelope is here, it runs. | `the person acts while an earlier document's envelope is missing …` |
+| A device that forgot what it had applied applies the log again: the library runs no act a second time (same act id), every document is known, the contact stays, it can write. Afterwards its state differs from before only in a counter of commits, in how often a receipt was answered and in when the next answer is due. | `a device that forgot what it had applied applies the log again …` |
+| The same after a decision, accepted or declined, on the deciding device and on the other: every act answers as it did the first time. | `a device that forgot … applies a decision (accept / decline) again …` |
 | The friend's message reaches both devices from the carrier before they hear of each other: two entries, and each device shows the message once. A device that has the entry writes no second one and sends nothing again. | `the friend's message reaches both devices …` |
 | The person removes the contact on the second device: the first applies the entry and has no contact either. (Nothing is said about the friend's side.) | `the person removes the contact …` |
 
-Each of these fails when the bench is made to do the step wrong: 37
+Each of these fails when the bench is made to do the step wrong: 51
 falsifications of `encounter.ts` and of the two kinds in `rules.ts`
 (19 of them from an independent review), all noticed by a failing test.
 
