@@ -60,7 +60,7 @@ export function friendSends (w: World, text: string, via: Via): Doc {
   return doc
 }
 
-export type Picked = 'nothing waits' | 'held down' | 'known' | 'down' | 'no standing'
+export type Picked = 'nothing waits' | 'held down' | 'known' | 'down' | 'no standing' | 'not held: the entry would have no effect'
 
 /** A device picks up what waits on a line. In this order: it decides by what it knows now; it writes the entry
  *  with the original as its content; only then it owes the release. `stop`: the device goes down at that point.
@@ -69,6 +69,7 @@ export type Picked = 'nothing waits' | 'held down' | 'known' | 'down' | 'no stan
  *    right to write) takes nothing in: no entry, no release; the document waits for a device that stands.
  *  - A document the log already has a decision for gets no second entry. The device still makes sure of the
  *    original (the entry may have reached it without it) before it owes the release.
+ *  - An entry that the rule set would not count is not written, and nothing is owed on it.
  *  - The release is owed only by a device that has both: an entry for the document in effect, and its original. */
 export function pickUp (w: World, key: string, via: Via, tuple: string, opts: { stop?: 'before the entry' | 'after the entry', wrong?: Wrong } = {}): Picked {
   const d = w.devices[key] as Device
@@ -82,6 +83,12 @@ export function pickUp (w: World, key: string, via: Via, tuple: string, opts: { 
   const known = v.received.some((e) => receiptOf(e).doc === doc.id && originalOf(e) === original)
   if (!known) {
     const receipt: Receipt = { doc: doc.id, via: copy(via), tuple, outcome: blockedIn(v) ? 'hidden: blocked' : 'taken', day: w.day }
+    // That the entry will be in effect is asked of the rule set, on a copy, before anything is written: an entry
+    // the rule set does not count (a day that is no whole number, say) is no decision, and nothing may be
+    // released on it. The document then waits.
+    const trial = copy(d.r)
+    const e = write(trial, key, 'received', receipt, [doc.text])
+    if (!devices(trial).received.some((x) => x.id === e.id)) return 'not held: the entry would have no effect'
     write(d.r, key, 'received', receipt, [doc.text])
   } else if (!opts.wrong?.releaseWithoutOriginal) takeContent(d.r, original, doc.text)
   if (opts.stop === 'after the entry') return 'down'

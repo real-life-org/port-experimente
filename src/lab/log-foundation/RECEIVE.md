@@ -49,6 +49,7 @@ mediator (a release) is its own and in no entry.
 |---|---|---|
 | Decide, hold down, then release. A device that goes down before the entry has written nothing and the document still waits; one that goes down after the entry has it, and the document waits for its release; picked up again, there is no second entry. | a device stopped at both places, then picking up again; what the entry says, field by field | released before anything is held down, and the device goes down: no device has anything, the mediator has nothing, the friend never hears |
 | A release is owed only by a device that has both the decision and the original. A device that has another's decision and not yet its original makes sure of the original before it releases. | B holds down and is lost; A has the entry alone, shows that something came and not what, picks up, has the original, releases | released without the original: the mediator has nothing, no device has the text |
+| An entry the rule set would not count is no decision: it is not written, nothing is released on it, and the document waits. | a day that is no whole number: refused, the replica as it was, the document still at the mediator; then a day that is one | — |
 | A device that by its own log may not write takes nothing in and acknowledges nothing: no entry, no release; the document waits for a device that stands. | a device removed that has heard; one admitted without the right to write; one never admitted; one called `constructor`; B then takes the document in and acknowledges | — |
 | The other devices take the decision over: a message one device took in is shown on all, also on a device that learned of a block before it learned of the message. | A takes in; B blocks without having seen it; C gets everything through B alone; both orders, pages of 1, 2 and 50 | C decides anew by the block it knows: it hides what A shows |
 | Two devices that had not heard of one another take the same document in and decide differently: both decisions stand, every device shows the same, and one acknowledgement is owed, by the device whose entry comes first in the one order. | one before the block, one under it, whichever of the two; with either entry first | — |
@@ -60,7 +61,7 @@ mediator (a release) is its own and in no entry.
 | If no other device had the entry, nothing is rescued, and nothing says it was. | A lost before any exchange: the others have no entry, owe nothing, show nothing; the friend stays at "accepted" | — |
 | A removed device that has heard owes and sends nothing; a stranger gets neither the entry nor the original. | — | — |
 
-35 changes that make `receive.ts` wrong were tried against the tests one
+36 changes that make `receive.ts` wrong were tried against the tests one
 by one (a second entry for a known document; a known document released
 without its original; the original lost when a device goes down after the
 entry; a device that may not write and takes in or still owes; a line
@@ -75,7 +76,7 @@ text as the same document; and others): each fails at least one test.
 Two independent readings before the review ran changes of their own
 against the tests as they then were (eleven, then twenty-one); five were
 not found each time, and four, then three cases were wrong. What they
-found is closed here, and their changes are among the 35.
+found is closed here, and their changes are among the 36.
 
 ## Assumptions of the bench that are not decided
 

@@ -82,6 +82,17 @@ describe('a device takes a document in', () => {
     pickUp(bad, 'dev-A', L2, 't1', { wrong: { releaseWithoutOriginal: true } }); release(bad, 'dev-A')
     expect([bad.waiting[lineKey(L2)], whole(R(bad, 'dev-A')), view(bad, 'dev-A')]).toEqual([[], false, [[null, true, ['dev-B']]]])
   })
+  test('an entry the rule set would not count is no decision: it is not written, nothing is released on it, and the document waits until a device holds down one that counts', () => {
+    const w = world()
+    const doc = friendSends(w, 'hello', L2)
+    w.day = 1.5                                                               // (a day is a whole number)
+    const before = copy(R(w, 'dev-A'))
+    expect(pickUp(w, 'dev-A', L2, 't1')).toBe('not held: the entry would have no effect')
+    expect([R(w, 'dev-A'), release(w, 'dev-A'), w.waiting[lineKey(L2)], acknowledge(w, 'dev-A'), w.friend[doc.id]!.status]).toEqual([before, 0, [doc], [], 'accepted'])
+    w.day = 1
+    expect(pickUp(w, 'dev-A', L2, 't1')).toBe('held down')
+    expect([release(w, 'dev-A'), w.waiting[lineKey(L2)], acknowledge(w, 'dev-A').length, w.friend[doc.id]!.status]).toEqual([1, [], 1, 'delivered'])
+  })
   test('a device that was removed and has heard of it takes nothing in: no entry, no release, and the document waits for a device that stands', () => {
     const w = world()
     const doc = friendSends(w, 'hello', L2)
