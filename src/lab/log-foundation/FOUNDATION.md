@@ -76,7 +76,7 @@ copies every entry it takes, and what that costs is not in these numbers.
 - The rule sets here are not measured and are not built for size: they
   work out the ancestors of an entry anew for every entry they judge.
 - Lines of code in this bench, as the test counts and prints them
-  (`lines of code`): foundation and exchange 235, rule sets 114, at the
+  (`lines of code`): foundation and exchange 235, rule sets 127, at the
   time of writing.
   That is a number about this bench and says nothing of what a library
   would share or save.
@@ -111,6 +111,9 @@ arise in the regular course (a device cannot pass the right to manage on).
 - **Receiving from a friend** is its own bench on this foundation:
   [RECEIVE.md](RECEIVE.md). The rule set of devices has two kinds for it
   (`received`, `acked`); what they say is read there.
+- **An encounter with real holders of the library** is its own bench:
+  [ENCOUNTER.md](ENCOUNTER.md). The rule set of devices has two kinds for it
+  (`act`, `took`).
 - **The library.** Nothing here is run against it. The group rule set is a
   stand-in, not the library's group log; the library's own group cases are
   not run on this foundation.
