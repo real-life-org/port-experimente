@@ -364,7 +364,7 @@ export function walkDeparture (setup: Setup, budget: Partial<DepartureBudget> = 
         const underWay = Object.fromEntries([...Object.entries(n.s.people[p].late), ...r.outstanding(n.s, p).filter(leaves).map((x) => [x, r.travelsOn(n.s, p, x)])].sort())
         if (JSON.stringify(underWay) !== JSON.stringify(Object.fromEntries(Object.entries(to.state.people[p].late).sort()))) problems.add('a departure did not keep under way the mappings the person still owed over a pair with an end that left')
         // and as the counterpart sees it: each of those mappings it could fetch before, it can fetch after
-        const fetchable = (s: State): string[] => (['1', '2'] as const).flatMap((i) => [...r.events(s, false)].filter((x) => 'fetchMapping' in x && x.on === `${o}${i}` && leaves(x.fetchMapping)).map((x) => JSON.stringify(x)))
+        const fetchable = (s: State): string[] => Object.keys(underWay).flatMap((x) => [`${o}1`, `${o}2`].filter((d) => r.possible(s, { fetchMapping: x, on: d as Device })).map((d) => `${x} ${d}`))
         if (fetchable(n.s).some((x) => !fetchable(to.state).includes(x))) problems.add('a departure took from the counterpart a mapping it could fetch before')
       }
       const node = { s: to.state, used }, nk = key(node)
