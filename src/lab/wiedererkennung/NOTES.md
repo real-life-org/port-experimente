@@ -55,7 +55,9 @@ candidate relations say (300 in the test). Every judged state, walked or
 drawn, is also judged against its schedule alone (`truth.ts`): what each
 opening device held, replayed from the openings and syncs, gives a lower
 and an upper bound on the relationships at rest, without the candidates
-the rule wrote. For two tuples the two bounds coincide. Three hand-written traces cover
+the rule wrote. For two tuples the two bounds coincide. At rest each
+relationship must also have its tuple of the highest rank as head, read
+from the setup's order by the oracle's own comparison. Three hand-written traces cover
 what two tuples cannot show: a chain of pairs, a device with an older
 state, and a mapping settled by a path.
 

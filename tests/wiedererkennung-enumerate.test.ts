@@ -298,3 +298,59 @@ test('a departure that drops the mappings under way is found by the walk, not on
   expect(o.problems).toContain('a departure did not keep under way the mappings the person still owed over a pair with an end that left')
   expect(o.problems).toContain('a departure took from the counterpart a mapping it could fetch before')
 }, 240_000)
+
+// A rule that grants itself the key exception: it splits a relationship on a and marks the key of x as gone, although
+// the setup gave every key. Which keys are gone is taken from the setup, never from a device.
+const XY_APART: Side = { chains: [['x'], ['y']], candidates: { x: [], y: ['x'] }, kept: ['y'] }
+const splitsAndClaimsAKeyGone = (r: Rule): Rule => ({
+  ...r,
+  settle: (s) => {
+    const out = r.settle(s), state = JSON.parse(JSON.stringify(out.state)) as State
+    state.devices.a1.united = []; state.devices.a1.gone = ['x']
+    return { ...out, state }
+  },
+})
+test('a rule that marks a key gone the setup did not let go does not escape the checks', () => {
+  const setup: Setup = { tuples: ['x', 'y'], single: true, begin: { a: XY_APART, b: XY_APART } }
+  expect(walkCarried(setup, { ticks: 0, drops: 0, wakes: 0 }).problems).toEqual([])
+  const wrong = walkCarried(setup, { ticks: 0, drops: 0, wakes: 0 }, splitsAndClaimsAKeyGone).problems
+  expect(wrong.some((p) => p.startsWith('a device holds other keys as gone than the setup let go'))).toBe(true)
+  expect(wrong.some((p) => p.startsWith('with every sign of life given, the two people hold different relationships'))).toBe(true)
+}, 240_000)
+
+// A key really gone on a excuses only what a cannot do. b holds both keys of the chain x-y and owes its mapping over
+// it; a can never verify it (that needs the key of x), so nothing can settle it: b keeps owing it, or it rests. A rule
+// that drops b's debt is found; the same drop is no fault where b has nothing a cannot verify (all keys there: the
+// mapping is verified and acknowledged, and nothing is owed at the end either way).
+const dropsTheDebtOfB = (r: Rule): Rule => ({
+  ...r,
+  settle: (s) => {
+    const out = r.settle(s), state = JSON.parse(JSON.stringify(out.state)) as State
+    state.devices.b1.owed = []
+    return { ...out, state }
+  },
+})
+test('with a key gone on one side, the other side is still held to the mapping it owes', () => {
+  const chain = (gone: string[]): Setup => ({ tuples: ['x', 'y'], single: true, begin: { a: { chains: [['x', 'y']], candidates: {}, gone }, b: { chains: [['x', 'y']], candidates: {} } } })
+  const right = walkCarried(chain(['x']), { ticks: 0, drops: 0, wakes: 0 })
+  expect([right.problems, Object.keys(right.revived)]).toEqual([[], ['a: xy head y | b: xy head y owes x+y']])
+  const wrong = walkCarried(chain(['x']), { ticks: 0, drops: 0, wakes: 0 }, dropsTheDebtOfB).problems
+  expect(wrong.some((p) => p.startsWith('a mapping the other side cannot verify is no longer owed or resting'))).toBe(true)
+  expect(walkCarried(chain([]), { ticks: 0, drops: 0, wakes: 0 }, dropsTheDebtOfB).problems).toEqual([])
+}, 240_000)
+
+// A rule with its rank comparison turned round: the head of a relationship is its tuple of the lowest rank. The
+// grouping is the same; the head is not. The wrapped rule is the rule over the reversed rank, which is exactly that.
+const rankTurnedRound = (setup: Setup) => (): Rule => rule({ ...setup, rank: [...(setup.rank ?? setup.tuples)].reverse() })
+test('a rule that names the wrong head is found: by the head the schedule\'s order gives', () => {
+  const single: Setup = { tuples: ['t1', 't2'], single: true }
+  expect(walk(single).problems).toEqual([])
+  expect(walk(single, undefined, rankTurnedRound(single)).problems).toEqual(['a device names as head a tuple that is not the highest-ranked of its relationship'])
+  const two: Setup = { tuples: ['t1', 't2'] }
+  expect(walk(two, undefined, rankTurnedRound(two)).problems).toContain('a device names as head a tuple that is not the highest-ranked of its relationship')
+  const three: Setup = { tuples: ['t1', 't2', 't3'] }
+  expect(draw(three, 300, { random: seeded(1), wrap: rankTurnedRound(three) }).problems).toContain('a device names as head a tuple that is not the highest-ranked of its relationship')
+  const apart: Setup = { tuples: ['p', 'x'], single: true, ackApart: true, begin: { a: APART, b: APART } }
+  expect(walkCarried(apart).problems).toEqual([])
+  expect(walkCarried(apart, undefined, rankTurnedRound(apart)).problems.some((p) => p.startsWith('with every sign of life given, a relationship does not have the tuple of the highest rank as its head'))).toBe(true)
+}, 600_000)

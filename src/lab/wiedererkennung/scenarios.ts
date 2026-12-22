@@ -20,7 +20,9 @@ export type Row = Record<string, string | number | boolean>
 export type Steps = { meet: typeof meet, send: typeof send, receive: typeof receive, share: typeof share }
 export const MODEL: Steps = { meet, send, receive, share }
 
-type Encounter = { id: string, ends: Record<Side, { person: string, device: Device }>, key: string | undefined }
+/** An encounter as the script counts it: its own number, the persons and devices, and what the step answered. `id` is
+ *  the tuple it made: only an answer nobody gave before, booked on both devices at once; otherwise none. */
+type Encounter = { n: number, answered: string, id: string | undefined, ends: Record<Side, { person: string, device: Device }>, key: string | undefined }
 
 /** What happened in a scenario, written down when it happens: the persons behind the devices, and every encounter. */
 export class Script {
@@ -32,31 +34,41 @@ export class Script {
   /** a device that came about otherwise (restored from an image) */
   adopt (d: Device, person: string): Device { this.who.set(d, person); return d }
   personOf (d: Device): string { const p = this.who.get(d); if (p === undefined) throw new Error(`device ${d.name} is not in the script`); return p }
-  /** An encounter: the model's `meet`, written down as it is called. The secret of the tuple is taken from the first
-   *  device right after (the script's record of what came about); a tuple the model did not book has none. */
+  /** An encounter: the model's `meet`, written down as it is called, under the script's own number. The script does
+   *  not learn which encounter happened from the step it judges: it counts it, and takes the step's answer as the
+   *  tuple of this encounter only if no encounter was answered with it before and both devices hold an end of it right
+   *  after. The secret is taken from the first device then. An answer that is no new tuple leaves the encounter
+   *  without one; every device that should hold it then misses it. */
   meet (d1: Device, d2: Device, c: Carrier): string {
-    const id = this.m.meet(d1, d2, c)
-    this.encounters.push({ id, ends: { a: { person: this.personOf(d1), device: d1 }, b: { person: this.personOf(d2), device: d2 } }, key: d1.ends.get(`${id}/a`)?.key })
-    return id
+    const answered = this.m.meet(d1, d2, c)
+    const fresh = !this.encounters.some((e) => e.answered === answered) && d1.ends.has(`${answered}/a`) && d2.ends.has(`${answered}/b`)
+    this.encounters.push({ n: this.encounters.length + 1, answered, id: fresh ? answered : undefined, ends: { a: { person: this.personOf(d1), device: d1 }, b: { person: this.personOf(d2), device: d2 } }, key: fresh ? d1.ends.get(`${answered}/a`)?.key : undefined })
+    return answered
   }
-  private encounter (id: string): Encounter | undefined { return this.encounters.find((e) => e.id === id) }
+  private encounter (id: string): Encounter | undefined { return this.encounters.find((e) => e.id !== undefined && e.id === id) }
+  private otherIn (person: string, e: Encounter): string | undefined { return e.ends.a.person === person ? e.ends.b.person : e.ends.b.person === person ? e.ends.a.person : undefined }
+  /** the encounters of `person` with `other`, in the order the script counted them, whether they made a tuple or not */
+  meetings (person: string, other: string): Encounter[] { return this.encounters.filter((e) => this.otherIn(person, e) === other) }
   /** the side `person` holds in the tuple `id`; both, for a tuple between two of its own devices */
   sidesOf (person: string, id: string): Side[] { const e = this.encounter(id); return e ? (['a', 'b'] as const).filter((s) => e.ends[s].person === person) : [] }
   /** the person on the other end of `id`, seen from `person` (the person itself for a tuple between its own devices) */
-  counterpart (person: string, id: string): string | undefined {
-    const e = this.encounter(id)
-    if (!e) return undefined
-    return e.ends.a.person === person ? e.ends.b.person : e.ends.b.person === person ? e.ends.a.person : undefined
-  }
+  counterpart (person: string, id: string): string | undefined { const e = this.encounter(id); return e ? this.otherIn(person, e) : undefined }
   /** the tuples `person` has with `other`, in the order they came about */
-  between (person: string, other: string): string[] { return this.encounters.filter((e) => this.counterpart(person, e.id) === other).map((e) => e.id) }
+  between (person: string, other: string): string[] { return this.meetings(person, other).flatMap((e) => (e.id === undefined ? [] : [e.id])) }
   /** the tuples the script gives `person` */
-  tuplesOf (person: string): string[] { return this.encounters.filter((e) => this.counterpart(person, e.id) !== undefined).map((e) => e.id) }
+  tuplesOf (person: string): string[] { return this.encounters.filter((e) => e.id !== undefined && this.otherIn(person, e) !== undefined).map((e) => e.id as string) }
+  /** encounters of `person` that made no new tuple, in the words of the script */
+  private unmade (person: string): string[] {
+    return this.encounters.filter((e) => e.id === undefined && this.otherIn(person, e) !== undefined).map((e) => {
+      const q = this.otherIn(person, e) as string
+      return `the encounter ${this.meetings(person, q).indexOf(e) + 1} of ${person} with ${q} made no new tuple`
+    })
+  }
   /** a tuple in the words of the script, seen from `person`: `b#2`, `own#1`; `?` for one the script does not have */
   label (person: string, id: string): string {
-    const q = this.counterpart(person, id)
-    if (q === undefined) return '?'
-    return `${q === person ? 'own' : q}#${this.between(person, q).indexOf(id) + 1}`
+    const e = this.encounter(id), q = e ? this.otherIn(person, e) : undefined
+    if (!e || q === undefined) return '?'
+    return `${q === person ? 'own' : q}#${this.meetings(person, q).indexOf(e) + 1}`
   }
 
   /** The relationships a device shows, grouped by the oracle's own union-find from the unions the device holds. */
@@ -78,6 +90,7 @@ export class Script {
   deviations (dev: Device): string[] {
     const p = this.personOf(dev), gs = this.groups(dev), out: string[] = []
     const held = gs.flat(), want = this.tuplesOf(p)
+    out.push(...this.unmade(p))
     for (const id of want) if (!held.includes(id)) out.push(`misses ${this.label(p, id)}`)
     for (const id of held) if (!want.includes(id)) out.push(`holds ${this.label(p, id)}, which the script does not give it`)
     for (const g of gs) {
@@ -92,19 +105,28 @@ export class Script {
     return out
   }
 
-  /** Pairs of two tuples with the same counterpart that `person` (its devices `devs`) united or owes a proof for, and
-   *  whose proof the counterpart did not get: no mapping of `person` over the pair, with the value under both secrets,
-   *  that the carrier took in, handed out and saw booked. The sender's own mark of what is done is not read. */
-  undelivered (person: string, devs: Device[], c: Carrier): string[] {
-    const claimed = [...new Set(devs.flatMap((d) => [...d.united, ...d.owed]))].sort()
-    return claimed.filter((pair) => {
-      const [x, on] = pair.split('|') as [string, string], q = this.counterpart(person, x)
-      if (q === undefined || q === person || this.counterpart(person, on) !== q) return false
-      const [kx, kon] = [this.encounter(x)?.key, this.encounter(on)?.key], [sx, son] = [this.sidesOf(person, x)[0], this.sidesOf(person, on)[0]]
-      if (kx === undefined || kon === undefined || sx === undefined || son === undefined) return true
-      const value = tag('map', { id: x, key: kx }, sx, { id: on, key: kon }, son)
-      return !c.log.some((d) => d.kind === 'map' && d.on === on && d.from === son && d.tags.includes(value) && c.fetched.has(d.id) && c.acked.has(d.id))
-    }).map((pair) => pair.split('|').map((id) => this.label(person, id)).sort().join('+'))
+  /** Whether `person` proved to `other` that its tuples with `other` are one person: what has to be proven comes from
+   *  the script (every tuple of every encounter of the two), what was proven from the carrier alone (a mapping of
+   *  `person` over a pair of them, with the value under both secrets, that the carrier took in, handed out and saw
+   *  booked). The proofs must join all those tuples; the devices' own lists of what is owed or united are not read.
+   *  Returns where they do not: the tuples as the delivered proofs group them, and encounters that made no tuple. */
+  unproven (person: string, other: string, c: Carrier): string[] {
+    const ts = this.between(person, other), up = new Map(ts.map((t) => [t, t]))
+    const find = (t: string): string => (up.get(t) === t ? t : find(up.get(t) as string))
+    for (const x of ts) {
+      for (const on of ts) {
+        if (x >= on) continue
+        const [kx, kon, sx, son] = [this.encounter(x)?.key, this.encounter(on)?.key, this.sidesOf(person, x)[0], this.sidesOf(person, on)[0]]
+        if (kx === undefined || kon === undefined || sx === undefined || son === undefined) continue
+        const value = tag('map', { id: x, key: kx }, sx, { id: on, key: kon }, son)
+        if (c.log.some((d) => d.kind === 'map' && d.on === on && d.from === son && d.tags.includes(value) && c.fetched.has(d.id) && c.acked.has(d.id))) up.set(find(x), find(on))
+      }
+    }
+    const parts = new Map<string, string[]>()
+    for (const t of ts) parts.set(find(t), [...(parts.get(find(t)) ?? []), this.label(person, t)])
+    const out = this.unmade(person).filter((x) => x.includes(` with ${other} `))
+    if (parts.size > 1) out.push(`${person} proved ${[...parts.values()].map((g) => g.sort().join(' ')).sort().join(' | ')}`)
+    return out
   }
 }
 
@@ -155,7 +177,11 @@ export function again (m: Steps = MODEL): Row {
     'and b shows': afterProbes.b,
     'where either departs from the script then': afterProbes.off,
     'documents in all (two probes, then each side\'s own proof for the pair)': c.log.length - before,
-    'pairs whose proof the other side has not fetched and booked': none([...w.undelivered('a', [a], c), ...w.undelivered('b', [b], c)]),
+    'where the proofs the other side fetched and booked do not join the tuples of the two': none([...w.unproven('a', 'b', c), ...w.unproven('b', 'a', c)]),
+    // read again after the exchange: a row cannot be right by having been read early
+    'after the exchange a shows': w.shows(a),
+    'and b then shows': w.shows(b),
+    'where either departs from the script at the end': none([...w.deviations(a), ...w.deviations(b)]),
     'acts of the users': 0,
   }
 }
@@ -236,7 +262,7 @@ function lost (m: Steps): Row {
   const again = w.m.send(a2, c); settle(w, c, [b]); w.m.send(a2, c)
   return {
     'documents the sibling sends for it': again,
-    'pairs whose proof b has not fetched and booked afterwards': none(w.undelivered('a', [a2], c)),
+    'where the proofs b fetched and booked do not join a\'s tuples with b afterwards': none(w.unproven('a', 'b', c)),
     'a shows': w.shows(a2),
     'b shows': w.shows(b),
   }
@@ -387,8 +413,8 @@ function restored (m: Steps, head: 'kept' | 'lost'): Row {
 
 /** Three people with 3, 3 and 2 devices; encounters, deliveries, syncs of single pairs of devices and sendings in
  *  random order, nothing lost; then everything sent, delivered and synced. Judged against the script, per device: one
- *  relationship per person met, holding every tuple met with it and no other; and per person, from the carrier, every
- *  proof over two tuples of the same two people delivered. */
+ *  relationship per person met, holding every tuple met with it and no other; and per two persons, from the carrier,
+ *  proofs that join all tuples of the two, each way. */
 export function randomSchedules (runs: number, m: Steps = MODEL): Row {
   let wrong = 0, mixed = 0, open = 0
   for (let r = 0; r < runs; r++) {
@@ -410,13 +436,14 @@ export function randomSchedules (runs: number, m: Steps = MODEL): Row {
       if (off.length) wrong++
       mixed += off.filter((o) => o.startsWith('joins ')).length
     }
-    for (const p of people) open += w.undelivered(w.personOf(p[0] as Device), p, c).length
+    const names = people.map((p) => w.personOf(p[0] as Device))
+    for (const p of names) for (const q of names) if (p !== q) open += w.unproven(p, q, c).length
   }
   return {
     runs,
     'devices that do not show one contact per person met, holding every tuple met with it': wrong,
     'contacts that hold tuples of two people': mixed,
-    'pairs of two tuples of the same two people whose proof the other side has not fetched and booked': open,
+    'persons whose proofs, fetched and booked by a person they met, do not join their tuples with that person': open,
   }
 }
 

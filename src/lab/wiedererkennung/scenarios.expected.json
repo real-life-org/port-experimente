@@ -12,7 +12,10 @@
     "and b shows": "a#1 a#2",
     "where either departs from the script then": "none",
     "documents in all (two probes, then each side's own proof for the pair)": 4,
-    "pairs whose proof the other side has not fetched and booked": "none",
+    "where the proofs the other side fetched and booked do not join the tuples of the two": "none",
+    "after the exchange a shows": "b#1 b#2 | o1#1 | o2#1 | o3#1 | o4#1",
+    "and b then shows": "a#1 a#2",
+    "where either departs from the script at the end": "none",
     "acts of the users": 0
   },
   "a's laptop, which knows the relationship, meets b again": {
@@ -51,7 +54,7 @@
   },
   "a proof is lost on the way": {
     "documents the sibling sends for it": 1,
-    "pairs whose proof b has not fetched and booked afterwards": "none",
+    "where the proofs b fetched and booked do not join a's tuples with b afterwards": "none",
     "a shows": "b#1 b#2",
     "b shows": "a#1 a#2"
   },
@@ -118,7 +121,7 @@
     "runs": 60,
     "devices that do not show one contact per person met, holding every tuple met with it": 0,
     "contacts that hold tuples of two people": 0,
-    "pairs of two tuples of the same two people whose proof the other side has not fetched and booked": 0
+    "persons whose proofs, fetched and booked by a person they met, do not join their tuples with that person": 0
   },
   "cost with 300 contacts": {
     "values a sends on the fresh tuple": 512,

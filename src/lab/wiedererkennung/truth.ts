@@ -120,3 +120,10 @@ export function against (b: Bounds, shown: Tuple[][]): { missing: string[], unfo
   for (const g of shown) for (const t of g) if (groupOf(b.may, t) < 0 || groupOf(b.may, t) !== groupOf(b.may, g[0] as Tuple)) unfounded.push(`${g[0] as Tuple}+${t}`)
   return { missing: missing.filter((x) => x.split('+')[0] !== x.split('+')[1]), unfounded: unfounded.filter((x) => x.split('+')[0] !== x.split('+')[1]) }
 }
+
+/** The tuple of a group that stands last in the setup's rank (the order of its record anchors, lowest first), by the
+ *  oracle's own comparison. */
+export function highestOf (setup: Setup, group: readonly Tuple[]): Tuple {
+  const rank = setup.rank ?? setup.tuples
+  return group.reduce((x, y) => (rank.indexOf(y) > rank.indexOf(x) ? y : x))
+}

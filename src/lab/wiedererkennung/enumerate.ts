@@ -8,7 +8,7 @@
 // relationships the schedule that reached the state founds (truth.ts: from
 // who opened what on which device, not from what the rule wrote down).
 import { DEVICES, groupsOf, relationships, rule, start, type Device, type Event, type Pair, type Person, type Setup, type Side, type State, type Tuple } from './rule'
-import { against, bounds, replay } from './truth'
+import { against, bounds, highestOf, replay } from './truth'
 
 /** The rule as the walks use it; a test may hand in a wrapped one (a rule that does something wrong) to see the checks fail. */
 export type Rule = ReturnType<typeof rule>
@@ -45,6 +45,12 @@ function judge (setup: Setup, r: Rule, s: State, schedule: readonly Event[], atR
     const off = against(b, shown[i] as Tuple[][])
     if (off.missing.length) problems.add('a device does not show a join the schedule founds')
     if (off.unfounded.length) problems.add('a device shows a join the schedule does not found')
+    // the head, at rest only: here nothing is carried over, so a relationship of several is held together by pairs the
+    // device verified, every tuple of it is an end of one, and the rule's statement makes the head its tuple of the
+    // highest rank in the setup's order, at any moment. Judged at rest, where the walk also requires that nothing
+    // stays owed; compared by the oracle's own reading of the order, against what the device names as its heads.
+    const named = r.heads(rest.devices[d], rest.people[p].acknowledged)
+    if ((shown[i] as Tuple[][]).some((g) => named.find((h) => g.includes(h)) !== highestOf(setup, g))) problems.add('a device names as head a tuple that is not the highest-ranked of its relationship')
   }
   // and what the rule promises from the candidates it wrote: every join the two candidate relations give is shown; a
   // join beyond them comes from a proven head and must be the same on both sides
@@ -193,33 +199,45 @@ export function walkCarried (setup: Setup, budget: Budget = { ticks: 1, drops: 1
     return [...out.values()]
   }
   const founded = classes([...people.flatMap((p) => [...chainPairs(p), ...foundPairs(p)]), ...all.flatMap((x) => all.filter((y) => x < y && (admits('a', x, y) || admits('b', x, y))).map((y) => [x, y] as [Tuple, Tuple]))])
-  /** A key that is gone excuses what needs it, and nothing else: a pair with an end whose key is gone on either side
-   *  (no mapping over it can be made or verified). Every other pair is judged. */
-  const gone = (s: State): Tuple[] => [...new Set(people.flatMap((p) => s.devices[`${p}1`].gone))]
-  const whole = (s: State, ...ts: Tuple[]): boolean => ts.every((t) => !gone(s).includes(t))
+  /** Which keys are gone is a fact of the setup (the walk has no event that lets a key go), never read from a device:
+   *  a rule cannot grant itself the exception. Per side: `goneOn(p)` are the tuples whose key `p` does not hold. */
+  const goneOn = (p: Person): Tuple[] => [...(begin[p].gone ?? [])]
+  const other = (p: Person): Person => (p === 'a' ? 'b' : 'a')
+  const whole = (...ts: Tuple[]): boolean => ts.every((t) => people.every((p) => !goneOn(p).includes(t)))
+  /** the debts the setup gives a person that the other side can never verify: its own chained and found pairs whose
+   *  two keys it holds and of which the other side has lost an end. Nothing can settle them (an acknowledgement needs
+   *  the other side to verify with that key, and so does every pair of a path through that tuple), so they stay owed
+   *  or rest; dropping one is a rule that forgets what it still owes. */
+  const unverifiable = (p: Person): Pair[] => [...chainPairs(p), ...foundPairs(p)]
+    .filter(([x, y]) => !goneOn(p).includes(x) && !goneOn(p).includes(y) && (goneOn(other(p)).includes(x) || goneOn(other(p)).includes(y)))
+    .map(([x, y]) => (x < y ? `${x}+${y}` : `${y}+${x}`))
   const judgeEnd = (end: State, endLabel: string): void => {
     const groups = (p: Person): Tuple[][] => groupsOf(end.devices[`${p}1`])
     for (const p of people) {
+      if (JSON.stringify([...end.devices[`${p}1`].gone].sort()) !== JSON.stringify(goneOn(p).sort())) problems.add(`a device holds other keys as gone than the setup let go: ${endLabel}`)
       if (begin[p].chains.some((c) => c.some((t) => !together(groups(p), c[0] as Tuple, t)))) problems.add(`a chain carried over is not one relationship on its own side: ${endLabel}`)
       if (groups(p).some((g) => g.some((t) => !together(founded, g[0] as Tuple, t)))) problems.add(`a relationship joins tuples that nothing in the start founds: ${endLabel}`)
     }
     // every join both relations hold is there, whatever was lost on the way, where the keys of the pair are there
-    const joint = classes(all.flatMap((x) => all.filter((y) => x < y && whole(end, x, y) && admits('a', x, y) && admits('b', x, y)).map((y) => [x, y] as [Tuple, Tuple])))
+    const joint = classes(all.flatMap((x) => all.filter((y) => x < y && whole(x, y) && admits('a', x, y) && admits('b', x, y)).map((y) => [x, y] as [Tuple, Tuple])))
     if (people.some((p) => joint.some((g) => g.some((t) => !together(groups(p), g[0] as Tuple, t))))) problems.add(`with every sign of life given, a join both relations hold is missing: ${endLabel}`)
-    // per pair of tuples whose keys are there: the two people put them together or both keep them apart
-    const pairs = all.flatMap((x) => all.filter((y) => x < y && whole(end, x, y)).map((y) => [x, y] as [Tuple, Tuple]))
+    // per pair of tuples whose keys both sides hold: the two people put them together or both keep them apart. A pair
+    // with an end gone on one side is not compared: whether the two hold it together depends on a mapping one side
+    // cannot make or verify. What each side can do alone is still checked (its chains above, its debts below).
+    const pairs = all.flatMap((x) => all.filter((y) => x < y && whole(x, y)).map((y) => [x, y] as [Tuple, Tuple]))
     if (pairs.some(([x, y]) => together(groups('a'), x, y) !== together(groups('b'), x, y))) problems.add(`with every sign of life given, the two people hold different relationships: ${endLabel}`)
-    else {
-      // per relationship whose keys are all there and that both hold alike: the same head
-      const headIn = (p: Person, g: Tuple[]): Tuple | undefined => r.heads(end.devices[`${p}1`], end.people[p].acknowledged).find((h) => g.includes(h))
-      for (const g of groups('a')) {
-        if (!whole(end, ...g) || !groups('b').some((h) => JSON.stringify(h) === JSON.stringify(g))) continue
-        if (headIn('a', g) !== headIn('b', g)) problems.add(`with every sign of life given, the two people name different heads: ${endLabel}`)
-      }
+    // the head: in a relationship whose keys both sides hold, once every mapping arrived, every tuple is an end of a
+    // pair this side verified, so the rule's statement makes the head the tuple of the highest rank. A relationship with
+    // a key gone is not judged here: which of its tuples are ends of a verified pair depends on what could be proven.
+    const headIn = (p: Person, g: Tuple[]): Tuple | undefined => r.heads(end.devices[`${p}1`], end.people[p].acknowledged).find((h) => g.includes(h))
+    for (const p of people) for (const g of groups(p)) if (whole(...g) && headIn(p, g) !== highestOf(setup, g)) problems.add(`with every sign of life given, a relationship does not have the tuple of the highest rank as its head: ${endLabel}`)
+    for (const p of people) {
+      const owes = [...r.outstanding(end, p), ...end.people[p].dormant, ...end.people[p].lapsed]
+      // nothing owed or resting but a mapping the other side cannot verify (an end of it is gone there)
+      if (owes.some((x) => (x.split('+') as Tuple[]).every((t) => !goneOn(other(p)).includes(t)))) problems.add(`with every sign of life given and all keys there, a mapping is still owed or rests: ${endLabel}`)
+      // and the side with the keys is still held to what it can do: it keeps owing what the other side cannot verify
+      if (unverifiable(p).some((x) => !owes.includes(x))) problems.add(`a mapping the other side cannot verify is no longer owed or resting: ${endLabel}`)
     }
-    // nothing owed or resting but over a pair that needs a key that is gone
-    const needsGone = (x: Pair): boolean => !whole(end, ...(x.split('+') as Tuple[]))
-    if (people.some((p) => [...r.outstanding(end, p), ...end.people[p].dormant, ...end.people[p].lapsed].some((x) => !needsGone(x)))) problems.add(`with every sign of life given and all keys there, a mapping is still owed or rests: ${endLabel}`)
   }
   for (let i = 0; i < todo.length; i++) {
     const n = todo[i] as Node, k = key(n)

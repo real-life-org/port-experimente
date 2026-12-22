@@ -261,9 +261,12 @@ there against what the start itself founds (its chains, its candidates,
 the hits of the earlier version), not against the rule's state: each
 side's chains one relationship on its side, every join both candidate
 relations hold, no join nothing founds; per pair of tuples the two people
-agree, a relationship both hold alike has one head, nothing is owed and
-nothing rests. A key that is gone excuses only the pairs with that tuple
-as an end; everything else is still checked.
+agree, a relationship whose keys both hold has its tuple of the highest
+rank as head, nothing is owed and nothing rests. Which keys are gone is
+taken from the setup, never from a device. A key gone on one side excuses
+only what that side cannot do: the pairs with that tuple as an end are not
+compared between the two, and the side with the keys still owes (or rests)
+each mapping over such a pair the other side can never verify.
 *Pinned by:* `tests/wiedererkennung-enumerate.test.ts`: five starts (both
 chained; one chained and one apart; apart with the probes kept; apart with
 none kept; opened in opposite order), between 771 and 3 402 states each,

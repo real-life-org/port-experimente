@@ -56,7 +56,47 @@ test('encounters with a third person that are not booked are found: by the tuple
 const doneWithoutSending: Steps = { ...MODEL, send: (dev, c) => { for (const p of dev.owed) dev.done.add(p); return send(dev, c) } }
 test('a proof marked done without being sent is found: by what the carrier took in, handed out and saw booked', () => {
   const right = again(), wrong = again(doneWithoutSending)
-  expect(right['pairs whose proof the other side has not fetched and booked']).toBe('none')
-  expect(wrong['pairs whose proof the other side has not fetched and booked']).toBe('b#1+b#2; a#1+a#2')
-  expect(randomSchedules(30, doneWithoutSending)['pairs of two tuples of the same two people whose proof the other side has not fetched and booked']).toBeGreaterThan(0)
+  expect(right['where the proofs the other side fetched and booked do not join the tuples of the two']).toBe('none')
+  expect(wrong['where the proofs the other side fetched and booked do not join the tuples of the two']).toBe('a proved b#1 | b#2; b proved a#1 | a#2')
+  expect(randomSchedules(30, doneWithoutSending)['persons whose proofs, fetched and booked by a person they met, do not join their tuples with that person']).toBeGreaterThan(0)
+}, 120_000)
+
+// A re-encounter vanishes: `meet` answers with the tuple the two persons already have and books nothing new. The
+// script counts the encounter itself and does not take an old answer as a new tuple.
+const answersAnOldTuple = (): Steps => {
+  const first = new Map<string, string>()
+  return {
+    ...MODEL,
+    meet: (d1: Device, d2: Device, c) => {
+      const k = [d1.person, d2.person].sort().join('|'), old = first.get(k)
+      if (old !== undefined) return old
+      const id = meet(d1, d2, c); first.set(k, id); return id
+    },
+  }
+}
+test('a re-encounter that makes no new tuple is found: by the encounters the script counted', () => {
+  const right = again(), wrong = again(answersAnOldTuple())
+  expect(right['where either departs from the script then']).toBe('none')
+  expect(wrong['where either departs from the script then']).toBe('the encounter 2 of a with b made no new tuple; the encounter 2 of b with a made no new tuple')
+  expect(randomSchedules(30)['devices that do not show one contact per person met, holding every tuple met with it']).toBe(0)
+  expect(randomSchedules(30, answersAnOldTuple())['devices that do not show one contact per person met, holding every tuple met with it']).toBeGreaterThan(0)
+}, 120_000)
+
+// Both mappings are lost on the way, and the sender then forgets what it owed and united. The devices' lists say
+// nothing is owed; what has to be proven comes from the script, what was proven from the carrier, and what the devices
+// show is read again after the exchange.
+const losesTheMappingsAndForgets: Steps = {
+  ...MODEL,
+  send: (dev, c) => {
+    const put = c.put.bind(c)
+    c.put = (to, doc) => { if (doc.kind === 'map') c.drop++; put(to, doc) }
+    try { return send(dev, c) } finally { c.put = put; dev.owed.clear(); dev.united.clear() }
+  },
+}
+test('mappings lost on the way, with the sender forgetting them, are found: by the script and the carrier, read after the exchange', () => {
+  const right = again(), wrong = again(losesTheMappingsAndForgets), want = expected['two who know each other meet again']
+  expect(right).toEqual(want)
+  expect(wrong['after the two probes arrived, a shows']).toBe(want['after the two probes arrived, a shows'])
+  expect(wrong['where the proofs the other side fetched and booked do not join the tuples of the two']).toBe('a proved b#1 | b#2; b proved a#1 | a#2')
+  expect(wrong['after the exchange a shows']).not.toBe(want['after the exchange a shows'])
 }, 120_000)
