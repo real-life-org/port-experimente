@@ -3,7 +3,7 @@
 // what a held entry is waiting for; ask for contents by their digest. It
 // knows no member and no device. Whom a replica may talk to is the rule
 // set's to say (rules.ts, `reach`).
-import { closure, heads, missingContents, order, take, takeContent, type Entry, type Replica, type Taken } from './graph'
+import { closure, copy, has, heads, missingContents, order, take, takeContent, type Entry, type Replica, type Taken } from './graph'
 
 /** A request: the heads the asker has, and entries it asks for by name whatever it has (with those of their
  *  ancestors it lacks). `only`: nothing but what is asked for by name (a repair). `after`: go on behind this entry
@@ -14,24 +14,28 @@ export interface Page { entries: Entry[], next?: string }
 
 export const ask = (r: Replica): Ask => ({ have: heads(r) })
 
+const positive = (limit: number): void => { if (!(limit === Infinity || (Number.isInteger(limit) && limit > 0))) throw new Error('a page has a whole number of entries, at least one') }
+
 /** The answer to a request, one page of it: what the answerer accepted and the asker does not have by its heads,
  *  and what it asked for by name with its ancestors; ancestors first, in the one order; never an entry that is
  *  held back. The answerer keeps nothing between two pages. */
 export function page (r: Replica, q: Ask, limit: number): Page {
+  positive(limit)
   const known = closure(r, q.have)
   // what is asked for by name is sent whatever the asker's heads say; of its ancestors only those the asker lacks
   const named = new Set(q.want ?? [])
   const wanted = closure(r, q.want ?? [])
   const all = order(r).filter((e) => named.has(e.id) || (!known.has(e.id) && (q.only !== true || wanted.has(e.id))))
   const from = q.after === undefined ? 0 : all.findIndex((e) => e.id === q.after) + 1
-  const entries = all.slice(from, from + limit)
+  // (copies: what the asker does with a page does not reach the giver)
+  const entries = all.slice(from, from + limit).map(copy)
   return from + limit < all.length ? { entries, next: (entries.at(-1) as Entry).id } : { entries }
 }
 
 /** what a replica is waiting for: the predecessors of held entries that it has neither accepted nor held */
 export function gaps (r: Replica): string[] {
   const want = new Set<string>()
-  for (const e of Object.values(r.held)) for (const p of e.prev) if (!r.accepted[p] && !r.held[p]) want.add(p)
+  for (const e of Object.values(r.held)) for (const p of e.prev) if (!has(r.accepted, p) && !has(r.held, p)) want.add(p)
   return [...want].sort()
 }
 
@@ -43,7 +47,6 @@ export type Gate = (giver: Replica, to: string) => boolean
 export interface Party { as: string, gate: Gate }
 
 export interface Round { asked: number, entries: number, taken: Taken[], refused: number }
-const positive = (limit: number): void => { if (!(limit === Infinity || (Number.isInteger(limit) && limit > 0))) throw new Error('a page has a whole number of entries, at least one') }
 
 /** One page of an answer to a counterpart: nothing where the gate does not let it through, asked at this page. */
 export function serve (from: Replica, q: Ask, limit: number, party?: Party): Page | null {
@@ -89,8 +92,12 @@ export function repair (to: Replica, from: Replica, lost = false, party?: Party)
 /** Contents by their digest: what the other has of what this replica lacks, each taken only if it is what its
  *  name says. Returns how many were taken. */
 export function fetchContents (to: Replica, from: Replica, party?: Party): number {
-  if (party && !party.gate(from, party.as)) return 0
   let n = 0
-  for (const c of missingContents(to)) if (from.contents[c] !== undefined && takeContent(to, c, from.contents[c] as string)) n++
+  for (const c of missingContents(to)) {
+    if (!has(from.contents, c)) continue
+    // the gate is asked for every single content, just before it goes out
+    if (party && !party.gate(from, party.as)) continue
+    if (takeContent(to, c, from.contents[c] as string)) n++
+  }
   return n
 }

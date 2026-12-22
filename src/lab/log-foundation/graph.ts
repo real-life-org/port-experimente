@@ -30,8 +30,12 @@ export function genesis (writer: string, kind: string, body: unknown): Entry {
   const id = idOf(e)
   return { ...e, id, log: id }
 }
-export const replica = (g: Entry): Replica => ({ log: g.id, accepted: { [g.id]: g }, held: {}, contents: {} })
 export const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x))
+/** a replica keeps its own copy of every entry: nothing a caller does to an entry it handed in or got back reaches
+ *  what the replica has */
+export const replica = (g: Entry): Replica => ({ log: g.id, accepted: { [g.id]: copy(g) }, held: {}, contents: {} })
+/** whether a replica has an entry under this name: its own, never a name every object has */
+export const has = (m: Record<string, unknown>, id: string): boolean => Object.hasOwn(m, id)
 
 /** the entries a replica accepted that no accepted entry names as a predecessor, sorted */
 export function heads (r: Replica): string[] {
@@ -72,7 +76,7 @@ export function order (r: Replica): Entry[] {
 /** an entry and all its ancestors, among what was accepted */
 export function closure (r: Replica, ids: string[]): Set<string> {
   const seen = new Set<string>()
-  const stack = ids.filter((id) => r.accepted[id] !== undefined)
+  const stack = ids.filter((id) => has(r.accepted, id))
   while (stack.length) {
     const id = stack.pop() as string
     if (seen.has(id)) continue
@@ -95,14 +99,14 @@ export function take (r: Replica, e: Entry): Taken {
   if (idOf(e) !== e.id) return 'refused: the id is not the digest of the entry'
   if (e.prev.length > PREV_MAX) return `refused: more than ${PREV_MAX} predecessors`
   if (e.prev.some((p, i) => i > 0 && (e.prev[i - 1] as string) >= p)) return 'refused: the predecessors are not sorted and distinct'
-  if (r.accepted[e.id]) return 'duplicate'
-  const missing = e.prev.filter((p) => !r.accepted[p])
-  if (missing.length) { r.held[e.id] = e; return `held: missing ${missing.join(' ')}` }
-  r.accepted[e.id] = e
+  if (has(r.accepted, e.id)) return 'duplicate'
+  const missing = e.prev.filter((p) => !has(r.accepted, p))
+  if (missing.length) { r.held[e.id] = copy(e); return `held: missing ${missing.join(' ')}` }
+  r.accepted[e.id] = copy(e)
   delete r.held[e.id]
   for (let moved = true; moved;) {
     moved = false
-    for (const w of Object.values(r.held)) if (w.prev.every((p) => r.accepted[p])) { r.accepted[w.id] = w; delete r.held[w.id]; moved = true }
+    for (const w of Object.values(r.held)) if (w.prev.every((p) => has(r.accepted, p))) { r.accepted[w.id] = w; delete r.held[w.id]; moved = true }
   }
   return 'accepted'
 }
@@ -118,7 +122,7 @@ export function write (r: Replica, writer: string, kind: string, body: unknown, 
   const e = { ...e0, id: idOf(e0) }
   for (const t of texts) r.contents[contentId(t)] = t
   if (take(r, e) !== 'accepted') throw new Error('write: an own entry was not accepted')
-  return e
+  return copy(e)
 }
 /** Entries that bring heads together until an entry can name them all. A join says nothing but that its writer
  *  had seen these heads. */
@@ -128,7 +132,7 @@ export function join (r: Replica, writer: string): Entry[] {
     const e0 = { log: r.log, prev: hs.slice(0, PREV_MAX), writer, kind: 'join', body: null, content: [] as string[] }
     const e = { ...e0, id: idOf(e0) }
     if (take(r, e) !== 'accepted') throw new Error('join: an own entry was not accepted')
-    made.push(e)
+    made.push(copy(e))
   }
   return made
 }
@@ -136,7 +140,7 @@ export function join (r: Replica, writer: string): Entry[] {
 /** the contents accepted entries name and the replica does not have */
 export function missingContents (r: Replica): string[] {
   const want = new Set<string>()
-  for (const e of Object.values(r.accepted)) for (const c of e.content) if (r.contents[c] === undefined) want.add(c)
+  for (const e of Object.values(r.accepted)) for (const c of e.content) if (!has(r.contents, c)) want.add(c)
   return [...want].sort()
 }
 /** A replica takes a content in: only under the digest it has. A text that is not what its name says is refused. */

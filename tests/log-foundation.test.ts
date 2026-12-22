@@ -460,6 +460,86 @@ describe('no entry and no content of a person\'s log leaves the circle of its ad
   })
 })
 
+describe('what a caller cannot do to a replica', () => {
+  test('a replica keeps its own copy of every entry: changing an entry after writing it, after handing it in, or in a page that was served changes no replica', () => {
+    const { A, B } = three()
+    const e = write(A, 'dev-A', 'set', { field: 'name', value: 'x' })
+    const handed = copy(e)
+    expect(take(B, handed)).toBe('accepted')
+    const want = [copy(A), copy(B)]
+    ;(e.body as { value: string }).value = 'changed'
+    ;(handed.body as { value: string }).value = 'changed'
+    const p = page(A, { have: [] }, 100)
+    for (const x of p.entries) { x.writer = 'someone'; x.prev.length = 0 }
+    expect([A, B]).toEqual(want)
+    expect([devices(A).settings.name!.value, devices(B).settings.name!.value]).toEqual(['x', 'x'])
+    // the genesis too, and an entry that is held
+    const g = person()
+    const r = replica(g)
+    ;(g.body as { founder: string }).founder = 'another'
+    expect((r.accepted[r.log]!.body as { founder: string }).founder).toBe('founder')
+    const lone = write(copy(A), 'dev-A', 'set', { field: 'late', value: 1 })
+    const child = made(B, [lone.id], 'dev-A', 'set', { field: 'later', value: 2 })
+    expect(take(B, child)).toMatch(/^held/)
+    ;(child.body as { value: number }).value = 3
+    expect((B.held[child.id]!.body as { value: number }).value).toBe(2)
+  })
+
+  test('a name every object has is no entry: asked for as a head, named as a predecessor or as a content, it is unknown like any other missing name', () => {
+    const { A, B } = three()
+    write(A, 'dev-A', 'set', { field: 'name', value: 'x' })
+    for (const odd of ['toString', 'constructor', '__proto__', 'hasOwnProperty']) {
+      expect(ids(page(A, { have: [odd] }, 100).entries), odd).toEqual(ids(page(A, { have: ['e:unknown'] }, 100).entries))
+      expect(serve(A, { have: [odd], want: [odd], only: true }, 100)!.entries, odd).toEqual([])
+      const child = made(B, [odd], 'dev-B', 'set', { field: 'f', value: 1 })
+      const r = copy(B)
+      expect(take(r, child), odd).toBe(`held: missing ${odd}`)
+      expect(gaps(r), odd).toEqual([odd])
+      expect(ids(order(r)), odd).toEqual(ids(order(B)))
+      const named = { ...made(B, heads(B), 'dev-B', 'set', { field: 'g', value: 1 }), content: [odd] }
+      const withContent = { ...named, id: idOf(named) }
+      expect(take(r, withContent), odd).toBe('accepted')
+      expect(missingContents(r), odd).toEqual([odd])
+    }
+  })
+
+  test('an act that has not the form of its kind has no effect, and the rest of the log stays readable: a setting without a field, an admission without a device or with a right that is none, a removal of nothing, a member added without a name', () => {
+    const { A } = three()
+    write(A, 'dev-A', 'set', { field: 'name', value: 'x' })
+    const bad = [
+      write(A, 'dev-A', 'set', null),
+      write(A, 'dev-A', 'set', { value: 1 }),
+      write(A, 'dev-A', 'set', ['field']),
+      write(A, 'founder', 'admit', null),
+      write(A, 'founder', 'admit', { device: 'dev-Q' }),
+      write(A, 'founder', 'admit', { device: 'dev-Q', caps: ['everything'] }),
+      write(A, 'founder', 'remove', {}),
+    ]
+    const after = write(A, 'dev-A', 'set', { field: 'name', value: 'y' })
+    for (const e of bad) expect(effectOf(A, e).effect).toBe('no effect: not the form of its kind')
+    expect(effectOf(A, after).effect).toBe('in effect')
+    expect(devices(A).settings.name).toEqual({ value: 'y', by: after.id })
+    expect(reach(A)).toEqual(['dev-A', 'dev-B', 'dev-C'])
+    expect(mayServe(A, 'dev-B')).toBe(true)
+    const G = replica(genesis('m-1', 'group', { founder: 'm-1' }))
+    const noName = write(G, 'm-1', 'member.add', null)
+    const ok = write(G, 'm-1', 'member.add', { member: 'm-2' })
+    expect([effectOf(G, noName).effect, effectOf(G, ok).effect, group(G).members]).toEqual(['no effect: not the form of its kind', 'in effect', ['m-1', 'm-2']])
+  })
+
+  test('a page has at least one entry, also where `page` is called without the gate; and the gate is asked for every single content: with two texts missing and a gate that lets one call through, one text arrives', () => {
+    const { A, B } = three()
+    for (let i = 0; i < 2; i++) write(A, 'dev-A', 'set', { field: `f${i}`, value: i }, [`private ${i}`])
+    for (const bad of [0, -1, 1.5, NaN]) expect(() => page(A, ask(B), bad)).toThrow('whole number')
+    catchUp(B, A)
+    expect(missingContents(B)).toHaveLength(2)
+    let calls = 0
+    const once: Party = { as: 'dev-B', gate: () => calls++ === 0 }
+    expect(fetchContents(B, A, once)).toBe(1)
+    expect([calls, Object.keys(B.contents).length, missingContents(B).length]).toEqual([2, 1, 1])
+  })
+})
+
 describe('size', () => {
   test('heights and order of a long log are worked out in one pass over the entries, without a set of ancestors per entry: chains of 10,000 and 100,000 entries, and 1,000 entries beside one another that are then joined', () => {
     const times: Record<string, number> = {}

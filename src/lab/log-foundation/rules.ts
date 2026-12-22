@@ -25,6 +25,20 @@ const rootOf = (r: Replica, kind: string): Entry => {
   return root
 }
 
+const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x)
+/** whether an entry's body has the form its kind asks for */
+function wellFormed (e: Entry): boolean {
+  const b = e.body
+  switch (e.kind) {
+    case 'admit': return isObj(b) && typeof b.device === 'string' && Array.isArray(b.caps) && b.caps.every((c) => c === 'write' || c === 'manage')
+    case 'remove': return isObj(b) && typeof b.device === 'string'
+    case 'set': return isObj(b) && typeof b.field === 'string'
+    case 'member.add': return isObj(b) && typeof b.member === 'string'
+    default: return true
+  }
+}
+const founderOf = (root: Entry): string => { const b = root.body; if (!isObj(b) || typeof b.founder !== 'string') throw new Error('the genesis names no founder'); return b.founder }
+
 // ── the devices of a person ──────────────────────────────────────────────
 
 export type Cap = 'write' | 'manage'
@@ -52,7 +66,7 @@ interface Admission { id: string, device: string, caps: Cap[] }
  *    decided. One written before the removal (the removal comes after it) is simply in effect.
  *  - A `join` brings heads together and has no effect of its own, whoever wrote it. */
 export function devices (r: Replica): DevicesView {
-  const founder = (rootOf(r, 'person').body as { founder: string }).founder
+  const founder = founderOf(rootOf(r, 'person'))
   const admissions: Admission[] = []
   const removals: Array<{ id: string, device: string }> = []
   const settings: Record<string, { value: unknown, by: string }> = {}
@@ -75,6 +89,9 @@ export function devices (r: Replica): DevicesView {
     if (removedBefore) { say('no effect: its writer was removed before it'); continue }
     const need: Cap = e.kind === 'set' ? 'write' : 'manage'
     if (!caps.includes(need)) { say(`no effect: its writer may not ${need} at this place`); continue }
+    // what an act says is read only where it has the form of its kind: anything else has no effect, and does not
+    // stand in the way of reading the rest of the log
+    if (!wellFormed(e)) { say('no effect: not the form of its kind'); continue }
     if (e.kind === 'admit') {
       const b = e.body as { device: string, caps: Cap[] }
       if (b.device === founder) { say('no effect: the founder key is no device'); continue }
@@ -113,7 +130,7 @@ export interface GroupView { members: string[], judged: Judged[] }
  *  adds a member if it was a member by what stands before the entry. */
 export function group (r: Replica): GroupView {
   const root = rootOf(r, 'group')
-  const adds: Array<{ id: string, member: string }> = [{ id: root.id, member: (root.body as { founder: string }).founder }]
+  const adds: Array<{ id: string, member: string }> = [{ id: root.id, member: founderOf(root) }]
   const leaves: Array<{ id: string, member: string }> = []
   const judged: Judged[] = []
   const memberAt = (key: string, e: Entry): boolean => { const b = before(r, e); return adds.some((a) => a.member === key && (a.id === r.log || b.has(a.id))) && !leaves.some((l) => l.member === key && b.has(l.id)) }
@@ -123,6 +140,7 @@ export function group (r: Replica): GroupView {
     if (e.kind === 'join') { say('structure only'); continue }
     if (!['member.add', 'member.leave'].includes(e.kind)) { say('no effect: a kind this rule set does not know'); continue }
     if (!memberAt(e.writer, e)) { say('no effect: its writer was no member at this place'); continue }
+    if (!wellFormed(e)) { say('no effect: not the form of its kind'); continue }
     if (e.kind === 'member.add') { adds.push({ id: e.id, member: (e.body as { member: string }).member }); say('in effect'); continue }
     leaves.push({ id: e.id, member: e.writer }); say('in effect')
   }

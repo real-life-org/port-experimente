@@ -15,9 +15,10 @@ both share, once, and two small rule sets on top of it:
   It orders and nothing else: it knows no member, no device and no right.
 - **the exchange** (`exchange.ts`): say what you have, get what you lack, in
   pages; ask for exactly what a held entry waits for; ask for contents by
-  their digest. It knows no member and no device. Every answer goes out
-  through one place (`serve`), where the giver's rule set is asked whether
-  this counterpart may have it.
+  their digest. It knows no member and no device. Entries go out through
+  one place (`serve`), contents through another (`fetchContents`); at both
+  the giver's rule set is asked whether this counterpart may have it, for
+  every page and for every single content.
 - **two rule sets** (`rules.ts`): the devices of a person, and a group of
   members. A rule set says what an accepted entry comes to. One log has one
   rule set, and its genesis says which.
@@ -48,20 +49,25 @@ and others): each makes at least one test fail.
 | Two admissions of one device beside one another never add up. What the device did with only the greater one before it stays. | an admission with and one without the right to manage; an act before and one after both are there | — |
 | One log has one rule set: an entry of the other kind has no effect, and each rule set refuses to judge the other's log. | an admission in a group's log; a member added in a person's log | — |
 | No entry and no content of a person's log leaves the circle of its admitted devices, on any way out: page, continuation, repair, content. A device that is removed gets nothing more from a replica that has the removal, also in the middle of an answer. | an admitted device; a stranger that has the genesis, a friend and the founder key; a removal between two pages | the exchange without the gate: a stranger gets every entry and a private text |
+| A replica keeps its own copy of every entry: nothing done to an entry after it was written, handed in or served changes a replica. | an entry changed after writing and after handing in; a served page changed; the genesis; a held entry | — |
+| A name every object has is no entry: it is unknown like any other missing name. | `toString`, `constructor`, `__proto__`, `hasOwnProperty` as a head, a predecessor and a content | — |
+| An act that has not the form of its kind has no effect, and the rest of the log stays readable. | a setting without a field, an admission without a device or with a right that is none, a removal of nothing, a member without a name; a valid act after them | — |
 | The same foundation and the same exchange carry a group. | add, add by the new member, leave; a late member catches up, with a lost page | — |
 
 ## Numbers
 
 One run each on a laptop; no bound is fixed, and nothing but `order` and
-`join` is measured.
+`join` is measured. In particular taking entries in is not: a replica
+copies every entry it takes, and what that costs is not in these numbers.
 
 - Order of a chain, worked out in one pass over the entries without a set
-  of ancestors per entry: 10,000 entries in about 0.03 s, 100,000 in about
-  0.4 s.
+  of ancestors per entry: 10,000 entries in about 0.02 s, 100,000 in about
+  0.2 to 0.4 s.
 - 1,000 entries beside one another, joined 32 at a time: about 0.03 s.
 - The rule sets here are not measured and are not built for size: they
   work out the ancestors of an entry anew for every entry they judge.
-- Lines of code in this bench: foundation and exchange 160, rule sets 98.
+- Lines of code in this bench: foundation and exchange about 170, rule
+  sets about 115.
   That is a number about this bench and says nothing of what a library
   would share or save.
 
