@@ -2,7 +2,7 @@
 
 Bench: [`encounter.ts`](encounter.ts), run by
 [`tests/log-encounter.test.ts`](../../../tests/log-encounter.test.ts)
-(24 tests). It stands on the foundation, the exchange and the rule set of
+(27 tests). It stands on the foundation, the exchange and the rule set of
 devices ([FOUNDATION.md](FOUNDATION.md)) and uses the published library
 (`rltp-context` = `@real-life/trust-protocol` 0.51.0) unchanged.
 
@@ -64,14 +64,16 @@ outside of it (the running engine, caches) is not compared.
 | The entry of another device is here before its envelope, and the envelope itself comes from the carrier: no second entry; the document is the missing content, and the device goes on. | `the entry of another device is here before its envelope …` |
 | What a device wrote after the person removed it is not applied; neither is an `act` without a seed or a `took` without exactly one content. | `what a device wrote after the person removed it …` |
 | An entry of the two kinds is in effect and is nothing else (no setting, no reception). An act the bench does not know has no effect. A content that is no envelope counts as a refused document and stops nothing after it. | `an entry of the two kinds is in effect …` |
-| An act without what it needs (a decision without its request or with another answer than accept or decline, a message without contact or text, a removal without contact, a scan without a card, no name) has no effect. An act the library refuses, or throws on (seen: a seed used a second time), is refused on every device alike. Neither stops what follows, also when the log is applied again. | `entries an admitted device wrote without what their act needs …` |
+| **No entry stops the line, whatever it holds.** An act without what it needs (a decision without its request or with another answer than accept or decline, a message without contact or text, a removal without contact, a scan without a card, no name, a time the library does not take) has no effect by the rule set. An act the library refuses, or throws on (seen: a seed used a second time), is refused on every device alike. Neither stops what follows, also when the log is applied again. | `entries an admitted device wrote without what their act needs …` |
+| The same as a property: 160 entries of both kinds, deformed at random (fields missing or replaced by odd values, bodies that are no objects, contents that are no envelopes, too many or none). Applying never throws, the valid act after them runs, a second device comes to the same verdicts and the same stored state, and applying again changes no act's answer. Run twice: as the rule set reads the entries (none reaches the library that it throws on), and, wrong on purpose, with every entry applied whatever its form (the library throws on dozens; the line goes on). So the line does not depend on the rule set having caught an entry. | `entries deformed at random, …` (both) |
+| An act or a document on a device that was removed, or an act without what it needs, is refused for good: asked on a copy first, nothing is written, and the answer does not say that it waits. | `an act or a document on a device that was removed …` |
 | The person acts while an earlier document's envelope is missing: the act is held down, and the answer says that it waits and for which entry. When the envelope is here, it runs. | `the person acts while an earlier document's envelope is missing …` |
 | A device that forgot what it had applied applies the log again: the library runs no act a second time (same act id), every document is known, the contact stays, it can write. Afterwards its state differs from before only in a counter of commits, in how often a receipt was answered and in when the next answer is due. | `a device that forgot what it had applied applies the log again …` |
 | The same after a decision, accepted or declined, on the deciding device and on the other: every act answers as it did the first time. | `a device that forgot … applies a decision (accept / decline) again …` |
 | The friend's message reaches both devices from the carrier before they hear of each other: two entries, and each device shows the message once. A device that has the entry writes no second one and sends nothing again. | `the friend's message reaches both devices …` |
 | The person removes the contact on the second device: the first applies the entry and has no contact either. (Nothing is said about the friend's side.) | `the person removes the contact …` |
 
-Each of these fails when the bench is made to do the step wrong: 51
+Each of these fails when the bench is made to do the step wrong: 61
 falsifications of `encounter.ts` and of the two kinds in `rules.ts`
 (19 of them from an independent review), all noticed by a failing test.
 

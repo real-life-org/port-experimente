@@ -21,7 +21,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { createHolder, randomEntropy, seedKeys } from 'rltp-context'
 import { InMemoryStore, memoryLog } from 'rltp-context/testing'
-import { contentId, has, takeContent, write, type Entry, type Replica } from './graph'
+import { contentId, copy, has, order, takeContent, write, type Entry, type Replica } from './graph'
 import { devices } from './rules'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -50,7 +50,14 @@ function streamOf (seed: string): any {
 export const short = (type: string): string => type.slice(type.lastIndexOf('/spec/') + 6)
 
 /** What the bench can be made to do wrong, each to show what then breaks. */
-export interface Wrong { ownEntropy?: boolean, ownTime?: boolean, skipActs?: boolean }
+export interface Wrong {
+  ownEntropy?: boolean
+  ownTime?: boolean
+  skipActs?: boolean
+  /** applies every entry of the two kinds, also one the rule set gives no effect (to show that no entry, whatever
+   *  it holds, stops the line) */
+  anyForm?: boolean
+}
 
 /** A real holder of the library over an own, empty store, with the seed of a person. Its entropy can be put under
  *  a seed for the length of one call. `log`: the lineage log of the person's community, this holder's own replica
@@ -100,7 +107,8 @@ export async function device (key: string, r: Replica, personSeed: number, clock
 
 /** Runs one entry on a device's holder: the act or the taking, then what the library issues by itself. */
 async function run (d: Device, e: Entry, wrong: Wrong): Promise<any[]> {
-  const b = e.body as any
+  // (read so that no body, whatever it is, makes this routine itself throw)
+  const b = (typeof e.body === 'object' && e.body !== null ? e.body : {}) as any
   const when = wrong.ownTime ? d.clock() : b.when
   const o = { when, actId: e.id }
   const seeded = <T>(seed: string, f: () => Promise<T>): Promise<T> => (wrong.ownEntropy ? f() : d.e.under(seed, f))
@@ -123,9 +131,12 @@ async function run (d: Device, e: Entry, wrong: Wrong): Promise<any[]> {
     // not stop the entries after it
     r = { ok: false, code: 'not run: ' + (err instanceof Error ? err.name : 'error'), outbound: [] }
   }
+  if (typeof r !== 'object' || r === null) r = { ok: false, code: 'not run: no result', outbound: [] }
   d.results[e.id] = r
-  const more: any = await seeded('follows|' + e.id, () => d.e.h.resume(when))
-  return [...(r.outbound ?? []), ...more.outbound]
+  // (what follows is under the same rule: whatever the library throws on does not stop the line)
+  let more: any = { outbound: [] }
+  try { more = await seeded('follows|' + e.id, () => d.e.h.resume(when)) } catch (err) { d.results[e.id] = { ...r, reason: `${r.reason ?? ''} (what follows not run: ${err instanceof Error ? err.name : 'error'})`.trim() } }
+  return [...(Array.isArray(r?.outbound) ? r.outbound : []), ...(Array.isArray(more?.outbound) ? more.outbound : [])]
 }
 
 /** A device with an empty holder that applies the whole log in the order of the entries' times (tried for the limit
@@ -142,14 +153,14 @@ export async function rebuilt (d: Device, personSeed: number): Promise<Device> {
  *  only what follows from entries this device wrote itself. */
 export async function applyOpen (d: Device, wrong: Wrong = {}, byTime = false): Promise<any[]> {
   const out: any[] = []
-  const replay = devices(d.r).replay
+  const replay = wrong.anyForm ? order(d.r).filter((e) => e.kind === 'act' || e.kind === 'took') : devices(d.r).replay
   // (tried for the limit in ENCOUNTER.md: the order of the entries' times instead of the order of the log)
   if (byTime) replay.sort((x, y) => (x.body as any).when - (y.body as any).when)
   d.waits = undefined
   for (const e of replay) {
     if (d.applied.includes(e.id)) continue
     if (wrong.skipActs && e.kind === 'act' && e.writer !== d.key) { d.applied.push(e.id); continue }
-    if (e.kind === 'took' && !has(d.r.contents, e.content[0] as string)) { d.waits = e.id; break }
+    if (e.kind === 'took' && typeof e.content[0] === 'string' && !has(d.r.contents, e.content[0])) { d.waits = e.id; break }
     const sent = await run(d, e, wrong)
     d.applied.push(e.id)
     ;(e.writer === d.key ? out : d.withheld).push(...sent)
@@ -158,11 +169,25 @@ export async function applyOpen (d: Device, wrong: Wrong = {}, byTime = false): 
   return out
 }
 
+/** Would an entry of this device be without effect, by the rule set, as the device's log stands? Asked on a copy
+ *  before anything is written: an entry that would not count (the device was removed, the entry has not the form of
+ *  its kind) is not written, and the caller gets a final refusal, not a result that waits. */
+function withoutEffect (d: Device, kind: string, body: Record<string, unknown>, contents: string[]): string | undefined {
+  const trial = copy(d.r)
+  const e = write(trial, d.key, kind, body, contents)
+  const effect = devices(trial).judged.find((j) => j.id === e.id)?.effect
+  return effect === 'in effect' ? undefined : (effect ?? 'no effect')
+}
+
 /** The person acts on this device: the act is held down first, with a fresh seed and the device's time, and then
  *  applied like any entry. Returns the library's result and what goes out; where an earlier entry still waits for
- *  its content, a result that says so (`waiting`, with that entry) instead. */
+ *  its content, a result that says so (`waiting`, with that entry) instead; where the entry would have no effect
+ *  (the device was removed, the act lacks what it needs), nothing is written and the refusal is final. */
 export async function act (d: Device, a: Act): Promise<{ result: any, outbound: any[] }> {
-  const e = write(d.r, d.key, 'act', { ...a, seed: randomBytes(32).toString('hex'), when: d.clock() })
+  const body = { ...a, seed: randomBytes(32).toString('hex'), when: d.clock() }
+  const no = withoutEffect(d, 'act', body, [])
+  if (no !== undefined) return { result: { ok: false, code: no, outbound: [] }, outbound: [] }
+  const e = write(d.r, d.key, 'act', body)
   const outbound = await applyOpen(d)
   // (held down, but not run yet: an earlier document's content is missing; the act runs when it is here)
   return { result: d.results[e.id] ?? { ok: false, code: 'waiting', waitsFor: d.waits, entry: e.id, outbound: [] }, outbound }
@@ -179,7 +204,10 @@ export async function take (d: Device, envelope: any, type: string): Promise<{ d
     if (!has(d.r.contents, name)) takeContent(d.r, name, text)
     return { disposition: 'in the log', outbound: await applyOpen(d) }
   }
-  const e = write(d.r, d.key, 'took', { type: short(type), when: d.clock() }, [text])
+  const body = { type: short(type), when: d.clock() }
+  const no = withoutEffect(d, 'took', body, [text])
+  if (no !== undefined) return { disposition: no, outbound: [] }
+  const e = write(d.r, d.key, 'took', body, [text])
   const outbound = await applyOpen(d)
   return { disposition: d.results[e.id]?.disposition ?? `waiting for ${d.waits}`, outbound }
 }

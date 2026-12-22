@@ -29,6 +29,8 @@ const rootOf = (r: Replica, kind: string): Entry => {
 const put = <T>(o: Record<string, T>, k: string, v: T): void => { Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true }) }
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x)
 /** whether an entry's body has the form its kind asks for */
+/** A time the library takes (its `checkWhen`, 0.51.0): a safe integer, not negative. */
+const isTime = (x: unknown): boolean => Number.isSafeInteger(x) && (x as number) >= 0
 /** The acts of a person the bench replays (encounter.ts), each with the fields it needs and the values it allows. */
 function actForm (b: Record<string, unknown>): boolean {
   const str = (x: unknown): boolean => typeof x === 'string' && x.length > 0
@@ -52,8 +54,8 @@ function wellFormed (e: Entry): boolean {
     // (the one content an entry of this kind names is the original it speaks of: the entry is bound to it by its digest)
     case 'acked': return isObj(b) && typeof b.doc === 'string'
     // (replaying a person's acts on its devices, log-foundation/ENCOUNTER.md)
-    case 'act': return isObj(b) && typeof b.seed === 'string' && Number.isInteger(b.when) && actForm(b)
-    case 'took': return isObj(b) && typeof b.type === 'string' && Number.isInteger(b.when) && e.content.length === 1
+    case 'act': return isObj(b) && typeof b.seed === 'string' && isTime(b.when) && actForm(b)
+    case 'took': return isObj(b) && typeof b.type === 'string' && isTime(b.when) && e.content.length === 1
     case 'member.add': return isObj(b) && typeof b.member === 'string'
     default: return true
   }

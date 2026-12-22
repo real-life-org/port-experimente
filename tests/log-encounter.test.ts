@@ -331,6 +331,9 @@ describe('who gets the log, and applying it more than once', () => {
     ]
     const refused = [w({ act: 'scan', name: 'Al', card: { not: 'a card' } }), w({ act: 'decide', prompt: 'no such request', choice: 'accept' }), w({ act: 'message', contact: 'c-nobody', text: 'x' }), w({ act: 'depart', contact: 'c-nobody' })]
     const odd = ['null', '5', '[]', '"x"', '{}'].map((text) => write(P.one.r, 'dev-1', 'took', { type: 'x', when: tick() }, [text]).id)
+    // times the library does not take, on both kinds
+    formless.push(w({ act: 'show', name: 'Al', when: -1 }), w({ act: 'show', name: 'Al', when: 1e20 }), w({ act: 'show', name: 'Al', when: 1.5 }))
+    formless.push(...[-1, 1e20].map((when) => write(P.one.r, 'dev-1', 'took', { type: 'x', when }, ['{}' + when]).id))
     // (a seed used a second time: the library throws, its pair label is not fresh; well-formed for the rule set,
     // run by no device)
     const [, thrown] = [w({ act: 'show', name: 'Al', seed: 'twice' }), w({ act: 'show', name: 'Al', seed: 'twice' })]
@@ -350,6 +353,68 @@ describe('who gets the log, and applying it more than once', () => {
     await applyOpen(P.two)
     for (const e of devices(P.two.r).replay.filter((e) => e.kind === 'act')) expect(verdicts(P.two)[e.id]).toBe(before[e.id])
     expect(await names(P.two)).toEqual(['Bea mutual'])
+  }, 120_000)
+
+  // No entry stops the line, whatever it holds: entries of both kinds, deformed at random, written by an admitted
+  // device. Run twice: as the rule set reads them, and (wrong on purpose) with every entry applied whatever its
+  // form, so that the line does not depend on the rule set having caught the entry.
+  for (const anyForm of [false, true]) {
+    test(`entries deformed at random, ${anyForm ? 'applied whatever their form' : 'as the rule set reads them'}: applying never throws, the valid act after them runs, a second device comes to the same verdicts and the same state, and applying again changes no act's answer`, async () => {
+      const { P } = await scanned()
+      await sync(P.two, P.one)
+      let x = anyForm ? 77 : 4242
+      const rnd = (n) => { x = (x * 1103515245 + 12345) % 2147483648; return x % n }
+      const pick = (xs) => xs[rnd(xs.length)]
+      const contact = (await P.one.e.h.contacts())[0].id
+      const card = devices(P.one.r).replay.find((e) => e.body.act === 'scan').body.card
+      const odd = () => pick([-1, 0, 1e20, 1.5, 2 ** 53, null, true, '', ' ', 'x', '__proto__', 'constructor', 'x'.repeat(5000), {}, [], [1], { a: { b: [] } }, { __proto__: null, toString: 'x' }, contact, 'accept', 12, clock])
+      const valid = () => pick([
+        { act: 'found', name: 'Al' }, { act: 'show', name: 'Al' }, { act: 'scan', name: 'Al', card }, { act: 'scan', name: 'Al', card: { ...card, [pick(Object.keys(card))]: odd() } },
+        { act: 'decide', prompt: 'p', choice: 'accept' }, { act: 'message', contact, text: 'x' }, { act: 'depart', contact: 'c-nobody' }, { type: 'message/0.1' },
+      ])
+      const made = { act: 0, took: 0, rejected: 0 }
+      for (let i = 0; i < 150; i++) {
+        const body = { seed: 's' + rnd(40), when: tick(), ...valid() }
+        for (let k = rnd(3); k > 0; k--) { const f = pick([...Object.keys(body), 'act', 'when', 'seed', 'name', 'card', 'prompt', 'choice', 'contact', 'text', 'type']); if (rnd(4) === 0) delete body[f]; else body[f] = odd() }
+        const kind = body.act === undefined || rnd(5) === 0 ? 'took' : 'act'
+        const contents = kind === 'took' ? [pick(['{}', 'null', '[]', 'x', JSON.stringify(body), '{"a":' + i + '}'])].concat(rnd(6) === 0 ? ['second' + i] : []).slice(rnd(8) === 0 ? 1 : 0) : rnd(10) === 0 ? ['stray' + i] : []
+        try { write(P.one.r, 'dev-1', kind, rnd(12) === 0 ? odd() : body, contents); made[kind]++ } catch { made.rejected++ }   // (what the foundation does not take as an entry at all)
+      }
+      // (and bodies that are no object at all, on both kinds)
+      for (const body of [null, 5, 'x', [], true]) for (const kind of ['act', 'took']) { try { write(P.one.r, 'dev-1', kind, body, kind === 'took' ? ['{}'] : []); made[kind]++ } catch { made.rejected++ } }
+      expect(made.act).toBeGreaterThan(60); expect(made.took).toBeGreaterThan(20)
+      const last = write(P.one.r, 'dev-1', 'act', { act: 'show', name: 'Al', seed: 'the last one', when: tick() })
+      await applyOpen(P.one, { anyForm })
+      expect(P.one.waits).toBe(undefined)
+      expect(P.one.results[last.id].ok).toBe(true)
+      expect(cardOf(P.one.results[last.id])).toBeTruthy()
+      const v = verdicts(P.one)
+      const tally = count(Object.values(v).map((s) => s.replace(/^(refused: not run: \w+|refused|failed|done|unique|duplicate-known).*$/s, '$1')))
+      console.log(`deformed entries (${anyForm ? 'any form' : 'rule set'}): written ${made.act} acts and ${made.took} documents, ${made.rejected} not taken as entries; applied ${P.one.applied.length}: ${JSON.stringify(tally)}`)
+      fill(P.two, P.one); await applyOpen(P.two, { anyForm })
+      expect(verdicts(P.two)).toEqual(v)
+      expect(differences(await P.one.e.read(), await P.two.e.read())).toEqual([])
+      const acts = (anyForm ? Object.values(P.two.r.accepted) : devices(P.two.r).replay).filter((e) => e.kind === 'act').map((e) => e.id)
+      P.two.applied = []; P.two.results = {}
+      await applyOpen(P.two, { anyForm })
+      for (const id of acts) expect([id, verdicts(P.two)[id]]).toEqual([id, v[id]])
+      expect(await names(P.two)).toEqual(await names(P.one))
+    }, 240_000)
+  }
+
+  test('an act or a document on a device that was removed, or an act without what it needs, is refused for good: nothing is written, and the answer does not say that it waits', async () => {
+    const { P, B } = await scanned()
+    await sync(P.two, P.one)
+    const empty = await act(P.one, { act: 'show', name: '' })
+    expect([empty.result.ok, empty.result.code, empty.outbound]).toEqual([false, 'no effect: not the form of its kind', []])
+    write(P.one.r, 'founder', 'remove', { device: 'dev-2' })
+    P.two.r = copy(P.one.r)                                   // (the removed device has seen its removal)
+    const entries = Object.keys(P.two.r.accepted).length
+    const shown = await act(P.two, { act: 'show', name: 'Al' })
+    expect([shown.result.ok, shown.result.code, shown.outbound]).toEqual([false, 'no effect: its writer was removed before it', []])
+    const back = await B.h.sendMessage((await B.h.contacts())[0].id, 'late', { when: tick(), actId: 'bm' + (++acts) })
+    expect(await take(P.two, back.outbound[0].envelope, back.outbound[0].type)).toEqual({ disposition: 'no effect: its writer was removed before it', outbound: [] })
+    expect([Object.keys(P.two.r.accepted).length, await texts(P.two.e.h)]).toEqual([entries, []])
   }, 120_000)
 
   test('the person acts while an earlier document\'s envelope is missing: the act is held down and the answer says that it waits and for which entry; when the envelope is here, it runs', async () => {

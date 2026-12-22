@@ -76,7 +76,7 @@ copies every entry it takes, and what that costs is not in these numbers.
 - The rule sets here are not measured and are not built for size: they
   work out the ancestors of an entry anew for every entry they judge.
 - Lines of code in this bench, as the test counts and prints them
-  (`lines of code`): foundation and exchange 235, rule sets 138, at the
+  (`lines of code`): foundation and exchange 235, rule sets 139, at the
   time of writing.
   That is a number about this bench and says nothing of what a library
   would share or save.
