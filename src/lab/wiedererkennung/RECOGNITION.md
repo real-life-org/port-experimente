@@ -257,9 +257,19 @@ deliveries and upgrades from a start carried over and lets, for each
 person, the time pass once, one acknowledgement be lost and one sign of
 life come. Every state with both people upgraded is brought to rest; then
 every resting mapping is woken and delivered until nothing moves. Checked
-there, where both hold the keys of every tuple: the same relationships, the
-same heads, every join both candidate relations hold, nothing owed and
-nothing resting.
+there against what the start itself founds (its chains, its candidates,
+the hits of the earlier version), not against the rule's state: each
+side's chains one relationship on its side, every join both candidate
+relations hold, no join nothing founds; per pair of tuples the two people
+agree, every device names exactly one head per relationship and it is the
+one the setup gives (the highest rank among the ends of the pairs both
+sides can prove, else the chain's own head), nothing is owed and nothing
+rests but what the other side cannot verify, and a pair that rests is
+owed again when woken. Which keys are gone is
+taken from the setup, never from a device. A key gone on one side excuses
+only what that side cannot do: the pairs with that tuple as an end are not
+compared between the two, and the side with the keys still owes (or rests)
+each mapping over such a pair the other side can never verify.
 *Pinned by:* `tests/wiedererkennung-enumerate.test.ts`: five starts (both
 chained; one chained and one apart; apart with the probes kept; apart with
 none kept; opened in opposite order), between 771 and 3 402 states each,

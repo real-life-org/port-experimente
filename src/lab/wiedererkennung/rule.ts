@@ -424,7 +424,7 @@ export function rule (setup: Setup) {
       owe(dev, e.fetchMapping, travelsOn(s, otherPerson(me), e.fetchMapping))   // the answer travels on the tuple the mapping came on
       back(n.people[me], e.fetchMapping)   // the counterpart's proof brings a resting pair back, lapsed or dormant: its own mapping is owed again at once
       if (setup.ackApart) sender.ackWaiting = add(sender.ackWaiting, e.fetchMapping)
-      else sender.acknowledged = add(sender.acknowledged, e.fetchMapping)
+      else { sender.acknowledged = add(sender.acknowledged, e.fetchMapping); back(sender, e.fetchMapping) }   // as a fetched acknowledgement does: the fact is taken, the pair rests no more
       // a pair became proven or a head changed: a kept probe may hit now. On this device, which verified, and on the
       // counterpart's, whose acknowledgement just arrived (the model keeps it per person, so both its devices read again).
       if (!setup.noProvenHead && !setup.readOnce) for (const d of [e.on, ...both(otherPerson(me))]) read(n, d)
