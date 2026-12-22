@@ -9,6 +9,7 @@
 // who opened what on which device, not from what the rule wrote down).
 import { DEVICES, groupsOf, relationships, rule, start, type Device, type Event, type Pair, type Person, type Setup, type Side, type State, type Tuple } from './rule'
 import { against, bounds, highestOf, replay } from './truth'
+import { describe as debtOf, dueInputs, entriesOf, open as openDebts, type Entry, type Step } from './ledger'
 
 /** The rule as the walks use it; a test may hand in a wrapped one (a rule that does something wrong) to see the checks fail. */
 export type Rule = ReturnType<typeof rule>
@@ -28,20 +29,30 @@ export type Outcome = { states: number, judged: number, atRest: Record<string, n
  *  acknowledgements and those on their way), or takes away one that a step added before, or one a sign of life gave.
  *  With t tuples and t(t-1)/2 pairs that is at most 4(2t + 4·pairs) + 2(t + 6·pairs) members, each added and taken
  *  away at most once more than that; four times the sum is a bound the correct rule never comes near. */
-export function restOf (setup: Setup, r: Rule, s: State): { state: State, events: Event[], rested: boolean } {
+export function restOf (setup: Setup, r: Rule, s: State): { state: State, events: Event[], steps: Step[], rested: boolean } {
   const t = setup.tuples.length, pairs = (t * (t - 1)) / 2, limit = 4 * (4 * (2 * t + 4 * pairs) + 2 * (t + 6 * pairs)) + 16
-  const done: Event[] = []
+  const steps: Step[] = []
   let cur = s
   for (;;) {
     let moved = false
     for (const e of r.events(cur, false)) {
       const n = r.apply(cur, e)
       if (!n.effect) continue
-      cur = n.state; done.push(e); moved = true; break
+      steps.push({ e, before: cur, after: n.state }); cur = n.state; moved = true; break
     }
-    if (!moved) return { state: cur, events: done, rested: true }
-    if (done.length > limit) return { state: cur, events: done, rested: false }
+    if (!moved || steps.length > limit) return { state: cur, events: steps.map((x) => x.e), steps, rested: !moved }
   }
+}
+
+/** The inputs the schedule says are due in `s` (ledger.ts), offered by the walk itself next to what the rule offers:
+ *  a due input the rule refuses, or that changes nothing, is reported at that step. */
+function withDue (setup: Setup, r: Rule, s: State, schedule: readonly Event[], offered: Event[], problems: Set<string>): Event[] {
+  const out = [...offered], seen = new Set(offered.map((e) => JSON.stringify(e)))
+  for (const e of dueInputs(setup, schedule)) {
+    if (!r.possible(s, e)) { problems.add(`a due input was refused: ${JSON.stringify(e)}`); continue }
+    if (!seen.has(JSON.stringify(e))) { out.push(e); seen.add(JSON.stringify(e)) }
+  }
+  return out
 }
 
 /** Whether `named` (the complete list of heads a device names) is exactly one head per group, the one `want` gives. */
@@ -54,7 +65,8 @@ const allOpened = (setup: Setup, schedule: readonly Event[]): boolean => {
   return setup.tuples.every((t) => opened('a').includes(t) && opened('b').includes(t))
 }
 
-function judge (setup: Setup, r: Rule, s: State, schedule: readonly Event[], atRest: Record<string, number>, problems: Set<string>): string {
+function judge (setup: Setup, r: Rule, s: State, prefix: readonly Step[], atRest: Record<string, number>, problems: Set<string>): string {
+  const schedule = prefix.map((x) => x.e)
   const settled = restOf(setup, r, s), rest = settled.state
   if (!settled.rested) problems.add('the run did not come to rest')
   const want = JSON.stringify(r.expected(rest))
@@ -88,6 +100,9 @@ function judge (setup: Setup, r: Rule, s: State, schedule: readonly Event[], atR
   if (setup.noProvenHead && acting.some((i) => JSON.stringify(shown[i]) !== want)) problems.add('without the proven head, a device shows a join the relations do not hold')
   if (JSON.stringify(shown[0]) !== JSON.stringify(shown[2])) problems.add('the two people show different relationships at rest')
   if (r.outstanding(rest, 'a').length || r.outstanding(rest, 'b').length) problems.add('a mapping stays owed at rest')
+  // the oracle's book: every pair both opening devices certainly listed is owed by each person, and at rest each such
+  // debt was fulfilled by a concrete shipment the walk saw fetched by the other person and acknowledged
+  if (openDebts(setup, entriesOf(b.listed, schedule), [...prefix, ...settled.steps]).length) problems.add('a mapping the schedule says is owed was not fetched and acknowledged')
   // a statement that does not read the candidates: one device per person, every tuple open on both sides, one relationship
   if (setup.single && acting.some((i) => (shown[i] as unknown[]).length !== 1)) problems.add('one device per person, and more than one relationship at rest')
   return label
@@ -96,24 +111,30 @@ function judge (setup: Setup, r: Rule, s: State, schedule: readonly Event[], atR
 /** Walk every reachable state. `found`, if given, is called with the schedule that first reached each state with all tuples open, and its label. */
 export function walk (setup: Setup, found?: (schedule: Event[], state: State, label: string) => void, wrap?: Wrap): Outcome {
   const r = wrap ? wrap(rule(setup)) : rule(setup), first = start(setup)
-  const seen = new Map<string, { from: string | null, by: Event | null }>([[keyOf(first), { from: null, by: null }]])
+  const seen = new Map<string, { from: string | null, by: Event | null, at: number }>([[keyOf(first), { from: null, by: null, at: 0 }]])
   const todo: State[] = [first], atRest: Record<string, number> = {}, problems = new Set<string>()
-  const scheduleOf = (k: string): Event[] => { const out: Event[] = []; for (let c = seen.get(k); c?.by; c = seen.get(c.from as string)) out.unshift(c.by); return out }
+  /** the steps of the schedule that first reached the state of key `k`, with the states before and after each */
+  const pathOf = (k: string): Step[] => {
+    const out: Step[] = []
+    for (let c = seen.get(k); c?.by; c = seen.get(c.from as string)) out.unshift({ e: c.by, before: todo[(seen.get(c.from as string) as { at: number }).at] as State, after: todo[c.at] as State })
+    return out
+  }
   // breadth first, so that the schedule recorded for a state is a shortest one
   for (let i = 0; i < todo.length; i++) {
-    const s = todo[i] as State, k = keyOf(s)
-    for (const e of r.events(s, true)) {
+    const s = todo[i] as State, k = keyOf(s), path = pathOf(k), schedule = path.map((x) => x.e)
+    for (const e of withDue(setup, r, s, schedule, [...r.events(s, true)], problems)) {
       const n = r.apply(s, e)
       if (!n.effect) continue
       const nk = keyOf(n.state)
-      if (!seen.has(nk)) { seen.set(nk, { from: k, by: e }); todo.push(n.state) }
+      if (!seen.has(nk)) { seen.set(nk, { from: k, by: e, at: todo.length }); todo.push(n.state) }
     }
-    const schedule = scheduleOf(k)
     if (!allOpened(setup, schedule)) continue
-    const label = judge(setup, r, s, schedule, atRest, problems)
+    const label = judge(setup, r, s, path, atRest, problems)
     if (found) found(schedule, s, label)
   }
-  return { states: seen.size, judged: Object.values(atRest).reduce((n, x) => n + x, 0), atRest, problems: [...problems].sort() }
+  const judged = Object.values(atRest).reduce((n, x) => n + x, 0)
+  if (judged === 0) problems.add('no end was judged')
+  return { states: seen.size, judged, atRest, problems: [...problems].sort() }
 }
 
 /** Instead of every state: `n` random schedules (for three tuples, where the walk does not fit in memory). `random`: the
@@ -123,14 +144,15 @@ export function draw (setup: Setup, n: number, options: { random?: () => number,
   const atRest: Record<string, number> = {}, problems = new Set<string>()
   for (let i = 0; i < n; i++) {
     let cur = start(setup)
-    const schedule: Event[] = []
-    for (let k = 0; k < 12 * setup.tuples.length || !allOpened(setup, schedule); k++) {
-      const next = [...r.events(cur, true)].map((e) => ({ e, to: r.apply(cur, e) })).filter((x) => x.to.effect)
+    const path: Step[] = []
+    for (let k = 0; k < 12 * setup.tuples.length || !allOpened(setup, path.map((x) => x.e)); k++) {
+      const offered = withDue(setup, r, cur, path.map((x) => x.e), [...r.events(cur, true)], problems)
+      const next = offered.map((e) => ({ e, to: r.apply(cur, e) })).filter((x) => x.to.effect)
       if (!next.length) break
       const chosen = next[Math.floor(random() * next.length)] as { e: Event, to: { state: State } }
-      cur = chosen.to.state; schedule.push(chosen.e)
+      path.push({ e: chosen.e, before: cur, after: chosen.to.state }); cur = chosen.to.state
     }
-    judge(setup, r, cur, schedule, atRest, problems)
+    judge(setup, r, cur, path, atRest, problems)
   }
   return { states: n, judged: n, atRest, problems: [...problems].sort() }
 }
@@ -176,9 +198,14 @@ export function walkCarried (setup: Setup, budget: Budget = { ticks: 1, drops: 1
   type Node = { s: State, used: Used }
   const first: Node = { s: start(setup), used: { a: { ticks: 0, drops: 0, wakes: 0 }, b: { ticks: 0, drops: 0, wakes: 0 } } }
   const key = (n: Node): string => keyOf(n.s) + JSON.stringify(n.used)
-  const seen = new Map<string, { from: string | null, by: Event | null }>([[key(first), { from: null, by: null }]])
+  const seen = new Map<string, { from: string | null, by: Event | null, at: number }>([[key(first), { from: null, by: null, at: 0 }]])
   const todo: Node[] = [first], atRest: Record<string, number> = {}, revived: Record<string, number> = {}, problems = new Set<string>(), shortest: Record<string, Event[]> = {}
-  const scheduleOf = (k: string): Event[] => { const out: Event[] = []; for (let c = seen.get(k); c?.by; c = seen.get(c.from as string)) out.unshift(c.by); return out }
+  /** the steps of the schedule that first reached the node of key `k`, with the states before and after each */
+  const pathOf = (k: string): Step[] => {
+    const out: Step[] = []
+    for (let c = seen.get(k); c?.by; c = seen.get(c.from as string)) out.unshift({ e: c.by, before: (todo[(seen.get(c.from as string) as { at: number }).at] as Node).s, after: (todo[c.at] as Node).s })
+    return out
+  }
   const spend = (u: Used, p: Person, what: keyof Budget): Used => ({ ...u, [p]: { ...u[p], [what]: u[p][what] + 1 } })
   const next = function * (n: Node): Generator<{ e: Event, used: Used }> {
     for (const e of r.events(n.s, false)) yield { e, used: n.used }
@@ -190,25 +217,30 @@ export function walkCarried (setup: Setup, budget: Budget = { ticks: 1, drops: 1
     }
   }
   const describe = (s: State): string => endOf(setup, s)
-  /** every resting mapping woken and everything delivered, until a round moves nothing */
-  const revive = (s: State): { state: State, events: Event[] } => {
-    const events: Event[] = []
+  /** every resting mapping woken and everything delivered, until a round moves nothing. The signs of life are those
+   *  the script says are due (`dueWakes`: a debt of its book that rests by the schedule) and those the rule files as
+   *  resting; one the script says is due and the rule refuses, or that changes nothing, is reported there. */
+  const revive = (s: State, before: readonly Step[]): { state: State, events: Event[], steps: Step[] } => {
+    const steps: Step[] = []
     let cur = s
     for (let round = 0; round < 8; round++) {
-      const before = keyOf(cur)
+      const start = keyOf(cur)
       for (const p of people) {
-        for (const x of [...cur.people[p].dormant, ...cur.people[p].lapsed]) {
+        const due = dueWakes(p, [...before, ...steps])
+        for (const x of [...new Set([...due, ...cur.people[p].dormant, ...cur.people[p].lapsed])]) {
           const wake: Event = { wake: x, of: p }
-          if (!r.possible(cur, wake)) continue
-          const rest = restOf(setup, r, r.apply(cur, wake).state)
+          if (!r.possible(cur, wake)) { if (due.includes(x)) problems.add(`a due sign of life was refused: ${p} for ${x}`); continue }
+          const woken = r.apply(cur, wake)
+          if (!woken.effect) { problems.add(`a due sign of life had no effect: ${p} for ${x}`); continue }
+          const rest = restOf(setup, r, woken.state)
           if (!rest.rested) problems.add('the run did not come to rest')
-          cur = rest.state; events.push(wake, ...rest.events)
+          steps.push({ e: wake, before: cur, after: woken.state }, ...rest.steps); cur = rest.state
         }
       }
-      if (keyOf(cur) === before) return { state: cur, events }
+      if (keyOf(cur) === start) return { state: cur, events: steps.map((x) => x.e), steps }
     }
     problems.add('signs of life keep moving something after eight rounds')
-    return { state: cur, events }
+    return { state: cur, events: steps.map((x) => x.e), steps }
   }
   // What the start founds, from the setup alone (the two sides as the earlier version left them), not from the rule's
   // state: each side's chains stay one relationship on its side; a pair both sides admit by the candidates the setup
@@ -241,7 +273,32 @@ export function walkCarried (setup: Setup, budget: Budget = { ticks: 1, drops: 1
   const unverifiable = (p: Person): Pair[] => [...chainPairs(p), ...foundPairs(p)]
     .filter(([x, y]) => !goneOn(p).includes(x) && !goneOn(p).includes(y) && (goneOn(other(p)).includes(x) || goneOn(other(p)).includes(y)))
     .map(([x, y]) => (x < y ? `${x}+${y}` : `${y}+${x}`))
-  const judgeEnd = (end: State, endLabel: string): void => {
+  /** The oracle's book for a start carried over: each person owes its mapping over each of its own chained and found
+   *  pairs whose two keys it holds, from its upgrade on (the setup says so: the earlier version left them). It cannot
+   *  be fulfilled where the other side lacks a key of it, or where the other side has no reason to verify it (neither
+   *  its candidates admit the pair nor did its earlier version chain it or hit on it). */
+  const debts = (path: readonly Step[]): Entry[] => people.flatMap((p) => {
+    const since = path.findIndex((x) => 'upgrade' in x.e && x.e.upgrade === p)
+    return since < 0 ? [] : [...chainPairs(p), ...foundPairs(p)].filter(([x, y]) => !goneOn(p).includes(x) && !goneOn(p).includes(y))
+      .map(([x, y]) => ({ from: p, pair: x < y ? `${x}+${y}` : `${y}+${x}`, since }))
+  })
+  const unfulfillable = (d: Entry): boolean => {
+    const [x, y] = d.pair.split('+') as [Tuple, Tuple], o = other(d.from)
+    const reason = admits(o, x, y) || [...chainPairs(o), ...foundPairs(o)].some(([u, v]) => (u === x && v === y) || (u === y && v === x))
+    return goneOn(o).includes(x) || goneOn(o).includes(y) || !reason
+  }
+  /** the debts of the book whose mapping rests by the schedule: the person let the time pass after the debt arose and
+   *  since then gave no sign of life for it and fetched no mapping of the other side over it (the counterpart's proof
+   *  brings a resting pair back, R14), and no shipment fulfilled it. A sign of life for each is due. */
+  const dueWakes = (p: Person, path: readonly Step[]): Pair[] => {
+    const lastTick = path.reduce((at, x, i) => ('tick' in x.e && x.e.tick === p ? i : at), -1)
+    if (lastTick < 0) return []
+    const open = openDebts(setup, debts(path), path).filter((d) => d.from === p && d.since < lastTick)
+    return [...new Set(open.map((d) => d.pair))].filter((pair) => !path.slice(lastTick).some((x) => ('wake' in x.e && x.e.wake === pair && x.e.of === p) || ('fetchMapping' in x.e && x.e.fetchMapping === pair && x.e.on[0] === p)))
+  }
+  const judgeEnd = (end: State, endLabel: string, path: readonly Step[]): void => {
+    const unpaid = openDebts(setup, debts(path), path, unfulfillable)
+    if (unpaid.length) problems.add(`with every sign of life given, a mapping the setup says is owed was not fetched and acknowledged (${unpaid.map(debtOf).join(', ')}): ${endLabel}`)
     const groups = (p: Person): Tuple[][] => groupsOf(end.devices[`${p}1`])
     for (const p of people) {
       if (JSON.stringify([...end.devices[`${p}1`].gone].sort()) !== JSON.stringify(goneOn(p).sort())) problems.add(`a device holds other keys as gone than the setup let go: ${endLabel}`)
@@ -280,35 +337,43 @@ export function walkCarried (setup: Setup, budget: Budget = { ticks: 1, drops: 1
       if (unverifiable(p).some((x) => !owes.includes(x))) problems.add(`a mapping the other side cannot verify is no longer owed or resting: ${endLabel}`)
       // resting is not taken for owing: a pair filed as resting must be owed again once a sign of life wakes it
       for (const x of [...end.people[p].dormant, ...end.people[p].lapsed]) {
-        const wake: Event = { wake: x, of: p }
-        const woken = r.possible(end, wake) ? r.apply(end, wake).state : end
-        if (!r.outstanding(woken, p).includes(x)) problems.add(`a resting mapping is not owed again when a sign of life wakes it: ${endLabel}`)
+        // (one a sign of life woke already counts as woken; any other must take one)
+        const wake: Event = { wake: x, of: p }, woken = end.people[p].awake.includes(x)
+        if (!woken && !r.possible(end, wake)) { problems.add(`a resting mapping cannot be woken: ${endLabel}`); continue }
+        if (!r.outstanding(woken ? end : r.apply(end, wake).state, p).includes(x)) problems.add(`a resting mapping is not owed again when a sign of life wakes it: ${endLabel}`)
       }
     }
   }
   for (let i = 0; i < todo.length; i++) {
-    const n = todo[i] as Node, k = key(n)
+    const n = todo[i] as Node, k = key(n), path = pathOf(k), schedule = path.map((x) => x.e)
+    const upgraded = (p: Person): boolean => schedule.some((e) => 'upgrade' in e && e.upgrade === p)
+    // the inputs the schedule says are due here, executed by the walk itself: each person's upgrade until it upgraded,
+    // and a sign of life for each debt of the book that rests, within the budget. A refusal is reported at this step.
+    for (const p of people) {
+      if (!upgraded(p) && !r.possible(n.s, { upgrade: p })) problems.add(`the upgrade of ${p} was refused${upgraded(other(p)) ? ` after ${other(p)}'s` : ''}`)
+      if (n.used[p].wakes < budget.wakes) for (const x of dueWakes(p, path)) if (!r.possible(n.s, { wake: x, of: p })) problems.add(`a due sign of life was refused: ${p} for ${x}`)
+    }
     for (const { e, used } of next(n)) {
       if (!r.possible(n.s, e)) continue
       const to = r.apply(n.s, e)
-      if (!to.effect) continue
+      if (!to.effect) { if ('upgrade' in e || 'wake' in e) problems.add(`a due input had no effect: ${JSON.stringify(e)}`); continue }
       const node = { s: to.state, used }, nk = key(node)
-      if (!seen.has(nk)) { seen.set(nk, { from: k, by: e }); todo.push(node) }
+      if (!seen.has(nk)) { seen.set(nk, { from: k, by: e, at: todo.length }); todo.push(node) }
     }
     // in every state reached: only a pair that rests can have a sending permitted by a sign of life
     for (const p of people) if (n.s.people[p].awake.some((x) => !n.s.people[p].dormant.includes(x) && !n.s.people[p].lapsed.includes(x))) problems.add('a pair that does not rest has a sending permitted by a sign of life')
     // judged once both people upgraded, by the schedule that reached the state
-    const schedule = scheduleOf(k)
-    if (people.some((p) => !schedule.some((e) => 'upgrade' in e && e.upgrade === p))) continue
+    if (!people.every(upgraded)) continue
     const settled = restOf(setup, r, n.s), rest = settled.state, label = describe(rest)
     if (!settled.rested) problems.add('the run did not come to rest')
     if (!(label in atRest)) shortest[label] = [...schedule, ...settled.events]
     atRest[label] = (atRest[label] ?? 0) + 1
-    const woken = revive(rest), end = woken.state, endLabel = describe(end)
+    const woken = revive(rest, [...path, ...settled.steps]), end = woken.state, endLabel = describe(end)
     if (!(endLabel in revived)) shortest[`revived: ${endLabel}`] = [...schedule, ...settled.events, ...woken.events]
     revived[endLabel] = (revived[endLabel] ?? 0) + 1
-    judgeEnd(end, endLabel)
+    judgeEnd(end, endLabel, [...path, ...settled.steps, ...woken.steps])
   }
+  if (Object.keys(revived).length === 0) problems.add('no end was judged')
   return { states: seen.size, atRest, revived, problems: [...problems].sort(), first: shortest }
 }
 
@@ -434,7 +499,10 @@ export function walkDeparture (setup: Setup, budget: Partial<DepartureBudget> = 
         if (held(n.s, p, stays) !== held(to.state, p, stays)) problems.add('a departure moved something of the person that stays: a tuple, a relationship, a head, a pair, a probe')
         if (JSON.stringify([n.s.devices[`${o}1`], n.s.devices[`${o}2`], n.s.people[o]]) !== JSON.stringify([to.state.devices[`${o}1`], to.state.devices[`${o}2`], to.state.people[o]])) problems.add('a departure changed something of the counterpart')
         // what is under way: every mapping the person still owed over a pair with an end that left is under way now, on the
-        // tuple it travelled on, and what was under way before stays so; nothing else is
+        // tuple it travelled on, and what was under way before stays so; nothing else is. This compares the rule's own
+        // bookkeeping before and after the departure (its promise, R15), not the schedule's: which hit caused a debt and
+        // on which tuple it travels would have to be re-derived from the rule. The counterpart's view below is the check
+        // that does not lean on it.
         const leaves = (x: Pair): boolean => x.split('+').some((t) => want.includes(t))
         const underWay = Object.fromEntries([...Object.entries(n.s.people[p].late), ...r.outstanding(n.s, p).filter(leaves).map((x) => [x, r.travelsOn(n.s, p, x)])].sort())
         if (JSON.stringify(underWay) !== JSON.stringify(Object.fromEntries(Object.entries(to.state.people[p].late).sort()))) problems.add('a departure did not keep under way the mappings the person still owed over a pair with an end that left')
@@ -462,5 +530,7 @@ export function walkDeparture (setup: Setup, budget: Partial<DepartureBudget> = 
     const among = (d: 'a1' | 'b1'): string => JSON.stringify(sortedGroups(groupsOf(end.devices[d]).map((g) => g.filter(both))))
     if (among('a1') !== among('b1')) apart[label] = (apart[label] ?? 0) + 1
   }
-  return { states: seen.size, judged: Object.values(ends).reduce((x, y) => x + y, 0), ends, problems: [...problems].sort(), first: shortest, apart }
+  const judged = Object.values(ends).reduce((x, y) => x + y, 0)
+  if (judged === 0) problems.add('no end was judged')
+  return { states: seen.size, judged, ends, problems: [...problems].sort(), first: shortest, apart }
 }

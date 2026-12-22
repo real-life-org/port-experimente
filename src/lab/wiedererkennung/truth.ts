@@ -78,7 +78,8 @@ class Classes {
   }
 }
 
-export type Bounds = { must: Tuple[][], may: Tuple[][] }
+/** `listed`: the pairs both people's opening devices certainly listed (each person owes its mapping over each). */
+export type Bounds = { must: Tuple[][], may: Tuple[][], listed: Array<[Tuple, Tuple]> }
 
 /** The two bounds, over the tuples both people opened. `noProvenHead`: the control run has no proven head, so `may`
  *  has only pairs both opening devices knew. */
@@ -106,9 +107,9 @@ export function bounds (setup: Setup, truth: Truth): Bounds {
   const listed = (p: Person, y: Tuple): Tuple[] => held(p, y).filter((x) => both.includes(x) &&
     held(p, y).filter((u) => both.includes(u) && may.same(u, x)).every((u) => rank.indexOf(u) <= rank.indexOf(x)))
   const lists = (p: Person, x: Tuple, y: Tuple): boolean => listed(p, y).includes(x) || listed(p, x).includes(y)
-  const must = new Classes(both)
-  for (const x of both) for (const y of both) if (x < y && lists('a', x, y) && lists('b', x, y)) must.join(x, y)
-  return { must: must.groups(), may: may.groups() }
+  const must = new Classes(both), listedByBoth: Array<[Tuple, Tuple]> = []
+  for (const x of both) for (const y of both) if (x < y && lists('a', x, y) && lists('b', x, y)) { must.join(x, y); listedByBoth.push([x, y]) }
+  return { must: must.groups(), may: may.groups(), listed: listedByBoth }
 }
 
 /** Where `shown` (the relationships of one device) breaks the bounds: a join `must` has that the device does not show,

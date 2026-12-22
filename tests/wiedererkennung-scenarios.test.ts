@@ -120,7 +120,7 @@ test.each(['other key', 'no end'] as const)('an encounter whose second end holds
 // head the opening device certainly listed (the larger name of the first two). A proof over that pair dropped is
 // found, although the proofs that were delivered still join the three tuples.
 function threeMet (third: 'with the head' | 'with the other'): string[] {
-  const w = new Script(MODEL), c = new Carrier(), a = w.device('a', 'a'), b = w.device('b', 'b')
+  const w = new Script(MODEL), c = w.carrier(), a = w.device('a', 'a'), b = w.device('b', 'b')
   const ids = [w.meet(a, b, c), w.meet(a, b, c), w.meet(a, b, c)] as [string, string, string]
   const head = [ids[0], ids[1]].sort()[1] as string, other = head === ids[0] ? ids[1] : ids[0]
   const deliver = (x: string, y: string): void => {
@@ -136,4 +136,22 @@ function threeMet (third: 'with the head' | 'with the other'): string[] {
 test('a pair both admit by the script whose proof is missing is found, also where the delivered proofs join the tuples', () => {
   expect(threeMet('with the head')).toEqual([])
   expect(threeMet('with the other')).toEqual(['a did not prove <third+head>, which both admit'])
+})
+
+// Both mappings are handed in under one document id, and the carrier loses only b's. Fetching and booking that id
+// says nothing about b's mapping: a debt is fulfilled only by its own concrete shipment.
+const P_ROW = 'where the proofs the other side fetched and booked do not join the tuples of the two'
+const oneIdForBoth: Steps = {
+  ...MODEL,
+  send: (dev, c) => {
+    const put = c.put
+    c.put = (to, doc) => { if (doc.kind === 'map') { doc = { ...doc, id: 'one-id' }; if (doc.from === 'b') c.drop = 1 } put.call(c, to, doc) }
+    try { return send(dev, c) } finally { c.put = put }
+  },
+}
+test('two mappings under one document id, one of them lost, are found: a debt is fulfilled only by its own shipment', () => {
+  const wrong = again(oneIdForBoth)[P_ROW] as string
+  expect(again()[P_ROW]).toBe('none')
+  expect(wrong).toContain("two different documents carry the id of b's mapping over a#1+a#2")
+  expect(wrong).toContain('b did not prove a#1+a#2, which both admit')
 })

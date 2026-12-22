@@ -67,7 +67,19 @@ head whatever it had united) must be proven each way by its own mapping.
 And the proofs delivered must join all tuples of the two persons. The
 second is "joined", not "every pair": the model admits further pairs by
 heads the script cannot be sure of, and its claim is one relationship,
-which any spanning set of proofs carries. Three hand-written traces cover
+which any spanning set of proofs carries.
+
+The walks keep their own book of debts (`ledger.ts`). A debt arises where
+the script says so: a pair both opening devices certainly listed (walk and
+draw), or a chained or found pair of a start carried over, from that
+person's upgrade. It is fulfilled only by a concrete shipment the walk saw:
+a fetch of that mapping by a device of the other person, answered by the
+acknowledgement of that same fetch. The inputs the schedule says are due
+(openings, syncs where a device holds a tuple its sibling does not,
+upgrades, a sign of life for a debt that rests) are given by the walk
+itself; a refusal is reported at that step, and a walk that judges no end
+says so. The rule's `expected` is its own promise, checked as such; the
+verdict does not depend on it. Three hand-written traces cover
 what two tuples cannot show: a chain of pairs, a device with an older
 state, and a mapping settled by a path.
 

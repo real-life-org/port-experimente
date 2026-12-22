@@ -11,7 +11,7 @@
 // devices. Whether a proof was delivered is read from the carrier (what was
 // handed in, fetched and booked), not from the sender's own mark.
 import { randomInt } from 'node:crypto'
-import { Carrier, STEP, device, forge, headOf, image, meet, readable, receive, send, share, tag, type Device, type End, type Side } from './model'
+import { Carrier, STEP, device, forge, headOf, image, meet, readable, receive, send, share, tag, type Device, type Doc, type End, type Side } from './model'
 
 export type Row = Record<string, string | number | boolean>
 
@@ -30,7 +30,16 @@ export class Script {
   private who = new Map<Device, string>()
   /** per device, the tuples the script says it holds: those of its encounters, and what syncs handed it */
   private held = new Map<Device, Set<string>>()
+  /** every document handed to the carrier, with the side it was handed in for, in order */
+  private readonly puts: Array<{ to: Side, doc: Doc }> = []
   constructor (readonly m: Steps = MODEL) {}
+  /** The carrier of the scenario: the script writes down every document handed in and for which side, as it is
+   *  handed in. */
+  carrier (): Carrier {
+    const c = new Carrier(), put = c.put.bind(c)
+    c.put = (to: Side, doc: Doc): void => { this.puts.push({ to, doc }); put(to, doc) }
+    return c
+  }
   /** a device of `person`; `of`: a further device of the person `of` belongs to */
   device (name: string, person: string, of?: Device): Device { return this.adopt(device(name, of), person) }
   /** a device that came about otherwise (restored from an image of `like`: it holds what `like` held then) */
@@ -145,7 +154,14 @@ export class Script {
         const [kx, kon, sx, son] = [this.encounter(x)?.key, this.encounter(on)?.key, this.sidesOf(person, x)[0], this.sidesOf(person, on)[0]]
         if (kx === undefined || kon === undefined || sx === undefined || son === undefined) continue
         const value = tag('map', { id: x, key: kx }, sx, { id: on, key: kon }, son)
-        const delivered = c.log.some((d) => d.kind === 'map' && d.on === on && d.from === son && d.tags.includes(value) && c.fetched.has(d.id) && c.acked.has(d.id))
+        // one concrete shipment: the mapping with that value, handed in for the other side on `on`, under an id that no
+        // document of other content carries (else fetching and booking that id says nothing about this one), fetched
+        // and booked by that id
+        const same = (d: Doc, e: Doc): boolean => d.kind === e.kind && d.on === e.on && d.from === e.from && JSON.stringify(d.tags) === JSON.stringify(e.tags)
+        const mine = this.puts.filter(({ to, doc }) => doc.kind === 'map' && doc.on === on && doc.from === son && to !== son && doc.tags.length === 1 && doc.tags[0] === value)
+        const shared = mine.filter(({ doc }) => this.puts.some((q) => q.doc.id === doc.id && !same(q.doc, doc)))
+        if (shared.length) out.push(`two different documents carry the id of ${person}'s mapping over ${[this.label(person, x), this.label(person, on)].sort().join('+')}`)
+        const delivered = mine.some(({ doc }) => !shared.some((q) => q.doc === doc) && c.log.includes(doc) && c.fetched.has(doc.id) && c.acked.has(doc.id))
         if (delivered) up.set(find(x), find(on))
         else if (this.admits(person, x, on) && this.admits(other, x, on)) out.push(`${person} did not prove ${[this.label(person, x), this.label(person, on)].sort().join('+')}, which both admit`)
       }
@@ -175,7 +191,7 @@ const none = (xs: string[]): string => xs.join('; ') || 'none'
 
 /** Two people who never met; both have other contacts. */
 function strangers (m: Steps): Row {
-  const w = new Script(m), c = new Carrier(), [a, x] = [w.device('a', 'a'), w.device('x', 'x')]
+  const w = new Script(m), c = w.carrier(), [a, x] = [w.device('a', 'a'), w.device('x', 'x')]
   knows(w, a, 5, c); knows(w, x, 3, c, 'p')
   const before = c.log.length
   const t = w.meet(a, x, c); const later = run(w, c, [a, x])
@@ -192,7 +208,7 @@ function strangers (m: Steps): Row {
 
 /** Two people with a relationship meet again, one device each. */
 export function again (m: Steps = MODEL): Row {
-  const w = new Script(m), c = new Carrier(), [a, b] = [w.device('a', 'a'), w.device('b', 'b')]
+  const w = new Script(m), c = w.carrier(), [a, b] = [w.device('a', 'a'), w.device('b', 'b')]
   knows(w, a, 4, c)
   w.meet(a, b, c); run(w, c, [a, b])
   const before = c.log.length
@@ -215,7 +231,7 @@ export function again (m: Steps = MODEL): Row {
 
 /** A has a phone and a laptop; the laptop meets B again. `synced`: whether the laptop knows the relationship the phone made. */
 function ownDevices (m: Steps, synced: boolean): Row {
-  const w = new Script(m), c = new Carrier(), phone = w.device('phone', 'a'), laptop = w.device('laptop', 'a', phone), b = w.device('b', 'b')
+  const w = new Script(m), c = w.carrier(), phone = w.device('phone', 'a'), laptop = w.device('laptop', 'a', phone), b = w.device('b', 'b')
   w.meet(phone, b, c); run(w, c, [phone, b])
   if (synced) sync(w, [phone, laptop])
   w.meet(laptop, b, c); run(w, c, [laptop, b])
@@ -235,7 +251,7 @@ function ownDevices (m: Steps, synced: boolean): Row {
 
 /** Both have two devices; A's phone meets B's phone while A's laptop meets B's laptop, all four apart. */
 function crossed (m: Steps): Row {
-  const w = new Script(m), c = new Carrier(), a1 = w.device('a1', 'a'), a2 = w.device('a2', 'a', a1), b1 = w.device('b1', 'b'), b2 = w.device('b2', 'b', b1)
+  const w = new Script(m), c = w.carrier(), a1 = w.device('a1', 'a'), a2 = w.device('a2', 'a', a1), b1 = w.device('b1', 'b'), b2 = w.device('b2', 'b', b1)
   w.meet(a1, b1, c); w.meet(a2, b2, c); run(w, c, [a1, a2, b1, b2])
   sync(w, [a1, a2]); run(w, c, [a1, a2, b1, b2]); sync(w, [a1, a2])
   const half = [each(w, [a1, a2]), each(w, [b1, b2])]
@@ -251,7 +267,7 @@ function crossed (m: Steps): Row {
 
 /** A's phone and laptop, apart, each meet a different person. */
 function twoStrangersApart (m: Steps): Row {
-  const w = new Script(m), c = new Carrier(), phone = w.device('phone', 'a'), laptop = w.device('laptop', 'a', phone), x = w.device('x', 'x'), y = w.device('y', 'y')
+  const w = new Script(m), c = w.carrier(), phone = w.device('phone', 'a'), laptop = w.device('laptop', 'a', phone), x = w.device('x', 'x'), y = w.device('y', 'y')
   w.meet(phone, x, c); w.meet(laptop, y, c); run(w, c, [phone, laptop, x, y])
   sync(w, [phone, laptop])
   // five rounds; each sending of each device kept apart, with the person each document goes to (by the tuple it is on)
@@ -281,7 +297,7 @@ function twoStrangersApart (m: Steps): Row {
 
 /** A re-encounter where one side's own proof is lost on the way; the device that sent it is gone, its sibling sends it again. */
 function lost (m: Steps): Row {
-  const w = new Script(m), c = new Carrier(), a1 = w.device('a1', 'a'), a2 = w.device('a2', 'a', a1), b = w.device('b', 'b')
+  const w = new Script(m), c = w.carrier(), a1 = w.device('a1', 'a'), a2 = w.device('a2', 'a', a1), b = w.device('b', 'b')
   w.meet(a1, b, c); run(w, c, [a1, b]); sync(w, [a1, a2])
   w.meet(a1, b, c); settle(w, c, [a1, b])
   c.drop = 1; w.m.send(a1, c); settle(w, c, [b])           // a1's own proof for the pair is lost
@@ -297,7 +313,7 @@ function lost (m: Steps): Row {
 
 /** A device fetches the other side's documents, unites, and is lost before it shares it. */
 function fetchedAndLost (m: Steps): Row {
-  const w = new Script(m), c = new Carrier(), a1 = w.device('a1', 'a'), a2 = w.device('a2', 'a', a1), b = w.device('b', 'b')
+  const w = new Script(m), c = w.carrier(), a1 = w.device('a1', 'a'), a2 = w.device('a2', 'a', a1), b = w.device('b', 'b')
   w.meet(a1, b, c); run(w, c, [a1, b]); sync(w, [a1, a2])
   w.meet(a2, b, c); w.share(a2, a1)
   run(w, c, [a1, b])                                       // a1 does all the receiving and sending for a; then a1 is gone
@@ -323,7 +339,7 @@ function unreadable (m: Steps): Row {
   // first tuple does it reach b2, which holds the first tuple only. Tuple
   // names are random, so draw until that holds.
   for (;;) {
-    const w = new Script(m), c = new Carrier(), a1 = w.device('a1', 'a'), a2 = w.device('a2', 'a', a1), b1 = w.device('b1', 'b'), b2 = w.device('b2', 'b', b1)
+    const w = new Script(m), c = w.carrier(), a1 = w.device('a1', 'a'), a2 = w.device('a2', 'a', a1), b1 = w.device('b1', 'b'), b2 = w.device('b2', 'b', b1)
     const t1 = w.meet(a1, b1, c); run(w, c, [a1, b1]); w.share(b1, b2)   // b2 knows the first tuple
     const t2 = w.meet(a2, b1, c)                             // a2 has not heard of it; b1 opens the second knowing the first
     if (t1 < t2) continue
@@ -349,7 +365,7 @@ function unreadable (m: Steps): Row {
 
 /** B, who shares a tuple with A, hands in a value on a tuple of A with someone else. */
 function onAForeignTuple (m: Steps): Row {
-  const w = new Script(m), c = new Carrier(), [a, b, y] = [w.device('a', 'a'), w.device('b', 'b'), w.device('y', 'y')]
+  const w = new Script(m), c = w.carrier(), [a, b, y] = [w.device('a', 'a'), w.device('b', 'b'), w.device('y', 'y')]
   const x = w.meet(a, b, c), t = w.meet(a, y, c); settle(w, c, [a, b, y])
   forge(c, 'probe', endOf(b, x), { id: t, from: endOf(y, t).side }); forge(c, 'map', endOf(b, x), { id: t, from: endOf(y, t).side }); w.m.receive(a, c)
   return { 'a counts the other person as b': together(w, a, x, t), 'a shows': w.shows(a) }
@@ -357,7 +373,7 @@ function onAForeignTuple (m: Steps): Row {
 
 /** A's phone and laptop know B and C; then the two devices scan each other. */
 function ownDevicesScan (m: Steps): Row {
-  const w = new Script(m), c = new Carrier(), phone = w.device('phone', 'a'), laptop = w.device('laptop', 'a', phone), b = w.device('b', 'b'), d = w.device('c', 'c')
+  const w = new Script(m), c = w.carrier(), phone = w.device('phone', 'a'), laptop = w.device('laptop', 'a', phone), b = w.device('b', 'b'), d = w.device('c', 'c')
   const tb = w.meet(phone, b, c), tc = w.meet(phone, d, c); run(w, c, [phone, b, d]); sync(w, [phone, laptop])
   w.meet(phone, laptop, c); run(w, c, [phone, laptop]); sync(w, [phone, laptop]); run(w, c, [phone, laptop, b, d])
   return { 'the phone shows': w.shows(phone), 'b and c fell into one': together(w, phone, tb, tc) }
@@ -367,7 +383,7 @@ function ownDevicesScan (m: Steps): Row {
  *  as a new contact. `which`: the head of the relationship, or a tuple
  *  behind it. `way`: the value stands on the fresh tuple or on the old one. */
 function copied (m: Steps, which: 'the head' | 'an older tuple', way: 'on the fresh tuple' | 'on the old tuple'): Row {
-  const w = new Script(m), c = new Carrier(), [a, b, thief] = [w.device('a', 'a'), w.device('b', 'b'), w.device('thief', 'thief')]
+  const w = new Script(m), c = w.carrier(), [a, b, thief] = [w.device('a', 'a'), w.device('b', 'b'), w.device('thief', 'thief')]
   const t1 = w.meet(a, b, c); run(w, c, [a, b]); const t2 = w.meet(a, b, c); run(w, c, [a, b])
   const h = headOf(a, t1), old = h === t1 ? t2 : t1
   const stolen = { ...endOf(b, which === 'the head' ? h : old) }
@@ -385,7 +401,7 @@ function copied (m: Steps, which: 'the head' | 'an older tuple', way: 'on the fr
  *  of it. Then A's devices sync. */
 function copiedAndApart (m: Steps): Row {
   for (let i = 0; i < 200; i++) {
-    const w = new Script(m), c = new Carrier(), phone = w.device('phone', 'a'), laptop = w.device('laptop', 'a', phone), b = w.device('b', 'b'), thief = w.device('thief', 'thief')
+    const w = new Script(m), c = w.carrier(), phone = w.device('phone', 'a'), laptop = w.device('laptop', 'a', phone), b = w.device('b', 'b'), thief = w.device('thief', 'thief')
     const x = w.meet(phone, b, c); run(w, c, [phone, b]); const h = w.meet(phone, b, c); run(w, c, [phone, b])
     if (headOf(phone, x) === x) continue
     const stolen = { ...endOf(b, x) }
@@ -400,7 +416,7 @@ function copiedAndApart (m: Steps): Row {
 
 /** Three tuples of A and B. B's second device made the third knowing the first but not the second. */
 function threeTuples (m: Steps): Row {
-  const w = new Script(m), c = new Carrier(), a = w.device('a', 'a'), b1 = w.device('b1', 'b'), b2 = w.device('b2', 'b', b1)
+  const w = new Script(m), c = w.carrier(), a = w.device('a', 'a'), b1 = w.device('b1', 'b'), b2 = w.device('b2', 'b', b1)
   w.meet(a, b1, c); run(w, c, [a, b1]); w.share(b1, b2)
   w.meet(a, b1, c); w.meet(a, b2, c); settle(w, c, [a])
   const before = w.shows(a)
@@ -414,7 +430,7 @@ function threeTuples (m: Steps): Row {
 
 /** B lost everything and meets A with a new device (the same person, a device that knows nothing of before). */
 function dataLoss (m: Steps): Row {
-  const w = new Script(m), c = new Carrier(), [a, b, bNew] = [w.device('a', 'a'), w.device('b', 'b'), w.device('b-new', 'b')]
+  const w = new Script(m), c = w.carrier(), [a, b, bNew] = [w.device('a', 'a'), w.device('b', 'b'), w.device('b-new', 'b')]
   w.meet(a, b, c); run(w, c, [a, b])
   w.meet(a, bNew, c); run(w, c, [a, bNew])
   return { 'a shows': w.shows(a), 'b\'s new device shows': w.shows(bNew) }
@@ -425,7 +441,7 @@ function dataLoss (m: Steps): Row {
  *  holds as the head, the one A still has or the one A lost. */
 function restored (m: Steps, head: 'kept' | 'lost'): Row {
   for (let i = 0; i < 200; i++) {
-    const w = new Script(m), c = new Carrier(), a = w.device('a', 'a'), b = w.device('b', 'b')
+    const w = new Script(m), c = w.carrier(), a = w.device('a', 'a'), b = w.device('b', 'b')
     const t1 = w.meet(a, b, c); run(w, c, [a, b])
     const old = w.adopt(image(a), 'a', a)
     w.meet(a, b, c); run(w, c, [a, b])
@@ -445,7 +461,7 @@ function restored (m: Steps, head: 'kept' | 'lost'): Row {
 export function randomSchedules (runs: number, m: Steps = MODEL): Row {
   let wrong = 0, mixed = 0, open = 0
   for (let r = 0; r < runs; r++) {
-    const w = new Script(m), c = new Carrier()
+    const w = new Script(m), c = w.carrier()
     const a = [w.device('a1', 'a')]; a.push(w.device('a2', 'a', a[0]), w.device('a3', 'a', a[0]))
     const b = [w.device('b1', 'b')]; b.push(w.device('b2', 'b', b[0]), w.device('b3', 'b', b[0]))
     const x = [w.device('x1', 'x')]; x.push(w.device('x2', 'x', x[0]))
@@ -476,7 +492,7 @@ export function randomSchedules (runs: number, m: Steps = MODEL): Row {
 
 /** What one encounter costs someone with many contacts. */
 function cost (m: Steps, n: number): Row {
-  const w = new Script(m), c = new Carrier(), [a, x] = [w.device('a', 'a'), w.device('x', 'x')]
+  const w = new Script(m), c = w.carrier(), [a, x] = [w.device('a', 'a'), w.device('x', 'x')]
   knows(w, a, n, c)
   const before = c.log.length
   const t = w.meet(a, x, c); run(w, c, [a, x])

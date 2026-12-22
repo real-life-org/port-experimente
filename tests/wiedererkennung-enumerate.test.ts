@@ -24,7 +24,7 @@ test('control: a probe read once, when it is fetched, and not handed on: some sc
   const r = walk({ tuples: ['t1', 't2'], readOnce: true })
   expect(r.states).toBe(35348)
   expect(r.atRest['both relations give 1, devices show 2222']).toBe(672)
-  expect(r.problems).toEqual(['a device does not show a join both relations hold', 'a device does not show a join the schedule founds'])
+  expect(r.problems).toEqual(['a device does not show a join both relations hold', 'a device does not show a join the schedule founds', 'a mapping the schedule says is owed was not fetched and acknowledged'])
 }, 240_000)
 
 test('control: a probe kept and read again by the device that fetched it, not handed on: no schedule ends wrongly', () => {
@@ -276,7 +276,7 @@ const joinsAtRest = (pairs: string[]) => afterEachStep(
 )
 test('a rule that unites tuples nothing founded is found, also where the two people agree', () => {
   const two = walk({ tuples: ['t1', 't2'] }, undefined, joinsAtRest(['t1+t2']))
-  expect(two.problems).toContain('a device shows a join the schedule does not found')
+  expect(two.problems).toEqual(['a device shows a join the schedule does not found'])
   const three = draw({ tuples: ['t1', 't2', 't3'] }, 300, { random: seeded(1), wrap: joinsAtRest(['t1+t2', 't1+t3']) })
   expect(three.problems).toContain('a device shows a join the schedule does not found')
 }, 240_000)
@@ -385,3 +385,52 @@ test('a run that never comes to rest is reported, not waited for', () => {
   expect(walk(single, undefined, restless).problems).toContain('the run did not come to rest')
   expect(walk(single).problems).toEqual([])
 }, 240_000)
+
+// Round 84 of the review: the oracle keeps its own book of what is owed and binds each debt to a concrete shipment it
+// saw fetched and acknowledged; and it executes the inputs the schedule says are due itself, reporting a refusal there.
+const CHAIN_XY: Setup = { tuples: ['x', 'y'], single: true, begin: { a: { chains: [['x', 'y']], candidates: {} }, b: { chains: [['x', 'y']], candidates: {} } } }
+
+// Both people drop the debt their chain gave them right after the second upgrade: no mapping is ever fetched, and the
+// end looks the same as the right one.
+test('debts dropped by both after the upgrades are found by the book: no shipment fulfilled them', () => {
+  const right = walkCarried(CHAIN_XY, NO_BUDGET)
+  expect(right.problems).toEqual([])
+  const wrong = walkCarried(CHAIN_XY, NO_BUDGET, afterEachStep(upgraded, (s) => { s.devices.a1.owed = []; s.devices.b1.owed = [] })).problems
+  expect(wrong.some((p) => p.startsWith("with every sign of life given, a mapping the setup says is owed was not fetched and acknowledged (a's mapping over x+y, b's mapping over x+y)"))).toBe(true)
+}, 240_000)
+
+// Only b drops its debt, all keys there: a's mapping stays unanswered, and b's was never sent. Both are reported.
+test('only b drops its debt, all keys there: reported', () => {
+  const wrong = walkCarried(CHAIN_XY, NO_BUDGET, afterEachStep(upgraded, (s) => { s.devices.b1.owed = [] })).problems
+  expect(wrong.some((p) => p.startsWith('with every sign of life given and all keys there, a mapping is still owed or rests'))).toBe(true)
+  expect(wrong.some((p) => p.includes("b's mapping over x+y"))).toBe(true)
+}, 240_000)
+
+// The rule refuses every sign of life, and says the resting pair is owed anyway. The walk gives the sign of life the
+// script says is due (the debt rests: the time passed after it arose) and reports the refusal at that step.
+test('a sign of life the script says is due and the rule refuses is reported, whatever the rule says is owed', () => {
+  const setup: Setup = { ...CHAIN_X_GONE_ON_A }
+  expect(walkCarried(setup, { ticks: 1, drops: 0, wakes: 0 }).problems).toEqual([])
+  const refuses = (r: Rule): Rule => ({
+    ...r,
+    possible: (s, e) => !('wake' in e) && r.possible(s, e),
+    outstanding: (s, p) => (p === 'b' && s.people.b.dormant.includes('x+y') ? ['x+y'] : r.outstanding(s, p)),
+  })
+  expect(walkCarried(setup, { ticks: 1, drops: 0, wakes: 0 }, refuses).problems).toContain('a due sign of life was refused: b for x+y')
+}, 240_000)
+
+// The rule refuses b's upgrade once a upgraded (one order of the two upgrades vanishes), or every upgrade of b (no end
+// is reached at all). The upgrades are the schedule's to give; a refusal is reported at that step.
+test('an upgrade the schedule says is due and the rule refuses is reported, and a walk that judges nothing says so', () => {
+  const after = walkCarried(CHAIN_XY, NO_BUDGET, (r) => ({ ...r, possible: (s, e) => !('upgrade' in e && e.upgrade === 'b' && !s.people.a.old) && r.possible(s, e) })).problems
+  expect(after).toContain("the upgrade of b was refused after a's")
+  const never = walkCarried(CHAIN_XY, NO_BUDGET, (r) => ({ ...r, possible: (s, e) => !('upgrade' in e && e.upgrade === 'b') && r.possible(s, e) })).problems
+  expect(never).toEqual(expect.arrayContaining(['the upgrade of b was refused', 'no end was judged']))
+}, 240_000)
+
+// `expected` is the rule's own promise (the joins its candidates give), not the verdict: a rule that promises nothing
+// but behaves rightly is judged by the schedule and its book, and passes.
+test('the rule\'s own promise is not the verdict: an empty promise with the right behaviour passes', () => {
+  const single: Setup = { tuples: ['t1', 't2'], single: true }
+  expect(draw(single, 20, { random: seeded(1), wrap: (r) => ({ ...r, expected: () => [] }) }).problems).toEqual([])
+})
