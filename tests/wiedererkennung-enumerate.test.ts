@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { draw, endAfterDeparture, endOf, walk, walkCarried, walkDeparture } from '../src/lab/wiedererkennung/enumerate'
-import { rule, start, type Setup, type Side, type State } from '../src/lab/wiedererkennung/rule'
+import { rule, start, type Event, type Setup, type Side, type State } from '../src/lab/wiedererkennung/rule'
 
 // Every schedule of two people with two devices each and two tuples
 // (src/lab/wiedererkennung/enumerate.ts, over the rule in rule.ts). A check
@@ -460,6 +460,34 @@ test.each([
   })).problems
   expect(wrong.some((p) => p.includes('acknowledged by a step that gives no acknowledgement'))).toBe(true)
   if (mode === 'onlyAck') expect(wrong.some((p) => p.startsWith('with every sign of life given, a mapping the setup says is owed was not fetched and acknowledged'))).toBe(true)
+}, 240_000)
+
+// The same state by a wrong step: while an acknowledgement is on its way to the sender, a fetch of the same mapping
+// again gives the sender the state a fetch of that acknowledgement would give. Every state it reaches is one a right
+// step reaches too, so no path the ends are judged by holds the step: it is found at the step itself. (On one device
+// only: given on both, the wrong step is on a path of its own and the ends show it without this.)
+test.each([
+  ['walk', { tuples: ['x', 'y'], single: true, ackApart: true } as Setup],
+  ['walkCarried', { ...CHAIN_XY, ackApart: true } as Setup],
+] as const)('an acknowledgement given by a step that reaches a known state is found: %s', (which, setup) => {
+  let given = 0
+  const wrap = (r: ReturnType<typeof rule>): ReturnType<typeof rule> => ({
+    ...r,
+    apply: (s, e) => {
+      if (!('fetchMapping' in e)) return r.apply(s, e)
+      const sender = e.on[0] === 'a' ? 'b' : 'a', ack = { fetchAck: e.fetchMapping, on: `${sender}1` } as Event
+      const right = r.apply(s, e)
+      // (only a fetch that changes nothing: the wrong step adds no state of its own to the walk)
+      if (e.on !== 'b1' || right.effect || !s.people[sender].ackWaiting.includes(e.fetchMapping) || !r.possible(s, ack)) return right
+      given++
+      return r.apply(s, ack)
+    },
+  })
+  const run = (w?: typeof wrap): string[] => (which === 'walk' ? walk(setup, undefined, w) : walkCarried(setup, NO_BUDGET, w)).problems
+  expect(run()).toEqual([])
+  const wrong = run(wrap)
+  expect(given).toBeGreaterThan(0)
+  expect(wrong.some((p) => p.includes('acknowledged by a step that gives no acknowledgement'))).toBe(true)
 }, 240_000)
 
 // A was left z–x–y, B x–z–y, both without the key of z. A owes x+y; B has no ground to verify it. The right rule keeps

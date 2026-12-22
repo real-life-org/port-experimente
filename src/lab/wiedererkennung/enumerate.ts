@@ -128,6 +128,9 @@ export function walk (setup: Setup, found?: (schedule: Event[], state: State, la
     for (const e of withDue(setup, r, s, schedule, [...r.events(s, true)], problems)) {
       const n = r.apply(s, e)
       if (!n.effect) continue
+      // judged at the step, before states are folded: a state reached before by a right step is not walked again,
+      // so an acknowledgement this step may not give would not be on any path the ends are judged by
+      for (const x of strayAcks(setup, [{ e, before: s, after: n.state }])) problems.add(x.replace(/ \(step 0: /, ' ('))
       const nk = keyOf(n.state)
       if (!seen.has(nk)) { seen.set(nk, { from: k, by: e, at: todo.length }); todo.push(n.state) }
     }
@@ -372,6 +375,8 @@ export function walkCarried (setup: Setup, budget: Budget = { ticks: 1, drops: 1
       if (!r.possible(n.s, e)) continue
       const to = r.apply(n.s, e)
       if (!to.effect) { if ('upgrade' in e || 'wake' in e) problems.add(`a due input had no effect: ${JSON.stringify(e)}`); continue }
+      // (judged at the step, before states are folded, as in `walk`)
+      for (const x of strayAcks(setup, [{ e, before: n.s, after: to.state }])) problems.add(x.replace(/ \(step 0: /, ' ('))
       const node = { s: to.state, used }, nk = key(node)
       if (!seen.has(nk)) { seen.set(nk, { from: k, by: e, at: todo.length }); todo.push(node) }
     }
@@ -535,6 +540,8 @@ export function walkDeparture (setup: Setup, budget: Partial<DepartureBudget> = 
         const fetchable = (s: State): string[] => underWay.flatMap((x) => [`${o}1`, `${o}2`].filter((d) => r.possible(s, { fetchMapping: x, on: d as Device })).map((d) => `${x} ${d}`))
         if (fetchable(n.s).some((x) => !fetchable(to.state).includes(x))) problems.add('a departure took from the counterpart a mapping it could fetch before')
       }
+      // (judged at the step, before states are folded, as in `walk`)
+      for (const x of strayAcks(setup, [{ e, before: n.s, after: to.state }])) problems.add(x.replace(/ \(step 0: /, ' ('))
       const node = { s: to.state, used }, nk = key(node)
       if (!seen.has(nk)) { seen.set(nk, { from: k, by: e }); todo.push(node) }
     }
