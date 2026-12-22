@@ -61,7 +61,7 @@ mediator (a release) is its own and in no entry.
 | If no other device had the entry, nothing is rescued, and nothing says it was. | A lost before any exchange: the others have no entry, owe nothing, show nothing; the friend stays at "accepted" | — |
 | A removed device that has heard owes and sends nothing; a stranger gets neither the entry nor the original. | — | — |
 
-39 changes that make `receive.ts` wrong were tried against the tests one
+40 changes that make `receive.ts` wrong were tried against the tests one
 by one (a second entry for a known document; a known document released
 without its original; the original lost when a device goes down after the
 entry; a device that may not write and takes in or still owes; a line
@@ -76,7 +76,7 @@ text as the same document; and others): each fails at least one test.
 Two independent readings before the review ran changes of their own
 against the tests as they then were (eleven, then twenty-one); five were
 not found each time, and four, then three cases were wrong. What they
-found is closed here, and their changes are among the 39.
+found is closed here, and their changes are among the 40.
 
 ## Assumptions of the bench that are not decided
 
