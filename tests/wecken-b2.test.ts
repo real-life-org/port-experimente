@@ -5,7 +5,7 @@ import { start, step, type Event, type MutationB2, type State } from '../src/lab
 import { buildB2 } from '../src/lab/wecken/register-forget'
 import { SETUPS_B2, type NameB2 } from '../src/lab/wecken/register-setups'
 import { fails, replay, restOf, type Trace } from '../src/lab/wecken/register-traces'
-import { held, reliable, walk } from '../src/lab/wecken/register-walk'
+import { held, lively, reliable, walk } from '../src/lab/wecken/register-walk'
 
 // Flow B2, deleting and restarting (src/lab/wecken/register.ts, SETUPS_B2): a check of a model, not of the library.
 // Built as B1 is (tests/wecken-b1.test.ts). Counts, open limits and traces are pinned.
@@ -107,4 +107,24 @@ test('N4 is named only where a deregistration took effect and an entry came back
   const s = go(setup, settle(setup, go(setup, start(setup), { restart: true })), { del: 'i1', net: false })
   expect(held(setup, s).filter((p) => p.startsWith('open limit (N4)'))).toEqual([])
   expect(held(setup, s).some((p) => p.startsWith('open promise (Z4c)'))).toBe(true)
+})
+
+// Astra 35, R1: the login owed to a rate limit on the old handle covers that handle alone; a provision of the new handle
+// that never went out is not hidden by it.
+test('a rate limit on the old handle does not hide a missing provision of the new one', () => {
+  const setup = { ...SETUPS_B2.invitationRotate, mutate: 'waitForInvitation' as const }
+  let s = go(setup, settle(setup, start(setup)), { rotate: true }, { send: 1 }, { send: 2 }, { land: 1 }, { busy: 2 }, { reply: 1 }, { reply: 2 }, { send: 3 }, { send: 4 }, { lose: 4 }, { timeout: 'm:inv' })
+  s = settle(setup, s)
+  expect(held(setup, s).length).toBeGreaterThan(0)
+  expect(lively(setup, s)).toContain('an identity has 0 handles that can wake it (E1)')
+})
+
+// Astra 35, R2: N4 holds only while the rollback stands: once the handle is set anew, a later lost deregistration is
+// Z4c again.
+test('a rollback set right again no longer counts as N4', () => {
+  const setup = { ...SETUPS_B2.gatewayDelete, limit: { ...SETUPS_B2.gatewayDelete.limit, toggles: 2, losses: 1, logins: 1 } }
+  const base = go(setup, settle(setup, go(setup, settle(setup, go(setup, settle(setup, go(setup, settle(setup, start(setup)), { save: true }, { forbid: true })), { restart: true }, { allow: true })), { login: true })))
+  const lost = settle(setup, go(setup, base, { del: 'i1', net: true }, { lose: base.net.length ? 0 : 2 }))
+  expect(held(setup, lost).filter((p) => p.startsWith('open limit (N4)'))).toEqual([])
+  expect(held(setup, lost).some((p) => p.startsWith('open promise (Z4c)'))).toBe(true)
 })

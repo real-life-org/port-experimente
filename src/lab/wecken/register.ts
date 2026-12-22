@@ -159,7 +159,7 @@ function plan (setup: Setup, s: State): void {
     if (t in s.wait && s.wait[t] !== d && mut !== 'parkWanted' && mut !== 'forgetPendingEnd') delete s.wait[t]
     const waits = t in s.wait
     if (d === undefined || s.fly[t] || s.ready.some((x) => x.t === t)) continue
-    if (mut === 'waitForInvitation' && t[0] === 'g' && [...Object.keys(s.wait), ...Object.keys(s.fly), ...s.ready.map((x) => x.t)].some((w) => w[0] === 'm')) continue
+    if (mut === 'waitForInvitation' && t[0] === 'g' && d && s.wait['m:inv'] !== undefined) continue
     const owed = t[0] === 'r' ? !waits
       : !!K && ((d !== K.v && !(waits && (mut === 'parkWanted' || mut === 'forgetPendingEnd'))) || s.probe.includes(t) || (!K.ok && !waits))
     if (owed) s.ready.push({ o: nextId(s), t, v: d, tok: s.tok })
@@ -197,7 +197,6 @@ function hear (setup: Setup, s: State, a: Answer): void {
   if (a.res === 'unknown') {                               // the one proof that the gateway lost the handle (E4)
     const i = owner(s, y); if (i !== undefined && s.mine[i] === y) delete s.mine[i]
     s.probe = mut === 'dropAllProbesOnUnknown' ? [] : s.probe.filter((t) => t !== a.t)
-    if (mut === 'dropAllProbesOnUnknown') s.ready = s.ready.filter((x) => x.t[0] !== 'g')
     if (mut === 'forgetLostHandle') { delete s.old[y]; delete s.known[a.t]; return }
     // B2 (Astra 34): a gateway that restarts from an older snapshot can bring the handle back, allowed. It stays to be
     // emptied, tried again at every login (it waits until then), and at a deletion.
@@ -317,6 +316,7 @@ export function step (setup: Setup, prev: State, e: Event): State | null {
     const w = s.log[x.t]
     if ('land' in e && x.n !== undefined) s.log[x.t] = !w || x.n >= w.top ? { o: x.o, n: x.n, v: x.v, top: x.n, topv: x.v, late: false } : { ...w, o: x.o, n: x.n, v: x.v, late: true, lost: undefined }
     s.back.push({ ...x, res: 'busy' in e ? 'busy' : apply(setup, s, x) })
+    if ('land' in e && x.t[0] === 'g') { const h = x.t.slice(2); delete s.svc[`back ${h}`]; delete s.svc[`dereg ${h}`]; if (x.del) s.svc[`dereg ${h}`] = 1 }
   } else if ('lose' in e) {
     if (!s.net.some((x) => x.o === e.lose) && !s.back.some((x) => x.o === e.lose)) return null
     if (!count(s.svc, 'losses')) return null
@@ -340,7 +340,8 @@ export function step (setup: Setup, prev: State, e: Event): State | null {
     for (const h of s.gw) {
       const k = s.snap?.[h.h], before = h.gone ? '' : h.allow
       if (!k || k.gone) h.gone = true; else { h.allow = k.allow; delete h.gone }
-      if (!before && !h.gone && h.allow) s.svc[`back ${h.h}`] = 1       // the services' record: a list came back
+      // the services' record: a list a deregistration had emptied came back (N4); it stands until the next write to it
+      if (!before && !h.gone && h.allow && s.svc[`dereg ${h.h}`]) s.svc[`back ${h.h}`] = 1
     }
     s.svc['owed restart'] = 1
   } else if ('save' in e) {
@@ -371,7 +372,7 @@ export function step (setup: Setup, prev: State, e: Event): State | null {
     const w = want(setup, s, x.t), k = x.t[0], retired = x.t.slice(2) in s.old || x.v in s.old
     const still = w === x.v || (mut === 'staleSet' && k === 'm') || (mut === 'lateProvision' && k === 'g') || (mut === 'staleRegister' && k === 'r' && w !== undefined)
       || (mut === 'staleEmpty' && k === 'g' && x.v === '') || (mut === 'rotateSet' && k === 'm' && retired && !!x.v) || (mut === 'rotateProvision' && k === 'g' && retired && !!x.v)
-    if (still) {
+    if (still && !(mut === 'waitForInvitation' && k === 'g' && x.v && s.wait['m:inv'] !== undefined)) {
       const K = s.known[x.t], y: Order = K ? { ...x, n: mut === 'sameNumber' ? K.n : K.n + 1 } : x
       if (K && y.n !== undefined) { s.known[x.t] = { ...K, n: y.n, v: y.v, ok: false }; s.open.push(y) }
       s.fly[x.t] = y; s.net.push(y); s.wire[x.t] = y.v; s.probe = s.probe.filter((t) => t !== x.t)

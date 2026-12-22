@@ -56,9 +56,9 @@
     "limits": []
   },
   "twoIds": {
-    "states": 5659,
-    "transitions": 11747,
-    "atRest": 412,
+    "states": 6250,
+    "transitions": 12573,
+    "atRest": 447,
     "problems": [],
     "limits": [
       "open promise (Z4c): what a deletion could not deregister stays at the services"

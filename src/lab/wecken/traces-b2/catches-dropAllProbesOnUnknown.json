@@ -1,6 +1,6 @@
 {
   "name": "catches-dropAllProbesOnUnknown",
-  "shows": "The shortest schedule a player fails that drops every owed probe, prepared or not, when one handle is answered \"unknown handle\".",
+  "shows": "The shortest schedule a player fails that drops every owed probe when one handle is answered \"unknown handle\".",
   "setup": {
     "ids": {
       "i1": [
@@ -358,38 +358,6 @@
       }
     },
     {
-      "reply": 4,
-      "effect": {
-        "prepared": [
-          {
-            "o": 7,
-            "t": "r:i1",
-            "v": "1",
-            "tok": 1
-          }
-        ]
-      },
-      "reach": {
-        "accounts": {
-          "a1": {
-            "set": "h1",
-            "gateway": "unknown handle"
-          },
-          "a2": {
-            "set": ""
-          }
-        },
-        "others": [
-          {
-            "h": "h2",
-            "allow": "",
-            "channel": "current"
-          }
-        ],
-        "foreign": 0
-      }
-    },
-    {
       "send": 5,
       "effect": {
         "sent": [
@@ -399,71 +367,6 @@
             "v": "h2",
             "tok": 1,
             "n": 1
-          }
-        ]
-      },
-      "reach": {
-        "accounts": {
-          "a1": {
-            "set": "h1",
-            "gateway": "unknown handle"
-          },
-          "a2": {
-            "set": ""
-          }
-        },
-        "others": [
-          {
-            "h": "h2",
-            "allow": "",
-            "channel": "current"
-          }
-        ],
-        "foreign": 0
-      }
-    },
-    {
-      "send": 6,
-      "effect": {
-        "sent": [
-          {
-            "o": 6,
-            "t": "g:h2",
-            "v": "M",
-            "tok": 1,
-            "n": 1
-          }
-        ]
-      },
-      "reach": {
-        "accounts": {
-          "a1": {
-            "set": "h1",
-            "gateway": "unknown handle"
-          },
-          "a2": {
-            "set": ""
-          }
-        },
-        "others": [
-          {
-            "h": "h2",
-            "allow": "",
-            "channel": "current"
-          }
-        ],
-        "foreign": 0
-      }
-    },
-    {
-      "send": 7,
-      "effect": {
-        "sent": [
-          {
-            "o": 7,
-            "t": "r:i1",
-            "v": "1",
-            "tok": 1
           }
         ]
       },
@@ -509,9 +412,189 @@
       }
     },
     {
+      "send": 6,
+      "effect": {
+        "sent": [
+          {
+            "o": 6,
+            "t": "g:h2",
+            "v": "M",
+            "tok": 1,
+            "n": 1
+          }
+        ]
+      },
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": "h1",
+            "gateway": "unknown handle"
+          },
+          "a2": {
+            "set": "h2",
+            "gateway": "refuses",
+            "channel": "current"
+          }
+        },
+        "others": [],
+        "foreign": 0
+      }
+    },
+    {
+      "login": true,
+      "effect": {},
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": "h1",
+            "gateway": "unknown handle"
+          },
+          "a2": {
+            "set": "h2",
+            "gateway": "refuses",
+            "channel": "current"
+          }
+        },
+        "others": [],
+        "foreign": 0
+      }
+    },
+    {
       "land": 6,
       "effect": {
         "result": "ok"
+      },
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": "h1",
+            "gateway": "unknown handle"
+          },
+          "a2": {
+            "set": "h2",
+            "gateway": "allows",
+            "channel": "current"
+          }
+        },
+        "others": [],
+        "foreign": 0
+      }
+    },
+    {
+      "reply": 4,
+      "effect": {
+        "prepared": [
+          {
+            "o": 7,
+            "t": "r:i1",
+            "v": "1",
+            "tok": 1
+          }
+        ]
+      },
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": "h1",
+            "gateway": "unknown handle"
+          },
+          "a2": {
+            "set": "h2",
+            "gateway": "allows",
+            "channel": "current"
+          }
+        },
+        "others": [],
+        "foreign": 0
+      }
+    },
+    {
+      "reply": 5,
+      "effect": {},
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": "h1",
+            "gateway": "unknown handle"
+          },
+          "a2": {
+            "set": "h2",
+            "gateway": "allows",
+            "channel": "current"
+          }
+        },
+        "others": [],
+        "foreign": 0
+      }
+    },
+    {
+      "reply": 6,
+      "effect": {
+        "prepared": [
+          {
+            "o": 8,
+            "t": "g:h2",
+            "v": "M",
+            "tok": 1
+          }
+        ]
+      },
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": "h1",
+            "gateway": "unknown handle"
+          },
+          "a2": {
+            "set": "h2",
+            "gateway": "allows",
+            "channel": "current"
+          }
+        },
+        "others": [],
+        "foreign": 0
+      }
+    },
+    {
+      "send": 7,
+      "effect": {
+        "sent": [
+          {
+            "o": 7,
+            "t": "r:i1",
+            "v": "1",
+            "tok": 1
+          }
+        ]
+      },
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": "h1",
+            "gateway": "unknown handle"
+          },
+          "a2": {
+            "set": "h2",
+            "gateway": "allows",
+            "channel": "current"
+          }
+        },
+        "others": [],
+        "foreign": 0
+      }
+    },
+    {
+      "send": 8,
+      "effect": {
+        "sent": [
+          {
+            "o": 8,
+            "t": "g:h2",
+            "v": "M",
+            "tok": 1,
+            "n": 2
+          }
+        ]
       },
       "reach": {
         "accounts": {
@@ -557,33 +640,10 @@
       }
     },
     {
-      "reply": 5,
-      "effect": {},
-      "reach": {
-        "accounts": {
-          "a1": {
-            "set": "h1",
-            "gateway": "unknown handle"
-          },
-          "a2": {
-            "set": "h2",
-            "gateway": "allows",
-            "channel": "current"
-          }
-        },
-        "others": [
-          {
-            "h": "h3",
-            "allow": "",
-            "channel": "current"
-          }
-        ],
-        "foreign": 0
-      }
-    },
-    {
-      "reply": 6,
-      "effect": {},
+      "land": 8,
+      "effect": {
+        "result": "ok"
+      },
       "reach": {
         "accounts": {
           "a1": {
@@ -611,13 +671,13 @@
       "effect": {
         "prepared": [
           {
-            "o": 1,
+            "o": 9,
             "t": "m:a1",
             "v": "h3",
             "tok": 1
           },
           {
-            "o": 2,
+            "o": 10,
             "t": "g:h3",
             "v": "M",
             "tok": 1
@@ -647,11 +707,11 @@
       }
     },
     {
-      "send": 1,
+      "send": 9,
       "effect": {
         "sent": [
           {
-            "o": 1,
+            "o": 9,
             "t": "m:a1",
             "v": "h3",
             "tok": 1,
@@ -682,11 +742,11 @@
       }
     },
     {
-      "send": 2,
+      "send": 10,
       "effect": {
         "sent": [
           {
-            "o": 2,
+            "o": 10,
             "t": "g:h3",
             "v": "M",
             "tok": 1,
@@ -717,7 +777,7 @@
       }
     },
     {
-      "land": 1,
+      "land": 9,
       "effect": {
         "result": "ok"
       },
@@ -739,7 +799,7 @@
       }
     },
     {
-      "land": 2,
+      "land": 10,
       "effect": {
         "result": "ok"
       },
@@ -761,7 +821,7 @@
       }
     },
     {
-      "reply": 1,
+      "reply": 8,
       "effect": {},
       "reach": {
         "accounts": {
@@ -781,7 +841,27 @@
       }
     },
     {
-      "reply": 2,
+      "reply": 9,
+      "effect": {},
+      "reach": {
+        "accounts": {
+          "a1": {
+            "set": "h3",
+            "gateway": "allows",
+            "channel": "current"
+          },
+          "a2": {
+            "set": "h2",
+            "gateway": "allows",
+            "channel": "current"
+          }
+        },
+        "others": [],
+        "foreign": 0
+      }
+    },
+    {
+      "reply": 10,
       "effect": {},
       "reach": {
         "accounts": {

@@ -113,7 +113,7 @@ what building it found.
 | `restart` | one account: a restart, a sweep | 19 962 | 37 794 | 576 |  |
 | `overtaken` | one account: a toggle, two time-outs, a login; overtaking | 117 970 | 223 501 | 8 001 |  |
 | `twoAccounts` | two accounts of one identity: a change of channel, an old token unregistered, an end of use, a toggle | 27 672 | 55 958 | 1 305 |  |
-| `twoIds` | two identities: a deletion, a loss | 5 659 | 11 747 | 412 | Z4c |
+| `twoIds` | two identities: a deletion, a loss | 6 250 | 12 573 | 447 | Z4c |
 | `capacity` | two identities, three foreign handles: emptying, sweep, login | 4 323 | 8 727 | 164 |  |
 | `endings` | two accounts: an end of use, a time-out; overtaking, answers in any order | 5 135 | 12 058 | 384 |  |
 | `endCrash` | two accounts: an end of use, a time-out, a restart | 15 779 | 33 528 | 775 |  |
@@ -124,7 +124,7 @@ what building it found.
 | `rotateLogin` | one account: a change of channel, an old token unregistered, a login, a delivery step | 2 788 | 6 242 | 116 |  |
 | `lostClear` | one account: a toggle, a time-out, a loss | 1 291 | 2 083 | 96 |  |
 | `joined` | two accounts: a change of channel, a restart, a loss | 52 960 | 109 906 | 659 |  |
-| all | | 385 719 | 769 385 | 21 802 | |
+| all | | 386 310 | 770 211 | 21 837 | |
 
 No problem in any setup; `lateLost` meets the open limit of E5, `twoIds` the open promise Z4c (judged since B2). `busyPost` grew in B2, when the probe a login owes became durable. 44 traces are exported (`traces-b1/`).
 
@@ -195,10 +195,10 @@ rest: nothing prepared and nothing under way at the installation.
 # Waking, flow B2: notes
 
 The rule's additions, the counts per setup, the mutants and the traces:
-`FORGETTING.md`. 16 setups, 413 191 states, no problem; the open limits
+`FORGETTING.md`. 17 setups, 500 093 states, no problem; the open limits
 met are N4's (`order`, `gatewayDelete`, `rollbackLate`) and the open
 promise Z4c (`order`, `orderCrash`, `lastDelete`, `gatewayDelete`,
-`rollbackLate`, `guest`, `restore`). 32 traces (`traces-b2/`), 24 named, 8
+`rollbackLate`, `guest`, `restore`). 33 traces (`traces-b2/`), 24 named, 9
 generated.
 
 - **A probe a login owes outlives a restart.** Found by the walk of the
@@ -221,3 +221,10 @@ generated.
   B1's counts change where a handle is answered "unknown handle"
   (`restart` 19 962, `capacity` 4 323) or emptied handles were reported
   (`twoAccounts` 27 672, `rotateLogin` 2 788).
+- **Astra 35.** The login the oracle gives covered every gateway target of
+  the identity; each statement now names its own targets, so a rate limit
+  on the old handle no longer hides a missing provision of the new one
+  (setup `invitationRotate`). N4 for a rollback holds only while the
+  rolled-back list stands and only where a deregistration had emptied it.
+  `waitForInvitation` and `dropAllProbesOnUnknown` are Astra's own forms
+  now, each with its own exported trace. `twoIds` grows to 6 250 states.

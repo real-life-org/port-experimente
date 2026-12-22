@@ -106,11 +106,12 @@ export function held (setup: Setup, s: State, skip: Set<string> = new Set()): st
     for (const g of (setup.ids[i] ?? []).filter((a) => isGuest(setup, a))) say(!inUse(setup, s, g) && !!s.kacc?.[g], 'a guest account stays at the foreign mediator after its last use (L3)', hidden(`x:${g}`), [`x:${g}`])
     const ours = s.gw.filter((h) => h.ctl === 'C' && h.for === i && !h.gone), live = ours.filter((h) => h.allow === M && h.tok === s.tok)
     const gLimit = ours.some((h) => hidden(`g:${h.h}`)), accounts = setup.ids[i] ?? []
-    // the gateway's targets of the identity: its registration and every handle ever made for it
-    const gT = [`r:${i}`, ...s.gw.filter((h) => h.ctl === 'C' && h.for === i).map((h) => `g:${h.h}`)]
+    // each statement names the targets it is about (Astra 35): the registration and the handles on the current token
+    // for the handle that should wake; the handles allowed where they should not be
+    const gT = [`r:${i}`, ...ours.filter((h) => h.tok === s.tok).map((h) => `g:${h.h}`)], gOf = (hs: typeof ours): string[] => hs.map((h) => `g:${h.h}`)
     if (!wants(setup, s, i)) {
       for (const a of accounts.filter((b) => !isGuest(setup, b))) say(!!s.med[a], 'wake stays set at the mediator though it is not wanted (D3, L2)', hidden(`m:${a}`), [`m:${a}`])
-      say(ours.some((h) => h.allow), 'a handle stays allowed though waking is not wanted (D3)', gLimit, gT)
+      say(ours.some((h) => h.allow), 'a handle stays allowed though waking is not wanted (D3)', gLimit, gOf(ours.filter((h) => h.allow)))
       continue
     }
     if (!live.length && full && !ours.some((h) => h.tok === s.tok)) continue
@@ -119,7 +120,7 @@ export function held (setup: Setup, s: State, skip: Set<string> = new Set()): st
       say(inUse(setup, s, a) && s.med[a] !== live[0]?.h, 'an account in use does not hold its identity\'s handle (E1)', hidden(`m:${a}`) || gLimit, [`m:${a}`, ...gT])
       say(!inUse(setup, s, a) && !!s.med[a], 'an account no longer used still holds a handle (L2)', hidden(`m:${a}`), [`m:${a}`])
     }
-    say(ours.some((h) => h !== live[0] && h.allow), 'a superseded handle stays allowed', gLimit, gT)
+    say(ours.some((h) => h !== live[0] && h.allow), 'a superseded handle stays allowed', gLimit, gOf(ours.filter((h) => h !== live[0] && h.allow)))
   }
   return [...new Set(out)]
 }

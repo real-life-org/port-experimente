@@ -75,6 +75,9 @@ export const SETUPS_B2 = {
   rollbackLate: { ids: { i1: ['a1'], i2: [] }, store: true, limit: { saves: 1, restarts: 1, deletes: 1 } },
   // an invitation: a handle at the shared-connect DID; it expires, is discarded or completes; an answer lost
   invitation: { ids: { i1: ['a1', 'inv'] }, fifo: true, limit: { ends: 1, timeouts: 1, losses: 1 } },
+  // the invitation uncertain while the channel changes and the old handle's emptying is rate-limited (Astra 35): the
+  // login owed to the rate limit must not hide a provision of the new handle that never went out
+  invitationRotate: { ids: { i1: ['a1', 'inv'] }, fifo: true, limit: { rotations: 1, busy: 1, timeouts: 1, losses: 1 } },
   // a guest account at a foreign mediator: no handle of ours there; removed at the end of use or at a deletion
   guest: { ids: { i1: ['a1', 'g1'] }, guests: ['g1'], fifo: true, limit: { ends: 1, deletes: 1, losses: 1, posts: 1 } },
   // an address used by two relationships, another by one: only the last use ends an address
