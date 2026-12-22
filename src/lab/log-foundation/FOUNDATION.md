@@ -108,10 +108,9 @@ arise in the regular course (a device cannot pass the right to manage on).
 - **The carrier.** There is no mediator and no address. The gate says whom
   a replica answers, not how an answer gets there, and nothing here says
   what an operator sees.
-- **Receiving from a friend.** The entries here are settings and
-  admissions. A received document with the decision of the device that
-  took it, the acknowledgement that follows from it, and a device that is
-  lost in between are the next bench.
+- **Receiving from a friend** is its own bench on this foundation:
+  [RECEIVE.md](RECEIVE.md). The rule set of devices has two kinds for it
+  (`received`, `acked`); what they say is read there.
 - **The library.** Nothing here is run against it. The group rule set is a
   stand-in, not the library's group log; the library's own group cases are
   not run on this foundation.
