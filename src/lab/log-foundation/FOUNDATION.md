@@ -27,7 +27,10 @@ both share, once, and two small rule sets on top of it:
 
 Where a wrong run is named, the test builds it and it fails at that step.
 Beyond these, 25 changes of the bench that make it wrong were tried one by
-one against the tests (order by id alone, a right by the place in the
+one against the tests, and 21 more of the boundary alone (a getter that
+runs, a hidden member that passes, an entry kept as it was handed in, an id
+worked out of the value as it is, and others; one of the 21 changes nothing
+that can be seen and is not counted as found) (order by id alone, a right by the place in the
 order instead of by what stands before, a page that keeps a position, a
 content taken without its digest being checked, a gate that is not asked,
 and others): each makes at least one test fail.
@@ -50,7 +53,7 @@ and others): each makes at least one test fail.
 | One log has one rule set: an entry of the other kind has no effect, and each rule set refuses to judge the other's log. | an admission in a group's log; a member added in a person's log | — |
 | No entry and no content of a person's log leaves the circle of its admitted devices, on any way out: page, continuation, repair, content. A device that is removed gets nothing more from a replica that has the removal, also in the middle of an answer. | an admitted device; a stranger that has the genesis, a friend and the founder key; a removal between two pages | the exchange without the gate: a stranger gets every entry and a private text |
 | A replica keeps its own copy of every entry, sealed: nothing done to an entry after it was written, handed in or served changes a replica, and an entry reached through the order or a view cannot be changed at all (a change throws), in a replica and in a copy of one. | an entry changed after writing and after handing in; a served page changed; the genesis; a held entry; a nested value reached through the order and through the settings | — |
-| Only what survives being written down is an entry: plain data. Anything else is refused by the writer, whose replica stays as it was, and by any replica it is handed to. So what one replica wrote, another takes. | a body that is undefined (a member that leaves with it: the case that was found), not a number, infinite, a negative zero, a date, a function, a hole in a list, an instance of a class; with null the same act converges in one round | — |
+| Whatever is handed in (a body, the list of contents, an entry, a genesis, a request) is read exactly once, into the bench's own form, and is plain data or refused. The check of the form, the id, what a replica keeps and what is handed back all work on that one copy and never look at what was handed in again. So either the writer refuses and its replica is as it was, contents included, or the entry is what was handed in, reaches a second replica under the same id, both see the same, and a second round sends nothing. | as a property over some 500 bodies made at random, plain ones and ones spoilt at the top or somewhere inside in 28 ways (undefined, not a number, a negative zero, a date, a function, a hole, an instance of a class, a getter, a hidden member, a hidden `toJSON`: the case that was found, a member named by a symbol, a list with a named member, a value that contains itself, a proxy that fails, and others), with and without contents; proxies that answer differently each time they are read; values changed after they were handed in; entries and requests spoilt as a whole; the bound on nesting, the same for the writer and for the replica it hands to | a writer that writes the handed-in value down as it is and reads it again: it takes the hidden `toJSON`, undefined, a date, a hole |
 | A name every object has is no entry: it is unknown like any other missing name. | `toString`, `constructor`, `__proto__`, `hasOwnProperty` as a head, a predecessor and a content | — |
 | An act that has not the form of its kind has no effect, and the rest of the log stays readable. | a setting without a field or without a value (null, false and 0 are values), an admission without a device or with a right that is none, a removal of nothing, a member without a name; a valid act after them, and the setting before them still standing | — |
 | The same foundation and the same exchange carry a group. | add, add by the new member, leave; a late member catches up, with a lost page | — |
@@ -83,6 +86,9 @@ arise in the regular course (a device cannot pass the right to manage on).
 
 - **The form of an entry.** No bytes, no signature. An id stands for a
   digest of the whole entry.
+- **A replica that its holder changes by hand.** The boundary is what is
+  handed to the bench. A replica is the bench's own state in the caller's
+  hands; the tests change it by hand to build wrong runs.
 - **Who wrote an entry.** The writer is a field. That a writer is who the
   field says is the signature's to show, and is not here.
 - **Questions that are not decided.** Work written beside a removal (in

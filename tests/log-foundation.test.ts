@@ -3,7 +3,8 @@
 // that is wrong on purpose fails at the step named.
 import { describe, expect, test } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { closure, contentId, copy, genesis, heads, heights, idOf, isAncestor, join, missingContents, order, PREV_MAX, replica, take, takeContent, whole, write, type Entry, type Replica } from '../src/lab/log-foundation/graph'
+import { isDeepStrictEqual } from 'node:util'
+import { closure, contentId, copy, DEPTH_MAX, genesis, heads, heights, idOf, isAncestor, join, missingContents, order, owned, plain, PREV_MAX, replica, take, takeContent, whole, write, type Entry, type Replica } from '../src/lab/log-foundation/graph'
 import { ask, catchUp, fetchContents, gaps, page, repair, serve, type Party } from '../src/lab/log-foundation/exchange'
 import { devices, group, judge, mayServe, reach } from '../src/lab/log-foundation/rules'
 
@@ -479,6 +480,10 @@ describe('what a caller cannot do to a replica', () => {
     const g = person()
     const r = replica(g)
     ;(g.body as { founder: string }).founder = 'another'
+    const first = { founder: 'f' }
+    const g2 = genesis('f', 'group', first)
+    first.founder = 'another'
+    expect(g2.body).toEqual({ founder: 'f' })
     expect((r.accepted[r.log]!.body as { founder: string }).founder).toBe('founder')
     const lone = write(copy(A), 'dev-A', 'set', { field: 'late', value: 1 })
     const child = made(B, [lone.id], 'dev-A', 'set', { field: 'later', value: 2 })
@@ -648,5 +653,194 @@ describe('size', () => {
     const shared = lines('graph.ts') + lines('exchange.ts'), own = lines('rules.ts')
     console.log(`lines of code: shared ${shared}, rule sets ${own}`)
     expect(shared + own).toBeGreaterThan(0)
+  })
+})
+
+// ── the one boundary, as a property ──────────────────────────────────────
+//
+// Not one more case: for bodies made at random, plain ones and ones spoilt in every way this page knows, one thing
+// holds. Either the writer refuses and its replica is as it was, contents included; or the entry is what was handed
+// in, it reaches a second replica under the same id, both see the same, and a second round sends nothing.
+
+type Writer = (r: Replica, writer: string, kind: string, body: unknown, texts?: string[]) => Entry
+interface Case { label: string, body: unknown, texts?: string[], expect: 'taken' | 'refused' | 'either' }
+
+/** a random source that gives the same run every time */
+function source (seed: number): () => number {
+  let a = seed >>> 0
+  return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
+}
+const NAMES = ['member', 'a', 'b', 'toJSON', '__proto__', 'constructor', 'hasOwnProperty', 'length', '0', 'value', '']
+/** plain data at random; `slot`: something to put at one place inside it */
+function value (rand: () => number, depth: number, slot?: { at: number, what: unknown }): unknown {
+  if (slot && slot.at-- === 0) return slot.what
+  const pick = <T>(xs: T[]): T => xs[Math.floor(rand() * xs.length)] as T
+  const n = rand()
+  if (depth > 3 || n < 0.45) return pick<unknown>([null, true, false, 0, 1, -7, 0.5, 1e21, '', 'm-2', 'toJSON', 'ü \u{1F600}', '\ud800'])
+  if (n < 0.7) return Array.from({ length: Math.floor(rand() * 4) }, () => value(rand, depth + 1, slot))
+  const o = rand() < 0.2 ? Object.create(null) as object : {}
+  // (a name that is there is not given twice: what was put at a place stays there)
+  for (let i = Math.floor(rand() * 4); i > 0; i--) { const k = pick(NAMES); if (!Object.hasOwn(o, k)) Object.defineProperty(o, k, { value: value(rand, depth + 1, slot), enumerable: true, writable: true, configurable: true }) }
+  return o
+}
+/** what is not plain data, each made anew */
+const SPOILT: Array<[string, () => unknown]> = [
+  ['undefined', () => undefined], ['not a number', () => NaN], ['infinite', () => -Infinity], ['negative zero', () => -0], ['big integer', () => 10n],
+  ['symbol', () => Symbol('s')], ['function', () => () => 1], ['date', () => new Date(0)], ['map', () => new Map([[1, 2]])], ['instance', () => new (class Thing { x = 1 })()],
+  ['boxed text', () => Object('text')], ['hole', () => [1, , 3]],
+  ['hidden toJSON', () => Object.defineProperty({ member: 'm' }, 'toJSON', { value: () => ({ member: 'n' }) })],
+  ['visible toJSON', () => ({ member: 'm', toJSON: () => ({ member: 'n' }) })],
+  ['toJSON of the prototype', () => Object.create({ toJSON: () => ({ member: 'n' }) })],
+  ['getter', () => Object.defineProperty({}, 'member', { get: () => 'm', enumerable: true })],
+  ['getter that changes', () => { let n = 0; return Object.defineProperty({}, 'member', { get: () => 'm' + n++, enumerable: true }) }],
+  ['hidden member', () => Object.defineProperty({ member: 'm' }, 'extra', { value: 1 })],
+  ['member named by a symbol', () => ({ member: 'm', [Symbol('s')]: 1 })],
+  ['list with a named member', () => Object.assign([1, 2], { x: 1 })],
+  ['list with a hidden toJSON', () => Object.defineProperty([1, 2], 'toJSON', { value: () => [3] })],
+  ['list with a getter', () => Object.defineProperty([1, 2], 1, { get: () => 2, enumerable: true })],
+  ['list of another kind', () => new (class List extends Array<number> {})(1, 2)],
+  ['object that claims to be a list', () => Object.create(Array.prototype)],
+  ['arguments', () => (function (..._: number[]) { return arguments })(1, 2)],
+  ['itself inside', () => { const c: Record<string, unknown> = {}; c.self = c; return c }],
+  ['proxy that fails', () => new Proxy({}, { ownKeys () { throw new Error('no') } })],
+  ['proxy that hides a getter', () => new Proxy({ member: 'm' }, { getOwnPropertyDescriptor: () => ({ get: () => 'n', enumerable: true, configurable: true }) })],
+]
+/** what may be taken or refused, but never taken as two things */
+const SHIFTING: Array<[string, () => unknown]> = [
+  ['proxy that changes nothing', () => new Proxy({ member: 'm' }, {})],
+  ['proxy that answers differently when read', () => { let n = 0; return new Proxy({ member: 'm' }, { get: () => 'n' + n++ }) }],
+  ['proxy that describes differently each time', () => { let n = 0; return new Proxy({ member: 'm' }, { getOwnPropertyDescriptor: () => ({ value: 'm-' + n++, enumerable: true, configurable: true, writable: true }) }) }],
+  ['proxy of a list', () => { let n = 0; return new Proxy(['a', 'b'], { get: (t, k, r) => (k === '0' ? 'x' + n++ : Reflect.get(t, k, r)) }) }],
+  ['frozen', () => Object.freeze({ member: 'm', list: Object.freeze([1, 2]) })],
+]
+function cases (): Case[] {
+  const rand = source(20261222)
+  const out: Case[] = []
+  for (let i = 0; i < 300; i++) out.push({ label: `plain ${i}`, body: value(rand, 0), expect: 'taken', ...(i % 5 === 0 ? { texts: ['text ' + (i % 3), 'text'] } : {}) })
+  for (const [label, make] of SPOILT) {
+    out.push({ label, body: make(), expect: 'refused' }, { label: label + ', with a content', body: make(), texts: ['a text'], expect: 'refused' })
+    // somewhere inside plain data: at the first place, and at places further in
+    for (let at = 0; at < 6; at++) { const slot = { at, what: make() }; const body = value(rand, 0, slot); if (slot.at < 0) out.push({ label: `${label}, inside (${at})`, body, expect: 'refused' }) }
+    out.push({ label: label + ', in a list in an object', body: { member: 'm', a: [1, make()] }, expect: 'refused' })
+  }
+  for (const [label, make] of SHIFTING) out.push({ label, body: make(), expect: 'either' }, { label: label + ', inside', body: { a: [make()] }, texts: ['a text'], expect: 'either' })
+  // the list of contents is handed in too
+  out.push({ label: 'contents: a list that answers differently when read', body: null, texts: (() => { let n = 0; return new Proxy(['a', 'b'], { get: (t, k, r) => (k === '0' ? 'x' + n++ : Reflect.get(t, k, r)) }) })(), expect: 'either' })
+  out.push({ label: 'contents: a list with a getter', body: null, texts: Object.defineProperty(['a', 'b'], 1, { get: () => 'c', enumerable: true }), expect: 'refused' })
+  out.push({ label: 'contents: a list with a hidden toJSON', body: null, texts: Object.defineProperty(['a'], 'toJSON', { value: () => ['b'] }), expect: 'refused' })
+  return out
+}
+/** the same plain data, member by member (whatever kind of object carries it) */
+function same (a: unknown, b: unknown): boolean {
+  if (typeof a !== 'object' || a === null || typeof b !== 'object' || b === null) return Object.is(a, b)
+  if (Array.isArray(a) !== Array.isArray(b)) return false
+  const ka = Object.keys(a).sort(), kb = Object.keys(b).sort()
+  return ka.length === kb.length && ka.every((k, i) => k === kb[i] && same((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]))
+}
+/** where a writer breaks the property: nothing, for a writer that holds it */
+function broken (writer: Writer, list: Case[]): string[] {
+  const out: string[] = []
+  const kinds = ['member.add', 'member.leave', 'note']
+  list.forEach((c, i) => {
+    const say = (what: string): void => { out.push(`${c.label}: ${what}`) }
+    const W = replica(genesis('f', 'group', { founder: 'f' })), R = copy(W), before = copy(W)
+    let e: Entry
+    try { e = writer(W, 'f', kinds[i % 3] as string, c.body, c.texts) } catch {
+      if (c.expect === 'taken') say('plain data was refused')
+      if (!isDeepStrictEqual(W, before)) say('a refused write left something behind')
+      return
+    }
+    if (c.expect === 'refused') say('taken, and it is not plain data')
+    if (!plain(e) || idOf(e) !== e.id) say('the entry handed back has not the id it carries')
+    if (!isDeepStrictEqual(copy(W.accepted[e.id]), copy(e))) say('the entry handed back is not the one the replica keeps')
+    if (c.expect === 'taken' && !same(e.body, c.body)) say('the entry is not what was handed in')
+    if (!whole(W)) say('the writer lacks a content of its own entry')
+    if (catchUp(R, W).taken.some((t) => t !== 'accepted')) say('the second replica did not take it')
+    fetchContents(R, W)
+    if (!isDeepStrictEqual(R, W) || !isDeepStrictEqual(group(R), group(W)) || !isDeepStrictEqual(ids(order(R)), ids(order(W)))) say('the two replicas differ')
+    if (!whole(R)) say('the second replica is not whole')
+    if (catchUp(R, W).entries !== 0) say('a second round sends something')
+  })
+  return out
+}
+
+describe('the one boundary: whatever is handed in is read once, into the own form', () => {
+  test('for bodies and contents at random, plain and spoilt: refused with the replica as it was, or the same entry under the same id on both replicas and a second round that sends nothing; a writer that writes the handed-in value down as it is breaks this at the hidden toJSON', () => {
+    const list = cases()
+    expect(list.filter((c) => c.expect === 'refused').length).toBeGreaterThan(100)
+    expect(broken(write, list)).toEqual([])
+    // wrong on purpose: the value is written down and read again as it is, before anything looks at it
+    const asItIs: Writer = (r, w, k, body, texts) => write(r, w, k, body === undefined ? null : JSON.parse(JSON.stringify(body)), texts === undefined ? undefined : JSON.parse(JSON.stringify(texts)))
+    const found = broken(asItIs, list.filter((c) => c.expect !== 'either' && typeof c.body !== 'bigint' && !c.label.startsWith('itself inside') && !c.label.startsWith('proxy that fails')))
+    for (const label of ['hidden toJSON', 'undefined', 'not a number', 'getter that changes', 'date', 'hole', 'list with a hidden toJSON', 'contents: a list with a hidden toJSON']) expect(found, label).toContain(`${label}: taken, and it is not plain data`)
+  })
+
+  test('the case that was found: a body with a hidden toJSON is refused and leaves the replica and its contents as they were; the ordinary act is replayed with the same id and the same members', () => {
+    const A = replica(genesis('f', 'group', { founder: 'f' })), B = copy(A), before = copy(A)
+    const body = Object.defineProperty({ member: 'm' }, 'toJSON', { value: () => ({ member: 'n' }) })
+    expect(plain(body)).toBe(false)
+    expect(owned(body)).toBe(undefined)
+    expect(() => write(A, 'f', 'member.add', body, ['a text'])).toThrow('plain data')
+    expect(A).toEqual(before)
+    expect(group(A).members).toEqual(['f'])
+    // handed in as an entry, with any id: refused, nothing kept or held
+    const good = write(copy(A), 'f', 'member.add', { member: 'm' })
+    expect(take(B, { ...good, body } as Entry)).toBe('refused: not an entry')
+    expect(B).toEqual(before)
+    // the ordinary act
+    const e = write(A, 'f', 'member.add', { member: 'm' })
+    expect(idOf(e)).toBe(e.id)
+    expect(catchUp(B, A).taken).toEqual(['accepted'])
+    expect(idOf(B.accepted[e.id]!)).toBe(e.id)
+    expect([group(A).members, group(B).members]).toEqual([['f', 'm'], ['f', 'm']])
+    expect(catchUp(B, A).entries).toBe(0)
+  })
+
+  test('what a caller does to a value after handing it in reaches nothing: the body, the entry, the genesis; and an entry that is spoilt as a whole, or a request that is, is refused', () => {
+    const body = { member: 'm', more: [1, { deep: 1 }] }
+    const g = genesis('f', 'group', { founder: 'f' })
+    const A = replica(g)
+    ;(g.body as { founder: string }).founder = 'another'
+    expect(group(A).members).toEqual(['f'])
+    const e = write(A, 'f', 'member.add', body)
+    body.member = 'n'; (body.more[1] as { deep: number }).deep = 2
+    ;(e.body as typeof body).member = 'o'
+    expect(A.accepted[e.id]!.body).toEqual({ member: 'm', more: [1, { deep: 1 }] })
+    expect(group(A).members).toEqual(['f', 'm'])
+    // a genesis that is none
+    for (const odd of [null, {}, { ...g }, { ...genesis('f', 'group', { founder: 'f' }), prev: ['e:x'] }, write(copy(A), 'f', 'note', 1), Object.defineProperty(genesis('f', 'group', { founder: 'f' }), 'toJSON', { value: () => 1 })]) expect(() => replica(odd as Entry)).toThrow('no genesis')
+    expect(() => genesis('f', 'group', Object.defineProperty({ founder: 'f' }, 'toJSON', { value: () => 1 }))).toThrow('plain data')
+    // an entry spoilt as a whole
+    const good = write(copy(A), 'f', 'member.add', { member: 'x' })
+    const before = copy(A)
+    const spoilt: unknown[] = [
+      Object.defineProperty({ ...good }, 'toJSON', { value: () => 1 }),
+      Object.defineProperty({ ...good }, 'prev', { get: () => good.prev, enumerable: true }),
+      { ...good, prev: Object.defineProperty([...good.prev], 'toJSON', { value: () => [] }) },
+      { ...good, content: Object.assign([], { x: 1 }) },
+      Object.assign(Object.create({ extra: 1 }), good),
+      new Proxy({ ...good }, { ownKeys () { throw new Error('no') } }),
+      [good],
+    ]
+    for (const [i, odd] of spoilt.entries()) { expect(take(A, odd as Entry), String(i)).toBe('refused: not an entry'); expect(A, String(i)).toEqual(before) }
+    // a proxy that changes nothing is read once and taken as what it shows
+    expect(take(A, new Proxy({ ...good }, {}))).toBe('accepted')
+    // the id of something that is no plain data is not worked out
+    expect(() => idOf({ ...good, body: Object.defineProperty({ member: 'x' }, 'toJSON', { value: () => 1 }) })).toThrow('plain data')
+    expect(() => contentId(5 as unknown as string)).toThrow('a content is a text')
+    // the bound on nesting is one bound, for the writer and for the replica it hands to: at the bound taken by both, one deeper refused
+    const nested = (n: number): unknown => { let v: unknown = 1; for (let i = 0; i < n; i++) v = [v]; return v }
+    const D = replica(genesis('f', 'group', { founder: 'f' })), E = copy(D)
+    write(D, 'f', 'note', nested(DEPTH_MAX))
+    expect(catchUp(E, D).taken).toEqual(['accepted'])
+    const dBefore = copy(D)
+    expect(() => write(D, 'f', 'note', nested(DEPTH_MAX + 1))).toThrow('plain data')
+    expect(D).toEqual(dBefore)
+    // a request
+    const asks: unknown[] = [null, 5, {}, { have: 'e:x' }, { have: [1] }, { have: [], want: 'e:x' }, { have: [], want: undefined }, { have: [], only: 1 }, { have: [], after: 5 }, Object.defineProperty({ have: [] }, 'toJSON', { value: () => 1 }), { have: Object.defineProperty(['e:x'], 0, { get: () => 'e:y', enumerable: true }) }]
+    const whole_ = copy(A)
+    for (const [i, odd] of asks.entries()) { expect(() => page(A, odd as never, 10), String(i)).toThrow('not a request'); expect(() => serve(A, odd as never, 10), String(i)).toThrow('not a request') }
+    expect(A).toEqual(whole_)
+    expect(ids(page(A, { have: [] }, 10).entries)).toEqual(ids(order(A)))
   })
 })

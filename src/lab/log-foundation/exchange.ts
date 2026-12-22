@@ -3,7 +3,7 @@
 // what a held entry is waiting for; ask for contents by their digest. It
 // knows no member and no device. Whom a replica may talk to is the rule
 // set's to say (rules.ts, `reach`).
-import { closure, copy, has, heads, missingContents, order, take, takeContent, type Entry, type Replica, type Taken } from './graph'
+import { closure, copy, has, heads, missingContents, order, owned, take, takeContent, type Entry, type Replica, type Taken } from './graph'
 
 /** A request: the heads the asker has, and entries it asks for by name whatever it has (with those of their
  *  ancestors it lacks). `only`: nothing but what is asked for by name (a repair). `after`: go on behind this entry
@@ -19,8 +19,12 @@ const positive = (limit: number): void => { if (!(limit === Infinity || (Number.
 /** The answer to a request, one page of it: what the answerer accepted and the asker does not have by its heads,
  *  and what it asked for by name with its ancestors; ancestors first, in the one order; never an entry that is
  *  held back. The answerer keeps nothing between two pages. */
-export function page (r: Replica, q: Ask, limit: number): Page {
+export function page (r: Replica, asked: Ask, limit: number): Page {
   positive(limit)
+  // a request comes from outside: read once, into the own form (graph.ts, the one boundary), and held to its form
+  const q = owned(asked)
+  const names = (v: unknown): boolean => Array.isArray(v) && v.every((x) => typeof x === 'string')
+  if (typeof q !== 'object' || q === null || !names(q.have) || ('want' in q && !names(q.want)) || ('only' in q && typeof q.only !== 'boolean') || ('after' in q && typeof q.after !== 'string')) throw new Error('not a request')
   const known = closure(r, q.have)
   // what is asked for by name is sent whatever the asker's heads say; of its ancestors only those the asker lacks
   const named = new Set(q.want ?? [])
