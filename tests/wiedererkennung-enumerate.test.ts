@@ -434,3 +434,99 @@ test('the rule\'s own promise is not the verdict: an empty promise with the righ
   const single: Setup = { tuples: ['t1', 't2'], single: true }
   expect(draw(single, 20, { random: seeded(1), wrap: (r) => ({ ...r, expected: () => [] }) }).problems).toEqual([])
 })
+
+// Round 85 of the review, the ledger built anew: a shipment is a fetch the receiving device booked and an acknowledgement
+// by a step that gives one; a debt that cannot be verified is one notion, for the book and for what stays owed; a due
+// input that changes nothing is reported; the walk gives the signs of life the book says are due; a fresh probe makes no
+// sign of life due; and the tuple a carried mapping travels on is the setup's.
+
+// At a fetch of a mapping only the sender is given its acknowledgement; the receiver books nothing. With the
+// acknowledgement apart, the rule gives it in the step of the fetch, so that none is ever fetched.
+test.each([
+  ['the sender is acknowledged and the receiver books nothing', false, 'onlyAck'],
+  ['the acknowledgement apart is given without being fetched', true, 'immediate'],
+] as const)('an acknowledgement without its shipment is found: %s', (_name, ackApart, mode) => {
+  const setup: Setup = { ...CHAIN_XY, ackApart }
+  expect(walkCarried(setup, NO_BUDGET).problems).toEqual([])
+  const wrong = walkCarried(setup, NO_BUDGET, (r) => ({
+    ...r,
+    apply: (s, e) => {
+      if (!('fetchMapping' in e)) return r.apply(s, e)
+      if (mode === 'immediate') return rule({ ...setup, ackApart: false }).apply(s, e)
+      const n = JSON.parse(JSON.stringify(s)) as State, p = e.on[0] === 'a' ? 'b' : 'a'
+      n.people[p].acknowledged.push(e.fetchMapping)
+      return { state: n, effect: true }
+    },
+  })).problems
+  expect(wrong.some((p) => p.includes('acknowledged by a step that gives no acknowledgement'))).toBe(true)
+  if (mode === 'onlyAck') expect(wrong.some((p) => p.startsWith('with every sign of life given, a mapping the setup says is owed was not fetched and acknowledged'))).toBe(true)
+}, 240_000)
+
+// A was left z–x–y, B x–z–y, both without the key of z. A owes x+y; B has no ground to verify it. The right rule keeps
+// A's debt (owed or resting) and passes; a rule that drops it at A's upgrade is found.
+test('a debt the other side has no ground to verify stays owed: the right rule passes, a rule that drops it is found', () => {
+  const setup: Setup = { single: true, tuples: ['x', 'y', 'z'], begin: { a: { chains: [['z', 'x', 'y']], gone: ['z'], candidates: {} }, b: { chains: [['x', 'z', 'y']], gone: ['z'], candidates: {} } } }
+  expect(walkCarried(setup, NO_BUDGET).problems).toEqual([])
+  const drops = (r: Rule): Rule => ({ ...r, apply: (s, e) => { const n = r.apply(s, e); if ('upgrade' in e && e.upgrade === 'a') n.state.devices.a1.owed = []; return n } })
+  const wrong = walkCarried(setup, NO_BUDGET, drops).problems
+  expect(wrong.some((p) => p.startsWith('a mapping the other side cannot verify is no longer owed or resting'))).toBe(true)
+}, 240_000)
+
+// The opening of the one tuple on a2 is taken and changes nothing: fewer ends are reached, in silence.
+test('a due opening that changes nothing is reported at its step', () => {
+  const right = walk({ tuples: ['x'] })
+  expect(right.problems).toEqual([])
+  const mute = walk({ tuples: ['x'] }, undefined, (r) => ({ ...r, apply: (s, e) => ('open' in e && e.on === 'a2' ? { state: s, effect: false } : r.apply(s, e)) }))
+  expect(mute.problems).toContain('a due input had no effect: {"open":"x","on":"a2"}')
+  expect(mute.judged).toBeLessThan(right.judged)
+}, 240_000)
+
+// A earlier had a hit on p+x. The time passes, then the probe on x arrives fresh: the pair is owed again by itself, and
+// the right rule refuses a sign of life for it. The book demands none.
+test('after a fresh probe no sign of life is due: the right rule, which refuses one, passes', async () => {
+  const { setup } = (await import('../src/lab/wiedererkennung/traces/lapsed-and-a-new-probe.json')).default as unknown as { setup: Setup }
+  const found = JSON.parse(JSON.stringify(setup)) as Setup
+  ;(found.begin as Record<'a' | 'b', Side>).a.found = { 'p+x': 'x' }
+  expect(walkCarried(setup, { ticks: 1, drops: 0, wakes: 1 }).problems).toEqual([])
+  expect(walkCarried(found, { ticks: 1, drops: 0, wakes: 1 }).problems).toEqual([])
+}, 240_000)
+
+// B's resting debt is kept where the rule's lists do not show it while A is old; the sign of life the book says is due
+// is taken and does nothing. The walk gives that sign of life itself.
+test('a resting debt kept out of the lists: the sign of life the book says is due is given, and that it does nothing is reported', () => {
+  const side: Side = { chains: [['x', 'y']], candidates: {} }
+  const setup: Setup = { tuples: ['x', 'y'], single: true, begin: { a: { ...side, gone: ['x'] }, b: side } }
+  type Hidden = State & { sleepingB?: string[] }
+  const decode = (s: Hidden): State => { if (!s.sleepingB) return s; const t = JSON.parse(JSON.stringify(s)) as Hidden; t.people.b.dormant = t.sleepingB as string[]; delete t.sleepingB; return t }
+  const encode = (s: State): Hidden => { if (!s.people.a.old || !s.people.b.dormant.length) return s; const t = JSON.parse(JSON.stringify(s)) as Hidden; t.sleepingB = t.people.b.dormant; t.people.b.dormant = []; return t }
+  let given = 0
+  const hides = (r: Rule): Rule => ({
+    ...r,
+    possible: (s, e) => r.possible(decode(s), e),
+    events: (s, openings) => r.events(decode(s), openings),
+    outstanding: (s, p) => r.outstanding(decode(s), p),
+    apply: (s, e) => {
+      if ('wake' in e && s.people.a.old) { given++; if ((s as Hidden).sleepingB) return { state: s, effect: false } }
+      const n = r.apply(decode(s), e)
+      return { ...n, state: encode(n.state) }
+    },
+  })
+  expect(walkCarried(setup, { ticks: 1, drops: 0, wakes: 1 }).problems).toEqual([])
+  const wrong = walkCarried(setup, { ticks: 1, drops: 0, wakes: 1 }, hides).problems
+  expect(given).toBeGreaterThan(0)
+  expect(wrong).toContain('a due input had no effect: {"wake":"x+y","of":"b"}')
+}, 240_000)
+
+// The chain x–y gives y as the tuple the mapping over x+y travels on. A departure that leaves it under way on x is
+// found by the setup's tuple, whatever the rule says it travels on.
+test('a mapping under way after a departure on the wrong tuple is found by the tuple the setup gives', () => {
+  expect(walkDeparture(CHAIN_XY).problems).toEqual([])
+  const wrong = walkDeparture(CHAIN_XY, {}, (apply) => (s, e) => {
+    const n = apply(s, e)
+    if (!('depart' in e)) return n
+    const state = JSON.parse(JSON.stringify(n.state)) as State, p = e.on[0] as 'a' | 'b'
+    for (const x of Object.keys(state.people[p].late)) if (!(x in s.people[p].late)) state.people[p].late[x] = x.split('+').find((t) => t !== state.people[p].late[x]) as string
+    return { ...n, state }
+  }).problems
+  expect(wrong).toContain('a mapping under way after a departure travels on another tuple than the one its debt was founded on')
+}, 240_000)

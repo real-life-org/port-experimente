@@ -9,7 +9,7 @@
 // who opened what on which device, not from what the rule wrote down).
 import { DEVICES, groupsOf, relationships, rule, start, type Device, type Event, type Pair, type Person, type Setup, type Side, type State, type Tuple } from './rule'
 import { against, bounds, highestOf, replay } from './truth'
-import { describe as debtOf, dueInputs, entriesOf, open as openDebts, type Entry, type Step } from './ledger'
+import { carrierOf, describe as debtOf, dueInputs, entriesOf, open as openDebts, strayAcks, type Entry, type Step } from './ledger'
 
 /** The rule as the walks use it; a test may hand in a wrapped one (a rule that does something wrong) to see the checks fail. */
 export type Rule = ReturnType<typeof rule>
@@ -50,6 +50,8 @@ function withDue (setup: Setup, r: Rule, s: State, schedule: readonly Event[], o
   const out = [...offered], seen = new Set(offered.map((e) => JSON.stringify(e)))
   for (const e of dueInputs(setup, schedule)) {
     if (!r.possible(s, e)) { problems.add(`a due input was refused: ${JSON.stringify(e)}`); continue }
+    // a due input the rule takes and that changes nothing is no input taken: the walk would pass over it in silence
+    if (!r.apply(s, e).effect) problems.add(`a due input had no effect: ${JSON.stringify(e)}`)
     if (!seen.has(JSON.stringify(e))) { out.push(e); seen.add(JSON.stringify(e)) }
   }
   return out
@@ -103,6 +105,7 @@ function judge (setup: Setup, r: Rule, s: State, prefix: readonly Step[], atRest
   // the oracle's book: every pair both opening devices certainly listed is owed by each person, and at rest each such
   // debt was fulfilled by a concrete shipment the walk saw fetched by the other person and acknowledged
   if (openDebts(setup, entriesOf(b.listed, schedule), [...prefix, ...settled.steps]).length) problems.add('a mapping the schedule says is owed was not fetched and acknowledged')
+  for (const x of strayAcks(setup, [...prefix, ...settled.steps])) problems.add(x)
   // a statement that does not read the candidates: one device per person, every tuple open on both sides, one relationship
   if (setup.single && acting.some((i) => (shown[i] as unknown[]).length !== 1)) problems.add('one device per person, and more than one relationship at rest')
   return label
@@ -207,13 +210,16 @@ export function walkCarried (setup: Setup, budget: Budget = { ticks: 1, drops: 1
     return out
   }
   const spend = (u: Used, p: Person, what: keyof Budget): Used => ({ ...u, [p]: { ...u[p], [what]: u[p][what] + 1 } })
-  const next = function * (n: Node): Generator<{ e: Event, used: Used }> {
+  /** `due`: per person the signs of life the book says are due here (`dueWakes`). The walk gives them itself, next to
+   *  those for what the rule files as resting: a rule that keeps a resting debt where its lists do not show it is still
+   *  given the sign of life the schedule calls for. */
+  const next = function * (n: Node, due: Record<Person, Pair[]>): Generator<{ e: Event, used: Used }> {
     for (const e of r.events(n.s, false)) yield { e, used: n.used }
     for (const p of people) {
       yield { e: { upgrade: p }, used: n.used }
       if (n.used[p].ticks < budget.ticks) yield { e: { tick: p }, used: spend(n.used, p, 'ticks') }
       if (n.used[p].drops < budget.drops) for (const x of n.s.people[p].ackWaiting) yield { e: { dropAck: x, on: `${p}1` }, used: spend(n.used, p, 'drops') }
-      if (n.used[p].wakes < budget.wakes) for (const x of [...n.s.people[p].dormant, ...n.s.people[p].lapsed]) yield { e: { wake: x, of: p }, used: spend(n.used, p, 'wakes') }
+      if (n.used[p].wakes < budget.wakes) for (const x of [...new Set([...due[p], ...n.s.people[p].dormant, ...n.s.people[p].lapsed])]) yield { e: { wake: x, of: p }, used: spend(n.used, p, 'wakes') }
     }
   }
   const describe = (s: State): string => endOf(setup, s)
@@ -289,16 +295,23 @@ export function walkCarried (setup: Setup, budget: Budget = { ticks: 1, drops: 1
   }
   /** the debts of the book whose mapping rests by the schedule: the person let the time pass after the debt arose and
    *  since then gave no sign of life for it and fetched no mapping of the other side over it (the counterpart's proof
-   *  brings a resting pair back, R14), and no shipment fulfilled it. A sign of life for each is due. */
+   *  brings a resting pair back, R14), and no shipment fulfilled it. A sign of life for each is due. Not one over a
+   *  pair for an end of which the person fetched a probe since: a probe that has just arrived can bring a pair that
+   *  only ever had a hit back by itself, and which pairs those are is the rule's to say. For such a pair the book
+   *  demands no sign of life and forbids none; that the debt is not lost is judged at the end, where it must be
+   *  fulfilled, or be one that cannot be verified and still owed or resting. */
   const dueWakes = (p: Person, path: readonly Step[]): Pair[] => {
     const lastTick = path.reduce((at, x, i) => ('tick' in x.e && x.e.tick === p ? i : at), -1)
     if (lastTick < 0) return []
     const open = openDebts(setup, debts(path), path).filter((d) => d.from === p && d.since < lastTick)
-    return [...new Set(open.map((d) => d.pair))].filter((pair) => !path.slice(lastTick).some((x) => ('wake' in x.e && x.e.wake === pair && x.e.of === p) || ('fetchMapping' in x.e && x.e.fetchMapping === pair && x.e.on[0] === p)))
+    return [...new Set(open.map((d) => d.pair))].filter((pair) => !path.slice(lastTick).some((x) => ('wake' in x.e && x.e.wake === pair && x.e.of === p) || ('fetchMapping' in x.e && x.e.fetchMapping === pair && x.e.on[0] === p) || ('fetchProbe' in x.e && x.e.on[0] === p && pair.split('+').includes(x.e.fetchProbe))))
   }
   const judgeEnd = (end: State, endLabel: string, path: readonly Step[]): void => {
     const unpaid = openDebts(setup, debts(path), path, unfulfillable)
     if (unpaid.length) problems.add(`with every sign of life given, a mapping the setup says is owed was not fetched and acknowledged (${unpaid.map(debtOf).join(', ')}): ${endLabel}`)
+    for (const x of strayAcks(setup, path)) problems.add(x)
+    /** the debts of the book that no shipment fulfilled and that cannot be: per person the pairs it keeps owing */
+    const kept = (p: Person): Pair[] => openDebts(setup, debts(path), path).filter((d) => d.from === p && unfulfillable(d)).map((d) => d.pair)
     const groups = (p: Person): Tuple[][] => groupsOf(end.devices[`${p}1`])
     for (const p of people) {
       if (JSON.stringify([...end.devices[`${p}1`].gone].sort()) !== JSON.stringify(goneOn(p).sort())) problems.add(`a device holds other keys as gone than the setup let go: ${endLabel}`)
@@ -331,10 +344,11 @@ export function walkCarried (setup: Setup, budget: Budget = { ticks: 1, drops: 1
     for (const p of people) if (!headsAre(r.heads(end.devices[`${p}1`], end.people[p].acknowledged), groups(p), headOfSetup(p))) problems.add(`with every sign of life given, a relationship does not have the head the setup gives it: ${endLabel}`)
     for (const p of people) {
       const owes = [...r.outstanding(end, p), ...end.people[p].dormant, ...end.people[p].lapsed]
-      // nothing owed or resting but a mapping the other side cannot verify (an end of it is gone there)
-      if (owes.some((x) => (x.split('+') as Tuple[]).every((t) => !goneOn(other(p)).includes(t)))) problems.add(`with every sign of life given and all keys there, a mapping is still owed or rests: ${endLabel}`)
-      // and the side with the keys is still held to what it can do: it keeps owing what the other side cannot verify
-      if (unverifiable(p).some((x) => !owes.includes(x))) problems.add(`a mapping the other side cannot verify is no longer owed or resting: ${endLabel}`)
+      // nothing owed or resting but a mapping the other side cannot verify: an end of it is gone there, or the other
+      // side has no ground to verify it on (the same notion as for the book above, `unfulfillable`)
+      if (owes.some((x) => !kept(p).includes(x) && (x.split('+') as Tuple[]).every((t) => !goneOn(other(p)).includes(t)))) problems.add(`with every sign of life given and all keys there, a mapping is still owed or rests: ${endLabel}`)
+      // and the side that can make its mapping is still held to it: it keeps owing what the other side cannot verify
+      if ([...unverifiable(p), ...kept(p)].some((x) => !owes.includes(x))) problems.add(`a mapping the other side cannot verify is no longer owed or resting: ${endLabel}`)
       // resting is not taken for owing: a pair filed as resting must be owed again once a sign of life wakes it
       for (const x of [...end.people[p].dormant, ...end.people[p].lapsed]) {
         // (one a sign of life woke already counts as woken; any other must take one)
@@ -349,11 +363,12 @@ export function walkCarried (setup: Setup, budget: Budget = { ticks: 1, drops: 1
     const upgraded = (p: Person): boolean => schedule.some((e) => 'upgrade' in e && e.upgrade === p)
     // the inputs the schedule says are due here, executed by the walk itself: each person's upgrade until it upgraded,
     // and a sign of life for each debt of the book that rests, within the budget. A refusal is reported at this step.
+    const due: Record<Person, Pair[]> = { a: dueWakes('a', path), b: dueWakes('b', path) }
     for (const p of people) {
       if (!upgraded(p) && !r.possible(n.s, { upgrade: p })) problems.add(`the upgrade of ${p} was refused${upgraded(other(p)) ? ` after ${other(p)}'s` : ''}`)
-      if (n.used[p].wakes < budget.wakes) for (const x of dueWakes(p, path)) if (!r.possible(n.s, { wake: x, of: p })) problems.add(`a due sign of life was refused: ${p} for ${x}`)
+      if (n.used[p].wakes < budget.wakes) for (const x of due[p]) if (!r.possible(n.s, { wake: x, of: p })) problems.add(`a due sign of life was refused: ${p} for ${x}`)
     }
-    for (const { e, used } of next(n)) {
+    for (const { e, used } of next(n, due)) {
       if (!r.possible(n.s, e)) continue
       const to = r.apply(n.s, e)
       if (!to.effect) { if ('upgrade' in e || 'wake' in e) problems.add(`a due input had no effect: ${JSON.stringify(e)}`); continue }
@@ -504,10 +519,20 @@ export function walkDeparture (setup: Setup, budget: Partial<DepartureBudget> = 
         // on which tuple it travels would have to be re-derived from the rule. The counterpart's view below is the check
         // that does not lean on it.
         const leaves = (x: Pair): boolean => x.split('+').some((t) => want.includes(t))
-        const underWay = Object.fromEntries([...Object.entries(n.s.people[p].late), ...r.outstanding(n.s, p).filter(leaves).map((x) => [x, r.travelsOn(n.s, p, x)])].sort())
-        if (JSON.stringify(underWay) !== JSON.stringify(Object.fromEntries(Object.entries(to.state.people[p].late).sort()))) problems.add('a departure did not keep under way the mappings the person still owed over a pair with an end that left')
+        // Which mappings: the rule's own list before the departure against its list after (its promise, R15). On which
+        // tuple each travels is not taken from the rule: for a pair the setup gives the person (a chain, an earlier hit)
+        // the setup names the tuple (`carrierOf`); for any other the script does not say which probe or mapping founded
+        // the debt, and the oracle holds only that it is an end of the pair.
+        const late = to.state.people[p].late
+        const underWay = [...new Set([...Object.keys(n.s.people[p].late), ...r.outstanding(n.s, p).filter(leaves)])].sort()
+        if (JSON.stringify(underWay) !== JSON.stringify(Object.keys(late).sort())) problems.add('a departure did not keep under way the mappings the person still owed over a pair with an end that left')
+        for (const x of underWay) {
+          if (x in n.s.people[p].late) { if (late[x] !== n.s.people[p].late[x]) problems.add('a departure moved a mapping that was under way to another tuple'); continue }
+          const on = carrierOf(setup, p, x)
+          if (on !== undefined ? late[x] !== on : !(x.split('+') as Tuple[]).includes(late[x] as Tuple)) problems.add('a mapping under way after a departure travels on another tuple than the one its debt was founded on')
+        }
         // and as the counterpart sees it: each of those mappings it could fetch before, it can fetch after
-        const fetchable = (s: State): string[] => Object.keys(underWay).flatMap((x) => [`${o}1`, `${o}2`].filter((d) => r.possible(s, { fetchMapping: x, on: d as Device })).map((d) => `${x} ${d}`))
+        const fetchable = (s: State): string[] => underWay.flatMap((x) => [`${o}1`, `${o}2`].filter((d) => r.possible(s, { fetchMapping: x, on: d as Device })).map((d) => `${x} ${d}`))
         if (fetchable(n.s).some((x) => !fetchable(to.state).includes(x))) problems.add('a departure took from the counterpart a mapping it could fetch before')
       }
       const node = { s: to.state, used }, nk = key(node)

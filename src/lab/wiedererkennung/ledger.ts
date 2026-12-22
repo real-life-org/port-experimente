@@ -14,27 +14,62 @@ const other = (p: Person): Person => (p === 'a' ? 'b' : 'a')
 const pairOf = (x: Tuple, y: Tuple): Pair => (x < y ? `${x}+${y}` : `${y}+${x}`)
 const keyOf = (from: Person, pair: Pair): string => `${from} ${pair}`
 
-/** The mappings whose shipment the walk saw fetched and acknowledged, per direction and pair: a fetch of the mapping by
- *  a device of the other person, answered by the acknowledgement of that same shipment. Without `ackApart` the
- *  acknowledgement comes in the step of the fetch; with it, by a fetch of the acknowledgement on a device of the sender
- *  after that fetch and before the acknowledgement is lost (a fetch of the same mapping again, while its acknowledgement
- *  is on the way, is the same shipment: the model's mapping is the same bytes, and one acknowledgement answers it). Returns, per `from pair`, the
- *  index of the step at which it was fulfilled last. */
+/** The mappings whose shipment the walk saw fetched, booked and acknowledged, per direction and pair. A shipment is
+ *  three things the walk saw, in this order: a device of the other person fetched the mapping; after that step this
+ *  device holds the pair united (the receiver booked it: an acknowledgement without that answers for nothing); and the
+ *  sender has the acknowledgement of that same shipment. Without `ackApart` the acknowledgement comes in the step of
+ *  the fetch. With it, only by a fetch of the acknowledgement on a device of the sender, after that fetch and before
+ *  the acknowledgement is lost (a fetch of the same mapping again, while its acknowledgement is on the way, is the same
+ *  shipment: the model's mapping is the same bytes, and one acknowledgement answers it); a sender that holds the pair
+ *  acknowledged without such a step has no shipment by it (`strayAcks` reports it). Returns, per `from pair`, the index
+ *  of the step at which it was fulfilled last. */
 export function shipments (setup: Setup, steps: readonly Step[]): Map<string, number> {
   const out = new Map<string, number>()
   const acked = (s: State, from: Person, pair: Pair): boolean => s.people[from].acknowledged.includes(pair)
   steps.forEach(({ e, before, after }, i) => {
     if (!('fetchMapping' in e)) return
     const from = other(e.on[0] as Person), pair = e.fetchMapping, k = keyOf(from, pair)
-    if (!acked(before, from, pair) && acked(after, from, pair)) { out.set(k, i); return }
-    if (!setup.ackApart || !after.people[from].ackWaiting.includes(pair)) return
+    if (!after.devices[e.on].united.includes(pair)) return
+    if (!setup.ackApart) { if (!acked(before, from, pair) && acked(after, from, pair)) out.set(k, i); return }
+    if (!after.people[from].ackWaiting.includes(pair)) return
     for (let j = i + 1; j < steps.length; j++) {
       const f = steps[j] as Step
       if ('dropAck' in f.e && f.e.dropAck === pair && f.e.on[0] === from) return
-      if ('fetchAck' in f.e && f.e.fetchAck === pair && f.e.on[0] === from && !acked(f.before, from, pair) && acked(f.after, from, pair)) { out.set(k, j); return }
+      if ('fetchAck' in f.e && f.e.fetchAck === pair && f.e.on[0] === from && f.before.people[from].ackWaiting.includes(pair) && !acked(f.before, from, pair) && acked(f.after, from, pair)) { out.set(k, j); return }
     }
   })
   return out
+}
+
+/** The acknowledgements a person came to hold in `steps` by no step that gives one. A person holds its mapping over a
+ *  pair acknowledged only from a concrete step on: without `ackApart` the fetch of that mapping by a device of the
+ *  other person, which holds the pair united after it; with `ackApart` the fetch, on a device of its own, of an
+ *  acknowledgement that was on its way. And an acknowledgement is on its way only from a fetch of the mapping that
+ *  the receiving device booked. Each other case is named with its step. */
+export function strayAcks (setup: Setup, steps: readonly Step[]): string[] {
+  const out: string[] = []
+  steps.forEach(({ e, before, after }, i) => {
+    for (const p of ['a', 'b'] as const) {
+      const booked = (pair: Pair): boolean => 'fetchMapping' in e && e.fetchMapping === pair && e.on[0] === other(p) && after.devices[e.on].united.includes(pair)
+      for (const pair of after.people[p].acknowledged) {
+        if (before.people[p].acknowledged.includes(pair)) continue
+        const by = setup.ackApart ? 'fetchAck' in e && e.fetchAck === pair && e.on[0] === p && before.people[p].ackWaiting.includes(pair) : booked(pair)
+        if (!by) out.push(`${p} holds its mapping over ${pair} acknowledged by a step that gives no acknowledgement (step ${i}: ${JSON.stringify(e)})`)
+      }
+      for (const pair of after.people[p].ackWaiting) if (!before.people[p].ackWaiting.includes(pair) && !booked(pair)) out.push(`an acknowledgement over ${pair} is on its way to ${p} for a mapping nobody booked (step ${i}: ${JSON.stringify(e)})`)
+    }
+  })
+  return out
+}
+
+/** The tuple a mapping the earlier version left travels on, from the setup alone: for a pair a chain joins, the later
+ *  tuple of the two in that chain; for a pair the earlier version had a hit on, the tuple its probe came on. Undefined
+ *  for a pair the setup does not give the person: which probe or mapping founded such a debt is not in the script. */
+export function carrierOf (setup: Setup, p: Person, pair: Pair): Tuple | undefined {
+  const side = setup.begin?.[p]
+  if (!side) return undefined
+  for (const chain of side.chains) for (let i = 1; i < chain.length; i++) if (pairOf(chain[i - 1] as Tuple, chain[i] as Tuple) === pair) return chain[i]
+  return side.found?.[pair]
 }
 
 /** The debts of `entries` that stand open at the end of `steps`: not fulfilled by a shipment after they arose, not
