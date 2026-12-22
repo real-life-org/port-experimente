@@ -44,6 +44,25 @@ export const copy = <T>(x: T): T => {
   if (isReplica(c)) { for (const e of Object.values(c.accepted)) sealed(e); for (const e of Object.values(c.held)) sealed(e) }
   return c
 }
+/** Plain data: what is the same after being written down and read again. Null, true and false, text, whole and
+ *  broken numbers that are finite (and not the negative zero, which reads back as zero), lists of plain data
+ *  without holes, and objects of plain data with nothing but their own named members. Not: a member that is
+ *  undefined, a date, a function, a symbol, an instance of a class. Only plain data is an entry: a replica keeps
+ *  a copy, and what does not survive copying would be one thing on the writer's replica and another on the next. */
+export function plain (x: unknown, depth = 0): boolean {
+  if (x === null || typeof x === 'boolean' || typeof x === 'string') return true
+  if (typeof x === 'number') return Number.isFinite(x) && !Object.is(x, -0)
+  if (typeof x !== 'object' || depth > DEPTH_MAX) return false
+  if (Array.isArray(x)) { for (let i = 0; i < x.length; i++) if (!Object.hasOwn(x, i) || !plain(x[i], depth + 1)) return false; return Object.keys(x).length === x.length }
+  const proto = Object.getPrototypeOf(x)
+  if (proto !== Object.prototype && proto !== null) return false
+  if (Object.getOwnPropertySymbols(x).length) return false
+  return Object.values(x as object).every((v) => plain(v, depth + 1))
+}
+/** how deep an entry may be nested (a stand-in bound: deeper is refused, not worked through) */
+export const DEPTH_MAX = 64
+/** the members an entry has, and no other: a member beyond them would not be in its id */
+const MEMBERS = ['body', 'content', 'id', 'kind', 'log', 'prev', 'writer']
 /** the entry as a replica keeps it: its own copy, sealed */
 const kept = (e: Entry): Entry => sealed(JSON.parse(JSON.stringify(e)) as Entry)
 /** a replica keeps its own copy of every entry: nothing a caller does to an entry it handed in or got back reaches
@@ -111,7 +130,7 @@ export function take (r: Replica, e: Entry): Taken {
   // what is handed in may be anything: it is an entry only with every field of an entry, each of its kind
   const x = e as unknown as Record<string, unknown>
   const strings = (v: unknown): boolean => Array.isArray(v) && v.every((y) => typeof y === 'string')
-  if (typeof e !== 'object' || e === null || ['id', 'log', 'writer', 'kind'].some((k) => typeof x[k] !== 'string') || !strings(x.prev) || !strings(x.content) || !Object.hasOwn(x, 'body')) return 'refused: not an entry'
+  if (typeof e !== 'object' || e === null || !plain(e) || ['id', 'log', 'writer', 'kind'].some((k) => typeof x[k] !== 'string') || !strings(x.prev) || !strings(x.content) || JSON.stringify(Object.keys(x).sort()) !== JSON.stringify(MEMBERS)) return 'refused: not an entry'
   if (e.log !== r.log) return 'refused: another log'
   // the genesis handed in again: the one this replica has, or not this log's
   if (!e.prev.length) return JSON.stringify(canon(e)) === JSON.stringify(canon(r.accepted[r.log])) ? 'duplicate' : 'refused: no predecessor'
@@ -136,11 +155,14 @@ export function take (r: Replica, e: Entry): Taken {
 export function write (r: Replica, writer: string, kind: string, body: unknown, texts: string[] = []): Entry {
   const prev = heads(r)
   if (prev.length > PREV_MAX) throw new Error(`write: ${prev.length} heads, and an entry names at most ${PREV_MAX}: join first`)
+  if (texts.some((t) => typeof t !== 'string')) throw new Error('write: a content is a text')
   const content = texts.map(contentId).sort()
   const e0 = { log: r.log, prev, writer, kind, body, content }
+  // (what is not plain data is refused before the replica is touched: the writer's replica stays as it was)
+  if (!plain(e0)) throw new Error('write: an entry is plain data; this would not survive being written down')
   const e = { ...e0, id: idOf(e0) }
-  for (const t of texts) r.contents[contentId(t)] = t
   if (take(r, e) !== 'accepted') throw new Error('write: an own entry was not accepted')
+  for (const t of texts) r.contents[contentId(t)] = t
   return copy(e)
 }
 /** Entries that bring heads together until an entry can name them all. A join says nothing but that its writer
@@ -164,7 +186,7 @@ export function missingContents (r: Replica): string[] {
 }
 /** A replica takes a content in: only under the digest it has. A text that is not what its name says is refused. */
 export function takeContent (r: Replica, name: string, text: string): boolean {
-  if (contentId(text) !== name) return false
+  if (typeof text !== 'string' || contentId(text) !== name) return false
   r.contents[name] = text
   return true
 }

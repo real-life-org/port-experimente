@@ -508,6 +508,53 @@ describe('what a caller cannot do to a replica', () => {
     expect(() => { ((B.held[child.id]!.body as { value: { nested: number } }).value).nested = 2 }).toThrow(TypeError)
   })
 
+  test('only what survives being written down is an entry: a body that is undefined, not a number, a date, a function, a hole or a negative zero is refused by the writer, whose replica stays as it was, and by any replica it is handed to; with null the same act converges in one round', () => {
+    const founder = (): Replica => replica(genesis('f', 'group', { founder: 'f' }))
+    // the case that was found: a member leaves with an undefined body
+    const A = founder(), B = founder()
+    const before = copy(A)
+    expect(() => write(A, 'f', 'member.leave', undefined)).toThrow('plain data')
+    expect(A).toEqual(before)
+    expect(group(A).members).toEqual(['f'])
+    // with null: written, one round, the same on both, and a second round sends nothing
+    write(A, 'f', 'member.leave', null)
+    expect(catchUp(B, A).taken).toEqual(['accepted'])
+    expect([group(A).members, group(B).members]).toEqual([[], []])
+    expect(catchUp(B, A).entries).toBe(0)
+    expect(B).toEqual(A)
+    // the class: nothing of it gets into a replica by writing or by handing in, and nothing is left behind
+    const odd: unknown[] = [undefined, NaN, Infinity, -0, new Date(0), () => 1, Symbol('s'), { a: undefined }, [1, , 3], { a: [{ b: NaN }] }, new (class Thing { x = 1 })(), new Map(), 10n]
+    for (const body of odd) {
+      const W = founder(), wBefore = copy(W)
+      expect(() => write(W, 'f', 'member.add', body), String(body)).toThrow('plain data')
+      expect(W, String(body)).toEqual(wBefore)
+      const good = write(copy(W), 'f', 'member.add', { member: 'm-2' })
+      const handed = { ...good, body } as Entry
+      const T = founder(), tBefore = copy(T)
+      expect(take(T, handed), String(body)).toBe('refused: not an entry')
+      expect(T, String(body)).toEqual(tBefore)
+    }
+    // a member beyond those of an entry is not in its id: two replicas could keep two things under one id
+    const X = founder()
+    const fine = write(copy(X), 'f', 'member.add', { member: 'm-2' })
+    expect(take(X, { ...fine, note: 'extra' } as unknown as Entry)).toBe('refused: not an entry')
+    expect(take(X, fine)).toBe('accepted')
+    // nested deeper than the bound: refused, not worked through
+    let deep: unknown = 1
+    for (let i = 0; i < 100_000; i++) deep = [deep]
+    expect(() => write(X, 'f', 'member.add', deep)).toThrow('plain data')
+    // and for every entry a replica has taken: it is what it is after being written down and read again
+    const { A: P } = three()
+    write(P, 'dev-A', 'set', { field: 'x', value: { nested: [1, 'two', null, false, 0.5, { deep: {} }] } }, ['a text'])
+    for (const e of order(P)) expect(JSON.parse(JSON.stringify(e))).toEqual(e)
+    const Q = replica(P.accepted[P.log]!)
+    catchUp(Q, P); fetchContents(Q, P)
+    expect(Q).toEqual(P)
+    // a content is a text
+    expect(() => write(P, 'dev-A', 'set', { field: 'y', value: 1 }, [5 as unknown as string])).toThrow('a content is a text')
+    expect(takeContent(P, 'c:x', 5 as unknown as string)).toBe(false)
+  })
+
   test('a name every object has is no entry: asked for as a head, named as a predecessor or as a content, it is unknown like any other missing name', () => {
     const { A, B } = three()
     write(A, 'dev-A', 'set', { field: 'name', value: 'x' })
@@ -534,7 +581,6 @@ describe('what a caller cannot do to a replica', () => {
       write(A, 'dev-A', 'set', { value: 1 }),
       write(A, 'dev-A', 'set', ['field']),
       write(A, 'dev-A', 'set', { field: 'name' }),
-      write(A, 'dev-A', 'set', { field: 'name', value: undefined }),
       write(A, 'founder', 'admit', null),
       write(A, 'founder', 'admit', { device: 'dev-Q' }),
       write(A, 'founder', 'admit', { device: 'dev-Q', caps: ['everything'] }),
