@@ -128,3 +128,17 @@ test('a rollback set right again no longer counts as N4', () => {
   expect(held(setup, lost).filter((p) => p.startsWith('open limit (N4)'))).toEqual([])
   expect(held(setup, lost).some((p) => p.startsWith('open promise (Z4c)'))).toBe(true)
 })
+
+// Astra 36, R2: a rollback counts as N4 only where an emptying took effect; a deregistration answered "unknown handle"
+// (the handle was gone) emptied nothing, so the handle a restart brings back is what the deletion could not
+// deregister (Z4c). Both checked apart.
+test('N4 after an emptying that took effect; Z4c after one answered "unknown handle"', () => {
+  const setup = { ...SETUPS_B2.gatewayDelete, limit: { ...SETUPS_B2.gatewayDelete.limit, unreg: 1 } }
+  const saved = go(setup, settle(setup, start(setup)), { save: true })
+  const took = settle(setup, go(setup, settle(setup, go(setup, saved, { del: 'i1', net: true })), { restart: true }))
+  expect(held(setup, took).some((p) => p.startsWith('open limit (N4)'))).toBe(true)
+  const missed = settle(setup, go(setup, settle(setup, go(setup, saved, { del: 'i1', net: true }, { unreg: 'h1' })), { restart: true }))
+  expect(missed.gw.find((h) => h.h === 'h1')?.allow).toBe('M')
+  expect(held(setup, missed).filter((p) => p.startsWith('open limit (N4)'))).toEqual([])
+  expect(held(setup, missed).some((p) => p.startsWith('open promise (Z4c)'))).toBe(true)
+})

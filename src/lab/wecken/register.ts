@@ -315,8 +315,14 @@ export function step (setup: Setup, prev: State, e: Event): State | null {
     // the services' own record: which order's write stands at its target, and whether it landed after a newer one
     const w = s.log[x.t]
     if ('land' in e && x.n !== undefined) s.log[x.t] = !w || x.n >= w.top ? { o: x.o, n: x.n, v: x.v, top: x.n, topv: x.v, late: false } : { ...w, o: x.o, n: x.n, v: x.v, late: true, lost: undefined }
-    s.back.push({ ...x, res: 'busy' in e ? 'busy' : apply(setup, s, x) })
-    if ('land' in e && x.t[0] === 'g') { const h = x.t.slice(2); delete s.svc[`back ${h}`]; delete s.svc[`dereg ${h}`]; if (x.del) s.svc[`dereg ${h}`] = 1 }
+    const res = 'busy' in e ? 'busy' : apply(setup, s, x)
+    s.back.push({ ...x, res })
+    // the services' record (Astra 36): a deregistration that emptied the list (`dereg`), or one answered "unknown
+    // handle", which emptied nothing (`missed`); a later write to the handle ends both
+    if ('land' in e && x.t[0] === 'g') {
+      const h = x.t.slice(2); delete s.svc[`back ${h}`]; delete s.svc[`dereg ${h}`]; delete s.svc[`missed ${h}`]
+      if (x.del) s.svc[`${res === 'ok' ? 'dereg' : 'missed'} ${h}`] = 1
+    }
   } else if ('lose' in e) {
     if (!s.net.some((x) => x.o === e.lose) && !s.back.some((x) => x.o === e.lose)) return null
     if (!count(s.svc, 'losses')) return null

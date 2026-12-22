@@ -84,7 +84,10 @@ once the work has ended, and names it, neither kept nor broken:
   landed after the clearing) or a gateway state rolled back (a restart
   brought back a list a deregistration had emptied). Each only for its own
   cause and only while it stands: a restart that brought nothing back makes
-  no N4 case, and a later write to the handle ends it (Astra 35). Together they make
+  no N4 case, and a later write to the handle ends it (Astra 35). An
+  emptying answered "unknown handle" emptied nothing: a handle a restart
+  brings back after it is what the deletion could not deregister, Z4c
+  (Astra 36). Together they make
   a ring possible again (`deregistration-undone-by-rollback-and-late-set`). Nobody is left to repair it. Such a ring has no effect
   on the device: the identity is gone there (N7). C gets that as
   `reach.deleted`.

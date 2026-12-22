@@ -138,7 +138,9 @@ function remains (setup: Setup, s: State, i: string): string[] {
     // each exception only for its own cause (Astra 34): N4, an earlier order that landed after the deregistration, or this
     // handle's list brought back by a gateway restart; Z4c, no network, or this deregistration lost on the way
     if (late(t) || (t[0] === 'g' && !!s.svc[`back ${t.slice(2)}`])) out.push('open limit (N4): an order sent before the deregistration, or a gateway state rolled back, brings an entry back')
-    else if (s.deleted[i] === false || s.svc[`lost ${t}`]) out.push('open promise (Z4c): what a deletion could not deregister stays at the services')
+    // a deregistration that reached a handle the gateway no longer held emptied nothing; a restart that brings the
+    // handle back brings what the deletion could not deregister
+    else if (s.deleted[i] === false || s.svc[`lost ${t}`] || (t[0] === 'g' && s.svc[`missed ${t.slice(2)}`])) out.push('open promise (Z4c): what a deletion could not deregister stays at the services')
     else out.push('a deregistration sent at the deletion does not take effect (Z4b)')
   }
   return out
