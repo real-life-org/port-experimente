@@ -25,6 +25,8 @@ const rootOf = (r: Replica, kind: string): Entry => {
   return root
 }
 
+/** puts a member under a name, whatever the name: a device or a field may be called what every object has (`__proto__`) */
+const put = <T>(o: Record<string, T>, k: string, v: T): void => { Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true }) }
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x)
 /** whether an entry's body has the form its kind asks for */
 function wellFormed (e: Entry): boolean {
@@ -101,7 +103,7 @@ export function devices (r: Replica): DevicesView {
     }
     if (e.kind === 'remove') { removals.push({ id: e.id, device: (e.body as { device: string }).device }); say('in effect'); continue }
     const b = e.body as { field: string, value: unknown }
-    settings[b.field] = { value: b.value, by: e.id }
+    put(settings, b.field, { value: b.value, by: e.id })
     say('in effect')
   }
   // An entry in effect whose writer was removed by an entry that neither stands before it nor after it: written
@@ -115,11 +117,11 @@ export function devices (r: Replica): DevicesView {
   const view: DevicesView['devices'] = {}
   for (const a of admissions) {
     const all = admissions.filter((x) => x.device === a.device)
-    view[a.device] = {
+    put(view, a.device, {
       caps: (['write', 'manage'] as Cap[]).filter((c) => all.every((x) => x.caps.includes(c))),
       removed: removals.some((x) => x.device === a.device),
       disputed: all.some((x) => all.some((y) => x !== y && !before(r, r.accepted[x.id] as Entry).has(y.id) && !before(r, r.accepted[y.id] as Entry).has(x.id))),
-    }
+    })
   }
   return { devices: view, settings, judged }
 }

@@ -7,6 +7,7 @@
 // An entry's id stands for a digest of all of it; the form of an entry (its
 // bytes, its signature) is not modelled and not fixed here.
 import { createHash } from 'node:crypto'
+import { types } from 'node:util'
 
 /** the most predecessors one entry names */
 export const PREV_MAX = 32
@@ -30,12 +31,17 @@ export const DEPTH_MAX = 64
 // is no second reading that could come out differently from the first.
 
 const NOT = Symbol('not plain data')
+const SPECIAL = [types.isDate, types.isRegExp, types.isNativeError, types.isBoxedPrimitive, types.isMap, types.isSet, types.isWeakMap, types.isWeakSet, types.isPromise, types.isAnyArrayBuffer, types.isArrayBufferView, types.isArgumentsObject, types.isGeneratorObject, types.isModuleNamespaceObject, types.isExternal]
 /** Builds the own form of a value, or throws `NOT`. It reads own properties by their descriptors: no getter runs,
  *  no `toJSON` is called, nothing of the value is serialized. */
 function build (x: unknown, depth: number): unknown {
   if (x === null || typeof x === 'boolean' || typeof x === 'string') return x
   if (typeof x === 'number') { if (!Number.isFinite(x) || Object.is(x, -0)) throw NOT; return x }
   if (typeof x !== 'object' || depth > DEPTH_MAX) throw NOT
+  // A proxy answers as it likes each time it is asked, and a value that occurs at two places is asked twice: it
+  // is no plain data, whatever it shows. Nor is an object of a built-in kind that is more than its members (a
+  // date, a map, a boxed text), whatever prototype it was given. Of anything else, reading runs no foreign code.
+  if (types.isProxy(x) || SPECIAL.some((is) => is(x))) throw NOT
   const list = Array.isArray(x)
   const proto = Object.getPrototypeOf(x)
   if (list ? proto !== Array.prototype : proto !== Object.prototype && proto !== null) throw NOT
@@ -61,8 +67,9 @@ function build (x: unknown, depth: number): unknown {
  *  Plain data: null, true and false, text, finite numbers other than the negative zero (which reads back as zero),
  *  lists without holes and with nothing but their places, objects with nothing but their own, visible, named
  *  members that are values. Not: undefined, a function, a symbol, a big integer, a date, an instance of a class,
- *  a member behind a getter, a hidden member (a hidden `toJSON` among them), a member named by a symbol, anything
- *  nested deeper than `DEPTH_MAX`. A value that fails while it is read (a proxy that throws) is not plain data.
+ *  a member behind a getter, a hidden member (a hidden `toJSON` among them), a member named by a symbol, a proxy,
+ *  anything nested deeper than `DEPTH_MAX`. What is plain is told by what a value is made of: an object with no
+ *  prototype or the plain one and nothing but visible members is plain data, however it was made.
  *
  *  `depth`: how deep the value already stands in what it is part of (a body stands one deep in its entry).
  *
@@ -74,10 +81,13 @@ export const plain = (x: unknown): boolean => owned(x) !== undefined
 const must = <T>(x: T, what: string, depth = 0): T => { const o = owned(x, depth); if (o === undefined) throw new Error(`${what}: plain data is asked for; this would not survive being written down`); return o }
 
 const canon = (x: unknown): unknown => (Array.isArray(x) ? x.map(canon) : x && typeof x === 'object' ? Object.fromEntries(Object.keys(x as object).sort().map((k) => [k, canon((x as Record<string, unknown>)[k])])) : x)
-/** the digest of plain data (of its own form: nothing that is handed in is serialized as it is) */
-const digest = (x: unknown): string => createHash('sha256').update(JSON.stringify(canon(must(x, 'digest')))).digest('hex').slice(0, 20)
-export const contentId = (text: string): string => { if (typeof text !== 'string') throw new Error('a content is a text'); return 'c:' + digest(text) }
-export const idOf = (e: Omit<Entry, 'id'>): string => 'e:' + digest([e.log, e.prev, e.writer, e.kind, e.body, e.content])
+/** the digest of what is already in the own form (never of anything as it was handed in) */
+const digestOwn = (x: unknown): string => createHash('sha256').update(JSON.stringify(canon(x))).digest('hex').slice(0, 20)
+export const contentId = (text: string): string => { if (typeof text !== 'string') throw new Error('a content is a text'); return 'c:' + digestOwn(text) }
+/** the id of an entry that is in the own form */
+const idOwn = (e: Omit<Entry, 'id'>): string => 'e:' + digestOwn([e.log, e.prev, e.writer, e.kind, e.body, e.content])
+/** The id an entry has by what is in it. What is handed in is read once, like anything else; nothing of it runs. */
+export const idOf = (handed: Omit<Entry, 'id'>): string => { const e = must(handed, 'id'); if (typeof e !== 'object' || e === null) throw new Error('id: plain data is asked for'); return idOwn(e) }
 
 /** frozen all the way down: what a replica has cannot be changed through anything that hands it out (the order,
  *  a view, a page before it is copied): a change throws. Only ever applied to the own form. */
@@ -101,7 +111,7 @@ function entryOf (handed: unknown): Entry | undefined {
 export function genesis (writer: string, kind: string, body: unknown): Entry {
   if (typeof writer !== 'string' || typeof kind !== 'string') throw new Error('genesis: a writer and a kind are texts')
   const e = { log: '', prev: [] as string[], writer, kind, body: must(body, 'genesis', 1), content: [] as string[] }
-  const id = idOf(e)
+  const id = idOwn(e)
   return { ...e, id, log: id }
 }
 const isReplica = (x: unknown): x is Replica => typeof x === 'object' && x !== null && 'accepted' in x && 'held' in x && 'contents' in x && 'log' in x
@@ -119,7 +129,7 @@ export const copy = <T>(x: T): T => {
  *  it handed in or got back reaches what the replica has. */
 export function replica (g: Entry): Replica {
   const e = entryOf(g)
-  if (e === undefined || e.prev.length || e.content.length || e.log !== e.id || idOf({ ...e, log: '' }) !== e.id) throw new Error('replica: this is no genesis')
+  if (e === undefined || e.prev.length || e.content.length || e.log !== e.id || idOwn({ ...e, log: '' }) !== e.id) throw new Error('replica: this is no genesis')
   return { log: e.id, accepted: { [e.id]: e }, held: {}, contents: {} }
 }
 /** whether a replica has an entry under this name: its own, never a name every object has */
@@ -187,7 +197,7 @@ export function take (r: Replica, handed: Entry): Taken {
   if (e.log !== r.log) return 'refused: another log'
   // the genesis handed in again: the one this replica has, or not this log's
   if (!e.prev.length) return JSON.stringify(canon(e)) === JSON.stringify(canon(r.accepted[r.log])) ? 'duplicate' : 'refused: no predecessor'
-  if (idOf(e) !== e.id) return 'refused: the id is not the digest of the entry'
+  if (idOwn(e) !== e.id) return 'refused: the id is not the digest of the entry'
   if (e.prev.length > PREV_MAX) return `refused: more than ${PREV_MAX} predecessors`
   if (e.prev.some((p, i) => i > 0 && (e.prev[i - 1] as string) >= p)) return 'refused: the predecessors are not sorted and distinct'
   if (has(r.accepted, e.id)) return 'duplicate'
@@ -214,7 +224,7 @@ export function write (r: Replica, writer: string, kind: string, body: unknown, 
   const prev = heads(r)
   if (prev.length > PREV_MAX) throw new Error(`write: ${prev.length} heads, and an entry names at most ${PREV_MAX}: join first`)
   const e0 = { log: r.log, prev, writer, kind, body: own, content: ts.map(contentId).sort() }
-  const e = { ...e0, id: idOf(e0) }
+  const e = { ...e0, id: idOwn(e0) }
   if (take(r, e) !== 'accepted') throw new Error('write: an own entry was not accepted')
   for (const t of ts) r.contents[contentId(t)] = t
   // (handed back: a copy of what the replica keeps, the caller's own)
@@ -226,7 +236,7 @@ export function join (r: Replica, writer: string): Entry[] {
   const made: Entry[] = []
   for (let hs = heads(r); hs.length > PREV_MAX; hs = heads(r)) {
     const e0 = { log: r.log, prev: hs.slice(0, PREV_MAX), writer, kind: 'join', body: null, content: [] as string[] }
-    const e = { ...e0, id: idOf(e0) }
+    const e = { ...e0, id: idOwn(e0) }
     if (take(r, e) !== 'accepted') throw new Error('join: an own entry was not accepted')
     made.push(copy(r.accepted[e.id] as Entry))
   }
