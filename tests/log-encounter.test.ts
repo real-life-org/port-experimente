@@ -71,6 +71,12 @@ async function scanned () {
   const seen = await carry(P.one, B, sc.outbound)
   return { P, B, seen }
 }
+/** one device catches up from another and applies; returns what goes out that the device had not sent before
+ *  (what it sends again, its own documents without a receipt yet, is its to send and not counted) */
+async function news (to, from) {
+  const before = new Set(to.sent.map((o) => JSON.stringify(o.envelope)))
+  return (await sync(to, from)).filter((o) => !before.has(JSON.stringify(o.envelope)))
+}
 const envelopes = (xs) => xs.map((o) => JSON.stringify(o.envelope)).sort()
 const texts = async (h) => (await h.inbox()).map((m) => m.text)
 /** the person writes on one device (an act in the log), the friend takes it and answers, the device takes the
@@ -84,7 +90,7 @@ async function talks (d, B, other) {
   const back = await B.h.sendMessage((await B.h.contacts())[0].id, answer, { when: tick(), actId: 'msg-' + (++acts) })
   const here = []
   for (const o of back.outbound) here.push((await take(d, o.envelope, o.type)).disposition)
-  const otherSends = await sync(other, d)
+  const otherSends = await news(other, d)
   expect({ sent: m.result.ok, there, here, friend: await texts(B.h), device: await texts(d.e.h), other: await texts(other.e.h), otherSends, differences: differences(await d.e.read(), await other.e.read()) })
     .toEqual({ sent: true, there: ['message/0.1 unique'], here: ['unique'], friend: [text], device: [answer], other: [answer], otherSends: [], differences: [] })
 }
@@ -363,7 +369,8 @@ describe('who gets the log, and applying it more than once', () => {
       const { P } = await scanned()
       await sync(P.two, P.one)
       let x = anyForm ? 77 : 4242
-      const rnd = (n) => { x = (x * 1103515245 + 12345) % 2147483648; return x % n }
+      // (mulberry32: every bit usable)
+      const rnd = (n) => { x = (x + 0x6D2B79F5) | 0; let t = Math.imul(x ^ (x >>> 15), 1 | x); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return (((t ^ (t >>> 14)) >>> 0) % n) }
       const pick = (xs) => xs[rnd(xs.length)]
       const contact = (await P.one.e.h.contacts())[0].id
       const card = devices(P.one.r).replay.find((e) => e.body.act === 'scan').body.card
@@ -372,17 +379,19 @@ describe('who gets the log, and applying it more than once', () => {
         { act: 'found', name: 'Al' }, { act: 'show', name: 'Al' }, { act: 'scan', name: 'Al', card }, { act: 'scan', name: 'Al', card: { ...card, [pick(Object.keys(card))]: odd() } },
         { act: 'decide', prompt: 'p', choice: 'accept' }, { act: 'message', contact, text: 'x' }, { act: 'depart', contact: 'c-nobody' }, { type: 'message/0.1' },
       ])
-      const made = { act: 0, took: 0, rejected: 0 }
+      const made = { act: 0, took: 0, rejected: 0, removed: 0, replaced: 0, whole: 0 }
       for (let i = 0; i < 150; i++) {
         const body = { seed: 's' + rnd(40), when: tick(), ...valid() }
-        for (let k = rnd(3); k > 0; k--) { const f = pick([...Object.keys(body), 'act', 'when', 'seed', 'name', 'card', 'prompt', 'choice', 'contact', 'text', 'type']); if (rnd(4) === 0) delete body[f]; else body[f] = odd() }
+        for (let k = rnd(3); k > 0; k--) { const f = pick([...Object.keys(body), 'act', 'when', 'seed', 'name', 'card', 'prompt', 'choice', 'contact', 'text', 'type']); if (rnd(4) === 0) { delete body[f]; made.removed++ } else { body[f] = odd(); made.replaced++ } }
         const kind = body.act === undefined || rnd(5) === 0 ? 'took' : 'act'
         const contents = kind === 'took' ? [pick(['{}', 'null', '[]', 'x', JSON.stringify(body), '{"a":' + i + '}'])].concat(rnd(6) === 0 ? ['second' + i] : []).slice(rnd(8) === 0 ? 1 : 0) : rnd(10) === 0 ? ['stray' + i] : []
-        try { write(P.one.r, 'dev-1', kind, rnd(12) === 0 ? odd() : body, contents); made[kind]++ } catch { made.rejected++ }   // (what the foundation does not take as an entry at all)
+        const instead = rnd(12) === 0; if (instead) made.whole++
+        try { write(P.one.r, 'dev-1', kind, instead ? odd() : body, contents); made[kind]++ } catch { made.rejected++ }   // (what the foundation does not take as an entry at all)
       }
       // (and bodies that are no object at all, on both kinds)
       for (const body of [null, 5, 'x', [], true]) for (const kind of ['act', 'took']) { try { write(P.one.r, 'dev-1', kind, body, kind === 'took' ? ['{}'] : []); made[kind]++ } catch { made.rejected++ } }
       expect(made.act).toBeGreaterThan(60); expect(made.took).toBeGreaterThan(20)
+      for (const way of ['removed', 'replaced', 'whole']) expect([way, made[way] > 5]).toEqual([way, true])   // every way of deforming was taken
       const last = write(P.one.r, 'dev-1', 'act', { act: 'show', name: 'Al', seed: 'the last one', when: tick() })
       await applyOpen(P.one, { anyForm })
       expect(P.one.waits).toBe(undefined)
@@ -390,7 +399,7 @@ describe('who gets the log, and applying it more than once', () => {
       expect(cardOf(P.one.results[last.id])).toBeTruthy()
       const v = verdicts(P.one)
       const tally = count(Object.values(v).map((s) => s.replace(/^(refused: not run: \w+|refused|failed|done|unique|duplicate-known).*$/s, '$1')))
-      console.log(`deformed entries (${anyForm ? 'any form' : 'rule set'}): written ${made.act} acts and ${made.took} documents, ${made.rejected} not taken as entries; applied ${P.one.applied.length}: ${JSON.stringify(tally)}`)
+      console.log(`deformed entries (${anyForm ? 'any form' : 'rule set'}): written ${made.act} acts and ${made.took} documents (fields removed ${made.removed}, replaced ${made.replaced}, whole body replaced ${made.whole}), ${made.rejected} not taken as entries; applied ${P.one.applied.length}: ${JSON.stringify(tally)}`)
       fill(P.two, P.one); await applyOpen(P.two, { anyForm })
       expect(verdicts(P.two)).toEqual(v)
       expect(differences(await P.one.e.read(), await P.two.e.read())).toEqual([])
@@ -401,6 +410,64 @@ describe('who gets the log, and applying it more than once', () => {
       expect(await names(P.two)).toEqual(await names(P.one))
     }, 240_000)
   }
+
+  test('whose a document is to send stays so when the library offers it again: hours later the replaying device acts itself, and nothing it holds back for the other device goes out; the acting device sends its own again', async () => {
+    const { P } = await scanned()
+    await sync(P.two, P.one)
+    const [held, sentBefore] = [new Set(envelopes(P.two.withheld)), new Set(envelopes(P.one.sent))]
+    const heldCount = P.two.withheld.length
+    clock += 2 * 3600_000
+    const on2 = await act(P.two, { act: 'show', name: 'Al' })
+    expect(on2.result.ok).toBe(true)
+    expect(P.two.withheld.length).toBeGreaterThan(heldCount)   // the library did offer documents again
+    expect(envelopes(P.two.withheld.slice(heldCount)).filter((x) => !held.has(x))).toEqual([])
+    expect(on2.outbound.filter((o) => held.has(JSON.stringify(o.envelope)))).toEqual([])
+    expect(on2.outbound).toEqual([])
+    const on1 = await act(P.one, { act: 'show', name: 'Al' })
+    expect(on1.outbound.length).toBeGreaterThan(0)
+    expect(envelopes(on1.outbound).filter((x) => !sentBefore.has(x))).toEqual([])
+    // and while it applies the other device's entry, the library offers its own again: those are its to send
+    const late = await sync(P.one, P.two)
+    expect(envelopes(late).filter((x) => !sentBefore.has(x))).toEqual([])
+  }, 120_000)
+
+  test('a removed device that gets a document whose entry it has without the content takes nothing: the refusal is final and the content is not put in', async () => {
+    const { P, B } = await scanned()
+    await sync(P.two, P.one)
+    const back = await B.h.sendMessage((await B.h.contacts())[0].id, 'once', { when: tick(), actId: 'bm' + (++acts) })
+    await take(P.one, back.outbound[0].envelope, back.outbound[0].type)
+    write(P.one.r, 'founder', 'remove', { device: 'dev-2' })
+    for (const e of Object.values(P.one.r.accepted)) if (!P.two.r.accepted[e.id]) P.two.r = copy(P.one.r)   // (it has seen its removal)
+    for (const k of Object.keys(P.two.r.contents)) if (k === devices(P.two.r).replay.at(-1).content[0]) delete P.two.r.contents[k]
+    expect(whole(P.two.r)).toBe(false)
+    expect(await take(P.two, back.outbound[0].envelope, back.outbound[0].type)).toEqual({ disposition: 'no effect: its writer was removed before it', outbound: [] })
+    expect([whole(P.two.r), await texts(P.two.e.h)]).toEqual([false, []])
+  }, 120_000)
+
+  test('the library throws on a document: the one who handed it in hears the refusal, not that it waits', async () => {
+    const { P, B } = await scanned()
+    const back = await B.h.sendMessage((await B.h.contacts())[0].id, 'once', { when: tick(), actId: 'bm' + (++acts) })
+    const real = P.one.e.h
+    P.one.e.h = { ...real, receive: async () => { throw new TypeError('made to throw') } }
+    const got = await take(P.one, back.outbound[0].envelope, back.outbound[0].type)
+    P.one.e.h = real
+    expect(got.disposition).toBe('refused: not run: TypeError')
+    expect(P.one.waits).toBe(undefined)
+  }, 120_000)
+
+  test('named as a limit: a content that never comes holds everything after it. The device waits, also for its own acts, however often it applies; the order is kept on purpose', async () => {
+    const { P, B } = await scanned()
+    await sync(P.two, P.one)
+    const back = await B.h.sendMessage((await B.h.contacts())[0].id, 'once', { when: tick(), actId: 'bm' + (++acts) })
+    await take(P.one, back.outbound[0].envelope, back.outbound[0].type)
+    catchUp(P.two.r, P.one.r, 50, [], party('dev-2'))
+    const missing = devices(P.two.r).replay.at(-1).id
+    for (let i = 0; i < 3; i++) {
+      const r = await act(P.two, { act: 'show', name: 'Al' })
+      await applyOpen(P.two)
+      expect([r.result.code, r.result.waitsFor, P.two.waits]).toEqual(['waiting', missing, missing])
+    }
+  }, 120_000)
 
   test('an act or a document on a device that was removed, or an act without what it needs, is refused for good: nothing is written, and the answer does not say that it waits', async () => {
     const { P, B } = await scanned()
@@ -512,7 +579,7 @@ async function both (gap) {
   seen.push(...await carry(P.two, C, o2.outbound))
   expect(refusals(seen)).toEqual([])
   expect([await names(P.one), await names(P.two)]).toEqual([['Bea mutual'], ['Cy mutual']])
-  const sends = [await sync(P.two, P.one), await sync(P.one, P.two), await sync(P.three, P.one)]
+  const sends = [await news(P.two, P.one), await news(P.one, P.two), await news(P.three, P.one)]
   expect(sends).toEqual([[], [], []])
   const replay = devices(P.one.r).replay
   expect([replay.length, devices(P.two.r).replay.length, devices(P.three.r).replay.length]).toEqual([33, 33, 33])
@@ -559,6 +626,23 @@ describe('the limit: two devices act before they hear of each other', () => {
     expect(Object.keys(m).filter((k) => !k.startsWith('dev-1 '))).toEqual([])
     expect(made(P.one)).toEqual({ 'dev-2 delivery-ack: failed validation-failed': 6 })
   }, 120_000)
+
+  for (const ahead of [0, 24 * 3600_000]) {
+    test(`named as a limit, without any concurrency: an entry of an admitted device with a time ${ahead ? 'a day ahead moves the time of the holder forward for good; the card the person shows next is from a day ahead, the friend cannot scan it, and the person is not asked' : 'that is not ahead (the control) leaves it as it is: the friend scans the card the person shows next, the request is taken, and the person is asked'}`, async () => {
+      const P = await person(), B = await friend()
+      await act(P.one, { act: 'found', name: 'Al' })
+      const junk = write(P.one.r, 'dev-1', 'took', { type: 'x', when: clock + ahead }, ['no envelope'])
+      await applyOpen(P.one)
+      expect(verdicts(P.one)[junk.id]).toBe('failed not an envelope')
+      const shown = await act(P.one, { act: 'show', name: 'Al' })
+      const sc = await B.h.scan(cardOf(shown.result), { when: tick(), actId: 'b-scan', name: 'Bea' })
+      const got = []
+      if (!sc.ok) got.push(`the friend cannot scan the card: ${sc.code}`)
+      for (const o of sc.outbound ?? []) got.push(`${short(o.type)} ${(await take(P.one, o.envelope, o.type)).disposition}`)
+      const prompts = (await P.one.e.h.prompts()).filter((p) => p.kind === 'encounter-confirm').length
+      expect([got, prompts]).toEqual(ahead ? [['the friend cannot scan the card: stale-issuance'], 0] : [['encounter-bundle/0.1 unique'], 1])
+    }, 120_000)
+  }
 
   for (const [label, gap] of [['minutes', 0], ['a day', 24 * 3600_000]]) {
     test(`tried, ${label} apart: an empty holder that applies the whole log in the order of the entries\' times has both contacts confirmed, twice the same; it still refuses receipts, those of the encounter it applies from another state than the acting device had`, async () => {

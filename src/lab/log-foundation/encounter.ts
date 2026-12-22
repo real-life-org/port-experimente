@@ -97,12 +97,16 @@ export interface Device {
   withheld: any[]
   /** the entry that stops the line: its content has not come over yet (undefined: nothing waits) */
   waits?: string
-  /** what went out from this device, for entries it wrote itself */
+  /** what went out from this device: the documents that are its to send */
   sent: any[]
+  /** whose a document is to send, by its envelope: this device's (true) or another's (false). Decided where the
+   *  document first appears, by who wrote the entry it follows from, and kept: when the library offers the document
+   *  again (it does, while no receipt has come), it goes the same way. The device's own, and it must last. */
+  mine: Map<string, boolean>
   clock: () => number
 }
 export async function device (key: string, r: Replica, personSeed: number, clock: () => number): Promise<Device> {
-  return { key, r, e: await engine(personSeed), applied: [], results: {}, withheld: [], sent: [], clock }
+  return { key, r, e: await engine(personSeed), applied: [], results: {}, withheld: [], sent: [], mine: new Map(), clock }
 }
 
 /** Runs one entry on a device's holder: the act or the taking, then what the library issues by itself. */
@@ -145,12 +149,14 @@ export async function rebuilt (d: Device, personSeed: number): Promise<Device> {
   const fresh = await device(d.key, d.r, personSeed, d.clock)
   await applyOpen(fresh, {}, true)
   fresh.withheld.push(...fresh.sent.splice(0))
+  for (const k of fresh.mine.keys()) fresh.mine.set(k, false)
   return fresh
 }
 
 /** Applies what the device's log has and the device has not applied yet, in the order of the log. An entry whose
  *  content has not come over yet stops the line (nothing after it is applied before it). Returns what goes out:
- *  only what follows from entries this device wrote itself. */
+ *  the documents that are this device's to send (those that first followed from an entry it wrote itself), also
+ *  when the library offers one again later, while another device's entry is applied. */
 export async function applyOpen (d: Device, wrong: Wrong = {}, byTime = false): Promise<any[]> {
   const out: any[] = []
   const replay = wrong.anyForm ? order(d.r).filter((e) => e.kind === 'act' || e.kind === 'took') : devices(d.r).replay
@@ -163,8 +169,11 @@ export async function applyOpen (d: Device, wrong: Wrong = {}, byTime = false): 
     if (e.kind === 'took' && typeof e.content[0] === 'string' && !has(d.r.contents, e.content[0])) { d.waits = e.id; break }
     const sent = await run(d, e, wrong)
     d.applied.push(e.id)
-    ;(e.writer === d.key ? out : d.withheld).push(...sent)
-    if (e.writer === d.key) d.sent.push(...sent)
+    for (const o of sent) {
+      const name = JSON.stringify(o?.envelope)
+      if (!d.mine.has(name)) d.mine.set(name, e.writer === d.key)
+      if (d.mine.get(name) === true) { out.push(o); d.sent.push(o) } else d.withheld.push(o)
+    }
   }
   return out
 }
@@ -199,17 +208,19 @@ export async function act (d: Device, a: Act): Promise<{ result: any, outbound: 
 export async function take (d: Device, envelope: any, type: string): Promise<{ disposition: string, outbound: any[] }> {
   const text = JSON.stringify(envelope)
   const name = contentId(text)
+  const body = { type: short(type), when: d.clock() }
+  // (first: would an entry of this device count at all? A removed device takes nothing in, known document or not)
+  const no = withoutEffect(d, 'took', body, [text])
+  if (no !== undefined) return { disposition: no, outbound: [] }
   if (devices(d.r).replay.some((e) => e.kind === 'took' && e.content[0] === name)) {
     // (the entry of another device can be here before its content: the document itself is the content)
     if (!has(d.r.contents, name)) takeContent(d.r, name, text)
     return { disposition: 'in the log', outbound: await applyOpen(d) }
   }
-  const body = { type: short(type), when: d.clock() }
-  const no = withoutEffect(d, 'took', body, [text])
-  if (no !== undefined) return { disposition: no, outbound: [] }
   const e = write(d.r, d.key, 'took', body, [text])
   const outbound = await applyOpen(d)
-  return { disposition: d.results[e.id]?.disposition ?? `waiting for ${d.waits}`, outbound }
+  // (what the device made of it, a refusal included; it waits only where an earlier content is really missing)
+  return { disposition: d.applied.includes(e.id) ? verdicts(d)[e.id] as string : `waiting for ${d.waits}`, outbound }
 }
 
 /** What the library made of every entry on this device, by entry: the disposition of a taken document, or whether

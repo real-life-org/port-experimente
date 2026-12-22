@@ -2,7 +2,7 @@
 
 Bench: [`encounter.ts`](encounter.ts), run by
 [`tests/log-encounter.test.ts`](../../../tests/log-encounter.test.ts)
-(27 tests). It stands on the foundation, the exchange and the rule set of
+(33 tests). It stands on the foundation, the exchange and the rule set of
 devices ([FOUNDATION.md](FOUNDATION.md)) and uses the published library
 (`rltp-context` = `@real-life/trust-protocol` 0.51.0) unchanged.
 
@@ -26,7 +26,9 @@ The bench tries one way to get there by the log alone, **replaying**:
   library's entropy is a port), at the entry's time, with the entry's id as
   the act id, and then lets the library issue what follows, under a seed
   derived from the entry's id;
-- what a device would send for another device's entry stays in the house.
+- a document is one device's to send: the device that wrote the entry it
+  first followed from. Every other device holds it back, also when the
+  library offers it again later.
 
 Nothing is written into a holder's store from outside.
 
@@ -65,15 +67,18 @@ outside of it (the running engine, caches) is not compared.
 | What a device wrote after the person removed it is not applied; neither is an `act` without a seed or a `took` without exactly one content. | `what a device wrote after the person removed it …` |
 | An entry of the two kinds is in effect and is nothing else (no setting, no reception). An act the bench does not know has no effect. A content that is no envelope counts as a refused document and stops nothing after it. | `an entry of the two kinds is in effect …` |
 | **No entry stops the line, whatever it holds.** An act without what it needs (a decision without its request or with another answer than accept or decline, a message without contact or text, a removal without contact, a scan without a card, no name, a time the library does not take) has no effect by the rule set. An act the library refuses, or throws on (seen: a seed used a second time), is refused on every device alike. Neither stops what follows, also when the log is applied again. | `entries an admitted device wrote without what their act needs …` |
-| The same as a property: 160 entries of both kinds, deformed at random (fields missing or replaced by odd values, bodies that are no objects, contents that are no envelopes, too many or none). Applying never throws, the valid act after them runs, a second device comes to the same verdicts and the same stored state, and applying again changes no act's answer. Run twice: as the rule set reads the entries (none reaches the library that it throws on), and, wrong on purpose, with every entry applied whatever its form (the library throws on dozens; the line goes on). So the line does not depend on the rule set having caught an entry. | `entries deformed at random, …` (both) |
+| The same as a property: 160 entries of both kinds, deformed at random (fields missing or replaced by odd values, bodies that are no objects, contents that are no envelopes, too many or none; the test shows that each way of deforming was taken). Applying never throws, the valid act after them runs, a second device comes to the same verdicts and the same stored state, and applying again changes no act's answer. Run twice: as the rule set reads the entries (none reaches the library that it throws on), and, wrong on purpose, with every entry applied whatever its form (the library throws on more than fifty; the line goes on). So the line does not depend on the rule set having caught an entry. | `entries deformed at random, …` (both) |
+| **Whose a document is to send stays so.** Hours later the library offers documents again that have no receipt yet. The replaying device then acts itself: nothing it holds back for the other device goes out. The acting device sends its own again, also while it applies an entry of the other device. | `whose a document is to send stays so …` |
 | An act or a document on a device that was removed, or an act without what it needs, is refused for good: asked on a copy first, nothing is written, and the answer does not say that it waits. | `an act or a document on a device that was removed …` |
+| A removed device that gets a document whose entry it has without the content takes nothing: the refusal is final and the content is not put in. | `a removed device that gets a document …` |
+| The library throws on a document: the one who handed it in hears the refusal, not that it waits. | `the library throws on a document …` |
 | The person acts while an earlier document's envelope is missing: the act is held down, and the answer says that it waits and for which entry. When the envelope is here, it runs. | `the person acts while an earlier document's envelope is missing …` |
 | A device that forgot what it had applied applies the log again: the library runs no act a second time (same act id), every document is known, the contact stays, it can write. Afterwards its state differs from before only in a counter of commits, in how often a receipt was answered and in when the next answer is due. | `a device that forgot what it had applied applies the log again …` |
 | The same after a decision, accepted or declined, on the deciding device and on the other: every act answers as it did the first time. | `a device that forgot … applies a decision (accept / decline) again …` |
 | The friend's message reaches both devices from the carrier before they hear of each other: two entries, and each device shows the message once. A device that has the entry writes no second one and sends nothing again. | `the friend's message reaches both devices …` |
 | The person removes the contact on the second device: the first applies the entry and has no contact either. (Nothing is said about the friend's side.) | `the person removes the contact …` |
 
-Each of these fails when the bench is made to do the step wrong: 61
+Each of these fails when the bench is made to do the step wrong: 69
 falsifications of `encounter.ts` and of the two kinds in `rules.ts`
 (19 of them from an independent review), all noticed by a failing test.
 
@@ -137,6 +142,24 @@ does not, and how far it falls short depends on timing: from refused
 receipts and a differing display up to a missing contact. Replacing every
 holder by one rebuilt in time order after each exchange is not run here.
 
+## Two more limits, without any concurrency
+
+- **An entry with a time that is ahead moves the holder's time forward
+  for good** (`named as a limit, without any concurrency: …`, with its
+  control). A device the person admitted writes an entry, here a document
+  that is no envelope, with a time a day ahead. The rule set takes the
+  time (it is a time the library takes), the library's time follows it and
+  does not go back. The card the person shows next is then from a day
+  ahead: the friend cannot scan it, and the person is not asked. The bench
+  does not bound an entry's time by anything; what would (the time of the
+  entries before it, the device's own clock) is not tried.
+- **A content that never comes holds everything after it**
+  (`named as a limit: a content that never comes …`). The order is kept on
+  purpose: nothing is applied before a document that precedes it. So the
+  bench presupposes that a copy of every content stays within reach of
+  every device. Until then the device waits, also for the person's own
+  acts on it.
+
 ## Numbers
 
 One run each, on the bench's in-memory store.
@@ -165,9 +188,13 @@ One run each, on the bench's in-memory store.
 5. **Founding is replayed** like any act. Admitting a device is the
    founder key's entry in the rule set; the library's own device register
    (`addDevice`) is not used, and nothing here says who couples a device.
-6. **Who sends:** the device that wrote the entry. Another device holds
-   back the same envelopes (shown without concurrency); nothing here says
-   when it may send them.
+6. **Who sends:** the device that wrote the entry a document first
+   followed from, also when the library offers the document again. Each
+   device remembers this by the envelope, outside the log, and that memory
+   must last (it survives "forgetting what was applied" in the tests; a
+   device that lost it is not run). Another device holds back the same
+   envelopes (shown without concurrency); nothing here says when it may
+   send them in the first one's place.
 
 ## What it leaves out
 
