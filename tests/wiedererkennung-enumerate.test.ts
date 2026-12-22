@@ -530,3 +530,55 @@ test('a mapping under way after a departure on the wrong tuple is found by the t
   }).problems
   expect(wrong).toContain('a mapping under way after a departure travels on another tuple than the one its debt was founded on')
 }, 240_000)
+
+// Two encounters, fixed inputs, the acknowledgement apart, both orders in which B opens. Nothing is read from the rule
+// but the state after each step: at the fetch of a mapping the receiving device holds the pair united and the sender
+// has no acknowledgement yet, only one on its way; the sender holds it after fetching that. A rule whose receiver
+// books nothing fails at the first fetch of a mapping (step 9).
+function twoEncounters (r: Rule, setup: Setup, first: 'x' | 'y'): void {
+  let s = start(setup), i = 0
+  const step = (e: Parameters<Rule['apply']>[1]): void => { i++; const n = r.apply(s, e); expect(n.effect, `effect at step ${i}`).toBe(true); s = n.state }
+  for (const [on, open] of [['a1', 'x'], ['a1', 'y'], ['b1', first], ['b1', first === 'x' ? 'y' : 'x']] as const) step({ open, on })
+  for (const on of ['a1', 'b1'] as const) for (const fetchProbe of ['x', 'y']) step({ fetchProbe, on })
+  for (const [on, p] of [['a1', 'b'], ['b1', 'a']] as const) {
+    step({ fetchMapping: 'x+y', on })
+    expect(s.devices[on].united, `the receiver booked it, step ${i}`).toEqual(['x+y'])
+    expect([s.people[p].acknowledged, s.people[p].ackWaiting]).toEqual([[], ['x+y']])
+    step({ fetchAck: 'x+y', on: `${p}1` })
+    expect(s.people[p].acknowledged).toEqual(['x+y'])
+  }
+  for (const on of ['a1', 'b1'] as const) {
+    expect(relationshipsOf(s, on)).toEqual([['x', 'y']])
+    expect(r.heads(s.devices[on], s.people[on[0] as 'a' | 'b'].acknowledged)).toEqual(['y'])
+  }
+}
+const relationshipsOf = (s: State, d: 'a1' | 'b1'): string[][] => { const dev = s.devices[d]; return dev.united.includes('x+y') ? [[...dev.tuples].sort()] : dev.tuples.map((t) => [t]) }
+test.each(['x', 'y'] as const)('two encounters, B opens %s first: the receiver books the mapping before the sender has its acknowledgement; a rule whose receiver books nothing fails at step 9', (first) => {
+  const setup: Setup = { tuples: ['x', 'y'], single: true, ackApart: true }
+  const right = rule(setup)
+  twoEncounters(right, setup, first)
+  const booksNothing: Rule = { ...right, apply: (s, e) => { const n = right.apply(s, e); if (!('fetchMapping' in e)) return n; const state = JSON.parse(JSON.stringify(n.state)) as State; state.devices[e.on].united = []; return { ...n, state } } }
+  expect(() => twoEncounters(booksNothing, setup, first)).toThrow(/the receiver booked it, step 9/)
+})
+
+// An acknowledgement takes a pair out of its rest, also where it comes in the step of the fetch (no acknowledgement
+// apart): the time passed for A, a sign of life sent its mapping once more, B verified it. A rule that leaves the pair
+// filed as resting after that is found: it rests, and no sign of life makes it owed again.
+test('a pair acknowledged in the step of the fetch rests no more; a rule that leaves it resting is found', () => {
+  const budget = { ticks: 1, drops: 0, wakes: 1 }
+  expect(walkCarried(CHAIN_XY, budget).problems).toEqual([])
+  const staysResting = (r: Rule): Rule => ({
+    ...r,
+    apply: (s, e) => {
+      const n = r.apply(s, e)
+      if (!('fetchMapping' in e)) return n
+      const p = e.on[0] === 'a' ? 'b' : 'a'
+      if (!s.people[p].dormant.includes(e.fetchMapping) || !n.state.people[p].acknowledged.includes(e.fetchMapping)) return n
+      const state = JSON.parse(JSON.stringify(n.state)) as State
+      state.people[p].dormant = [e.fetchMapping]
+      return { ...n, state }
+    },
+  })
+  const wrong = walkCarried(CHAIN_XY, budget, staysResting).problems
+  expect(wrong.some((p) => p.startsWith('with every sign of life given and all keys there, a mapping is still owed or rests'))).toBe(true)
+}, 240_000)

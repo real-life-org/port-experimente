@@ -2,6 +2,19 @@
 // shipment fulfilled each, and which inputs were due at a state. Nothing here decides by the rule's lists of what is
 // owed or by which events the rule offers. What it reads from the rule is its answer to one concrete step: the state
 // before and after a fetch of a mapping or of an acknowledgement, observed as the walk took it.
+//
+// What this book does not carry (a counter-check ran falsified rules past it, each passing): it is no measure by which
+// a rule is accepted, and the walks' verdict "no problems" is not one either.
+//   - That a debt which cannot be verified is still there at the end is read from the rule's own `outstanding`,
+//     `dormant` and `lapsed`: a rule that forgets the debt on its device and still lists it passes. The book does not
+//     try the fetch itself.
+//   - A debt beyond the book's is not refused where a key of the other side is gone: a rule that owes a pair the
+//     setup never founded, with such an end, passes.
+//   - A due input is reported as without effect by the rule's own `effect`: a rule that returns the same state and
+//     says it changed passes that report (the ends it never reaches are then missing from the count, which the tests
+//     pin for the right rule).
+//   - On which tuple a debt travels is the setup's only for what the earlier version left (`carrierOf`); for a debt a
+//     probe or a mapping founded the oracle holds only that it is an end of the pair.
 import type { Device, Event, Pair, Person, Setup, State, Tuple } from './rule'
 
 /** One step of a run as the walk took it: the event, and the states before and after. */
