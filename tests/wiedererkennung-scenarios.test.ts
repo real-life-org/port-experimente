@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
-import { meet, send, type Device } from '../src/lab/wiedererkennung/model'
-import { MODEL, again, measure, randomSchedules, type Steps } from '../src/lab/wiedererkennung/scenarios'
+import { Carrier, meet, send, tag, type Device } from '../src/lab/wiedererkennung/model'
+import { MODEL, Script, again, measure, randomSchedules, type Steps } from '../src/lab/wiedererkennung/scenarios'
 import expected from '../src/lab/wiedererkennung/scenarios.expected.json'
 
 // A measurement of a model (src/lab/wiedererkennung/model.ts), pinned so
@@ -57,7 +57,7 @@ const doneWithoutSending: Steps = { ...MODEL, send: (dev, c) => { for (const p o
 test('a proof marked done without being sent is found: by what the carrier took in, handed out and saw booked', () => {
   const right = again(), wrong = again(doneWithoutSending)
   expect(right['where the proofs the other side fetched and booked do not join the tuples of the two']).toBe('none')
-  expect(wrong['where the proofs the other side fetched and booked do not join the tuples of the two']).toBe('a proved b#1 | b#2; b proved a#1 | a#2')
+  expect(wrong['where the proofs the other side fetched and booked do not join the tuples of the two']).toBe('a did not prove b#1+b#2, which both admit; a proved b#1 | b#2; b did not prove a#1+a#2, which both admit; b proved a#1 | a#2')
   expect(randomSchedules(30, doneWithoutSending)['persons whose proofs, fetched and booked by a person they met, do not join their tuples with that person']).toBeGreaterThan(0)
 }, 120_000)
 
@@ -97,6 +97,43 @@ test('mappings lost on the way, with the sender forgetting them, are found: by t
   const right = again(), wrong = again(losesTheMappingsAndForgets), want = expected['two who know each other meet again']
   expect(right).toEqual(want)
   expect(wrong['after the two probes arrived, a shows']).toBe(want['after the two probes arrived, a shows'])
-  expect(wrong['where the proofs the other side fetched and booked do not join the tuples of the two']).toBe('a proved b#1 | b#2; b proved a#1 | a#2')
+  expect(wrong['where the proofs the other side fetched and booked do not join the tuples of the two']).toBe('a did not prove b#1+b#2, which both admit; a proved b#1 | b#2; b did not prove a#1+a#2, which both admit; b proved a#1 | a#2')
   expect(wrong['after the exchange a shows']).not.toBe(want['after the exchange a shows'])
 }, 120_000)
+
+// At the first contact with o1, the second device holds the fresh name but a secret of its own. An encounter made a
+// tuple only if both ends hold the same: name, secret, the two sides.
+const keyApart = (change: 'other key' | 'no end'): Steps => ({
+  ...MODEL,
+  meet: (d1: Device, d2: Device, c) => {
+    const id = meet(d1, d2, c), end = d2.ends.get(`${id}/b`)
+    if (d2.name === 'other-0' && end) { if (change === 'no end') d2.ends.delete(`${id}/b`); else d2.ends.set(`${id}/b`, { ...end, key: 'another secret' }) }
+    return id
+  },
+})
+test.each(['other key', 'no end'] as const)('an encounter whose second end holds %s is found: both ends are checked', (change) => {
+  const wrong = again(keyApart(change))
+  expect(wrong['where either departs from the script then']).toMatch(/^the encounter 1 of a with o1 made no new tuple/)
+})
+
+// Three encounters of a and b on one device each: the script admits b#1+b#2 on both sides, and the third with the
+// head the opening device certainly listed (the larger name of the first two). A proof over that pair dropped is
+// found, although the proofs that were delivered still join the three tuples.
+function threeMet (third: 'with the head' | 'with the other'): string[] {
+  const w = new Script(MODEL), c = new Carrier(), a = w.device('a', 'a'), b = w.device('b', 'b')
+  const ids = [w.meet(a, b, c), w.meet(a, b, c), w.meet(a, b, c)] as [string, string, string]
+  const head = [ids[0], ids[1]].sort()[1] as string, other = head === ids[0] ? ids[1] : ids[0]
+  const deliver = (x: string, y: string): void => {
+    const [p, on] = [x, y].sort() as [string, string], ex = a.ends.get(`${p}/a`), eon = a.ends.get(`${on}/a`), at = b.ends.get(`${on}/b`)
+    if (!ex || !eon || !at) throw new Error('no end')
+    const value = tag('map', ex, 'a', eon, 'a'), doc = { id: value, kind: 'map' as const, on, from: 'a' as const, tags: [value] }
+    c.put('b', doc); c.fetch(at); c.acked.add(doc.id)
+  }
+  deliver(ids[0], ids[1]); deliver(ids[2], third === 'with the head' ? head : other)
+  const missing = [w.label('a', ids[2]), w.label('a', head)].sort().join('+')
+  return w.unproven('a', 'b', c).map((x) => x.replace(missing, '<third+head>'))
+}
+test('a pair both admit by the script whose proof is missing is found, also where the delivered proofs join the tuples', () => {
+  expect(threeMet('with the head')).toEqual([])
+  expect(threeMet('with the other')).toEqual(['a did not prove <third+head>, which both admit'])
+})

@@ -22,17 +22,23 @@ export const MODEL: Steps = { meet, send, receive, share }
 
 /** An encounter as the script counts it: its own number, the persons and devices, and what the step answered. `id` is
  *  the tuple it made: only an answer nobody gave before, booked on both devices at once; otherwise none. */
-type Encounter = { n: number, answered: string, id: string | undefined, ends: Record<Side, { person: string, device: Device }>, key: string | undefined }
+type Encounter = { n: number, answered: string, id: string | undefined, ends: Record<Side, { person: string, device: Device }>, key: string | undefined, knew: Record<Side, string[]> }
 
 /** What happened in a scenario, written down when it happens: the persons behind the devices, and every encounter. */
 export class Script {
   readonly encounters: Encounter[] = []
   private who = new Map<Device, string>()
+  /** per device, the tuples the script says it holds: those of its encounters, and what syncs handed it */
+  private held = new Map<Device, Set<string>>()
   constructor (readonly m: Steps = MODEL) {}
   /** a device of `person`; `of`: a further device of the person `of` belongs to */
   device (name: string, person: string, of?: Device): Device { return this.adopt(device(name, of), person) }
-  /** a device that came about otherwise (restored from an image) */
-  adopt (d: Device, person: string): Device { this.who.set(d, person); return d }
+  /** a device that came about otherwise (restored from an image of `like`: it holds what `like` held then) */
+  adopt (d: Device, person: string, like?: Device): Device { this.who.set(d, person); this.held.set(d, new Set(like ? this.held.get(like) : [])); return d }
+  private holds (d: Device): Set<string> { const h = this.held.get(d); if (!h) throw new Error(`device ${d.name} is not in the script`); return h }
+  /** A sync of one device to another of its person: the model's `share`, written down; the second then holds what the
+   *  first held. */
+  share (from: Device, to: Device): void { this.m.share(from, to); for (const t of this.holds(from)) this.holds(to).add(t) }
   personOf (d: Device): string { const p = this.who.get(d); if (p === undefined) throw new Error(`device ${d.name} is not in the script`); return p }
   /** An encounter: the model's `meet`, written down as it is called, under the script's own number. The script does
    *  not learn which encounter happened from the step it judges: it counts it, and takes the step's answer as the
@@ -40,9 +46,14 @@ export class Script {
    *  after. The secret is taken from the first device then. An answer that is no new tuple leaves the encounter
    *  without one; every device that should hold it then misses it. */
   meet (d1: Device, d2: Device, c: Carrier): string {
+    const knew = { a: [...this.holds(d1)].sort(), b: [...this.holds(d2)].sort() }
     const answered = this.m.meet(d1, d2, c)
-    const fresh = !this.encounters.some((e) => e.answered === answered) && d1.ends.has(`${answered}/a`) && d2.ends.has(`${answered}/b`)
-    this.encounters.push({ n: this.encounters.length + 1, answered, id: fresh ? answered : undefined, ends: { a: { person: this.personOf(d1), device: d1 }, b: { person: this.personOf(d2), device: d2 } }, key: fresh ? d1.ends.get(`${answered}/a`)?.key : undefined })
+    // both ends, and everything the two must share: the same name, the same secret, the two sides
+    const [ea, eb] = [d1.ends.get(`${answered}/a`), d2.ends.get(`${answered}/b`)]
+    const fresh = !this.encounters.some((e) => e.answered === answered) && ea !== undefined && eb !== undefined &&
+      ea.id === answered && eb.id === answered && ea.side === 'a' && eb.side === 'b' && typeof ea.key === 'string' && ea.key.length > 0 && ea.key === eb.key
+    this.encounters.push({ n: this.encounters.length + 1, answered, id: fresh ? answered : undefined, ends: { a: { person: this.personOf(d1), device: d1 }, b: { person: this.personOf(d2), device: d2 } }, key: fresh ? ea?.key : undefined, knew })
+    if (fresh) { this.holds(d1).add(answered); this.holds(d2).add(answered) }
     return answered
   }
   private encounter (id: string): Encounter | undefined { return this.encounters.find((e) => e.id !== undefined && e.id === id) }
@@ -105,26 +116,42 @@ export class Script {
     return out
   }
 
-  /** Whether `person` proved to `other` that its tuples with `other` are one person: what has to be proven comes from
-   *  the script (every tuple of every encounter of the two), what was proven from the carrier alone (a mapping of
-   *  `person` over a pair of them, with the value under both secrets, that the carrier took in, handed out and saw
-   *  booked). The proofs must join all those tuples; the devices' own lists of what is owed or united are not read.
-   *  Returns where they do not: the tuples as the delivered proofs group them, and encounters that made no tuple. */
+  /** The tuple the device of `person` that opened `id` certainly listed as a candidate of it among the tuples with the
+   *  same counterpart: of the tuples with that counterpart the device held then (by the script), the one of the
+   *  largest name. A relationship holds tuples of one counterpart only, so whatever the device had united, that tuple
+   *  was the head of its relationship (the model's head is the largest name). None if it held none. */
+  private listed (person: string, id: string): string | undefined {
+    const e = this.encounter(id), q = this.counterpart(person, id)
+    if (!e || q === undefined || q === person) return undefined
+    const side = (['a', 'b'] as const).find((s) => e.ends[s].person === person) as Side
+    return e.knew[side].filter((t) => this.counterpart(person, t) === q).sort().pop()
+  }
+  /** Whether the script says `person` admits the pair: one of the two was certainly listed when the other was opened. */
+  private admits (person: string, x: string, y: string): boolean { return this.listed(person, y) === x || this.listed(person, x) === y }
+
+  /** Whether `person` proved to `other` that its tuples with `other` are one person. What has to be proven comes from
+   *  the script: every pair both persons admit by the script must be proven, each by its own mapping; and the proofs
+   *  must join all tuples of the two (a pair the model admits otherwise, by a head the script cannot be sure of, may
+   *  stand in for the rest: the model's claim is one relationship, not every pair). What was proven comes from the
+   *  carrier alone: a mapping of `person` over the pair, with the value under both secrets, that the carrier took in,
+   *  handed out and saw booked. The devices' own lists of what is owed or united are not read. */
   unproven (person: string, other: string, c: Carrier): string[] {
     const ts = this.between(person, other), up = new Map(ts.map((t) => [t, t]))
     const find = (t: string): string => (up.get(t) === t ? t : find(up.get(t) as string))
+    const out = this.unmade(person).filter((x) => x.includes(` with ${other} `))
     for (const x of ts) {
       for (const on of ts) {
         if (x >= on) continue
         const [kx, kon, sx, son] = [this.encounter(x)?.key, this.encounter(on)?.key, this.sidesOf(person, x)[0], this.sidesOf(person, on)[0]]
         if (kx === undefined || kon === undefined || sx === undefined || son === undefined) continue
         const value = tag('map', { id: x, key: kx }, sx, { id: on, key: kon }, son)
-        if (c.log.some((d) => d.kind === 'map' && d.on === on && d.from === son && d.tags.includes(value) && c.fetched.has(d.id) && c.acked.has(d.id))) up.set(find(x), find(on))
+        const delivered = c.log.some((d) => d.kind === 'map' && d.on === on && d.from === son && d.tags.includes(value) && c.fetched.has(d.id) && c.acked.has(d.id))
+        if (delivered) up.set(find(x), find(on))
+        else if (this.admits(person, x, on) && this.admits(other, x, on)) out.push(`${person} did not prove ${[this.label(person, x), this.label(person, on)].sort().join('+')}, which both admit`)
       }
     }
     const parts = new Map<string, string[]>()
     for (const t of ts) parts.set(find(t), [...(parts.get(find(t)) ?? []), this.label(person, t)])
-    const out = this.unmade(person).filter((x) => x.includes(` with ${other} `))
     if (parts.size > 1) out.push(`${person} proved ${[...parts.values()].map((g) => g.sort().join(' ')).sort().join(' | ')}`)
     return out
   }
@@ -132,7 +159,7 @@ export class Script {
 
 const settle = (w: Script, c: Carrier, devs: Device[]): void => { for (const d of devs) w.m.receive(d, c) }
 /** The person's devices sync with each other. */
-const sync = (w: Script, devs: Device[]): void => { for (const x of devs) for (const y of devs) if (x !== y) w.m.share(x, y) }
+const sync = (w: Script, devs: Device[]): void => { for (const x of devs) for (const y of devs) if (x !== y) w.share(x, y) }
 /** Every device fetches what waits; then every device sends what its person owes and all fetch, `n` times. Returns the documents sent. */
 const run = (w: Script, c: Carrier, devs: Device[], n = 3): number => { let docs = 0; settle(w, c, devs); for (let i = 0; i < n; i++) { for (const d of devs) docs += w.m.send(d, c); settle(w, c, devs) } return docs }
 /** `dev` gets `n` contacts, each with one device, all settled; the persons are named `${prefix}1` and on. */
@@ -258,7 +285,7 @@ function lost (m: Steps): Row {
   w.meet(a1, b, c); run(w, c, [a1, b]); sync(w, [a1, a2])
   w.meet(a1, b, c); settle(w, c, [a1, b])
   c.drop = 1; w.m.send(a1, c); settle(w, c, [b])           // a1's own proof for the pair is lost
-  w.m.share(a1, a2)                                        // a2 learns what a owes; a1 is gone
+  w.share(a1, a2)                                        // a2 learns what a owes; a1 is gone
   const again = w.m.send(a2, c); settle(w, c, [b]); w.m.send(a2, c)
   return {
     'documents the sibling sends for it': again,
@@ -272,7 +299,7 @@ function lost (m: Steps): Row {
 function fetchedAndLost (m: Steps): Row {
   const w = new Script(m), c = new Carrier(), a1 = w.device('a1', 'a'), a2 = w.device('a2', 'a', a1), b = w.device('b', 'b')
   w.meet(a1, b, c); run(w, c, [a1, b]); sync(w, [a1, a2])
-  w.meet(a2, b, c); w.m.share(a2, a1)
+  w.meet(a2, b, c); w.share(a2, a1)
   run(w, c, [a1, b])                                       // a1 does all the receiving and sending for a; then a1 is gone
   const stuck = [w.shows(a2), w.shows(b)]
   run(w, c, [a2, b])
@@ -297,7 +324,7 @@ function unreadable (m: Steps): Row {
   // names are random, so draw until that holds.
   for (;;) {
     const w = new Script(m), c = new Carrier(), a1 = w.device('a1', 'a'), a2 = w.device('a2', 'a', a1), b1 = w.device('b1', 'b'), b2 = w.device('b2', 'b', b1)
-    const t1 = w.meet(a1, b1, c); run(w, c, [a1, b1]); w.m.share(b1, b2)   // b2 knows the first tuple
+    const t1 = w.meet(a1, b1, c); run(w, c, [a1, b1]); w.share(b1, b2)   // b2 knows the first tuple
     const t2 = w.meet(a2, b1, c)                             // a2 has not heard of it; b1 opens the second knowing the first
     if (t1 < t2) continue
     settle(w, c, [a2]); sync(w, [a1, a2])                    // b1's probe reached a2 before a2 held the first tuple
@@ -374,7 +401,7 @@ function copiedAndApart (m: Steps): Row {
 /** Three tuples of A and B. B's second device made the third knowing the first but not the second. */
 function threeTuples (m: Steps): Row {
   const w = new Script(m), c = new Carrier(), a = w.device('a', 'a'), b1 = w.device('b1', 'b'), b2 = w.device('b2', 'b', b1)
-  w.meet(a, b1, c); run(w, c, [a, b1]); w.m.share(b1, b2)
+  w.meet(a, b1, c); run(w, c, [a, b1]); w.share(b1, b2)
   w.meet(a, b1, c); w.meet(a, b2, c); settle(w, c, [a])
   const before = w.shows(a)
   run(w, c, [a, b1, b2]); sync(w, [b1, b2]); run(w, c, [a, b1, b2]); sync(w, [b1, b2])
@@ -400,7 +427,7 @@ function restored (m: Steps, head: 'kept' | 'lost'): Row {
   for (let i = 0; i < 200; i++) {
     const w = new Script(m), c = new Carrier(), a = w.device('a', 'a'), b = w.device('b', 'b')
     const t1 = w.meet(a, b, c); run(w, c, [a, b])
-    const old = w.adopt(image(a), 'a')
+    const old = w.adopt(image(a), 'a', a)
     w.meet(a, b, c); run(w, c, [a, b])
     if ((headOf(b, t1) === t1) !== (head === 'kept')) continue
     w.meet(old, b, c); run(w, c, [old, b])
@@ -427,7 +454,7 @@ export function randomSchedules (runs: number, m: Steps = MODEL): Row {
     for (let i = 0; i < 16; i++) {
       const k = randomInt(4)
       if (k === 0) { const p = pick(people), q = pick(people.filter((o) => o !== p)); w.meet(pick(p), pick(q), c) } else if (k === 1) w.m.receive(pick(all), c)
-      else if (k === 2) { const p = pick(people), d1 = pick(p), d2 = pick(p.filter((o) => o !== d1)); w.m.share(d1, d2) } else w.m.send(pick(all), c)
+      else if (k === 2) { const p = pick(people), d1 = pick(p), d2 = pick(p.filter((o) => o !== d1)); w.share(d1, d2) } else w.m.send(pick(all), c)
     }
     for (let i = 0; i < 4; i++) { for (const p of people) sync(w, p); run(w, c, all, 1) }
     for (const p of people) sync(w, p)

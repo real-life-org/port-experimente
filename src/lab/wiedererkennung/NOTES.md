@@ -57,7 +57,17 @@ opening device held, replayed from the openings and syncs, gives a lower
 and an upper bound on the relationships at rest, without the candidates
 the rule wrote. For two tuples the two bounds coincide. At rest each
 relationship must also have its tuple of the highest rank as head, read
-from the setup's order by the oracle's own comparison. Three hand-written traces cover
+from the setup's order by the oracle's own comparison.
+
+The scenarios judge the proofs two ways, both from the script and the
+carrier, never from the devices' own lists. Every pair the script says
+both persons admit (the opening device held the other tuple, and it was
+the largest name among the tuples with that counterpart it held, so a
+head whatever it had united) must be proven each way by its own mapping.
+And the proofs delivered must join all tuples of the two persons. The
+second is "joined", not "every pair": the model admits further pairs by
+heads the script cannot be sure of, and its claim is one relationship,
+which any spanning set of proofs carries. Three hand-written traces cover
 what two tuples cannot show: a chain of pairs, a device with an older
 state, and a mapping settled by a path.
 

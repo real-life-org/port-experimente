@@ -21,6 +21,33 @@ const keyOf = (s: State): string => JSON.stringify(s, (_k, v: unknown) =>
 /** `states`: reached; `judged`: of them, those with every tuple open on both sides, which are brought to rest and checked */
 export type Outcome = { states: number, judged: number, atRest: Record<string, number>, problems: string[] }
 
+/** Brings `s` to rest the way the rule's `settle` does (the first event with an effect, in the order `events` gives,
+ *  until none has one), but with a bound, so that a rule that never comes to rest is reported instead of hanging the
+ *  walk. The bound: every step of it either adds a member to one of the finite lists of a state (per device its
+ *  tuples, probes, and the pairs it united, owes, holds chained or knows a tuple for; per person its waiting probes,
+ *  acknowledgements and those on their way), or takes away one that a step added before, or one a sign of life gave.
+ *  With t tuples and t(t-1)/2 pairs that is at most 4(2t + 4·pairs) + 2(t + 6·pairs) members, each added and taken
+ *  away at most once more than that; four times the sum is a bound the correct rule never comes near. */
+export function restOf (setup: Setup, r: Rule, s: State): { state: State, events: Event[], rested: boolean } {
+  const t = setup.tuples.length, pairs = (t * (t - 1)) / 2, limit = 4 * (4 * (2 * t + 4 * pairs) + 2 * (t + 6 * pairs)) + 16
+  const done: Event[] = []
+  let cur = s
+  for (;;) {
+    let moved = false
+    for (const e of r.events(cur, false)) {
+      const n = r.apply(cur, e)
+      if (!n.effect) continue
+      cur = n.state; done.push(e); moved = true; break
+    }
+    if (!moved) return { state: cur, events: done, rested: true }
+    if (done.length > limit) return { state: cur, events: done, rested: false }
+  }
+}
+
+/** Whether `named` (the complete list of heads a device names) is exactly one head per group, the one `want` gives. */
+const headsAre = (named: readonly Tuple[], groups: readonly Tuple[][], want: (g: Tuple[]) => Tuple | undefined): boolean =>
+  named.length === groups.length && groups.every((g) => { const here = named.filter((h) => g.includes(h)); return here.length === 1 && (want(g) === undefined || here[0] === want(g)) })
+
 /** Whether the schedule opened every tuple on both sides: from the schedule, not from the rule's lists. */
 const allOpened = (setup: Setup, schedule: readonly Event[]): boolean => {
   const opened = (p: Person): Tuple[] => schedule.flatMap((e) => ('open' in e && e.on[0] === p ? [e.open] : []))
@@ -28,7 +55,8 @@ const allOpened = (setup: Setup, schedule: readonly Event[]): boolean => {
 }
 
 function judge (setup: Setup, r: Rule, s: State, schedule: readonly Event[], atRest: Record<string, number>, problems: Set<string>): string {
-  const rest = r.settle(s).state
+  const settled = restOf(setup, r, s), rest = settled.state
+  if (!settled.rested) problems.add('the run did not come to rest')
   const want = JSON.stringify(r.expected(rest))
   const shown = DEVICES.map((d) => relationships(rest.devices[d].tuples, rest.devices[d].united))
   const label = `both relations give ${r.expected(rest).length}, devices show ${shown.map((g) => g.length).join('')}`
@@ -49,8 +77,9 @@ function judge (setup: Setup, r: Rule, s: State, schedule: readonly Event[], atR
     // device verified, every tuple of it is an end of one, and the rule's statement makes the head its tuple of the
     // highest rank in the setup's order, at any moment. Judged at rest, where the walk also requires that nothing
     // stays owed; compared by the oracle's own reading of the order, against what the device names as its heads.
+    // The complete list the device names is read: exactly one head per relationship, and no other.
     const named = r.heads(rest.devices[d], rest.people[p].acknowledged)
-    if ((shown[i] as Tuple[][]).some((g) => named.find((h) => g.includes(h)) !== highestOf(setup, g))) problems.add('a device names as head a tuple that is not the highest-ranked of its relationship')
+    if (!headsAre(named, shown[i] as Tuple[][], (g) => highestOf(setup, g))) problems.add('a device names as head a tuple that is not the highest-ranked of its relationship')
   }
   // and what the rule promises from the candidates it wrote: every join the two candidate relations give is shown; a
   // join beyond them comes from a proven head and must be the same on both sides
@@ -171,7 +200,8 @@ export function walkCarried (setup: Setup, budget: Budget = { ticks: 1, drops: 1
         for (const x of [...cur.people[p].dormant, ...cur.people[p].lapsed]) {
           const wake: Event = { wake: x, of: p }
           if (!r.possible(cur, wake)) continue
-          const rest = r.settle(r.apply(cur, wake).state)
+          const rest = restOf(setup, r, r.apply(cur, wake).state)
+          if (!rest.rested) problems.add('the run did not come to rest')
           cur = rest.state; events.push(wake, ...rest.events)
         }
       }
@@ -226,17 +256,34 @@ export function walkCarried (setup: Setup, budget: Budget = { ticks: 1, drops: 1
     // cannot make or verify. What each side can do alone is still checked (its chains above, its debts below).
     const pairs = all.flatMap((x) => all.filter((y) => x < y && whole(x, y)).map((y) => [x, y] as [Tuple, Tuple]))
     if (pairs.some(([x, y]) => together(groups('a'), x, y) !== together(groups('b'), x, y))) problems.add(`with every sign of life given, the two people hold different relationships: ${endLabel}`)
-    // the head: in a relationship whose keys both sides hold, once every mapping arrived, every tuple is an end of a
-    // pair this side verified, so the rule's statement makes the head the tuple of the highest rank. A relationship with
-    // a key gone is not judged here: which of its tuples are ends of a verified pair depends on what could be proven.
-    const headIn = (p: Person, g: Tuple[]): Tuple | undefined => r.heads(end.devices[`${p}1`], end.people[p].acknowledged).find((h) => g.includes(h))
-    for (const p of people) for (const g of groups(p)) if (whole(...g) && headIn(p, g) !== highestOf(setup, g)) problems.add(`with every sign of life given, a relationship does not have the tuple of the highest rank as its head: ${endLabel}`)
+    // the head, on every device, read as the complete list it names: exactly one per relationship, and the one the
+    // setup gives. Once every mapping that can be verified arrived (here, with every sign of life given), the pairs
+    // proven on both sides are the pairs of a relationship whose keys both hold that a chain or an earlier hit of
+    // either side, or the candidates of both, put together; the rule's statement makes the head the tuple of the
+    // highest rank among their ends. Where a relationship has none (a key gone on one side leaves it unproven), the
+    // head is the one its chain had, as the setup gives it, on every side, also the side that holds all keys.
+    const proven = [...people.flatMap((p) => [...chainPairs(p), ...foundPairs(p)]), ...all.flatMap((x) => all.filter((y) => x < y && admits('a', x, y) && admits('b', x, y)).map((y) => [x, y] as [Tuple, Tuple]))]
+      .filter(([x, y]) => whole(x, y))
+    const headOfSetup = (p: Person) => (g: Tuple[]): Tuple | undefined => {
+      if (whole(...g)) return highestOf(setup, g)
+      const ends = g.filter((t) => proven.some(([x, y]) => (x === t || y === t) && g.includes(x) && g.includes(y)))
+      if (ends.length) return highestOf(setup, ends)
+      const chainHeads = begin[p].chains.filter((c) => c.length > 1 && g.includes(c[c.length - 1] as Tuple)).map((c) => c[c.length - 1] as Tuple)
+      return chainHeads.length === 1 ? chainHeads[0] : chainHeads.length === 0 ? highestOf(setup, g) : undefined
+    }
+    for (const p of people) if (!headsAre(r.heads(end.devices[`${p}1`], end.people[p].acknowledged), groups(p), headOfSetup(p))) problems.add(`with every sign of life given, a relationship does not have the head the setup gives it: ${endLabel}`)
     for (const p of people) {
       const owes = [...r.outstanding(end, p), ...end.people[p].dormant, ...end.people[p].lapsed]
       // nothing owed or resting but a mapping the other side cannot verify (an end of it is gone there)
       if (owes.some((x) => (x.split('+') as Tuple[]).every((t) => !goneOn(other(p)).includes(t)))) problems.add(`with every sign of life given and all keys there, a mapping is still owed or rests: ${endLabel}`)
       // and the side with the keys is still held to what it can do: it keeps owing what the other side cannot verify
       if (unverifiable(p).some((x) => !owes.includes(x))) problems.add(`a mapping the other side cannot verify is no longer owed or resting: ${endLabel}`)
+      // resting is not taken for owing: a pair filed as resting must be owed again once a sign of life wakes it
+      for (const x of [...end.people[p].dormant, ...end.people[p].lapsed]) {
+        const wake: Event = { wake: x, of: p }
+        const woken = r.possible(end, wake) ? r.apply(end, wake).state : end
+        if (!r.outstanding(woken, p).includes(x)) problems.add(`a resting mapping is not owed again when a sign of life wakes it: ${endLabel}`)
+      }
     }
   }
   for (let i = 0; i < todo.length; i++) {
@@ -250,12 +297,15 @@ export function walkCarried (setup: Setup, budget: Budget = { ticks: 1, drops: 1
     }
     // in every state reached: only a pair that rests can have a sending permitted by a sign of life
     for (const p of people) if (n.s.people[p].awake.some((x) => !n.s.people[p].dormant.includes(x) && !n.s.people[p].lapsed.includes(x))) problems.add('a pair that does not rest has a sending permitted by a sign of life')
-    if (people.some((p) => n.s.people[p].old)) continue
-    const settled = r.settle(n.s), rest = settled.state, label = describe(rest)
-    if (!(label in atRest)) shortest[label] = [...scheduleOf(k), ...settled.events]
+    // judged once both people upgraded, by the schedule that reached the state
+    const schedule = scheduleOf(k)
+    if (people.some((p) => !schedule.some((e) => 'upgrade' in e && e.upgrade === p))) continue
+    const settled = restOf(setup, r, n.s), rest = settled.state, label = describe(rest)
+    if (!settled.rested) problems.add('the run did not come to rest')
+    if (!(label in atRest)) shortest[label] = [...schedule, ...settled.events]
     atRest[label] = (atRest[label] ?? 0) + 1
     const woken = revive(rest), end = woken.state, endLabel = describe(end)
-    if (!(endLabel in revived)) shortest[`revived: ${endLabel}`] = [...scheduleOf(k), ...settled.events, ...woken.events]
+    if (!(endLabel in revived)) shortest[`revived: ${endLabel}`] = [...schedule, ...settled.events, ...woken.events]
     revived[endLabel] = (revived[endLabel] ?? 0) + 1
     judgeEnd(end, endLabel)
   }
@@ -336,10 +386,17 @@ export function walkDeparture (setup: Setup, budget: Partial<DepartureBudget> = 
   }
   /** delivered, and then the time passing for both until nothing is owed that can still be delivered */
   const rest = (s: State): State => {
-    let cur = r.settle(s).state
+    const first = restOf(setup, r, s)
+    if (!first.rested) problems.add('the run did not come to rest')
+    let cur = first.state
     for (let round = 0; round < 4; round++) {
       let moved = false
-      for (const p of people) if (r.possible(cur, { tick: p })) { cur = r.settle(apply(cur, { tick: p }).state).state; moved = true }
+      for (const p of people) {
+        if (!r.possible(cur, { tick: p })) continue
+        const next = restOf(setup, r, apply(cur, { tick: p }).state)
+        if (!next.rested) problems.add('the run did not come to rest')
+        cur = next.state; moved = true
+      }
       if (!moved) return cur
     }
     problems.add('the time passing keeps moving something after four rounds')
@@ -389,9 +446,14 @@ export function walkDeparture (setup: Setup, budget: Partial<DepartureBudget> = 
       if (!seen.has(nk)) { seen.set(nk, { from: k, by: e }); todo.push(node) }
     }
     for (const p of people) if (r.named(n.s, p).some((t) => n.s.people[p].left.includes(t))) problems.add('a person names a tuple it left')
-    if (!r.allOpen(n.s) || people.some((p) => n.s.people[p].old) || people.every((p) => n.s.people[p].left.length === 0)) continue
+    // judged by the schedule that reached the state: every tuple opened by both (or carried over), both upgraded where
+    // they started carried over, and a departure behind it
+    const schedule = scheduleOf(k)
+    const opened = (p: Person, t: Tuple): boolean => (setup.begin?.[p].chains.flat().includes(t) ?? false) || schedule.some((e) => 'open' in e && e.open === t && e.on[0] === p)
+    const upgraded = (p: Person): boolean => setup.begin === undefined || schedule.some((e) => 'upgrade' in e && e.upgrade === p)
+    if (!setup.tuples.every((t) => people.every((p) => opened(p, t))) || !people.every(upgraded) || !schedule.some((e) => 'depart' in e)) continue
     const end = rest(n.s), label = endAfterDeparture(setup, end)
-    if (!(label in ends)) shortest[label] = scheduleOf(k)
+    if (!(label in ends)) shortest[label] = schedule
     ends[label] = (ends[label] ?? 0) + 1
     if (people.some((p) => r.outstanding(end, p).length > 0)) problems.add(`a mapping is still owed at rest: ${label}`)
     for (const p of people) if (r.named(end, p).some((t) => end.people[p].left.includes(t))) problems.add('a person names a tuple it left, at rest')

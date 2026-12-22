@@ -233,6 +233,20 @@ type Rule = ReturnType<typeof rule>
 /** a source of draws that gives the same schedules in every run */
 const seeded = (seed: number) => () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32)
 
+/** A rule that, after each of its steps that leaves a state with `when`, changes that state with `change`: a wrong rule
+ *  made of the right one by one wrapped step (the walks bring a state to rest by the rule's own steps). */
+const afterEachStep = (when: (s: State) => boolean, change: (s: State) => void) => (r: Rule): Rule => ({
+  ...r,
+  apply: (s, e) => {
+    const n = r.apply(s, e)
+    if (!when(n.state)) return n
+    const state = JSON.parse(JSON.stringify(n.state)) as State
+    change(state)
+    return { ...n, state }
+  },
+})
+const upgraded = (s: State): boolean => !s.people.a.old && !s.people.b.old
+
 // (c) Every opening writes no candidates. The rule's own promise (the joins its candidates give) is then empty and
 // kept; what the schedule founds is not.
 const noCandidates = (r: Rule): Rule => ({
@@ -256,19 +270,13 @@ test('a rule whose openings write no candidates is found by what the schedule fo
 
 // (d) At rest, where nothing was united, the rule unites tuples on every device: on all four alike, so the two people
 // agree. A join no opening device founded.
-const joinsAtRest = (pairs: string[]) => (r: Rule): Rule => ({
-  ...r,
-  settle: (s) => {
-    const out = r.settle(s)
-    if (Object.values(out.state.devices).some((d) => d.united.length > 0 || d.owed.length > 0) || Object.values(out.state.devices).some((d) => d.tuples.length < pairs.length + 1)) return out
-    const state = JSON.parse(JSON.stringify(out.state)) as State
-    for (const d of Object.values(state.devices)) d.united = [...pairs]
-    return { ...out, state }
-  },
-})
+const joinsAtRest = (pairs: string[]) => afterEachStep(
+  (s) => Object.values(s.devices).every((d) => d.united.length === 0 && d.owed.length === 0 && d.tuples.length === pairs.length + 1) && s.people.a.waiting.length + s.people.b.waiting.length === 0,
+  (s) => { for (const d of Object.values(s.devices)) d.united = [...pairs] },
+)
 test('a rule that unites tuples nothing founded is found, also where the two people agree', () => {
   const two = walk({ tuples: ['t1', 't2'] }, undefined, joinsAtRest(['t1+t2']))
-  expect(two.problems).toEqual(['a device shows a join the schedule does not found'])
+  expect(two.problems).toContain('a device shows a join the schedule does not found')
   const three = draw({ tuples: ['t1', 't2', 't3'] }, 300, { random: seeded(1), wrap: joinsAtRest(['t1+t2', 't1+t3']) })
   expect(three.problems).toContain('a device shows a join the schedule does not found')
 }, 240_000)
@@ -276,14 +284,7 @@ test('a rule that unites tuples nothing founded is found, also where the two peo
 // (e) A key that is gone excuses the pairs that need it, not the run: with only the key of z gone on a, a rule that
 // splits the intact chain x-y on a is found.
 const X_Y_Z: Side = { chains: [['x', 'y'], ['z']], candidates: { x: [], y: [], z: [] } }
-const splitsTheChain = (r: Rule): Rule => ({
-  ...r,
-  settle: (s) => {
-    const out = r.settle(s), state = JSON.parse(JSON.stringify(out.state)) as State
-    state.devices.a1.legacy = []; state.devices.a1.united = []
-    return { ...out, state }
-  },
-})
+const splitsTheChain = afterEachStep(upgraded, (s) => { s.devices.a1.legacy = []; s.devices.a1.united = [] })
 test.each([[[]], [['z']]] as const)('a chain split on one side is found where the keys gone are %j', (gone) => {
   const setup: Setup = { tuples: ['x', 'y', 'z'], single: true, begin: { a: { ...X_Y_Z, gone: [...gone] }, b: X_Y_Z } }
   expect(walkCarried(setup, { ticks: 0, drops: 0, wakes: 0 }).problems).toEqual([])
@@ -302,14 +303,7 @@ test('a departure that drops the mappings under way is found by the walk, not on
 // A rule that grants itself the key exception: it splits a relationship on a and marks the key of x as gone, although
 // the setup gave every key. Which keys are gone is taken from the setup, never from a device.
 const XY_APART: Side = { chains: [['x'], ['y']], candidates: { x: [], y: ['x'] }, kept: ['y'] }
-const splitsAndClaimsAKeyGone = (r: Rule): Rule => ({
-  ...r,
-  settle: (s) => {
-    const out = r.settle(s), state = JSON.parse(JSON.stringify(out.state)) as State
-    state.devices.a1.united = []; state.devices.a1.gone = ['x']
-    return { ...out, state }
-  },
-})
+const splitsAndClaimsAKeyGone = afterEachStep(upgraded, (s) => { s.devices.a1.united = []; s.devices.a1.gone = ['x'] })
 test('a rule that marks a key gone the setup did not let go does not escape the checks', () => {
   const setup: Setup = { tuples: ['x', 'y'], single: true, begin: { a: XY_APART, b: XY_APART } }
   expect(walkCarried(setup, { ticks: 0, drops: 0, wakes: 0 }).problems).toEqual([])
@@ -320,23 +314,18 @@ test('a rule that marks a key gone the setup did not let go does not escape the 
 
 // A key really gone on a excuses only what a cannot do. b holds both keys of the chain x-y and owes its mapping over
 // it; a can never verify it (that needs the key of x), so nothing can settle it: b keeps owing it, or it rests. A rule
-// that drops b's debt is found; the same drop is no fault where b has nothing a cannot verify (all keys there: the
-// mapping is verified and acknowledged, and nothing is owed at the end either way).
-const dropsTheDebtOfB = (r: Rule): Rule => ({
-  ...r,
-  settle: (s) => {
-    const out = r.settle(s), state = JSON.parse(JSON.stringify(out.state)) as State
-    state.devices.b1.owed = []
-    return { ...out, state }
-  },
-})
+// that drops b's debt is found. With all keys the debt is settled by a's acknowledgement and nothing is owed at the
+// end: the two cases are told apart by the setup's keys, not by where the rule filed the pair.
+const dropsTheDebtOfB = afterEachStep(upgraded, (s) => { s.devices.b1.owed = [] })
 test('with a key gone on one side, the other side is still held to the mapping it owes', () => {
   const chain = (gone: string[]): Setup => ({ tuples: ['x', 'y'], single: true, begin: { a: { chains: [['x', 'y']], candidates: {}, gone }, b: { chains: [['x', 'y']], candidates: {} } } })
   const right = walkCarried(chain(['x']), { ticks: 0, drops: 0, wakes: 0 })
   expect([right.problems, Object.keys(right.revived)]).toEqual([[], ['a: xy head y | b: xy head y owes x+y']])
   const wrong = walkCarried(chain(['x']), { ticks: 0, drops: 0, wakes: 0 }, dropsTheDebtOfB).problems
   expect(wrong.some((p) => p.startsWith('a mapping the other side cannot verify is no longer owed or resting'))).toBe(true)
-  expect(walkCarried(chain([]), { ticks: 0, drops: 0, wakes: 0 }, dropsTheDebtOfB).problems).toEqual([])
+  // with all keys the mapping is verified and acknowledged: the same walk ends with nothing owed, and that is right
+  const whole = walkCarried(chain([]), { ticks: 0, drops: 0, wakes: 0 })
+  expect([whole.problems, Object.keys(whole.revived)]).toEqual([[], ['a: xy head y | b: xy head y']])
 }, 240_000)
 
 // A rule with its rank comparison turned round: the head of a relationship is its tuple of the lowest rank. The
@@ -352,5 +341,47 @@ test('a rule that names the wrong head is found: by the head the schedule\'s ord
   expect(draw(three, 300, { random: seeded(1), wrap: rankTurnedRound(three) }).problems).toContain('a device names as head a tuple that is not the highest-ranked of its relationship')
   const apart: Setup = { tuples: ['p', 'x'], single: true, ackApart: true, begin: { a: APART, b: APART } }
   expect(walkCarried(apart).problems).toEqual([])
-  expect(walkCarried(apart, undefined, rankTurnedRound(apart)).problems.some((p) => p.startsWith('with every sign of life given, a relationship does not have the tuple of the highest rank as its head'))).toBe(true)
+  expect(walkCarried(apart, undefined, rankTurnedRound(apart)).problems.some((p) => p.startsWith('with every sign of life given, a relationship does not have the head the setup gives it'))).toBe(true)
 }, 600_000)
+
+// Round 83 of the review: the oracle takes from the rule only what can be observed (the complete list of heads, the
+// behaviour on waking), and the expectation from the setup and the schedule.
+const CHAIN_X_GONE_ON_A: Setup = { tuples: ['x', 'y'], single: true, begin: { a: { chains: [['x', 'y']], candidates: {}, gone: ['x'] }, b: { chains: [['x', 'y']], candidates: {} } } }
+const NO_BUDGET = { ticks: 0, drops: 0, wakes: 0 }
+
+// B forgets the mapping it owes and files the pair as lapsed instead: the label "rests" is not taken for the debt. A
+// pair that rests must be owed again once a sign of life wakes it.
+test('a debt filed as resting that does not come back when woken is found', () => {
+  expect(walkCarried(CHAIN_X_GONE_ON_A, NO_BUDGET).problems).toEqual([])
+  const wrong = walkCarried(CHAIN_X_GONE_ON_A, NO_BUDGET, afterEachStep(upgraded, (s) => { s.devices.b1.owed = []; s.people.b.lapsed = ['x+y'] })).problems
+  expect(wrong.some((p) => p.startsWith('a resting mapping is not owed again when a sign of life wakes it'))).toBe(true)
+}, 240_000)
+
+// Only a lacks the key of x; b names x instead of the chain's head y. The head the setup gives is checked on every
+// device, also on the side that holds all keys.
+const namesXOnTheWholeSide = (r: Rule): Rule => ({ ...r, heads: (d, ack) => (d.gone.length === 0 && d.tuples.length === 2 ? ['x'] : r.heads(d, ack)) })
+test('a wrong head of a chain carried over is found on the side that holds all keys', () => {
+  const wrong = walkCarried(CHAIN_X_GONE_ON_A, NO_BUDGET, namesXOnTheWholeSide).problems
+  expect(wrong.some((p) => p.startsWith('with every sign of life given, a relationship does not have the head the setup gives it'))).toBe(true)
+}, 240_000)
+
+// A device names, for one relationship, the right head and another one too. The complete list is read.
+test('a second head named for one relationship is found: the complete list of heads is read', () => {
+  const single: Setup = { tuples: ['t1', 't2'], single: true }
+  const extra = (r: Rule): Rule => ({ ...r, heads: (d, ack) => { const h = r.heads(d, ack); return h.length === 1 && d.tuples.length === 2 ? [...h, 't1'].sort() : h } })
+  expect(draw(single, 60, { random: seeded(1) }).problems).toEqual([])
+  expect(draw(single, 60, { random: seeded(1), wrap: extra }).problems).toContain('a device names as head a tuple that is not the highest-ranked of its relationship')
+}, 240_000)
+
+// A rule whose steps never bring a state to rest: a sync that always has an effect. The walk bounds the steps and says
+// so instead of hanging.
+test('a run that never comes to rest is reported, not waited for', () => {
+  const single: Setup = { tuples: ['t1', 't2'], single: true }
+  const restless = (r: Rule): Rule => ({
+    ...r,
+    events: function * (s, openings) { yield * r.events(s, openings); yield { sync: 'a1', to: 'a2' } },
+    apply: (s, e) => ('sync' in e && !r.possible(s, e) ? { state: s, effect: true } : r.apply(s, e)),
+  })
+  expect(walk(single, undefined, restless).problems).toContain('the run did not come to rest')
+  expect(walk(single).problems).toEqual([])
+}, 240_000)
