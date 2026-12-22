@@ -30,10 +30,25 @@ export function genesis (writer: string, kind: string, body: unknown): Entry {
   const id = idOf(e)
   return { ...e, id, log: id }
 }
-export const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x))
+/** frozen all the way down: the one boundary of what a replica has. An entry a replica keeps cannot be changed
+ *  through anything that hands it out (the order, a view, a page before it is copied): a change throws. */
+function sealed<T> (x: T): T {
+  if (x !== null && typeof x === 'object' && !Object.isFrozen(x)) { for (const v of Object.values(x as object)) sealed(v); Object.freeze(x) }
+  return x
+}
+const isReplica = (x: unknown): x is Replica => typeof x === 'object' && x !== null && 'accepted' in x && 'held' in x && 'contents' in x && 'log' in x
+/** A copy that shares nothing with what it was made of. A copy of a replica is a replica: the entries it keeps
+ *  are sealed like the original's. A copy of an entry is the caller's own and can be changed. */
+export const copy = <T>(x: T): T => {
+  const c = JSON.parse(JSON.stringify(x)) as T
+  if (isReplica(c)) { for (const e of Object.values(c.accepted)) sealed(e); for (const e of Object.values(c.held)) sealed(e) }
+  return c
+}
+/** the entry as a replica keeps it: its own copy, sealed */
+const kept = (e: Entry): Entry => sealed(JSON.parse(JSON.stringify(e)) as Entry)
 /** a replica keeps its own copy of every entry: nothing a caller does to an entry it handed in or got back reaches
  *  what the replica has */
-export const replica = (g: Entry): Replica => ({ log: g.id, accepted: { [g.id]: copy(g) }, held: {}, contents: {} })
+export const replica = (g: Entry): Replica => ({ log: g.id, accepted: { [g.id]: kept(g) }, held: {}, contents: {} })
 /** whether a replica has an entry under this name: its own, never a name every object has */
 export const has = (m: Record<string, unknown>, id: string): boolean => Object.hasOwn(m, id)
 
@@ -93,6 +108,10 @@ export type Taken = 'accepted' | 'duplicate' | `held: missing ${string}` | `refu
  *  accepted; one with a predecessor missing is held back, with nothing of it in effect. Accepting an entry lets
  *  go of every held entry that was waiting for it. The order of arrival decides nothing. */
 export function take (r: Replica, e: Entry): Taken {
+  // what is handed in may be anything: it is an entry only with every field of an entry, each of its kind
+  const x = e as unknown as Record<string, unknown>
+  const strings = (v: unknown): boolean => Array.isArray(v) && v.every((y) => typeof y === 'string')
+  if (typeof e !== 'object' || e === null || ['id', 'log', 'writer', 'kind'].some((k) => typeof x[k] !== 'string') || !strings(x.prev) || !strings(x.content) || !Object.hasOwn(x, 'body')) return 'refused: not an entry'
   if (e.log !== r.log) return 'refused: another log'
   // the genesis handed in again: the one this replica has, or not this log's
   if (!e.prev.length) return JSON.stringify(canon(e)) === JSON.stringify(canon(r.accepted[r.log])) ? 'duplicate' : 'refused: no predecessor'
@@ -101,8 +120,8 @@ export function take (r: Replica, e: Entry): Taken {
   if (e.prev.some((p, i) => i > 0 && (e.prev[i - 1] as string) >= p)) return 'refused: the predecessors are not sorted and distinct'
   if (has(r.accepted, e.id)) return 'duplicate'
   const missing = e.prev.filter((p) => !has(r.accepted, p))
-  if (missing.length) { r.held[e.id] = copy(e); return `held: missing ${missing.join(' ')}` }
-  r.accepted[e.id] = copy(e)
+  if (missing.length) { r.held[e.id] = kept(e); return `held: missing ${missing.join(' ')}` }
+  r.accepted[e.id] = kept(e)
   delete r.held[e.id]
   for (let moved = true; moved;) {
     moved = false

@@ -32,7 +32,8 @@ function wellFormed (e: Entry): boolean {
   switch (e.kind) {
     case 'admit': return isObj(b) && typeof b.device === 'string' && Array.isArray(b.caps) && b.caps.every((c) => c === 'write' || c === 'manage')
     case 'remove': return isObj(b) && typeof b.device === 'string'
-    case 'set': return isObj(b) && typeof b.field === 'string'
+    // (a setting says what it sets the field to: a value that is left out is no setting; null, false and 0 are values)
+    case 'set': return isObj(b) && typeof b.field === 'string' && Object.hasOwn(b, 'value') && b.value !== undefined
     case 'member.add': return isObj(b) && typeof b.member === 'string'
     default: return true
   }

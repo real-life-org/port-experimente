@@ -83,7 +83,7 @@ describe('the foundation: predecessors, heads, one order', () => {
     for (let i = 1; i < all.length; i++) if (h.get(all[i - 1]!.id) === h.get(all[i]!.id)) expect(all[i - 1]!.id < all[i]!.id).toBe(true)
   })
 
-  test('what is not an entry of this log in this form is refused and leaves nothing: another log, a wrong id, no predecessor, too many, a predecessor twice, two predecessors in the wrong order; the genesis again is a duplicate, a changed genesis is refused', () => {
+  test('what is not an entry of this log in this form is refused and leaves nothing: something that has not the fields of an entry, another log, a wrong id, no predecessor, too many, a predecessor twice, two predecessors in the wrong order; the genesis again is a duplicate, a changed genesis is refused', () => {
     const { A, B } = three()
     const x = write(A, 'dev-A', 'set', { field: 'f', value: 1 })
     const y = write(B, 'dev-B', 'set', { field: 'f', value: 2 })
@@ -102,6 +102,8 @@ describe('the foundation: predecessors, heads, one order', () => {
     const g = A.accepted[A.log] as Entry
     expect(take(A, copy(g))).toBe('duplicate')
     expect(take(A, { ...copy(g), body: { founder: 'another' } })).toBe('refused: no predecessor')
+    // what has not every field of an entry, each of its kind, is no entry
+    for (const odd of [null, 'entry', 5, [], {}, { ...good, prev: undefined }, { ...good, prev: 'e:x' }, { ...good, prev: [1] }, { ...good, content: null }, { ...good, writer: null }, { ...good, kind: 5 }, { ...good, id: undefined }, (() => { const { body, ...rest } = good; return rest })()]) expect(take(A, odd as unknown as Entry), JSON.stringify(odd)).toBe('refused: not an entry')
     expect(A).toEqual(before)
     expect(take(A, good)).toBe('accepted')
     expect(take(A, good)).toBe('duplicate')
@@ -485,6 +487,27 @@ describe('what a caller cannot do to a replica', () => {
     expect((B.held[child.id]!.body as { value: number }).value).toBe(2)
   })
 
+  test('what a replica keeps is sealed: an entry reached through the order or through a view cannot be changed, in a replica and in a copy of it; the stored entry still has its id and the view is as it was', () => {
+    const { A } = three()
+    const e = write(A, 'dev-A', 'set', { field: 'x', value: { nested: 1 } })
+    for (const r of [A, copy(A)]) {
+      const before = copy(viewOf(r))
+      expect(() => { ((order(r).at(-1)!.body as { value: { nested: number } }).value).nested = 2 }).toThrow(TypeError)
+      expect(() => { (devices(r).settings.x!.value as { nested: number }).nested = 2 }).toThrow(TypeError)
+      expect(() => { order(r).at(-1)!.prev.push('e:other') }).toThrow(TypeError)
+      expect(() => { (r.accepted[e.id] as { writer: string }).writer = 'someone' }).toThrow(TypeError)
+      expect(idOf(r.accepted[e.id]!)).toBe(e.id)
+      expect(viewOf(r)).toEqual(before)
+      expect(devices(r).settings.x!.value).toEqual({ nested: 1 })
+    }
+    // a held entry is sealed too
+    const B = copy(A)
+    const lone = write(copy(A), 'dev-A', 'set', { field: 'late', value: 1 })
+    const child = made(B, [lone.id], 'dev-A', 'set', { field: 'later', value: { nested: 1 } })
+    take(B, child)
+    expect(() => { ((B.held[child.id]!.body as { value: { nested: number } }).value).nested = 2 }).toThrow(TypeError)
+  })
+
   test('a name every object has is no entry: asked for as a head, named as a predecessor or as a content, it is unknown like any other missing name', () => {
     const { A, B } = three()
     write(A, 'dev-A', 'set', { field: 'name', value: 'x' })
@@ -503,20 +526,26 @@ describe('what a caller cannot do to a replica', () => {
     }
   })
 
-  test('an act that has not the form of its kind has no effect, and the rest of the log stays readable: a setting without a field, an admission without a device or with a right that is none, a removal of nothing, a member added without a name', () => {
+  test('an act that has not the form of its kind has no effect, and the rest of the log stays readable: a setting without a field or without a value, an admission without a device or with a right that is none, a removal of nothing, a member added without a name', () => {
     const { A } = three()
     write(A, 'dev-A', 'set', { field: 'name', value: 'x' })
     const bad = [
       write(A, 'dev-A', 'set', null),
       write(A, 'dev-A', 'set', { value: 1 }),
       write(A, 'dev-A', 'set', ['field']),
+      write(A, 'dev-A', 'set', { field: 'name' }),
+      write(A, 'dev-A', 'set', { field: 'name', value: undefined }),
       write(A, 'founder', 'admit', null),
       write(A, 'founder', 'admit', { device: 'dev-Q' }),
       write(A, 'founder', 'admit', { device: 'dev-Q', caps: ['everything'] }),
       write(A, 'founder', 'remove', {}),
     ]
     const after = write(A, 'dev-A', 'set', { field: 'name', value: 'y' })
+    // a setting that leaves its value out sets nothing: the setting before it stands
+    expect(devices(A).settings.name!.value).toBe('y')
     for (const e of bad) expect(effectOf(A, e).effect).toBe('no effect: not the form of its kind')
+    // null, false and 0 are values
+    for (const value of [null, false, 0]) { const v = write(A, 'dev-A', 'set', { field: 'zero', value }); expect([effectOf(A, v).effect, devices(A).settings.zero]).toEqual(['in effect', { value, by: v.id }]) }
     expect(effectOf(A, after).effect).toBe('in effect')
     expect(devices(A).settings.name).toEqual({ value: 'y', by: after.id })
     expect(reach(A)).toEqual(['dev-A', 'dev-B', 'dev-C'])
