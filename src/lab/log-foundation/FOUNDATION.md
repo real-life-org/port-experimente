@@ -1,0 +1,98 @@
+# One foundation under a log of several writers, two rule sets on it
+
+A test bench. It fixes no format and changes nothing in the library.
+
+## What it is for
+
+A person's devices keep one log between them, and a group keeps one log
+between its members. Both are the same kind of thing: entries with
+predecessors that every replica holds and checks. This bench has the part
+both share, once, and two small rule sets on top of it:
+
+- **the foundation** (`graph.ts`): an entry names the heads its writer held;
+  a replica accepts an entry when all its predecessors are there and holds
+  it back otherwise; heads; one order that is the same on every replica.
+  It orders and nothing else: it knows no member, no device and no right.
+- **the exchange** (`exchange.ts`): say what you have, get what you lack, in
+  pages; ask for exactly what a held entry waits for; ask for contents by
+  their digest. It knows no member and no device. Every answer goes out
+  through one place (`serve`), where the giver's rule set is asked whether
+  this counterpart may have it.
+- **two rule sets** (`rules.ts`): the devices of a person, and a group of
+  members. A rule set says what an accepted entry comes to. One log has one
+  rule set, and its genesis says which.
+
+## What it promises, and the run that shows it
+
+Where a wrong run is named, the test builds it and it fails at that step.
+Beyond these, 25 changes of the bench that make it wrong were tried one by
+one against the tests (order by id alone, a right by the place in the
+order instead of by what stands before, a page that keeps a position, a
+content taken without its digest being checked, a gate that is not asked,
+and others): each makes at least one test fail.
+
+| Promise | Shown by | The wrong run |
+|---|---|---|
+| The order of arrival decides nothing. Until the last predecessor of an entry is there, the entry is held and is in no order; then the same entries give the same heads and the same order. | every order of arrival of three entries, two of them written beside one another, checked after every arrival | — |
+| The order puts an entry after all its ancestors: height first, then id. ("Ancestors first, then by id" cannot be met; the test finds three entries that show it.) | a chain of two and one entry beside it, with ids in the order that makes the circle | — |
+| What is not an entry of this log in this form is refused and leaves nothing. | another log, a wrong id, no predecessor, too many, one twice, two in the wrong order, a changed genesis | — |
+| An entry written after its writer saw more heads than an entry may name still comes after all of them: the heads are joined first. A join changes nothing by itself. | 33 devices admitted beside one another; a join; then an entry of the device whose admission was the 33rd head | the entry names the first 32 heads: it does not come after its writer's admission and has no effect |
+| A replica catches up in pages of any whole size and ends with the same entries, heads and order. A page is a function of the replica and the request alone. Nothing held back is ever sent. | pages of 1, 2, 3, 7 and 50; every page asked of a replica rebuilt from its entries | — |
+| A device gets every entry from any one other device, also entries a third wrote, unchanged. | C catches up from B and never talks to A | — |
+| A page that does not arrive ends the round. A repair brings exactly what is missing. A lost repair, and the same entries again, do not heal; the next round does, and remembers nothing of the failure. | entries that arrive without their predecessors; a lost repair; a repair; a new round | — |
+| The same heads do not mean the same holdings: a replica is whole only with nothing held back and with every content its entries name, each being what its name says. | three replicas, contents only at the first; a source that gives another text under a name; a held entry | — |
+| A right is judged by what stands before an entry, never by where the order puts two entries that neither saw the other. | devices and group: an admission that stands lower in the order and is no ancestor gives no right; the same act with the admission before it is in effect | — |
+| Of two settings of one thing written beside one another, the one of greater rank holds, the same on every replica and in every order of arrival. | a block and an unblock on two devices; the rank worked out in the test apart from the order | — |
+| The founder key admits and removes and is no device. A device manages only if the founder key gave it that; it cannot pass it on. | a device never admitted; one without the right to manage; one that tries to pass it on; the founder key admitted and setting | — |
+| What a device wrote before its removal is in effect; beside it, in effect and marked; after it, without effect. | the three, told apart by which entry stands before which | — |
+| Two admissions of one device beside one another never add up. What the device did with only the greater one before it stays. | an admission with and one without the right to manage; an act before and one after both are there | — |
+| One log has one rule set: an entry of the other kind has no effect, and each rule set refuses to judge the other's log. | an admission in a group's log; a member added in a person's log | — |
+| No entry and no content of a person's log leaves the circle of its admitted devices, on any way out: page, continuation, repair, content. A device that is removed gets nothing more from a replica that has the removal, also in the middle of an answer. | an admitted device; a stranger that has the genesis, a friend and the founder key; a removal between two pages | the exchange without the gate: a stranger gets every entry and a private text |
+| The same foundation and the same exchange carry a group. | add, add by the new member, leave; a late member catches up, with a lost page | — |
+
+## Numbers
+
+One run each on a laptop; no bound is fixed, and nothing but `order` and
+`join` is measured.
+
+- Order of a chain, worked out in one pass over the entries without a set
+  of ancestors per entry: 10,000 entries in about 0.03 s, 100,000 in about
+  0.4 s.
+- 1,000 entries beside one another, joined 32 at a time: about 0.03 s.
+- The rule sets here are not measured and are not built for size: they
+  work out the ancestors of an entry anew for every entry they judge.
+- Lines of code in this bench: foundation and exchange 160, rule sets 98.
+  That is a number about this bench and says nothing of what a library
+  would share or save.
+
+## Shown so that it is not mistaken for decided
+
+Two managing devices that remove one another beside one another: both are
+removed on every replica, nobody wins by height or id, nobody is in reach.
+Under the decision that the main device couples and removes this does not
+arise in the regular course (a device cannot pass the right to manage on).
+
+## What it leaves out
+
+- **The form of an entry.** No bytes, no signature. An id stands for a
+  digest of the whole entry.
+- **Who wrote an entry.** The writer is a field. That a writer is who the
+  field says is the signature's to show, and is not here.
+- **Questions that are not decided.** Work written beside a removal (in
+  effect and marked here). A removal and an admission of the same device
+  beside one another (the removal holds here, whichever admission it
+  meant). What stays of the acts of a device whose two admissions give
+  different rights (here: what it did before both were there stays).
+  A dispute about rights.
+- **Bounds.** How many entries a replica holds back, for how long, from
+  whom; the size of a page in bytes; how many heads a request names.
+- **The carrier.** There is no mediator and no address. The gate says whom
+  a replica answers, not how an answer gets there, and nothing here says
+  what an operator sees.
+- **Receiving from a friend.** The entries here are settings and
+  admissions. A received document with the decision of the device that
+  took it, the acknowledgement that follows from it, and a device that is
+  lost in between are the next bench.
+- **The library.** Nothing here is run against it. The group rule set is a
+  stand-in, not the library's group log; the library's own group cases are
+  not run on this foundation.

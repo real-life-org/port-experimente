@@ -1,0 +1,497 @@
+// The foundation under a log of several writers, its exchange, and two rule sets on it
+// (src/lab/log-foundation/FOUNDATION.md). Each promise has a run that holds it; where the page names one, a run
+// that is wrong on purpose fails at the step named.
+import { describe, expect, test } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { closure, contentId, copy, genesis, heads, heights, idOf, isAncestor, join, missingContents, order, PREV_MAX, replica, take, takeContent, whole, write, type Entry, type Replica } from '../src/lab/log-foundation/graph'
+import { ask, catchUp, fetchContents, gaps, page, repair, serve, type Party } from '../src/lab/log-foundation/exchange'
+import { devices, group, judge, mayServe, reach } from '../src/lab/log-foundation/rules'
+
+const person = (): Entry => genesis('founder', 'person', { founder: 'founder' })
+const ids = (es: Entry[]): string[] => es.map((e) => e.id)
+/** every order in which a list can arrive */
+function * arrivals<T> (xs: T[]): Generator<T[]> {
+  if (xs.length <= 1) { yield xs; return }
+  for (let i = 0; i < xs.length; i++) for (const rest of arrivals([...xs.slice(0, i), ...xs.slice(i + 1)])) yield [xs[i] as T, ...rest]
+}
+const viewOf = (r: Replica) => { const v = devices(r); return { devices: v.devices, settings: v.settings } }
+
+/** three devices of one person, admitted by the founder key on the first device, each with a replica */
+function three () {
+  const g = person()
+  const A = replica(g)
+  const admits = ['dev-A', 'dev-B', 'dev-C'].map((device) => write(A, 'founder', 'admit', { device, caps: device === 'dev-A' ? ['write', 'manage'] : ['write'] }))
+  const B = copy(A), C = copy(A)
+  return { g, A, B, C, admits }
+}
+
+const effectOf = (r: Replica, e: Entry) => judge(r).find((j) => j.id === e.id)!
+/** an entry made by hand over the predecessors given, without the writer's replica */
+const made = (r: Replica, prev: string[], writer: string, kind: string, body: unknown): Entry => { const e = { log: r.log, prev, writer, kind, body, content: [] as string[] }; return { ...e, id: idOf(e) } }
+/** a replica with nothing but what is in its entries: rebuilt, so that nothing a call may have left behind is there */
+const rebuilt = (r: Replica): Replica => { const n = replica(r.accepted[r.log] as Entry); for (const e of order(r)) take(n, e); for (const [k, t] of Object.entries(r.contents)) takeContent(n, k, t); return n }
+
+describe('the foundation: predecessors, heads, one order', () => {
+  test('whatever the order of arrival, a replica that has the same entries has the same heads, the same order and holds nothing back; until the last predecessor is there, what waits for it is held and is in no order', () => {
+    const { A, B } = three()
+    const base = copy(A)
+    const x = write(A, 'dev-A', 'set', { field: 'name', value: 'x' })
+    const y = write(B, 'dev-B', 'set', { field: 'name', value: 'y' })
+    take(A, y)
+    const z = write(A, 'dev-A', 'set', { field: 'name', value: 'z' })          // names both x and y
+    expect(z.prev).toEqual([x.id, y.id].sort())
+    const want = { heads: heads(A), order: ids(order(A)) }
+    let n = 0
+    for (const seq of arrivals([x, y, z])) {
+      n++
+      const r = copy(base)
+      for (const [i, e] of seq.entries()) {
+        take(r, e)
+        const there = new Set(seq.slice(0, i + 1).map((s) => s.id))
+        // z waits exactly as long as one of its two predecessors is missing
+        expect(Object.keys(r.held), `${n}/${i}`).toEqual(there.has(z.id) && !(there.has(x.id) && there.has(y.id)) ? [z.id] : [])
+        expect(ids(order(r)).includes(z.id), `${n}/${i}`).toBe(there.has(x.id) && there.has(y.id) && there.has(z.id))
+      }
+      expect({ heads: heads(r), order: ids(order(r)) }).toEqual(want)
+    }
+    expect(n).toBe(6)
+  })
+
+  test('the order: an entry stands after all its ancestors (height), and of two entries of the same height the one with the smaller id stands first; "ancestors first, then by id" cannot be met, and the three entries that show it are these', () => {
+    // search a triple: A writes c, then a; B writes b beside them; with a < b < c
+    let found: { a: Entry, b: Entry, c: Entry, r: Replica } | undefined
+    for (let v = 0; v < 400 && !found; v++) {
+      const { A, B } = three()
+      const c = write(A, 'dev-A', 'set', { field: 'f', value: `c${v}` })
+      const a = write(A, 'dev-A', 'set', { field: 'f', value: `a${v}` })
+      const b = write(B, 'dev-B', 'set', { field: 'f', value: `b${v}` })
+      take(A, b)
+      if (a.id < b.id && b.id < c.id) found = { a, b, c, r: A }
+    }
+    expect(found).toBeDefined()
+    const { a, b, c, r } = found!
+    // by id alone: a, b, c; but c is an ancestor of a: "then by id" would need a before b, b before c, c before a
+    expect(isAncestor(r, c.id, a.id)).toBe(true)
+    const h = heights(r)
+    expect([h.get(b.id), h.get(a.id)]).toEqual([h.get(c.id), (h.get(c.id) as number) + 1])
+    // height first: b and c (same height) by id, then a
+    const o = ids(order(r)).filter((id) => [a.id, b.id, c.id].includes(id))
+    expect(o).toEqual([b.id, c.id, a.id])
+    // and for every entry of the replica: all its ancestors stand before it; same height means ascending id
+    const all = order(r)
+    for (const [i, e] of all.entries()) for (const anc of closure(r, e.prev)) expect(ids(all).indexOf(anc)).toBeLessThan(i)
+    for (let i = 1; i < all.length; i++) if (h.get(all[i - 1]!.id) === h.get(all[i]!.id)) expect(all[i - 1]!.id < all[i]!.id).toBe(true)
+  })
+
+  test('what is not an entry of this log in this form is refused and leaves nothing: another log, a wrong id, no predecessor, too many, a predecessor twice, two predecessors in the wrong order; the genesis again is a duplicate, a changed genesis is refused', () => {
+    const { A, B } = three()
+    const x = write(A, 'dev-A', 'set', { field: 'f', value: 1 })
+    const y = write(B, 'dev-B', 'set', { field: 'f', value: 2 })
+    take(A, y)
+    const good = write(copy(A), 'dev-A', 'set', { field: 'f', value: 3 })     // names x and y
+    expect(good.prev).toHaveLength(2)
+    const before = copy(A)
+    const other = genesis('founder', 'person', { founder: 'someone else' })
+    const with_ = (over: Partial<Entry>): Entry => { const e = { ...good, ...over }; return { ...e, id: idOf(e) } }
+    expect(take(A, with_({ log: other.id }))).toBe('refused: another log')
+    expect(take(A, { ...good, body: { field: 'f', value: 4 } })).toBe('refused: the id is not the digest of the entry')
+    expect(take(A, with_({ prev: [] }))).toBe('refused: no predecessor')
+    expect(take(A, with_({ prev: Array.from({ length: PREV_MAX + 1 }, (_, i) => `e:${String(i).padStart(3, '0')}`) }))).toBe(`refused: more than ${PREV_MAX} predecessors`)
+    expect(take(A, with_({ prev: [x.id, x.id] }))).toBe('refused: the predecessors are not sorted and distinct')
+    expect(take(A, with_({ prev: [...good.prev].reverse() }))).toBe('refused: the predecessors are not sorted and distinct')
+    const g = A.accepted[A.log] as Entry
+    expect(take(A, copy(g))).toBe('duplicate')
+    expect(take(A, { ...copy(g), body: { founder: 'another' } })).toBe('refused: no predecessor')
+    expect(A).toEqual(before)
+    expect(take(A, good)).toBe('accepted')
+    expect(take(A, good)).toBe('duplicate')
+  })
+
+  test('33 devices are admitted beside one another: an entry of a device that names only the first 32 heads does not come after its own admission and has no effect (the wrong run); with the heads joined first it does; a join changes nothing by itself', () => {
+    const g = person()
+    const base = replica(g)
+    const keys = Array.from({ length: PREV_MAX + 1 }, (_, i) => `dev-${String(i).padStart(2, '0')}`)
+    // the founder key admits each device on a copy of its own: 33 heads
+    const admits = keys.map((device) => write(copy(base), 'founder', 'admit', { device, caps: ['write'] }))
+    const A = copy(base)
+    for (const e of admits) take(A, e)
+    expect(heads(A)).toHaveLength(PREV_MAX + 1)
+    const lastHead = heads(A)[PREV_MAX] as string
+    const who = (admits.find((e) => e.id === lastHead)!.body as { device: string }).device      // the device whose admission is the 33rd head
+    expect(() => write(copy(A), who, 'set', { field: 'name', value: 'mine' })).toThrow('join first')
+    // wrong on purpose: the writer names the first 32 heads only
+    const W = copy(A)
+    const cut = made(W, heads(W).slice(0, PREV_MAX), who, 'set', { field: 'name', value: 'mine' })
+    expect(take(W, cut)).toBe('accepted')
+    expect(isAncestor(W, lastHead, cut.id)).toBe(false)
+    expect(effectOf(W, cut).effect).toBe('no effect: its writer may not write at this place')
+    expect(devices(W).settings.name).toBeUndefined()
+    // right: join, then write
+    const R = copy(A)
+    const viewBefore = viewOf(R)
+    const joined = join(R, who)
+    expect(joined).toHaveLength(1)
+    expect(effectOf(R, joined[0]!).effect).toBe('structure only')
+    expect(viewOf(R)).toEqual(viewBefore)
+    const ok = write(R, who, 'set', { field: 'name', value: 'mine' })
+    for (const e of admits) expect(isAncestor(R, e.id, ok.id)).toBe(true)
+    expect(effectOf(R, ok).effect).toBe('in effect')
+    expect(devices(R).settings.name).toEqual({ value: 'mine', by: ok.id })
+  })
+})
+
+describe('the exchange: have, pages, repair, contents', () => {
+  /** A wrote n settings with a text each; B and C have none of them */
+  function ahead (n: number) {
+    const t = three()
+    const written = Array.from({ length: n }, (_, i) => write(t.A, 'dev-A', 'set', { field: `f${i}`, value: i }, [`text ${i}`]))
+    return { ...t, written }
+  }
+  test('a replica catches up in pages of any whole size and ends with the same entries, heads and order; the answerer keeps nothing between pages; nothing held is ever sent', () => {
+    for (const limit of [1, 2, 3, 7, 50]) {
+      const { A, B, written } = ahead(9)
+      const round = catchUp(B, A, limit)
+      expect(round.entries, String(limit)).toBe(written.length)
+      expect(round.asked, String(limit)).toBe(Math.max(1, Math.ceil(written.length / limit)))
+      expect(round.taken.every((x) => x === 'accepted')).toBe(true)
+      expect({ heads: heads(B), order: ids(order(B)) }).toEqual({ heads: heads(A), order: ids(order(A)) })
+    }
+    // a page is a function of the replica and the request alone: every page of an answer, asked of a replica that
+    // was rebuilt from its entries before each call, is the page the first replica gives
+    const { A, B } = ahead(5)
+    const q0 = ask(B)
+    const pagesOf = (giver: () => Replica): string[][] => { const out: string[][] = []; for (let q = q0; ;) { const p = page(giver(), q, 2); out.push(ids(p.entries)); if (p.next === undefined) return out; if (out.length > 10) throw new Error('an answer that does not end'); q = { ...q0, after: p.next } } }
+    const straight = pagesOf(() => A)
+    expect(straight).toHaveLength(3)
+    expect(pagesOf(() => rebuilt(A))).toEqual(straight)
+    expect(straight.flat()).toEqual(ids(order(A)).filter((id) => !B.accepted[id]))
+    // a page has at least one entry
+    for (const bad of [0, -1, 1.5]) expect(() => serve(A, q0, bad)).toThrow('whole number')
+    // an entry the answerer holds back is not in an answer
+    const lone = write(copy(A), 'dev-A', 'set', { field: 'late', value: 1 })
+    const child = made(A, [lone.id], 'dev-A', 'set', { field: 'later', value: 2 })
+    expect(take(A, child)).toBe(`held: missing ${lone.id}`)
+    expect(ids(page(A, ask(B), 100).entries)).not.toContain(child.id)
+  })
+
+  test('a third device gets every entry from the second and never talks to the first; entries of the first arrive unchanged (the texts are another matter: see the contents)', () => {
+    const { A, B, C, written } = ahead(4)
+    catchUp(B, A)
+    catchUp(C, B)
+    expect(ids(order(C))).toEqual(ids(order(A)))
+    for (const e of written) expect(C.accepted[e.id]).toEqual(e)
+    expect(viewOf(C)).toEqual(viewOf(A))
+  })
+
+  test('a page that does not arrive ends the round; entries that arrive without their predecessors are held; a repair brings exactly what is missing and nothing else; a lost repair and the same entries again do not heal, the next round does, with nothing remembered of the failure', () => {
+    const { A, B, written } = ahead(6)
+    expect(catchUp(copy(B), A, 2, [0])).toEqual({ asked: 1, entries: 0, taken: [], refused: 0 })
+    // the entries of the second page arrive on their own (as when they are pushed one by one)
+    const [m1, m2, e3, e4] = written as [Entry, Entry, Entry, Entry, Entry, Entry]
+    for (const e of [e3, e4]) expect(take(B, e)).toMatch(/^held: missing/)
+    expect(gaps(B)).toEqual([m2.id])
+    // the repair is lost; the same entries delivered again do not help
+    expect(repair(B, A, true)).toEqual({ asked: 1, entries: 0, taken: [], refused: 0 })
+    for (const e of [e3, e4]) expect(take(B, e)).toMatch(/^held: missing/)
+    // a repair that arrives brings m1 and m2, and not the two entries A has beyond e4
+    const viaRepair = copy(B)
+    const r = repair(viaRepair, A)
+    expect([r.entries, r.taken]).toEqual([2, ['accepted', 'accepted']])
+    expect(Object.keys(viaRepair.held)).toEqual([])
+    expect(ids(order(viaRepair)).filter((id) => written.some((w) => w.id === id))).toEqual(ids([m1, m2, e3, e4]))
+    // without any repair, a new round alone heals
+    catchUp(B, A, 2)
+    expect(Object.keys(B.held)).toEqual([])
+    expect(ids(order(B))).toEqual(ids(order(A)))
+  })
+
+  test('the same heads do not mean the same holdings: a replica is whole only with nothing held back and with every content its entries name, each being what its name says; it says which it lacks, and gets them from any replica that has them', () => {
+    const { A, B, C, written } = ahead(3)
+    catchUp(B, A)
+    expect(heads(B)).toEqual(heads(A))
+    expect([whole(A), whole(B)]).toEqual([true, false])
+    expect(missingContents(B)).toEqual([0, 1, 2].map((i) => contentId(`text ${i}`)).sort())
+    // C gets entries from B, which has no contents: C is not whole either, and B cannot help it
+    catchUp(C, B)
+    expect(fetchContents(C, B)).toBe(0)
+    expect(whole(C)).toBe(false)
+    // a source that gives another text under the name: not taken, and the replica is still not whole
+    const liar = copy(A)
+    for (const k of Object.keys(liar.contents)) liar.contents[k] = 'wrong'
+    expect(fetchContents(copy(B), liar)).toBe(0)
+    const fooled = copy(B); fooled.contents[contentId('text 0')] = 'wrong'; fooled.contents[contentId('text 1')] = 'text 1'; fooled.contents[contentId('text 2')] = 'text 2'
+    expect([missingContents(fooled), whole(fooled)]).toEqual([[], false])
+    expect(fetchContents(B, A)).toBe(3)
+    expect(fetchContents(C, B)).toBe(3)
+    expect([whole(B), whole(C)]).toEqual([true, true])
+    for (let i = 0; i < 3; i++) expect(C.contents[contentId(`text ${i}`)]).toBe(`text ${i}`)
+    // with all contents and one entry held back, a replica is not whole
+    const gap = copy(C)
+    const lone = write(copy(A), 'dev-A', 'set', { field: 'late', value: 1 })
+    expect(take(gap, made(gap, [lone.id], 'dev-A', 'set', { field: 'later', value: 2 }))).toMatch(/^held/)
+    expect([missingContents(gap), whole(gap)]).toEqual([[], false])
+    expect(written).toHaveLength(3)
+  })
+})
+
+describe('the devices of a person', () => {
+  test('a right is judged by what stands before an entry, not by where the order puts it: an admission that stands lower in the order and is no ancestor gives no right; the same entry written with the admission before it is in effect', () => {
+    const { A } = three()
+    const other = copy(A)
+    const admit = write(A, 'founder', 'admit', { device: 'dev-D', caps: ['write'] })
+    // the other branch: something unrelated, then an entry of dev-D that has not the admission before it
+    write(other, 'dev-A', 'set', { field: 'unrelated', value: 1 })
+    const early = write(other, 'dev-D', 'set', { field: 'name', value: 'early' })
+    take(A, other.accepted[early.prev[0]!] as Entry); take(A, early)
+    const o = ids(order(A))
+    expect(o.indexOf(admit.id)).toBeLessThan(o.indexOf(early.id))            // the admission stands lower
+    expect(isAncestor(A, admit.id, early.id)).toBe(false)                    // and not before it
+    expect(effectOf(A, early).effect).toBe('no effect: its writer may not write at this place')
+    expect(devices(A).settings.name).toBeUndefined()
+    const late = write(A, 'dev-D', 'set', { field: 'name', value: 'late' })
+    expect(isAncestor(A, admit.id, late.id)).toBe(true)
+    expect(effectOf(A, late).effect).toBe('in effect')
+    expect(devices(A).settings.name).toEqual({ value: 'late', by: late.id })
+  })
+
+  test('two settings of one thing written beside one another: the one of greater rank holds, on every replica and in every order of arrival; rank is height, then id, worked out here apart from the order', () => {
+    const { A, B, C } = three()
+    const block = write(A, 'dev-A', 'set', { field: 'blocked:friend', value: true })
+    const unblock = write(B, 'dev-B', 'set', { field: 'blocked:friend', value: false })
+    const views = new Set<string>()
+    for (const seq of arrivals([block, unblock])) { const r = copy(C); for (const e of seq) take(r, e); views.add(JSON.stringify(viewOf(r))) }
+    expect(views.size).toBe(1)
+    take(C, block); take(C, unblock)
+    // both have the same predecessors, so the same height: the greater id holds
+    expect(block.prev).toEqual(unblock.prev)
+    const winner = block.id > unblock.id ? block : unblock
+    expect(devices(C).settings['blocked:friend']).toEqual({ value: (winner.body as { value: boolean }).value, by: winner.id })
+    // a setting written after both, on a third device, holds whatever its id
+    const third = write(C, 'dev-C', 'set', { field: 'blocked:friend', value: true })
+    expect(devices(C).settings['blocked:friend']).toEqual({ value: true, by: third.id })
+  })
+
+  test('who manages (decided 24 Nov: the main device couples and removes): a device never admitted has no effect; a device without the right to manage admits nobody; a managing device admits with "write" and cannot pass "manage" on; the founder key is no device, cannot be admitted and sets nothing', () => {
+    const { C } = three()
+    const stranger = write(copy(C), 'dev-X', 'set', { field: 'name', value: 'x' })
+    take(C, stranger)
+    expect(effectOf(C, stranger).effect).toBe('no effect: its writer may not write at this place')
+    const byB = write(C, 'dev-B', 'admit', { device: 'dev-Y', caps: ['write'] })
+    const ofY = write(C, 'dev-Y', 'set', { field: 'name', value: 'y' })
+    expect([effectOf(C, byB).effect, effectOf(C, ofY).effect]).toEqual(['no effect: its writer may not manage at this place', 'no effect: its writer may not write at this place'])
+    const pass = write(C, 'dev-A', 'admit', { device: 'dev-Z', caps: ['write', 'manage'] })
+    expect(effectOf(C, pass).effect).toBe('no effect: a device does not pass on the right to manage')
+    const plain = write(C, 'dev-A', 'admit', { device: 'dev-Z', caps: ['write'] })
+    expect(effectOf(C, plain).effect).toBe('in effect')
+    const self = write(C, 'founder', 'admit', { device: 'founder', caps: ['write'] })
+    const sets = write(C, 'founder', 'set', { field: 'name', value: 'f' })
+    expect([effectOf(C, self).effect, effectOf(C, sets).effect]).toEqual(['no effect: the founder key is no device', 'no effect: its writer may not write at this place'])
+    expect(devices(C).settings.name).toBeUndefined()
+    expect(reach(C)).toEqual(['dev-A', 'dev-B', 'dev-C', 'dev-Z'])
+    expect(Object.keys(devices(C).devices)).not.toContain('founder')
+  })
+
+  test('a removed device: what it wrote before the removal is in effect and unmarked; what it wrote beside the removal is in effect and marked; what it writes after the removal has no effect; it is out of reach for every replica that has the removal', () => {
+    const { A, B, C } = three()
+    const earlier = write(B, 'dev-B', 'set', { field: 'name', value: 'earlier' })
+    take(A, earlier)                                                              // A knows it, then removes B
+    const removal = write(A, 'dev-A', 'remove', { device: 'dev-B' })
+    const beside = write(B, 'dev-B', 'set', { field: 'name', value: 'beside' })   // B has not seen the removal
+    take(B, removal)
+    const after = write(B, 'dev-B', 'set', { field: 'name', value: 'after' })
+    for (const e of [earlier, removal, beside, after]) take(C, e)
+    expect(isAncestor(C, earlier.id, removal.id)).toBe(true)
+    expect([isAncestor(C, removal.id, beside.id), isAncestor(C, beside.id, removal.id)]).toEqual([false, false])
+    expect(effectOf(C, earlier)).toEqual({ id: earlier.id, kind: 'set', writer: 'dev-B', effect: 'in effect' })
+    expect(effectOf(C, beside)).toEqual({ id: beside.id, kind: 'set', writer: 'dev-B', effect: 'in effect', note: 'written beside the removal of its writer' })
+    expect(effectOf(C, after).effect).toBe('no effect: its writer was removed before it')
+    expect(devices(C).settings.name).toEqual({ value: 'beside', by: beside.id })
+    expect([reach(C), reach(A)]).toEqual([['dev-A', 'dev-C'], ['dev-A', 'dev-C']])
+    // a replica that does not have the removal yet still reaches the device: known, and not hidden
+    expect(reach(three().C)).toEqual(['dev-A', 'dev-B', 'dev-C'])
+  })
+
+  test('two admissions of one device beside one another never add up: the device has what both give and is marked; what it did under the greater one alone stays, what it does with both before it is held to the smaller', () => {
+    const { A } = three()
+    const other = copy(A)
+    const strong = write(A, 'founder', 'admit', { device: 'dev-D', caps: ['write', 'manage'] })
+    const weak = write(other, 'founder', 'admit', { device: 'dev-D', caps: ['write'] })
+    // on the branch of the greater admission dev-D admits dev-E
+    const first = write(A, 'dev-D', 'admit', { device: 'dev-E', caps: ['write'] })
+    expect(effectOf(A, first).effect).toBe('in effect')
+    take(A, weak)
+    expect(devices(A).devices['dev-D']).toEqual({ caps: ['write'], removed: false, disputed: true })
+    // the admission of dev-E has only the greater admission before it and stays in effect
+    expect([isAncestor(A, strong.id, first.id), isAncestor(A, weak.id, first.id)]).toEqual([true, false])
+    expect(effectOf(A, first).effect).toBe('in effect')
+    // the next one has both before it
+    const second = write(A, 'dev-D', 'admit', { device: 'dev-F', caps: ['write'] })
+    expect(effectOf(A, second).effect).toBe('no effect: its writer may not manage at this place')
+    expect(reach(A)).toEqual(['dev-A', 'dev-B', 'dev-C', 'dev-D', 'dev-E'])
+    // one admission after the other is no dispute
+    const again = write(A, 'founder', 'admit', { device: 'dev-B', caps: ['write'] })
+    expect(effectOf(A, again).effect).toBe('in effect')
+    expect(devices(A).devices['dev-B']!.disputed).toBe(false)
+  })
+
+  test('not regular under the decision of 24 Nov, shown so that it is not mistaken for decided: two managing devices (both admitted by the founder key) remove one another beside one another: both are removed on every replica, no one wins by height or id, and nobody is in reach', () => {
+    const g = person()
+    const A = replica(g)
+    for (const device of ['dev-A', 'dev-B']) write(A, 'founder', 'admit', { device, caps: ['write', 'manage'] })
+    const B = copy(A)
+    const one = write(A, 'dev-A', 'remove', { device: 'dev-B' })
+    const two = write(B, 'dev-B', 'remove', { device: 'dev-A' })
+    const seen = new Set<string>()
+    for (const seq of arrivals([one, two])) { const r = copy(A); delete r.accepted[one.id]; for (const e of seq) take(r, e); seen.add(JSON.stringify([devices(r).devices, reach(r)])) }
+    expect(seen.size).toBe(1)
+    take(A, two)
+    expect([devices(A).devices['dev-A']!.removed, devices(A).devices['dev-B']!.removed, reach(A)]).toEqual([true, true, []])
+  })
+})
+
+describe('a group, and the two rule sets apart', () => {
+  test('a group on the same foundation and the same exchange: a member adds a member, the new member adds a third, one leaves; membership is judged by what stands before; a member that joins late catches up from any member, and a lost page leaves it without the entries until the next round', () => {
+    const g = genesis('m-1', 'group', { founder: 'm-1' })
+    const P = replica(g)
+    write(P, 'm-1', 'member.add', { member: 'm-2' })
+    const Q = copy(P)
+    const add3 = write(Q, 'm-2', 'member.add', { member: 'm-3' })
+    const leave = write(P, 'm-1', 'member.leave', null)
+    catchUp(P, Q); catchUp(Q, P)
+    expect(group(P)).toEqual(group(Q))
+    expect(group(P).members).toEqual(['m-2', 'm-3'])
+    // someone who is no member adds a member: no effect; a member that left adds one after leaving: no effect
+    const stranger = write(P, 'm-9', 'member.add', { member: 'm-9' })
+    const gone = write(P, 'm-1', 'member.add', { member: 'm-8' })
+    expect([effectOf(P, stranger).effect, effectOf(P, gone).effect]).toEqual(['no effect: its writer was no member at this place', 'no effect: its writer was no member at this place'])
+    expect(isAncestor(P, leave.id, gone.id)).toBe(true)
+    // an addition that stands lower in the order and is no ancestor gives no right
+    const X = copy(Q), Y = copy(Q)
+    const add4 = write(X, 'm-2', 'member.add', { member: 'm-4' })
+    write(Y, 'm-3', 'member.add', { member: 'm-7' })
+    const early = write(Y, 'm-4', 'member.add', { member: 'm-5' })
+    catchUp(X, Y)
+    expect(ids(order(X)).indexOf(add4.id)).toBeLessThan(ids(order(X)).indexOf(early.id))
+    expect(isAncestor(X, add4.id, early.id)).toBe(false)
+    expect(effectOf(X, early).effect).toBe('no effect: its writer was no member at this place')
+    const late = write(X, 'm-4', 'member.add', { member: 'm-6' })
+    expect(effectOf(X, late).effect).toBe('in effect')
+    // (m-1 has left; m-5 was never added with effect)
+    expect(group(X).members).toEqual(['m-2', 'm-3', 'm-4', 'm-6', 'm-7'])
+    // the third member starts with the genesis alone; the first page is lost: nothing there; the next round heals
+    const R = replica(g)
+    expect(catchUp(R, Q, 1, [0]).entries).toBe(0)
+    expect([ids(order(R)), group(R).members]).toEqual([[g.id], ['m-1']])
+    catchUp(R, Q, 1)
+    expect(group(R).members).toEqual(group(Q).members)
+    expect(R.accepted[add3.id]).toEqual(add3)
+  })
+
+  test('one log has one rule set, and its genesis says which: an admission in a group\'s log has no effect and puts nobody in reach; a member added in a person\'s log is no member and no device; each rule set refuses to judge the other\'s log', () => {
+    const G = replica(genesis('m-1', 'group', { founder: 'm-1' }))
+    const admit = write(G, 'm-1', 'admit', { device: 'dev-X', caps: ['write', 'manage'] })
+    expect(effectOf(G, admit).effect).toBe('no effect: a kind this rule set does not know')
+    expect([reach(G), group(G).members]).toEqual([[], ['m-1']])
+    expect(() => devices(G)).toThrow('is not judged as "person"')
+    expect(mayServe(G, 'dev-X')).toBe(false)
+    const P = three().A
+    const add = write(P, 'founder', 'member.add', { member: 'm-9' })
+    expect(effectOf(P, add).effect).toBe('no effect: a kind this rule set does not know')
+    expect(reach(P)).toEqual(['dev-A', 'dev-B', 'dev-C'])
+    expect(() => group(P)).toThrow('is not judged as "group"')
+    // an entry of one log is not taken into the other
+    expect(take(G, add)).toBe('refused: another log')
+  })
+})
+
+describe('no entry and no content of a person\'s log leaves the circle of its admitted devices', () => {
+  const party = (as: string): Party => ({ as, gate: mayServe })
+  /** A has settings with private texts; B is an admitted device with nothing of them */
+  function privateLog () {
+    const t = three()
+    for (let i = 0; i < 4; i++) write(t.A, 'dev-A', 'set', { field: `f${i}`, value: i }, [`private ${i}`])
+    return t
+  }
+  test('every way out goes through the gate, asked for every page, every repair and every content: an admitted device gets all; a stranger that has the genesis, a friend, and the founder key get no entry and no text', () => {
+    const { A, B } = privateLog()
+    const round = catchUp(B, A, 2, [], party('dev-B'))
+    expect([round.entries, round.refused, fetchContents(B, A, party('dev-B')), whole(B)]).toEqual([4, 0, 4, true])
+    for (const who of ['dev-X', 'friend', 'founder']) {
+      const S = replica(A.accepted[A.log] as Entry)
+      expect(catchUp(S, A, 2, [], party(who)), who).toEqual({ asked: 1, entries: 0, taken: [], refused: 1 })
+      expect(serve(A, ask(S), 10, party(who)), who).toBeNull()
+      // even with entries it got elsewhere and a gap to repair, and with names of contents to ask for
+      const leaked = copy(S)
+      const [first, second] = order(A).filter((e) => e.kind === 'set') as [Entry, Entry]
+      take(leaked, second)
+      expect(gaps(leaked)).toEqual([first.id])
+      expect(repair(leaked, A, false, party(who)), who).toEqual({ asked: 1, entries: 0, taken: [], refused: 1 })
+      leaked.accepted[second.id] = second
+      expect(fetchContents(leaked, A, party(who)), who).toBe(0)
+      expect([Object.keys(S.accepted), Object.keys(leaked.contents)], who).toEqual([[A.log], []])
+    }
+  })
+
+  test('a device that is removed gets nothing more from a replica that has the removal, also in the middle of an answer; a replica that does not have the removal yet still answers, and that is known', () => {
+    const { A, B, C } = privateLog()
+    // removed between the first and the second page
+    const round = catchUp(B, A, 2, [], party('dev-B'), (n) => { if (n === 0) write(A, 'dev-A', 'remove', { device: 'dev-B' }) })
+    expect([round.entries, round.refused]).toEqual([2, 1])
+    expect(catchUp(B, A, 2, [], party('dev-B'))).toEqual({ asked: 1, entries: 0, taken: [], refused: 1 })
+    expect(fetchContents(B, A, party('dev-B'))).toBe(0)
+    expect(Object.keys(B.contents)).toEqual([])
+    // C has not heard of the removal and still answers dev-B
+    catchUp(C, privateLog().A, 50, [], party('dev-C'))
+    expect(reach(C)).toContain('dev-B')
+    expect(catchUp(B, C, 50, [], party('dev-B')).refused).toBe(0)
+    // once C has the removal, it does not
+    catchUp(C, A, 50, [], party('dev-C'))
+    expect(catchUp(B, C, 50, [], party('dev-B')).refused).toBe(1)
+  })
+
+  test('the wrong run: an exchange without the gate hands a stranger every entry and a private text', () => {
+    const { A } = privateLog()
+    const S = replica(A.accepted[A.log] as Entry)
+    const round = catchUp(S, A, 50)
+    expect(round.entries).toBeGreaterThan(0)
+    expect(fetchContents(S, A)).toBe(4)
+    expect(Object.values(S.contents)).toContain('private 0')
+    expect(mayServe(A, 'dev-X')).toBe(false)
+  })
+})
+
+describe('size', () => {
+  test('heights and order of a long log are worked out in one pass over the entries, without a set of ancestors per entry: chains of 10,000 and 100,000 entries, and 1,000 entries beside one another that are then joined', () => {
+    const times: Record<string, number> = {}
+    for (const n of [10_000, 100_000]) {
+      const g = person()
+      const r = replica(g)
+      let prev = g.id
+      for (let i = 0; i < n; i++) { const id = `e:${String(i).padStart(7, '0')}`; r.accepted[id] = { id, log: r.log, prev: [prev], writer: 'dev-A', kind: 'set', body: i, content: [] }; prev = id }
+      const t0 = performance.now()
+      const o = order(r)
+      times[`chain ${n}`] = performance.now() - t0
+      expect(o).toHaveLength(n + 1)
+      expect(heights(r).get(prev)).toBe(n)
+      expect(heads(r)).toEqual([prev])
+    }
+    // really beside one another: 1,000 heads, joined 32 at a time
+    const g = person()
+    const r = replica(g)
+    for (let i = 0; i < 1000; i++) { const id = `e:${String(i).padStart(7, '0')}`; r.accepted[id] = { id, log: r.log, prev: [g.id], writer: 'dev-A', kind: 'set', body: i, content: [] } }
+    expect(heads(r)).toHaveLength(1000)
+    const t0 = performance.now()
+    const joins = join(r, 'dev-A')
+    times['join 1000 heads'] = performance.now() - t0
+    expect(heads(r).length).toBeLessThanOrEqual(PREV_MAX)
+    expect(joins.length).toBeGreaterThan(30)
+    console.log('one run each: ' + Object.entries(times).map(([k, ms]) => `${k}: ${Math.round(ms)} ms`).join('; '))
+  })
+
+  test('how much of this bench the two rule sets share, in lines', () => {
+    const lines = (f: string): number => readFileSync(new URL(`../src/lab/log-foundation/${f}`, import.meta.url), 'utf8').split('\n').filter((l) => l.trim() && !l.trim().startsWith('//') && !l.trim().startsWith('*') && !l.trim().startsWith('/**')).length
+    const shared = lines('graph.ts') + lines('exchange.ts'), own = lines('rules.ts')
+    console.log(`lines of code: shared ${shared}, rule sets ${own}`)
+    expect(shared + own).toBeGreaterThan(0)
+  })
+})

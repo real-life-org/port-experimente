@@ -1,0 +1,152 @@
+// Two rule sets on the one foundation (log-foundation/FOUNDATION.md): the
+// devices of a person, and a group of members. A rule set says what an entry
+// that the foundation accepted comes to. The foundation orders; rights are
+// judged here, and by what stands BEFORE an entry in the log (its ancestors),
+// never by where the one order happens to put two entries that neither saw
+// the other.
+//
+// One log has one rule set, and the genesis says which: a log that begins
+// with `person` is judged by `devices` and by nothing else, one that begins
+// with `group` by `group` and by nothing else.
+//
+// Both are small stand-ins. The group rule set is no copy of the library's
+// group log (`access`); it has what is needed to show that the foundation
+// and the exchange carry a second rule set unchanged.
+import { closure, order, type Entry, type Replica } from './graph'
+import type { Gate } from './exchange'
+
+export interface Judged { id: string, kind: string, writer: string, effect: 'in effect' | 'structure only' | `no effect: ${string}`, note?: string }
+
+/** the ancestors of an entry, itself not among them */
+const before = (r: Replica, e: Entry): Set<string> => closure(r, e.prev)
+const rootOf = (r: Replica, kind: string): Entry => {
+  const root = r.accepted[r.log] as Entry
+  if (root.kind !== kind) throw new Error(`this log begins with "${root.kind}" and is not judged as "${kind}"`)
+  return root
+}
+
+// ── the devices of a person ──────────────────────────────────────────────
+
+export type Cap = 'write' | 'manage'
+export interface DevicesView {
+  /** each admitted device key, with what it may do, whether an entry removed it, and whether two admissions of
+   *  it stand beside one another */
+  devices: Record<string, { caps: Cap[], removed: boolean, disputed: boolean }>
+  /** the settings as they stand: per field, the entry of greatest rank among those in effect */
+  settings: Record<string, { value: unknown, by: string }>
+  judged: Judged[]
+}
+interface Admission { id: string, device: string, caps: Cap[] }
+
+/** The rule set of a person's own devices. Kinds: `person` (the genesis: it names the founder key), `admit`
+ *  {device, caps}, `remove` {device}, `set` {field, value}, `join`.
+ *
+ *  - The founder key is no device. It admits and removes, and does nothing else; it cannot be admitted.
+ *  - Who manages: the founder key, and a device the founder key admitted with `manage`. A device cannot pass
+ *    `manage` on: an admission by a device gives `write` at most. (Decided 24 Nov: the main device couples and
+ *    removes.)
+ *  - A device acts only under an admission that stands before the entry. Two admissions of one device of which
+ *    neither stands before the other never add up: the device has what both give.
+ *  - An entry of a removed device that comes after the removal has no effect. One written beside the removal
+ *    (neither stands before the other) is in effect here and marked: what is to hold for such work is not
+ *    decided. One written before the removal (the removal comes after it) is simply in effect.
+ *  - A `join` brings heads together and has no effect of its own, whoever wrote it. */
+export function devices (r: Replica): DevicesView {
+  const founder = (rootOf(r, 'person').body as { founder: string }).founder
+  const admissions: Admission[] = []
+  const removals: Array<{ id: string, device: string }> = []
+  const settings: Record<string, { value: unknown, by: string }> = {}
+  const judged: Judged[] = []
+  /** what a key may do at an entry: by the admissions and removals that stand before the entry */
+  const capsAt = (key: string, e: Entry): { caps: Cap[], removedBefore: boolean } => {
+    if (key === founder) return { caps: ['manage'], removedBefore: false }
+    const b = before(r, e)
+    const mine = admissions.filter((a) => a.device === key && b.has(a.id))
+    const removedBefore = removals.some((x) => x.device === key && b.has(x.id))
+    const caps = mine.length ? (['write', 'manage'] as Cap[]).filter((c) => mine.every((a) => a.caps.includes(c))) : []
+    return { caps, removedBefore }
+  }
+  for (const e of order(r)) {
+    const say = (effect: Judged['effect']): void => { judged.push({ id: e.id, kind: e.kind, writer: e.writer, effect }) }
+    if (e.id === r.log) { say('in effect'); continue }
+    if (e.kind === 'join') { say('structure only'); continue }
+    if (!['admit', 'remove', 'set'].includes(e.kind)) { say('no effect: a kind this rule set does not know'); continue }
+    const { caps, removedBefore } = capsAt(e.writer, e)
+    if (removedBefore) { say('no effect: its writer was removed before it'); continue }
+    const need: Cap = e.kind === 'set' ? 'write' : 'manage'
+    if (!caps.includes(need)) { say(`no effect: its writer may not ${need} at this place`); continue }
+    if (e.kind === 'admit') {
+      const b = e.body as { device: string, caps: Cap[] }
+      if (b.device === founder) { say('no effect: the founder key is no device'); continue }
+      if (e.writer !== founder && b.caps.includes('manage')) { say('no effect: a device does not pass on the right to manage'); continue }
+      admissions.push({ id: e.id, device: b.device, caps: b.caps }); say('in effect'); continue
+    }
+    if (e.kind === 'remove') { removals.push({ id: e.id, device: (e.body as { device: string }).device }); say('in effect'); continue }
+    const b = e.body as { field: string, value: unknown }
+    settings[b.field] = { value: b.value, by: e.id }
+    say('in effect')
+  }
+  // An entry in effect whose writer was removed by an entry that neither stands before it nor after it: written
+  // beside the removal. (Marked once all removals are known: the one order may put the removal on either side.)
+  for (const j of judged) {
+    if (j.effect !== 'in effect' || j.id === r.log) continue
+    const e = r.accepted[j.id] as Entry
+    const b = before(r, e)
+    if (removals.some((x) => x.device === e.writer && x.id !== e.id && !b.has(x.id) && !before(r, r.accepted[x.id] as Entry).has(e.id))) j.note = 'written beside the removal of its writer'
+  }
+  const view: DevicesView['devices'] = {}
+  for (const a of admissions) {
+    const all = admissions.filter((x) => x.device === a.device)
+    view[a.device] = {
+      caps: (['write', 'manage'] as Cap[]).filter((c) => all.every((x) => x.caps.includes(c))),
+      removed: removals.some((x) => x.device === a.device),
+      disputed: all.some((x) => all.some((y) => x !== y && !before(r, r.accepted[x.id] as Entry).has(y.id) && !before(r, r.accepted[y.id] as Entry).has(x.id))),
+    }
+  }
+  return { devices: view, settings, judged }
+}
+
+// ── a group of members ───────────────────────────────────────────────────
+
+export interface GroupView { members: string[], judged: Judged[] }
+/** A group: `group` (the genesis: the founding member), `member.add` {member}, `member.leave`, `join`. A member
+ *  adds a member if it was a member by what stands before the entry. */
+export function group (r: Replica): GroupView {
+  const root = rootOf(r, 'group')
+  const adds: Array<{ id: string, member: string }> = [{ id: root.id, member: (root.body as { founder: string }).founder }]
+  const leaves: Array<{ id: string, member: string }> = []
+  const judged: Judged[] = []
+  const memberAt = (key: string, e: Entry): boolean => { const b = before(r, e); return adds.some((a) => a.member === key && (a.id === r.log || b.has(a.id))) && !leaves.some((l) => l.member === key && b.has(l.id)) }
+  for (const e of order(r)) {
+    const say = (effect: Judged['effect']): void => { judged.push({ id: e.id, kind: e.kind, writer: e.writer, effect }) }
+    if (e.id === r.log) { say('in effect'); continue }
+    if (e.kind === 'join') { say('structure only'); continue }
+    if (!['member.add', 'member.leave'].includes(e.kind)) { say('no effect: a kind this rule set does not know'); continue }
+    if (!memberAt(e.writer, e)) { say('no effect: its writer was no member at this place'); continue }
+    if (e.kind === 'member.add') { adds.push({ id: e.id, member: (e.body as { member: string }).member }); say('in effect'); continue }
+    leaves.push({ id: e.id, member: e.writer }); say('in effect')
+  }
+  const members = [...new Set(adds.map((a) => a.member))].filter((m) => !leaves.some((l) => l.member === m)).sort()
+  return { members, judged }
+}
+
+/** what a log comes to, by the one rule set its genesis names */
+export function judge (r: Replica): Judged[] {
+  const kind = (r.accepted[r.log] as Entry).kind
+  if (kind === 'person') return devices(r).judged
+  if (kind === 'group') return group(r).judged
+  throw new Error(`no rule set for a log that begins with "${kind}"`)
+}
+
+// ── whom a replica may hand entries to ───────────────────────────────────
+
+/** Whom a replica of a person's log may hand entries and contents to: the devices its own view has as admitted
+ *  and not removed, and nobody else: not a friend, not a member of a group, not a device that is not admitted,
+ *  not the founder key (which is no device). For a log that is no person's there is no such list here. */
+export function reach (r: Replica): string[] {
+  if ((r.accepted[r.log] as Entry).kind !== 'person') return []
+  const v = devices(r)
+  return Object.entries(v.devices).filter(([, d]) => !d.removed).map(([key]) => key).sort()
+}
+/** the gate of a person's log, asked for every page, every repair and every content */
+export const mayServe: Gate = (giver, to) => reach(giver).includes(to)
