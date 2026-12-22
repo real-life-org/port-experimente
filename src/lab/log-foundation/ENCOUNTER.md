@@ -2,7 +2,7 @@
 
 Bench: [`encounter.ts`](encounter.ts), run by
 [`tests/log-encounter.test.ts`](../../../tests/log-encounter.test.ts)
-(13 tests). It stands on the foundation, the exchange and the rule set of
+(19 tests). It stands on the foundation, the exchange and the rule set of
 devices ([FOUNDATION.md](FOUNDATION.md)) and uses the published library
 (`rltp-context` = `@real-life/trust-protocol` 0.51.0) unchanged.
 
@@ -36,8 +36,8 @@ not run here.
 
 ## The world of the bench
 
-- A person: one seed, a founder key, two devices (`dev-1` may write and
-  manage, `dev-2` may write). Each device has its own replica of the
+- A person: one seed, a founder key, three devices (`dev-1` may write and
+  manage, `dev-2` and `dev-3` may write). Each device has its own replica of the
   person's log, its own empty store, its own holder over the person's seed,
   and its own replica of the lineage log of the person's community.
 - A friend: one real holder.
@@ -48,20 +48,27 @@ not run here.
 
 ## What it shows, and the run that shows it
 
+"The same holder state" means: what the two holders have stored
+(`store.read().state`) is equal, compared as a whole. What a holder keeps
+outside of it (the running engine, caches) is not compared.
+
 | What | Run |
 | --- | --- |
-| The person scans on the first device. The second device, whose holder was empty, gets the log in pages of one and applies it: its **whole holder state equals** the first one's, entry by entry the library gave the same verdict, the friend refused nothing. The person then writes on the second device; the friend takes it; the answer shows on both, and the states are equal again. | `the person scans on the first device …` |
-| The same with the other role: the person shows, takes the friend's request in, and answers it. | `the person shows on the first device …` |
-| A key the person did not admit gets no entry. The seeds and the envelopes are in the log, so this is what keeps them with the person's devices. | `a key the person did not admit …` |
+| The person scans on the first device. The second device, whose holder was empty, gets the log in pages of one and applies it: its stored holder state **equals** the first one's, entry by entry the library gave the same verdict, the friend refused nothing and holds the person under the name given. Nothing goes out from the second device, and what it holds back is, envelope by envelope, **what the first device sent**. The person then writes on the second device: the friend has that text, the answer shows on both devices with its text, the other device sends nothing, and the states are equal again. | `the person scans on the first device …` |
+| The same with the other role: the person shows, takes the friend's request in, and accepts it. | `the person shows on the first device and answers …` |
+| The person declines instead: the second device holds the same, and no one has a confirmed contact. | `the person shows on the first device and declines …` |
+| A key the person did not admit gets no entry. The seeds and the envelopes are in the log, so this is what keeps them with the person's devices. (Asking for a content by its name is the foundation's matter and not run again here.) | `a key the person did not admit …` |
 | Entries without their envelopes: a device applies up to the first document it does not have, also when a later one is there, and goes on when it has it. | `entries without their envelopes …` |
+| The entry of another device is here before its envelope, and the envelope itself comes from the carrier: no second entry; the document is the missing content, and the device goes on. | `the entry of another device is here before its envelope …` |
 | What a device wrote after the person removed it is not applied; neither is an `act` without a seed or a `took` without exactly one content. | `what a device wrote after the person removed it …` |
-| A device that forgot what it had applied applies the log again: no act runs twice, every document is known, the contact stays. Afterwards the state differs from before only in how often a receipt was answered. | `a device that forgot …` |
-| The friend's message reaches both devices from the carrier before they hear of each other: two entries, and each device shows the message once. A device that has the entry writes no second one. | `the friend's message reaches both devices …` |
-| The person removes the contact on the second device: the first applies the entry and has no contact either. | `the person removes the contact …` |
+| An entry of the two kinds is in effect and is nothing else (no setting, no reception). An act the bench does not know has no effect. A content that is no envelope counts as a refused document and stops nothing after it. | `an entry of the two kinds is in effect …` |
+| A device that forgot what it had applied applies the log again: the library runs no act a second time (same act id), every document is known, the contact stays, it can write. Afterwards its state differs from before only in a counter of commits, in how often a receipt was answered and in when the next answer is due. | `a device that forgot …` |
+| The friend's message reaches both devices from the carrier before they hear of each other: two entries, and each device shows the message once. A device that has the entry writes no second one and sends nothing again. | `the friend's message reaches both devices …` |
+| The person removes the contact on the second device: the first applies the entry and has no contact either. (Nothing is said about the friend's side.) | `the person removes the contact …` |
 
-Each of these fails when the bench is made to do the step wrong: 24
-falsifications of `encounter.ts` and of the two kinds in `rules.ts`, all
-noticed by a failing test.
+Each of these fails when the bench is made to do the step wrong: 37
+falsifications of `encounter.ts` and of the two kinds in `rules.ts`
+(19 of them from an independent review), all noticed by a failing test.
 
 ### What the second device must do, shown by doing it wrong
 
@@ -72,80 +79,99 @@ noticed by a failing test.
 | Its own time instead of the entry's | Same contact, and it can write. But the friend's receipts do not fit what the device would have sent, the holder state differs, and the contact shows as `outgoing` where the first device shows `mutual`. |
 | Scanning the same card itself | Another contact; the friend refuses the request (`consumed-challenge`). A card is for one scan. |
 
-## The limit: two devices act at the same time
+## The limit: two devices act before they hear of each other
 
-`each of two devices meets a friend before it hears of the other …`
+The first device meets one friend; the second device, which does not know
+of it, meets another; then they exchange logs. A third device, empty, gets
+the log from the first and applies it in the order of the log.
 
-Each device meets one friend; then they exchange logs; a third, empty
-device applies the merged log in its order. What holds on all three:
+**Minutes apart** (`minutes apart: …`):
 
-- both contacts, under the same ids;
-- every document that carries the relationship (credentials, continuity
-  probe, stars) is taken;
-- a message to either friend is taken by that friend.
+- every device has both contacts, under the same ids, and both friends
+  take a message from every device;
+- no two of the three holders are the same;
+- each device refuses receipts (`delivery-ack`) of the other device's
+  encounter, and nothing else (6 on the first, 10 on the second, of 33
+  entries; on the third some of both, the number differs with the order);
+- the second device shows the first friend as `outgoing`, where the first
+  device shows `mutual`. The third shows one or the other, depending on
+  the order of the log.
 
-What does not hold:
+**A day apart** (`a day apart: …`): the second device **does not get the
+first contact at all**. The first scan is refused on it
+(`stale-issuance`), and with it all 15 documents of that encounter.
 
-- the holder states are no longer equal, not between the two devices and
-  not with the third;
-- every device refuses receipts (`delivery-ack`) that belong to the other
-  device's encounter (10 of 33 entries on each of the two): what the
-  replaying holder would have sent is not what the acting holder sent, so
-  the receipt names a document it does not know;
-- one device shows a contact as `outgoing` that the other two show as
-  `mutual`. In 12 of 12 runs it was `dev-2`, which applied the other
-  encounter's entries after later ones of its own. The cause inside the
-  library was not looked for.
+Two causes, both in how the library works, not in the log (traced by the
+independent review in the library's `engine.js`, `encounter/ceremony.js`
+and `receive.js`; this bench shows their effects, not the causes):
 
-So replaying gives the same holder only where the devices apply the same
-entries from the same state, which is a history without concurrency. The
-library's acts depend on the holder's state and on time, not only on the
-seed. With concurrent acts the relationship itself arrives (same keys, the
-friend takes messages from every device), the bookkeeping of deliveries
-does not, and what a device shows can differ. Whether that can be closed
-(for example by keeping receipts out of what is replayed, or by rebuilding
-a holder in log order) is not run here.
+1. **The library's time does not go back.** An act runs at the later of
+   the time given and the latest time the holder has seen
+   (`engine.js`: `Math.max(when, state.lastWhen)`). A device that applies
+   an older entry after newer ones runs it late: minutes late, the proof
+   of the encounter is taken in but not counted (hence `outgoing`); a day
+   late, the card is no longer valid.
+2. **What a device sends depends on the holder's state at that moment.**
+   A receipt names the digest of the document it answers. A device that
+   replays the act from another state than the acting device had produces
+   another document, so the receipt names one it does not know.
+
+**Tried** (`tried, … apart: …`): an empty holder that applies the whole log
+in the order of the entries' times. In both cases it has both contacts
+confirmed, both friends take its messages, and two such holders are the
+same. That removes cause 1 in these runs. Cause 2 stays: it refuses the 6
+receipts of the encounter it applies from another state. And it leans on
+the devices' clocks, which nothing here checks.
+
+So replaying gives the same holder where the devices apply the same
+entries from the same state at times that do not go back; a history
+without concurrency does that. With two devices acting independently it
+does not, and how far it falls short depends on timing: from refused
+receipts and a differing display up to a missing contact. Replacing every
+holder by one rebuilt in time order after each exchange is not run here.
 
 ## Numbers
 
 One run each, on the bench's in-memory store.
 
-- One encounter (scanning): 17 entries, 2 acts and 15 documents taken in,
-  of them 10 receipts. The envelopes are 43 915 characters of a replica of
-  50 191.
-- Applying these 17 entries on an empty holder: under one second, together
-  with the encounter itself.
+- One encounter (scanning): 17 entries in the person's log besides the
+  genesis and the admissions: 2 acts and 15 documents taken in, of them 10
+  receipts. The envelopes are about 43 900 characters of a replica of about
+  50 200.
+- No time is measured.
 
 ## Assumptions of the bench that are not decided
 
 1. **The seed of every act is in the person's log**, and with it every
-   device that has the log can derive what the act derived. Who has the log
-   and the person's seed has all of it anyway; a key without admission gets
-   nothing through the gate.
-2. **Every document taken in is an entry**, receipts included: two thirds
-   of the entries of an encounter are receipts.
+   device that has the log and the person's seed can derive what the act
+   derived.
+2. **Every document taken in is an entry**, receipts included (10 of the
+   17 entries of an encounter). A `took` entry holds no decision of the
+   receiving device and no line of arrival: it is not the reception that
+   was decided ([RECEIVE.md](RECEIVE.md)) and does not replace it.
 3. **All devices run a library that behaves exactly alike** for the same
    entry, state and time. Nothing here checks what happens when they do
    not; the wrong runs above show the kind of failure.
-4. **Every device has the person's seed.** A device without it cannot be
-   run with this library (a holder is made from the seed).
+4. **Every device has the person's seed.** The bench makes each holder
+   from it (`seedKeys`). Whether a device with another provider of keys
+   could take part is not tried.
 5. **Founding is replayed** like any act. Admitting a device is the
    founder key's entry in the rule set; the library's own device register
-   (`addDevice`) is not used.
-6. **Who sends:** the device that wrote the entry. If it fails before
-   sending, another device has what it would send (held back), and nothing
-   here says when it may send it.
+   (`addDevice`) is not used, and nothing here says who couples a device.
+6. **Who sends:** the device that wrote the entry. Another device holds
+   back the same envelopes (shown without concurrency); nothing here says
+   when it may send them.
 
 ## What it leaves out
 
-- A device that acts **without the person's seed** (not possible with the
-  library as it is).
+- A device that acts **without the person's seed**: not tried.
 - **Key change** on one side, with an old mapping and a restart: not run.
 - **Merging contacts**, and the return of a device that was away for a
   long time: not run. Removing a contact is run only without concurrency.
 - A real restart (a new holder over the same store): the bench only
   forgets what it had applied.
+- More than two devices acting, and more than three devices.
 - The carrier, addresses, and what an operator sees: there is no service
-  in this bench.
+  in this bench, so nothing is shown about what an operator can link.
 - Receiving as in [RECEIVE.md](RECEIVE.md) (who releases at the mediator,
   who acknowledges) is not joined with this bench.

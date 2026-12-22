@@ -5,20 +5,22 @@ import { describe, expect, test } from 'vitest'
 import { copy, genesis, replica, takeContent, whole, write } from '../src/lab/log-foundation/graph'
 import { catchUp, fetchContents } from '../src/lab/log-foundation/exchange'
 import { devices, mayServe } from '../src/lab/log-foundation/rules'
-import { act, applyOpen, device, engine, short, take, verdicts } from '../src/lab/log-foundation/encounter'
+import { act, applyOpen, device, engine, rebuilt, short, take, verdicts } from '../src/lab/log-foundation/encounter'
 
 let clock = Date.parse('2026-10-15T09:00:00Z')
 const tick = () => (clock += 10_000)
 let seeds = 20
 const party = (as) => ({ as, gate: mayServe })
 
-/** a person with two devices admitted, each with its own replica of the person's log and its own empty holder */
+/** a person with three devices admitted, each with its own replica of the person's log and its own empty holder */
 async function person () {
   const seed = ++seeds
   const base = replica(genesis('founder', 'person', { founder: 'founder' }))
   write(base, 'founder', 'admit', { device: 'dev-1', caps: ['write', 'manage'] })
   write(base, 'founder', 'admit', { device: 'dev-2', caps: ['write'] })
-  return { seed, base, one: await device('dev-1', copy(base), seed, tick), two: await device('dev-2', copy(base), seed, tick) }
+  write(base, 'founder', 'admit', { device: 'dev-3', caps: ['write'] })
+  const [one, two, three] = await Promise.all(['dev-1', 'dev-2', 'dev-3'].map((k) => device(k, copy(base), seed, tick)))
+  return { seed, base, one, two, three }
 }
 /** a friend: one real holder, founded */
 async function friend () {
@@ -67,40 +69,50 @@ async function scanned () {
   const seen = await carry(P.one, B, sc.outbound)
   return { P, B, seen }
 }
+const envelopes = (xs) => xs.map((o) => JSON.stringify(o.envelope)).sort()
+const texts = async (h) => (await h.inbox()).map((m) => m.text)
 /** the person writes on one device (an act in the log), the friend takes it and answers, the device takes the
- *  answer in; the other device hears of all of it by the log alone */
+ *  answer in; the other device hears of all of it by the log alone and sends nothing */
 async function talks (d, B, other) {
-  const m = await act(d, { act: 'message', contact: (await d.e.h.contacts())[0].id, text: 'hello from ' + d.key })
+  const text = 'hello from ' + d.key + ' ' + (++acts), answer = 'back ' + acts
+  const m = await act(d, { act: 'message', contact: (await d.e.h.contacts())[0].id, text })
   const there = []
   // (with the message the library sends again what it has no receipt for yet: the friend knows those)
-  for (const o of m.outbound) { const r = await B.h.receive(o.envelope, tick()); if (r.disposition !== 'duplicate-known') there.push(r.disposition) }
-  const back = await B.h.sendMessage((await B.h.contacts())[0].id, 'back', { when: tick(), actId: 'msg-' + (++acts) })
+  for (const o of m.outbound) { const r = await B.h.receive(o.envelope, tick()); if (r.disposition !== 'duplicate-known') there.push(`${short(o.type)} ${r.disposition}`) }
+  const back = await B.h.sendMessage((await B.h.contacts())[0].id, answer, { when: tick(), actId: 'msg-' + (++acts) })
   const here = []
   for (const o of back.outbound) here.push((await take(d, o.envelope, o.type)).disposition)
-  await sync(other, d)
-  return { sent: m.result.ok, there, here, inbox: [(await d.e.h.inbox()).length, (await other.e.h.inbox()).length], differences: differences(await d.e.read(), await other.e.read()) }
+  const otherSends = await sync(other, d)
+  expect({ sent: m.result.ok, there, here, friend: await texts(B.h), device: await texts(d.e.h), other: await texts(other.e.h), otherSends, differences: differences(await d.e.read(), await other.e.read()) })
+    .toEqual({ sent: true, there: ['message/0.1 unique'], here: ['unique'], friend: [text], device: [answer], other: [answer], otherSends: [], differences: [] })
 }
-const talked = { sent: true, there: ['unique'], here: ['unique'], inbox: [1, 1], differences: [] }
+/** what the replaying device holds back is, envelope by envelope, what the acting device sent */
+function sameAsSent (replaying, acting) {
+  expect(replaying.sent).toEqual([])
+  expect(replaying.withheld.length).toBeGreaterThan(0)
+  expect(envelopes(replaying.withheld)).toEqual(envelopes(acting.sent))
+}
 
 describe('a second device, from an empty holder, by the log alone', () => {
   test('the person scans on the first device; the second device, whose holder was empty, gets the log through the gate and applies it: its whole holder state equals the first one\'s, the friend refused nothing, and when the person then writes on the second device, the friend takes it, and the answer shows on both', async () => {
     const { P, B, seen } = await scanned()
     expect(refusals(seen)).toEqual([])
     expect((await P.two.e.read()).register?.community ?? null).toBe(null)      // empty: not even founded
-    for (const limit of [1]) await sync(P.two, P.one, limit)
+    expect(await sync(P.two, P.one, 1)).toEqual([])           // pages of one; nothing goes out from the second device
     expect(whole(P.two.r)).toBe(true)
     expect(verdicts(P.two)).toEqual(verdicts(P.one))
     expect(differences(await P.one.e.read(), await P.two.e.read())).toEqual([])
     const [c1, c2] = [await P.one.e.h.contacts(), await P.two.e.h.contacts()]
     expect([c1.length, c2[0].id, c2[0].verification]).toEqual([1, c1[0].id, 'mutual'])
-    // what the second device would have sent stays in the house
-    expect(P.two.withheld.length).toBeGreaterThan(0)
+    // what the second device would have sent stays in the house, and is what the first one sent
+    sameAsSent(P.two, P.one)
+    expect((await B.h.contacts()).map((c) => `${c.displayName} ${c.verification}`)).toEqual(['Al mutual'])
     // what the log carries for one encounter
     const replay = devices(P.one.r).replay, took = replay.filter((e) => e.kind === 'took')
     const bytes = took.reduce((n, e) => n + P.one.r.contents[e.content[0]].length, 0)
     console.log(`one encounter, scanning: ${replay.length} entries (${replay.length - took.length} acts, ${took.length} documents taken in, of them ${took.filter((e) => e.body.type === 'delivery-ack/0.1').length} receipts), envelopes ${bytes} characters, the whole replica ${JSON.stringify(P.one.r).length}`)
     expect([replay.length, took.length]).toEqual([17, 15])
-    expect(await talks(P.two, B, P.one)).toEqual(talked)
+    await talks(P.two, B, P.one)
   }, 120_000)
 
   test('the person shows on the first device and answers the request there: the second device applies the log and holds the same, and can write', async () => {
@@ -114,11 +126,13 @@ describe('a second device, from an empty holder, by the log alone', () => {
     expect(decided.result.ok).toBe(true)
     const seen = await carry(P.one, B, [...toB, ...decided.outbound])
     expect(refusals(seen)).toEqual([])
-    await sync(P.two, P.one)
+    expect(await sync(P.two, P.one)).toEqual([])
     expect(verdicts(P.two)).toEqual(verdicts(P.one))
+    expect(Object.values(verdicts(P.one)).filter((v) => v === 'unique').length).toBeGreaterThan(0)
     expect(differences(await P.one.e.read(), await P.two.e.read())).toEqual([])
-    expect((await P.two.e.h.contacts())[0].verification).toBe('mutual')
-    expect(await talks(P.two, B, P.one)).toEqual(talked)
+    sameAsSent(P.two, P.one)
+    expect([await names(P.one), await names(P.two)]).toEqual([['Bea mutual'], ['Bea mutual']])
+    await talks(P.two, B, P.one)
   }, 120_000)
 })
 
@@ -132,6 +146,24 @@ async function reaches (d, F, contactId) {
   return sent.ok ? got : [sent.code]
 }
 const fill = (to, from) => { for (let i = 0; i < 2; i++) { catchUp(to.r, from.r, 50, [], party(to.key)); fetchContents(to.r, from.r, party(to.key)) } }
+
+describe('the other answer', () => {
+  test('the person shows on the first device and declines the request: the second device applies the log, holds the same, and has no confirmed contact either', async () => {
+    const P = await person(), B = await friend()
+    await act(P.one, { act: 'found', name: 'Al' })
+    const shown = await act(P.one, { act: 'show', name: 'Al' })
+    const sc = await B.h.scan(cardOf(shown.result), { when: tick(), actId: 'b-scan', name: 'Bea' })
+    for (const o of sc.outbound) await take(P.one, o.envelope, o.type)
+    const decided = await act(P.one, { act: 'decide', choice: 'decline' })
+    expect(decided.result.ok).toBe(true)
+    await carry(P.one, B, decided.outbound)
+    expect(await sync(P.two, P.one)).toEqual([])
+    expect(verdicts(P.two)).toEqual(verdicts(P.one))
+    expect(differences(await P.one.e.read(), await P.two.e.read())).toEqual([])
+    expect([await names(P.one), await names(P.two)].flat().filter((n) => n.endsWith('mutual'))).toEqual([])
+    expect((await B.h.contacts()).filter((c) => c.verification === 'mutual')).toEqual([])
+  }, 120_000)
+})
 
 describe('what the second device must do, each shown by a run that does it wrong', () => {
   test('with its own entropy instead of the entry\'s seed the second device derives another contact, takes none of the friend\'s documents and cannot write', async () => {
@@ -223,6 +255,23 @@ describe('who gets the log, and applying it more than once', () => {
     expect(await names(P.one)).toEqual(['Bea mutual'])
   }, 120_000)
 
+  test('an entry of the two kinds is in effect and is nothing else: no setting, no reception; an unknown act has no effect; a content that is no envelope is a refused document and stops nothing', async () => {
+    const { P } = await scanned()
+    const v = devices(P.one.r)
+    expect(v.replay.length).toBe(17)
+    expect(v.replay.map((e) => v.judged.find((j) => j.id === e.id).effect)).toEqual(Array(17).fill('in effect'))
+    expect([v.received, v.acked, Object.keys(v.settings)]).toEqual([[], [], []])
+    const unknown = write(P.one.r, 'dev-1', 'act', { act: 'rotate', seed: 'aa', when: tick() })
+    const junk = write(P.one.r, 'dev-1', 'took', { type: 'x', when: tick() }, ['oops'])
+    const after = await act(P.one, { act: 'message', contact: (await P.one.e.h.contacts())[0].id, text: 'still' })
+    expect(devices(P.one.r).judged.find((j) => j.id === unknown.id).effect).toBe('no effect: not the form of its kind')
+    expect(verdicts(P.one)[junk.id]).toBe('failed not an envelope')
+    expect(after.result.ok).toBe(true)
+    await sync(P.two, P.one)
+    expect(verdicts(P.two)).toEqual(verdicts(P.one))
+    expect(differences(await P.one.e.read(), await P.two.e.read())).toEqual([])
+  }, 120_000)
+
   test('a device that forgot what it had applied applies the log again: no act runs twice, every document is known, the contact stays', async () => {
     const { P, B } = await scanned()
     await sync(P.two, P.one)
@@ -234,8 +283,10 @@ describe('who gets the log, and applying it more than once', () => {
     const after = await P.two.e.read()
     expect(after.register).toEqual(before.register)
     expect(await names(P.two)).toEqual(['Bea mutual'])
-    // what differs afterwards is only how often a receipt was answered
-    expect(differences(before, after).filter((x) => !/^state\.(commitSeq$|effects\.[^.]+\.ack\.)/.test(x))).toEqual([])
+    // what differs afterwards is only how often a receipt was answered, and when the next answer is due
+    const changed = differences(before, after)
+    expect(changed.length).toBeGreaterThan(1)
+    expect(changed.filter((x) => !/^state\.(commitSeq|effects\.[^.]+\.ack\.(answers|answerDue))$/.test(x))).toEqual([])
     expect(await reaches(P.two, B, (await P.two.e.h.contacts())[0].id)).toEqual(['unique'])
   }, 120_000)
 
@@ -253,9 +304,24 @@ describe('who gets the log, and applying it more than once', () => {
       expect(twice.map((e) => verdicts(d)[e.id]).sort()).toEqual(['duplicate-known', 'unique'])
       expect((await d.e.h.inbox()).length).toBe(1)
     }
-    // a device that has the entry already writes no second one
-    expect((await take(P.two, o.envelope, o.type)).disposition).toBe('in the log')
+    // a device that has the entry already writes no second one, and sends nothing again
+    expect(await take(P.two, o.envelope, o.type)).toEqual({ disposition: 'in the log', outbound: [] })
     expect(devices(P.two.r).replay.filter((e) => e.body.type === short(o.type)).length).toBe(2)
+  }, 120_000)
+
+  test('the entry of another device is here before its envelope, and the envelope comes from the carrier: no second entry, the document is the missing content, and the device goes on', async () => {
+    const { P, B } = await scanned()
+    await sync(P.two, P.one)
+    const back = await B.h.sendMessage((await B.h.contacts())[0].id, 'once', { when: tick(), actId: 'bm' + (++acts) })
+    const o = back.outbound[0]
+    await take(P.one, o.envelope, o.type)
+    catchUp(P.two.r, P.one.r, 50, [], party('dev-2'))         // the entry, not its content
+    await applyOpen(P.two)
+    expect([whole(P.two.r), await texts(P.two.e.h)]).toEqual([false, []])
+    expect(await take(P.two, o.envelope, o.type)).toEqual({ disposition: 'in the log', outbound: [] })
+    expect([whole(P.two.r), await texts(P.two.e.h)]).toEqual([true, ['once']])
+    expect(devices(P.two.r).replay.filter((e) => e.body.type === 'message/0.1').length).toBe(1)
+    expect(differences(await P.one.e.read(), await P.two.e.read())).toEqual([])
   }, 120_000)
 
   test('the person removes the contact on the second device: the first device applies the entry and has no contact either', async () => {
@@ -269,48 +335,80 @@ describe('who gets the log, and applying it more than once', () => {
   }, 120_000)
 })
 
-/** two devices of one person meet one friend each before they hear of each other; then they exchange, and a third
- *  device, empty, applies the whole log in its order */
-async function both () {
+/** two devices of one person meet one friend each before they hear of each other, the second `gap` after the
+ *  first; then they exchange, and a third device, empty, gets the log from the first and applies it in its order */
+async function both (gap) {
   const P = await person(), B = await friend(), C = await friend()
   await act(P.one, { act: 'found', name: 'Al' })
   await sync(P.two, P.one)
   const sb = await B.h.show({ when: tick(), actId: 'b-show-' + (++acts), name: 'Bea' })
-  const sc = await C.h.show({ when: tick(), actId: 'c-show-' + (++acts), name: 'Cy' })
   const o1 = await act(P.one, { act: 'scan', card: cardOf(sb), name: 'Al' })
+  const seen = await carry(P.one, B, o1.outbound)
+  clock += gap
+  const sc = await C.h.show({ when: tick(), actId: 'c-show-' + (++acts), name: 'Cy' })
   const o2 = await act(P.two, { act: 'scan', card: cardOf(sc), name: 'Al' })
-  const seen = [...await carry(P.one, B, o1.outbound), ...await carry(P.two, C, o2.outbound)]
-  await sync(P.two, P.one); await sync(P.one, P.two)
-  const three = await device('dev-2', copy(P.one.r), P.seed, tick)
-  await applyOpen(three)
-  return { P, B, C, three, seen }
+  seen.push(...await carry(P.two, C, o2.outbound))
+  expect(refusals(seen)).toEqual([])
+  expect([await names(P.one), await names(P.two)]).toEqual([['Bea mutual'], ['Cy mutual']])
+  const sends = [await sync(P.two, P.one), await sync(P.one, P.two), await sync(P.three, P.one)]
+  expect(sends).toEqual([[], [], []])
+  const replay = devices(P.one.r).replay
+  expect([replay.length, devices(P.two.r).replay.length, devices(P.three.r).replay.length]).toEqual([33, 33, 33])
+  /** by device: what the library made of the entries, counted by the kind of document and the device that wrote it */
+  const made = (d) => count(replay.map((e) => `${e.writer} ${e.kind === 'act' ? e.body.act : e.body.type.split('/')[0]}: ${verdicts(d)[e.id]}`).filter((x) => !/: (unique|done|duplicate-known)$/.test(x)))
+  return { P, B, C, replay, made }
 }
+const pairs = async (ds) => { const st = await Promise.all(ds.map((d) => d.e.read())); return [differences(st[0], st[1]).length > 0, differences(st[0], st[2]).length > 0, differences(st[1], st[2]).length > 0] }
+const ids = async (d) => (await d.e.h.contacts()).map((c) => `${c.displayName} ${c.id}`).sort()
 
-describe('the limit: two devices act at the same time', () => {
-  test('each of two devices meets a friend before it hears of the other: afterwards every device has both contacts under the same ids and reaches both friends, and every document but the receipts is taken everywhere; but the holders are no longer the same, receipts for the other device\'s encounter are refused, and one device shows a contact as not confirmed that the other shows as confirmed', async () => {
-    const { P, B, C, three, seen } = await both()
-    expect(refusals(seen)).toEqual([])
-    const all = [P.one, P.two, three]
-    const ids = await Promise.all(all.map(async (d) => (await d.e.h.contacts()).map((c) => `${c.displayName} ${c.id}`).sort()))
-    expect(ids[0].length).toBe(2)
-    expect(ids[1]).toEqual(ids[0]); expect(ids[2]).toEqual(ids[0])
-    const replay = devices(P.one.r).replay
-    for (const d of all) {
-      const v = verdicts(d)
-      // the documents that carry the relationship are taken on every device
-      expect(replay.filter((e) => e.kind === 'act' || e.body.type !== 'delivery-ack/0.1').map((e) => v[e.id]).filter((x) => x.startsWith('failed') || x.startsWith('refused'))).toEqual([])
-      for (const [F, name] of [[B, 'Bea'], [C, 'Cy']]) expect(await reaches(d, F, (await d.e.h.contacts()).find((c) => c.displayName === name).id)).toEqual(['unique'])
-    }
-    // what does not hold
-    const failed = (d) => replay.filter((e) => verdicts(d)[e.id].startsWith('failed'))
-    for (const d of all) expect(failed(d).length).toBeGreaterThan(0)
-    expect(failed(P.one).every((e) => e.writer === 'dev-2')).toBe(true)        // each refuses receipts of the other's encounter
-    expect(failed(P.two).every((e) => e.writer === 'dev-1')).toBe(true)
-    expect(differences(await P.one.e.read(), await P.two.e.read()).length).toBeGreaterThan(0)
-    expect(differences(await P.one.e.read(), await three.e.read()).length).toBeGreaterThan(0)
-    const shown = await Promise.all(all.map(names))
-    console.log(`two devices at the same time: receipts refused on dev-1 ${failed(P.one).length}, dev-2 ${failed(P.two).length}, a third device in log order ${failed(three).length} of ${replay.length} entries; shown: dev-1 ${shown[0].join(', ')} | dev-2 ${shown[1].join(', ')} | third ${shown[2].join(', ')}`)
-    expect(shown[0]).toEqual(['Bea mutual', 'Cy mutual'])
-    expect(shown[1]).toEqual(['Bea outgoing', 'Cy mutual'])
+describe('the limit: two devices act before they hear of each other', () => {
+  test('minutes apart: every device has both contacts under the same ids and reaches both friends; but no two holders are the same, each device refuses the receipts of the other one\'s encounter (and nothing else), and the device that applied the earlier encounter late shows that contact as not confirmed', async () => {
+    const { P, B, C, replay, made } = await both(0)
+    const all = [P.one, P.two, P.three]
+    // before anything else is done on the holders
+    expect(await pairs(all)).toEqual([true, true, true])
+    expect(await ids(P.two)).toEqual(await ids(P.one)); expect(await ids(P.three)).toEqual(await ids(P.one))
+    expect((await ids(P.one)).length).toBe(2)
+    expect(made(P.one)).toEqual({ 'dev-2 delivery-ack: failed validation-failed': 6 })
+    expect(made(P.two)).toEqual({ 'dev-1 delivery-ack: failed validation-failed': 10 })
+    // the third, in the order of the log: receipts of both encounters, and only receipts (how many differs by the order)
+    expect(Object.keys(made(P.three)).filter((k) => !/^dev-[12] delivery-ack: failed validation-failed$/.test(k))).toEqual([])
+    expect(Object.keys(made(P.three)).length).toBeGreaterThan(0)
+    for (const d of all) expect(replay.filter((e) => verdicts(d)[e.id] === 'unique').length).toBeGreaterThan(8)
+    expect(await Promise.all([P.one, P.two].map(names))).toEqual([['Bea mutual', 'Cy mutual'], ['Bea outgoing', 'Cy mutual']])
+    // (what the third shows for the first friend depends on the order of the log, which mixes the times of both
+    // encounters: confirmed in some runs, not confirmed in others)
+    expect([['Bea mutual', 'Cy mutual'], ['Bea outgoing', 'Cy mutual']]).toContainEqual(await names(P.three))
+    console.log(`two devices, minutes apart: of ${replay.length} entries refused on dev-1 ${JSON.stringify(made(P.one))}, dev-2 ${JSON.stringify(made(P.two))}, a third in log order ${JSON.stringify(made(P.three))}`)
+    // both friends take a message from every device (written on the holder directly: the holders differ anyway)
+    for (const d of all) for (const [F, name] of [[B, 'Bea'], [C, 'Cy']]) expect(await reaches(d, F, (await d.e.h.contacts()).find((c) => c.displayName === name).id)).toEqual(['unique'])
   }, 120_000)
+
+  test('a day apart: the device that met the second friend does not get the first contact at all. The library\'s time does not go back, so the first scan runs a day late on it and is refused, and with it every document of that encounter', async () => {
+    const { P, made } = await both(24 * 3600_000)
+    expect(await Promise.all([P.one, P.two].map(names))).toEqual([['Bea mutual', 'Cy mutual'], ['Cy mutual']])
+    // (the third, in the order of the log, mixes the times of both encounters: what it shows for the first friend
+    // depends on that order and is not asserted; the second friend is confirmed)
+    expect(await names(P.three)).toContain('Cy mutual')
+    console.log(`two devices, a day apart: the third device in log order shows ${(await names(P.three)).join(', ')}`)
+    const m = made(P.two)
+    expect(m['dev-1 scan: refused: stale-issuance']).toBe(1)
+    expect(Object.entries(m).filter(([k]) => k.endsWith('failed malformed')).reduce((n, [, x]) => n + x, 0)).toBe(15)
+    expect(Object.keys(m).filter((k) => !k.startsWith('dev-1 '))).toEqual([])
+    expect(made(P.one)).toEqual({ 'dev-2 delivery-ack: failed validation-failed': 6 })
+  }, 120_000)
+
+  for (const [label, gap] of [['minutes', 0], ['a day', 24 * 3600_000]]) {
+    test(`tried, ${label} apart: an empty holder that applies the whole log in the order of the entries\' times has both contacts confirmed, twice the same; it still refuses receipts, those of the encounter it applies from another state than the acting device had`, async () => {
+      const { P, B, C, made } = await both(gap)
+      const [a, b] = [await rebuilt(P.two, P.seed), await rebuilt(P.three, P.seed)]
+      expect([a.sent, b.sent]).toEqual([[], []])
+      expect(await names(a)).toEqual(['Bea mutual', 'Cy mutual'])
+      expect(differences(await a.e.read(), await b.e.read())).toEqual([])
+      expect(made(a)).toEqual({ 'dev-2 delivery-ack: failed validation-failed': 6 })
+      // (the first device applied in this order by itself in this run: the second friend's encounter came after all of its own)
+      expect(differences(await a.e.read(), await P.one.e.read())).toEqual([])
+      for (const [F, name] of [[B, 'Bea'], [C, 'Cy']]) expect(await reaches(a, F, (await a.e.h.contacts()).find((c) => c.displayName === name).id)).toEqual(['unique'])
+    }, 120_000)
+  }
 })

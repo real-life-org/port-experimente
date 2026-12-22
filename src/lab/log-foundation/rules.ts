@@ -40,7 +40,7 @@ function wellFormed (e: Entry): boolean {
     // (the one content an entry of this kind names is the original it speaks of: the entry is bound to it by its digest)
     case 'acked': return isObj(b) && typeof b.doc === 'string'
     // (replaying a person's acts on its devices, log-foundation/ENCOUNTER.md)
-    case 'act': return isObj(b) && typeof b.act === 'string' && typeof b.seed === 'string' && Number.isInteger(b.when)
+    case 'act': return isObj(b) && typeof b.act === 'string' && ['found', 'show', 'scan', 'decide', 'message', 'depart'].includes(b.act) && typeof b.seed === 'string' && Number.isInteger(b.when)
     case 'took': return isObj(b) && typeof b.type === 'string' && Number.isInteger(b.when) && e.content.length === 1
     case 'member.add': return isObj(b) && typeof b.member === 'string'
     default: return true

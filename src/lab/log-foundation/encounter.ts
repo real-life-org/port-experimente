@@ -21,7 +21,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { createHolder, randomEntropy, seedKeys } from 'rltp-context'
 import { InMemoryStore, memoryLog } from 'rltp-context/testing'
-import { contentId, has, write, type Entry, type Replica } from './graph'
+import { contentId, has, takeContent, write, type Entry, type Replica } from './graph'
 import { devices } from './rules'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -88,10 +88,12 @@ export interface Device {
   applied: string[]
   results: Record<string, any>
   withheld: any[]
+  /** what went out from this device, for entries it wrote itself */
+  sent: any[]
   clock: () => number
 }
 export async function device (key: string, r: Replica, personSeed: number, clock: () => number): Promise<Device> {
-  return { key, r, e: await engine(personSeed), applied: [], results: {}, withheld: [], clock }
+  return { key, r, e: await engine(personSeed), applied: [], results: {}, withheld: [], sent: [], clock }
 }
 
 /** Runs one entry on a device's holder: the act or the taking, then what the library issues by itself. */
@@ -102,8 +104,10 @@ async function run (d: Device, e: Entry, wrong: Wrong): Promise<any[]> {
   const seeded = <T>(seed: string, f: () => Promise<T>): Promise<T> => (wrong.ownEntropy ? f() : d.e.under(seed, f))
   let r: any
   if (e.kind === 'took') {
-    const envelope = JSON.parse(d.r.contents[e.content[0] as string] as string)
-    r = await seeded('took|' + e.id, () => d.e.h.receive(envelope, when))
+    // (a content that is no envelope is a document the library would not take, not an error of the device)
+    let envelope: unknown
+    try { envelope = JSON.parse(d.r.contents[e.content[0] as string] as string) } catch { envelope = undefined }
+    r = envelope === undefined ? { disposition: 'failed', reason: 'not an envelope' } : await seeded('took|' + e.id, () => d.e.h.receive(envelope, when))
   } else if (b.act === 'found') r = await seeded(b.seed, () => d.e.h.foundPersonalCommunity({ name: b.name }, o))
   else if (b.act === 'show') r = await seeded(b.seed, () => d.e.h.show({ ...o, name: b.name }))
   else if (b.act === 'scan') r = await seeded(b.seed, () => d.e.h.scan(b.card, { ...o, name: b.name }))
@@ -118,18 +122,31 @@ async function run (d: Device, e: Entry, wrong: Wrong): Promise<any[]> {
   return [...(r.outbound ?? []), ...more.outbound]
 }
 
+/** A device with an empty holder that applies the whole log in the order of the entries' times (tried for the limit
+ *  in ENCOUNTER.md). Nothing goes out. */
+export async function rebuilt (d: Device, personSeed: number): Promise<Device> {
+  const fresh = await device(d.key, d.r, personSeed, d.clock)
+  await applyOpen(fresh, {}, true)
+  fresh.withheld.push(...fresh.sent.splice(0))
+  return fresh
+}
+
 /** Applies what the device's log has and the device has not applied yet, in the order of the log. An entry whose
  *  content has not come over yet stops the line (nothing after it is applied before it). Returns what goes out:
  *  only what follows from entries this device wrote itself. */
-export async function applyOpen (d: Device, wrong: Wrong = {}): Promise<any[]> {
+export async function applyOpen (d: Device, wrong: Wrong = {}, byTime = false): Promise<any[]> {
   const out: any[] = []
-  for (const e of devices(d.r).replay) {
+  const replay = devices(d.r).replay
+  // (tried for the limit in ENCOUNTER.md: the order of the entries' times instead of the order of the log)
+  if (byTime) replay.sort((x, y) => (x.body as any).when - (y.body as any).when)
+  for (const e of replay) {
     if (d.applied.includes(e.id)) continue
     if (wrong.skipActs && e.kind === 'act' && e.writer !== d.key) { d.applied.push(e.id); continue }
     if (e.kind === 'took' && !has(d.r.contents, e.content[0] as string)) break
     const sent = await run(d, e, wrong)
     d.applied.push(e.id)
     ;(e.writer === d.key ? out : d.withheld).push(...sent)
+    if (e.writer === d.key) d.sent.push(...sent)
   }
   return out
 }
@@ -148,7 +165,11 @@ export async function act (d: Device, a: Act): Promise<{ result: any, outbound: 
 export async function take (d: Device, envelope: any, type: string): Promise<{ disposition: string, outbound: any[] }> {
   const text = JSON.stringify(envelope)
   const name = contentId(text)
-  if (devices(d.r).replay.some((e) => e.kind === 'took' && e.content[0] === name)) return { disposition: 'in the log', outbound: [] }
+  if (devices(d.r).replay.some((e) => e.kind === 'took' && e.content[0] === name)) {
+    // (the entry of another device can be here before its content: the document itself is the content)
+    if (!has(d.r.contents, name)) takeContent(d.r, name, text)
+    return { disposition: 'in the log', outbound: await applyOpen(d) }
+  }
   const e = write(d.r, d.key, 'took', { type: short(type), when: d.clock() }, [text])
   const outbound = await applyOpen(d)
   return { disposition: d.results[e.id]?.disposition ?? 'not applied', outbound }
