@@ -130,7 +130,9 @@ export function devices (r: Replica): DevicesView {
 
 export interface GroupView { members: string[], judged: Judged[] }
 /** A group: `group` (the genesis: the founding member), `member.add` {member}, `member.leave`, `join`. A member
- *  adds a member if it was a member by what stands before the entry. */
+ *  adds a member if it was a member by what stands before the entry. Leaving is for good in this stand-in: who
+ *  left is no member again, and adding it after its leave has no effect. (An addition written beside the leave,
+ *  neither before the other, is in effect as an act and changes nothing either: the leave holds.) */
 export function group (r: Replica): GroupView {
   const root = rootOf(r, 'group')
   const adds: Array<{ id: string, member: string }> = [{ id: root.id, member: founderOf(root) }]
@@ -144,6 +146,7 @@ export function group (r: Replica): GroupView {
     if (!['member.add', 'member.leave'].includes(e.kind)) { say('no effect: a kind this rule set does not know'); continue }
     if (!memberAt(e.writer, e)) { say('no effect: its writer was no member at this place'); continue }
     if (!wellFormed(e)) { say('no effect: not the form of its kind'); continue }
+    if (e.kind === 'member.add' && leaves.some((l) => l.member === (e.body as { member: string }).member && before(r, e).has(l.id))) { say('no effect: this member left before it'); continue }
     if (e.kind === 'member.add') { adds.push({ id: e.id, member: (e.body as { member: string }).member }); say('in effect'); continue }
     leaves.push({ id: e.id, member: e.writer }); say('in effect')
   }

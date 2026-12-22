@@ -59,6 +59,8 @@ and others): each makes at least one test fail.
 | A name every object has is no entry: it is unknown like any other missing name. And a device or a field may be called so: it stands in the view and in reach like any other. | `toString`, `constructor`, `__proto__`, `hasOwnProperty` as a head, a predecessor and a content; a device `__proto__` that sets a field `__proto__` | — |
 | The foundation orders and exchanges any log; it knows no rule. A log whose genesis names no rule set, or has not the form its rule set asks for, is not judged: the rule set refuses, and nothing is half done. | a group and a person without a founder, a log of a kind without a rule set: written, exchanged, equal on both replicas, and `judge` throws | — |
 | An act that has not the form of its kind has no effect, and the rest of the log stays readable. | a setting without a field or without a value (null, false and 0 are values), an admission without a device or with a right that is none, a removal of nothing, a member without a name; a valid act after them, and the setting before them still standing | — |
+| An answer during which the answerer takes something in is not taken for the whole. The answerer keeps nothing between pages, so an entry that comes to stand before the place the answer has got to is in no page; every page carries the answerer's heads, the round says that they changed (`moved`), and a new round is due. | a removal that reaches the giver after the first page: the round ends without a refusal and without a gap, says `moved`, the asker still has the removed device in reach; the new round brings exactly the one entry | — |
+| Leaving a group is for good in this stand-in: a member added again after its leave is not added, the act is judged so, and its next act has no effect. | add, leave, add again by the founder, an act of the member | — |
 | The same foundation and the same exchange carry a group. | add, add by the new member, leave; a late member catches up, with a lost page | — |
 
 ## Numbers
@@ -73,8 +75,9 @@ copies every entry it takes, and what that costs is not in these numbers.
 - 1,000 entries beside one another, joined 32 at a time: about 0.03 s.
 - The rule sets here are not measured and are not built for size: they
   work out the ancestors of an entry anew for every entry they judge.
-- Lines of code in this bench: foundation and exchange about 170, rule
-  sets about 115.
+- Lines of code in this bench, as the test counts and prints them
+  (`lines of code`): foundation and exchange 235, rule sets 114, at the
+  time of writing.
   That is a number about this bench and says nothing of what a library
   would share or save.
 

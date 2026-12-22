@@ -114,7 +114,9 @@ export function genesis (writer: string, kind: string, body: unknown): Entry {
   const id = idOwn(e)
   return { ...e, id, log: id }
 }
-const isReplica = (x: unknown): x is Replica => typeof x === 'object' && x !== null && 'accepted' in x && 'held' in x && 'contents' in x && 'log' in x
+const isMap = (x: unknown): boolean => typeof x === 'object' && x !== null && !Array.isArray(x)
+/** (asked of own data only: plain data that merely has members of these names is not taken for a replica) */
+const isReplica = (x: unknown): x is Replica => isMap(x) && typeof (x as Replica).log === 'string' && isMap((x as Replica).accepted) && isMap((x as Replica).held) && isMap((x as Replica).contents) && Object.keys(x as object).length === 4
 /** A copy that shares nothing with what it was made of, built like everything that comes in (plain data only). A
  *  copy of a replica is a replica: the entries it keeps are sealed like the original's. A copy of an entry is the
  *  caller's own and can be changed. */
@@ -233,6 +235,7 @@ export function write (r: Replica, writer: string, kind: string, body: unknown, 
 /** Entries that bring heads together until an entry can name them all. A join says nothing but that its writer
  *  had seen these heads. */
 export function join (r: Replica, writer: string): Entry[] {
+  if (typeof writer !== 'string') throw new Error('join: a writer is a text')
   const made: Entry[] = []
   for (let hs = heads(r); hs.length > PREV_MAX; hs = heads(r)) {
     const e0 = { log: r.log, prev: hs.slice(0, PREV_MAX), writer, kind: 'join', body: null, content: [] as string[] }

@@ -894,4 +894,60 @@ describe('the one boundary: whatever is handed in is read once, into the own for
     expect(A).toEqual(whole_)
     expect(ids(page(A, { have: [] }, 10).entries)).toEqual(ids(order(A)))
   })
+
+  test('an answer during which the giver takes something in is not taken for the whole: an entry that comes to stand before the place the answer has got to is in no page, the round says that the giver moved, and a new round brings exactly that entry', () => {
+    const { A, B } = three()
+    const party = (as: string): Party => ({ as, gate: mayServe })
+    // a removal of dev-C, written where A does not have it yet
+    const removal = write(copy(A), 'founder', 'remove', { device: 'dev-C' })
+    for (let i = 0; i < 4; i++) write(A, 'dev-A', 'set', { field: 'f' + i, value: i })
+    const round = catchUp(B, A, 2, [], party('dev-B'), (n) => { if (n === 0) expect(take(A, removal)).toBe('accepted') })
+    expect(round).toEqual({ asked: 2, entries: 4, taken: ['accepted', 'accepted', 'accepted', 'accepted'], refused: 0, moved: true })
+    // what the round left: nothing held, nothing to repair, and yet not what A has
+    expect([gaps(B), heads(B).length, heads(A).length]).toEqual([[], 1, 2])
+    expect([reach(A), reach(B)]).toEqual([['dev-A', 'dev-B'], ['dev-A', 'dev-B', 'dev-C']])
+    // the new round that is due: exactly the one entry, and it does not say moved
+    expect(catchUp(B, A, 2, [], party('dev-B'))).toEqual({ asked: 1, entries: 1, taken: ['accepted'], refused: 0 })
+    expect(B).toEqual(A)
+    expect(reach(B)).toEqual(['dev-A', 'dev-B'])
+    // a round in which the giver stood still does not say moved, however many pages
+    const { A: P, B: Q } = three()
+    for (let i = 0; i < 5; i++) write(P, 'dev-A', 'set', { field: 'f' + i, value: i })
+    expect(catchUp(Q, P, 1).moved).toBe(undefined)
+    expect(page(P, { have: [] }, 2).heads).toEqual(heads(P))
+  })
+
+  test('leaving a group is for good: a member added again after its leave is not added, the act says so, and its next act has no effect; one rule for the judgment, the members and the acts', () => {
+    const G = replica(genesis('f', 'group', { founder: 'f' })), H = copy(G)
+    write(G, 'f', 'member.add', { member: 'm' })
+    write(G, 'm', 'member.leave', null)
+    const again = write(G, 'f', 'member.add', { member: 'm' })
+    const act = write(G, 'm', 'member.add', { member: 'x' })
+    expect(effectOf(G, again).effect).toBe('no effect: this member left before it')
+    expect(effectOf(G, act).effect).toBe('no effect: its writer was no member at this place')
+    expect(group(G).members).toEqual(['f'])
+    catchUp(H, G)
+    expect(group(H)).toEqual(group(G))
+    // an addition before the leave is in effect, and one of another member after it too
+    const other = write(G, 'f', 'member.add', { member: 'n' })
+    expect([effectOf(G, other).effect, group(G).members]).toEqual(['in effect', ['f', 'n']])
+  })
+
+  test('a join by a writer that is no text runs nothing of it and leaves the replica as it was; plain data that has the member names of a replica is copied as plain data', () => {
+    const { A } = three()
+    const base = copy(A)
+    for (let i = 0; i < PREV_MAX + 1; i++) expect(take(A, write(copy(base), 'dev-A', 'set', { field: 'f' + i, value: i }))).toBe('accepted')
+    expect(heads(A)).toHaveLength(PREV_MAX + 1)
+    const before = copy(A)
+    let reads = 0
+    expect(() => join(A, { get x () { reads++; return 1 } } as unknown as string)).toThrow('a writer is a text')
+    expect(reads).toBe(0)
+    expect(A).toEqual(before)
+    expect(join(A, 'dev-A')).toHaveLength(1)
+    // copy
+    for (const odd of [{ log: 'x', accepted: null, held: {}, contents: {} }, { log: 'x', accepted: [], held: {}, contents: {} }, { log: 1, accepted: {}, held: {}, contents: {} }, { log: 'x', accepted: {}, held: {}, contents: {}, more: 1 }]) expect(copy(odd)).toEqual(odd)
+    const C = copy(A)
+    expect(C).toEqual(A)
+    expect(() => { (C.accepted[C.log]!.body as { founder: string }).founder = 'x' }).toThrow(TypeError)
+  })
 })

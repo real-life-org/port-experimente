@@ -9,8 +9,11 @@ import { closure, copy, has, heads, missingContents, order, owned, take, takeCon
  *  ancestors it lacks). `only`: nothing but what is asked for by name (a repair). `after`: go on behind this entry
  *  of the answer before. */
 export interface Ask { have: string[], want?: string[], only?: boolean, after?: string }
-/** One page of an answer. `next`: the entry to go on behind; absent on the last page. */
-export interface Page { entries: Entry[], next?: string }
+/** One page of an answer. `next`: the entry to go on behind; absent on the last page. `heads`: the heads the
+ *  answerer had when it made this page. The answerer keeps nothing between two pages, so an entry that reaches it in
+ *  between may stand before the place the answer has got to and is then in no page: by the heads the asker sees
+ *  that the answerer moved. */
+export interface Page { entries: Entry[], next?: string, heads: string[] }
 
 export const ask = (r: Replica): Ask => ({ have: heads(r) })
 
@@ -33,7 +36,7 @@ export function page (r: Replica, asked: Ask, limit: number): Page {
   const from = q.after === undefined ? 0 : all.findIndex((e) => e.id === q.after) + 1
   // (copies: what the asker does with a page does not reach the giver)
   const entries = all.slice(from, from + limit).map(copy)
-  return from + limit < all.length ? { entries, next: (entries.at(-1) as Entry).id } : { entries }
+  return from + limit < all.length ? { entries, next: (entries.at(-1) as Entry).id, heads: heads(r) } : { entries, heads: heads(r) }
 }
 
 /** what a replica is waiting for: the predecessors of held entries that it has neither accepted nor held */
@@ -50,7 +53,9 @@ export type Gate = (giver: Replica, to: string) => boolean
  *  allowed to one another by whoever calls (a group's members in these benches). */
 export interface Party { as: string, gate: Gate }
 
-export interface Round { asked: number, entries: number, taken: Taken[], refused: number }
+/** `moved`: the answerer's heads changed between two pages of the answer. The round is then not known to be the
+ *  whole of what the answerer has: a new round is due (it starts from what the asker has now). */
+export interface Round { asked: number, entries: number, taken: Taken[], refused: number, moved?: true }
 
 /** One page of an answer to a counterpart: nothing where the gate does not let it through, asked at this page. */
 export function serve (from: Replica, q: Ask, limit: number, party?: Party): Page | null {
@@ -62,16 +67,20 @@ export function serve (from: Replica, q: Ask, limit: number, party?: Party): Pag
 /** One replica catches up from another: it says what it has and takes the answer in, page by page. `lose`: a page
  *  that does not arrive, by its number from 0; the round ends there, for the asker does not know how to go on.
  *  `between`: something that happens at the giver between two pages. Nothing here depends on an earlier round
- *  having gone well: a new round starts from what the asker has now. */
+ *  having gone well: a new round starts from what the asker has now. A round during which the giver took something
+ *  in says so (`moved`) and is not taken for complete. */
 export function catchUp (to: Replica, from: Replica, limit = 50, lose: number[] = [], party?: Party, between?: (n: number) => void): Round {
   const round: Round = { asked: 0, entries: 0, taken: [], refused: 0 }
   const q0 = ask(to)
   const seen = new Set<string>()
+  let at: string[] | undefined
   for (let q: Ask = q0, n = 0; ; n++) {
     round.asked++
     const p = serve(from, q, limit, party)
     if (p === null) { round.refused++; break }
     if (lose.includes(n)) break
+    at ??= p.heads
+    if (p.heads.length !== at.length || p.heads.some((h, i) => h !== at?.[i])) round.moved = true
     for (const e of p.entries) { round.entries++; round.taken.push(take(to, e)) }
     if (p.next === undefined) break
     // an answer moves on: a continuation that comes twice, or a page without entries, would never end
