@@ -24,7 +24,7 @@ test('control: a probe read once, when it is fetched, and not handed on: some sc
   const r = walk({ tuples: ['t1', 't2'], readOnce: true })
   expect(r.states).toBe(35348)
   expect(r.atRest['both relations give 1, devices show 2222']).toBe(672)
-  expect(r.problems).toEqual(['a device does not show a join both relations hold'])
+  expect(r.problems).toEqual(['a device does not show a join both relations hold', 'a device does not show a join the schedule founds'])
 }, 240_000)
 
 test('control: a probe kept and read again by the device that fetched it, not handed on: no schedule ends wrongly', () => {
@@ -226,3 +226,75 @@ test.each([
   const o = walkDeparture({ tuples: ['t1', 't2'], single: true, ...more }, budget, wrap)
   expect(o.problems).toContain(problem)
 }, 600_000)
+
+// The checks of the walks are checks: a rule that does something wrong is found, each by the check that names what it
+// did. The wrong rules are the right one with one step wrapped (`wrap`); the right rule passes the same walk.
+type Rule = ReturnType<typeof rule>
+/** a source of draws that gives the same schedules in every run */
+const seeded = (seed: number) => () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32)
+
+// (c) Every opening writes no candidates. The rule's own promise (the joins its candidates give) is then empty and
+// kept; what the schedule founds is not.
+const noCandidates = (r: Rule): Rule => ({
+  ...r,
+  apply: (s, e) => {
+    const n = r.apply(s, e)
+    if (!('open' in e)) return n
+    const state = JSON.parse(JSON.stringify(n.state)) as State
+    state.people[e.on[0] as 'a' | 'b'].candidates[e.open] = []
+    return { ...n, state }
+  },
+})
+test('a rule whose openings write no candidates is found by what the schedule founds', () => {
+  const two = walk({ tuples: ['t1', 't2'] }, undefined, noCandidates)
+  expect(two.problems).toContain('a device does not show a join the schedule founds')
+  expect(two.problems).not.toContain('a device does not show a join both relations hold')
+  const three = draw({ tuples: ['t1', 't2', 't3'] }, 300, { random: seeded(1), wrap: noCandidates })
+  expect(three.problems).toContain('a device does not show a join the schedule founds')
+  expect(draw({ tuples: ['t1', 't2', 't3'] }, 300, { random: seeded(1) }).problems).toEqual([])
+}, 240_000)
+
+// (d) At rest, where nothing was united, the rule unites tuples on every device: on all four alike, so the two people
+// agree. A join no opening device founded.
+const joinsAtRest = (pairs: string[]) => (r: Rule): Rule => ({
+  ...r,
+  settle: (s) => {
+    const out = r.settle(s)
+    if (Object.values(out.state.devices).some((d) => d.united.length > 0 || d.owed.length > 0) || Object.values(out.state.devices).some((d) => d.tuples.length < pairs.length + 1)) return out
+    const state = JSON.parse(JSON.stringify(out.state)) as State
+    for (const d of Object.values(state.devices)) d.united = [...pairs]
+    return { ...out, state }
+  },
+})
+test('a rule that unites tuples nothing founded is found, also where the two people agree', () => {
+  const two = walk({ tuples: ['t1', 't2'] }, undefined, joinsAtRest(['t1+t2']))
+  expect(two.problems).toEqual(['a device shows a join the schedule does not found'])
+  const three = draw({ tuples: ['t1', 't2', 't3'] }, 300, { random: seeded(1), wrap: joinsAtRest(['t1+t2', 't1+t3']) })
+  expect(three.problems).toContain('a device shows a join the schedule does not found')
+}, 240_000)
+
+// (e) A key that is gone excuses the pairs that need it, not the run: with only the key of z gone on a, a rule that
+// splits the intact chain x-y on a is found.
+const X_Y_Z: Side = { chains: [['x', 'y'], ['z']], candidates: { x: [], y: [], z: [] } }
+const splitsTheChain = (r: Rule): Rule => ({
+  ...r,
+  settle: (s) => {
+    const out = r.settle(s), state = JSON.parse(JSON.stringify(out.state)) as State
+    state.devices.a1.legacy = []; state.devices.a1.united = []
+    return { ...out, state }
+  },
+})
+test.each([[[]], [['z']]] as const)('a chain split on one side is found where the keys gone are %j', (gone) => {
+  const setup: Setup = { tuples: ['x', 'y', 'z'], single: true, begin: { a: { ...X_Y_Z, gone: [...gone] }, b: X_Y_Z } }
+  expect(walkCarried(setup, { ticks: 0, drops: 0, wakes: 0 }).problems).toEqual([])
+  const wrong = walkCarried(setup, { ticks: 0, drops: 0, wakes: 0 }, splitsTheChain).problems
+  expect(wrong.some((p) => p.startsWith('a chain carried over is not one relationship on its own side'))).toBe(true)
+  expect(wrong.some((p) => p.startsWith('with every sign of life given, the two people hold different relationships'))).toBe(true)
+}, 240_000)
+
+// (f) A departure that drops what is under way: the mappings the person still owed over a pair with an end that left.
+test('a departure that drops the mappings under way is found by the walk, not only by the number of states', () => {
+  const o = walkDeparture({ tuples: ['t1', 't2'], single: true }, {}, wrong((_b, n, e) => { n.people[e.on[0] as 'a' | 'b'].late = {} }))
+  expect(o.problems).toContain('a departure did not keep under way the mappings the person still owed over a pair with an end that left')
+  expect(o.problems).toContain('a departure took from the counterpart a mapping it could fetch before')
+}, 240_000)

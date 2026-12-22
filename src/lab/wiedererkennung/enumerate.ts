@@ -4,9 +4,15 @@
 // what waits on it; own devices sync one way at a time, in any order.
 // Every reachable state with all tuples open is brought to rest
 // (everything synced, fetched and sent) and checked: the two people show the
-// same relationships, nothing stays owed, and every join the two people's
-// candidate relations give is there.
-import { DEVICES, groupsOf, relationships, rule, start, type Event, type Pair, type Person, type Setup, type State } from './rule'
+// same relationships, nothing stays owed, and every device shows the
+// relationships the schedule that reached the state founds (truth.ts: from
+// who opened what on which device, not from what the rule wrote down).
+import { DEVICES, groupsOf, relationships, rule, start, type Device, type Event, type Pair, type Person, type Setup, type Side, type State, type Tuple } from './rule'
+import { against, bounds, replay } from './truth'
+
+/** The rule as the walks use it; a test may hand in a wrapped one (a rule that does something wrong) to see the checks fail. */
+export type Rule = ReturnType<typeof rule>
+export type Wrap = (r: Rule) => Rule
 
 /** candidates are keyed by tuple; the key of a state must not depend on the order they were written in */
 const keyOf = (s: State): string => JSON.stringify(s, (_k, v: unknown) =>
@@ -15,7 +21,13 @@ const keyOf = (s: State): string => JSON.stringify(s, (_k, v: unknown) =>
 /** `states`: reached; `judged`: of them, those with every tuple open on both sides, which are brought to rest and checked */
 export type Outcome = { states: number, judged: number, atRest: Record<string, number>, problems: string[] }
 
-function judge (setup: Setup, r: ReturnType<typeof rule>, s: State, atRest: Record<string, number>, problems: Set<string>): string {
+/** Whether the schedule opened every tuple on both sides: from the schedule, not from the rule's lists. */
+const allOpened = (setup: Setup, schedule: readonly Event[]): boolean => {
+  const opened = (p: Person): Tuple[] => schedule.flatMap((e) => ('open' in e && e.on[0] === p ? [e.open] : []))
+  return setup.tuples.every((t) => opened('a').includes(t) && opened('b').includes(t))
+}
+
+function judge (setup: Setup, r: Rule, s: State, schedule: readonly Event[], atRest: Record<string, number>, problems: Set<string>): string {
   const rest = r.settle(s).state
   const want = JSON.stringify(r.expected(rest))
   const shown = DEVICES.map((d) => relationships(rest.devices[d].tuples, rest.devices[d].united))
@@ -24,7 +36,18 @@ function judge (setup: Setup, r: ReturnType<typeof rule>, s: State, atRest: Reco
   // with one device per person the second devices hold nothing and are not compared
   const acting = setup.single ? [0, 2] : [0, 1, 2, 3]
   if (!setup.single && (JSON.stringify(shown[0]) !== JSON.stringify(shown[1]) || JSON.stringify(shown[2]) !== JSON.stringify(shown[3]))) problems.add('two devices of one person show different relationships at rest')
-  // every join the two candidate relations give is shown; a join beyond them comes from a proven head and must be the same on both sides
+  // what the schedule founds, per device and per tuple: every tuple its person opened and no other, every join `must`
+  // has, and no join `may` does not have (truth.ts)
+  const truth = replay(schedule), b = bounds(setup, truth)
+  for (const i of acting) {
+    const d = DEVICES[i] as Device, p = d[0] as Person
+    if (JSON.stringify([...rest.devices[d].tuples].sort()) !== JSON.stringify([...truth.opened[p]].sort())) problems.add('a device does not hold exactly the tuples its person opened')
+    const off = against(b, shown[i] as Tuple[][])
+    if (off.missing.length) problems.add('a device does not show a join the schedule founds')
+    if (off.unfounded.length) problems.add('a device shows a join the schedule does not found')
+  }
+  // and what the rule promises from the candidates it wrote: every join the two candidate relations give is shown; a
+  // join beyond them comes from a proven head and must be the same on both sides
   const joins = (g: string[][], want: string[][]): boolean => want.every((w) => g.some((x) => w.every((t) => x.includes(t))))
   if (acting.some((i) => !joins(shown[i] as string[][], r.expected(rest)))) problems.add('a device does not show a join both relations hold')
   if (setup.noProvenHead && acting.some((i) => JSON.stringify(shown[i]) !== want)) problems.add('without the proven head, a device shows a join the relations do not hold')
@@ -36,8 +59,8 @@ function judge (setup: Setup, r: ReturnType<typeof rule>, s: State, atRest: Reco
 }
 
 /** Walk every reachable state. `found`, if given, is called with the schedule that first reached each state with all tuples open, and its label. */
-export function walk (setup: Setup, found?: (schedule: Event[], state: State, label: string) => void): Outcome {
-  const r = rule(setup), first = start(setup)
+export function walk (setup: Setup, found?: (schedule: Event[], state: State, label: string) => void, wrap?: Wrap): Outcome {
+  const r = wrap ? wrap(rule(setup)) : rule(setup), first = start(setup)
   const seen = new Map<string, { from: string | null, by: Event | null }>([[keyOf(first), { from: null, by: null }]])
   const todo: State[] = [first], atRest: Record<string, number> = {}, problems = new Set<string>()
   const scheduleOf = (k: string): Event[] => { const out: Event[] = []; for (let c = seen.get(k); c?.by; c = seen.get(c.from as string)) out.unshift(c.by); return out }
@@ -50,24 +73,29 @@ export function walk (setup: Setup, found?: (schedule: Event[], state: State, la
       const nk = keyOf(n.state)
       if (!seen.has(nk)) { seen.set(nk, { from: k, by: e }); todo.push(n.state) }
     }
-    if (!r.allOpen(s)) continue
-    const label = judge(setup, r, s, atRest, problems)
-    if (found) found(scheduleOf(k), s, label)
+    const schedule = scheduleOf(k)
+    if (!allOpened(setup, schedule)) continue
+    const label = judge(setup, r, s, schedule, atRest, problems)
+    if (found) found(schedule, s, label)
   }
   return { states: seen.size, judged: Object.values(atRest).reduce((n, x) => n + x, 0), atRest, problems: [...problems].sort() }
 }
 
-/** Instead of every state: `n` random schedules (for three tuples, where the walk does not fit in memory). */
-export function draw (setup: Setup, n: number): Outcome {
-  const r = rule(setup), atRest: Record<string, number> = {}, problems = new Set<string>()
+/** Instead of every state: `n` random schedules (for three tuples, where the walk does not fit in memory). `random`: the
+ *  source of the draws (a seeded one makes a run repeatable); `wrap`: as for `walk`. */
+export function draw (setup: Setup, n: number, options: { random?: () => number, wrap?: Wrap } = {}): Outcome {
+  const r = options.wrap ? options.wrap(rule(setup)) : rule(setup), random = options.random ?? Math.random
+  const atRest: Record<string, number> = {}, problems = new Set<string>()
   for (let i = 0; i < n; i++) {
     let cur = start(setup)
-    for (let k = 0; k < 12 * setup.tuples.length || !r.allOpen(cur); k++) {
-      const next = [...r.events(cur, true)].map((e) => r.apply(cur, e)).filter((x) => x.effect)
+    const schedule: Event[] = []
+    for (let k = 0; k < 12 * setup.tuples.length || !allOpened(setup, schedule); k++) {
+      const next = [...r.events(cur, true)].map((e) => ({ e, to: r.apply(cur, e) })).filter((x) => x.to.effect)
       if (!next.length) break
-      cur = (next[Math.floor(Math.random() * next.length)] as { state: State }).state
+      const chosen = next[Math.floor(random() * next.length)] as { e: Event, to: { state: State } }
+      cur = chosen.to.state; schedule.push(chosen.e)
     }
-    judge(setup, r, cur, atRest, problems)
+    judge(setup, r, cur, schedule, atRest, problems)
   }
   return { states: n, judged: n, atRest, problems: [...problems].sort() }
 }
@@ -92,8 +120,11 @@ export type CarriedOutcome = {
  *  state reached with both people upgraded is brought to rest and described; then every resting mapping is woken and
  *  delivered until nothing rests that a sign of life can move, and described again. An end is what the two people hold
  *  (their relationships, heads, what rests, what lapsed, what is still owed). What must hold is checked at the second
- *  description, where no sign of life is missing: the same relationships and the same heads where both hold the keys of
- *  every tuple, and nothing owed that the counterpart could verify. */
+ *  description, where no sign of life is missing, against what the setup's two sides found (not the rule's state): each
+ *  side's chains one relationship on its side, every pair both sides' candidates admit joined, no join that no chain,
+ *  candidate or earlier hit founds; per pair of tuples, the two people put them together or both keep them apart, and a
+ *  relationship both hold alike has the same head on both; nothing owed or resting. A key that is gone excuses only the
+ *  pairs with that tuple as an end, never the rest of the run. `wrap`: as for `walk`. */
 /** What the two people hold in `s`, in the words the ends of `walkCarried` are named by. */
 export function endOf (setup: Setup, s: State): string {
   const r = rule(setup)
@@ -104,8 +135,8 @@ export function endOf (setup: Setup, s: State): string {
   return `a: ${side('a')} | b: ${side('b')}`
 }
 
-export function walkCarried (setup: Setup, budget: Budget = { ticks: 1, drops: 1, wakes: 1 }): CarriedOutcome {
-  const r = rule(setup), people: Person[] = ['a', 'b']
+export function walkCarried (setup: Setup, budget: Budget = { ticks: 1, drops: 1, wakes: 1 }, wrap?: Wrap): CarriedOutcome {
+  const r = wrap ? wrap(rule(setup)) : rule(setup), people: Person[] = ['a', 'b']
   type Used = Record<Person, Budget>
   type Node = { s: State, used: Used }
   const first: Node = { s: start(setup), used: { a: { ticks: 0, drops: 0, wakes: 0 }, b: { ticks: 0, drops: 0, wakes: 0 } } }
@@ -143,7 +174,53 @@ export function walkCarried (setup: Setup, budget: Budget = { ticks: 1, drops: 1
     problems.add('signs of life keep moving something after eight rounds')
     return { state: cur, events }
   }
-  const wholeKeys = (s: State): boolean => people.every((p) => s.devices[`${p}1`].gone.length === 0)
+  // What the start founds, from the setup alone (the two sides as the earlier version left them), not from the rule's
+  // state: each side's chains stay one relationship on its side; a pair both sides admit by the candidates the setup
+  // gives must be joined; no relationship joins tuples that no chain, no candidate of either side and no hit of the
+  // earlier version puts together.
+  const begin = setup.begin as Record<Person, Side>
+  const admits = (p: Person, x: Tuple, y: Tuple): boolean => (begin[p].candidates[x] ?? []).includes(y) || (begin[p].candidates[y] ?? []).includes(x)
+  const chainPairs = (p: Person): Array<[Tuple, Tuple]> => begin[p].chains.flatMap((c) => c.slice(1).map((t, i) => [c[i] as Tuple, t] as [Tuple, Tuple]))
+  const foundPairs = (p: Person): Array<[Tuple, Tuple]> => Object.keys(begin[p].found ?? {}).map((x) => x.split('+') as [Tuple, Tuple])
+  const all = [...new Set(people.flatMap((p) => begin[p].chains.flat()))].sort()
+  const together = (groups: Tuple[][], x: Tuple, y: Tuple): boolean => groups.some((g) => g.includes(x) && g.includes(y))
+  /** the classes of `pairs` over `all`, by a small union-find of the walk's own */
+  const classes = (pairs: Array<[Tuple, Tuple]>): Tuple[][] => {
+    const up = new Map(all.map((t) => [t, t])), find = (t: Tuple): Tuple => (up.get(t) === t ? t : find(up.get(t) as Tuple))
+    for (const [x, y] of pairs) up.set(find(x), find(y))
+    const out = new Map<Tuple, Tuple[]>()
+    for (const t of all) out.set(find(t), [...(out.get(find(t)) ?? []), t])
+    return [...out.values()]
+  }
+  const founded = classes([...people.flatMap((p) => [...chainPairs(p), ...foundPairs(p)]), ...all.flatMap((x) => all.filter((y) => x < y && (admits('a', x, y) || admits('b', x, y))).map((y) => [x, y] as [Tuple, Tuple]))])
+  /** A key that is gone excuses what needs it, and nothing else: a pair with an end whose key is gone on either side
+   *  (no mapping over it can be made or verified). Every other pair is judged. */
+  const gone = (s: State): Tuple[] => [...new Set(people.flatMap((p) => s.devices[`${p}1`].gone))]
+  const whole = (s: State, ...ts: Tuple[]): boolean => ts.every((t) => !gone(s).includes(t))
+  const judgeEnd = (end: State, endLabel: string): void => {
+    const groups = (p: Person): Tuple[][] => groupsOf(end.devices[`${p}1`])
+    for (const p of people) {
+      if (begin[p].chains.some((c) => c.some((t) => !together(groups(p), c[0] as Tuple, t)))) problems.add(`a chain carried over is not one relationship on its own side: ${endLabel}`)
+      if (groups(p).some((g) => g.some((t) => !together(founded, g[0] as Tuple, t)))) problems.add(`a relationship joins tuples that nothing in the start founds: ${endLabel}`)
+    }
+    // every join both relations hold is there, whatever was lost on the way, where the keys of the pair are there
+    const joint = classes(all.flatMap((x) => all.filter((y) => x < y && whole(end, x, y) && admits('a', x, y) && admits('b', x, y)).map((y) => [x, y] as [Tuple, Tuple])))
+    if (people.some((p) => joint.some((g) => g.some((t) => !together(groups(p), g[0] as Tuple, t))))) problems.add(`with every sign of life given, a join both relations hold is missing: ${endLabel}`)
+    // per pair of tuples whose keys are there: the two people put them together or both keep them apart
+    const pairs = all.flatMap((x) => all.filter((y) => x < y && whole(end, x, y)).map((y) => [x, y] as [Tuple, Tuple]))
+    if (pairs.some(([x, y]) => together(groups('a'), x, y) !== together(groups('b'), x, y))) problems.add(`with every sign of life given, the two people hold different relationships: ${endLabel}`)
+    else {
+      // per relationship whose keys are all there and that both hold alike: the same head
+      const headIn = (p: Person, g: Tuple[]): Tuple | undefined => r.heads(end.devices[`${p}1`], end.people[p].acknowledged).find((h) => g.includes(h))
+      for (const g of groups('a')) {
+        if (!whole(end, ...g) || !groups('b').some((h) => JSON.stringify(h) === JSON.stringify(g))) continue
+        if (headIn('a', g) !== headIn('b', g)) problems.add(`with every sign of life given, the two people name different heads: ${endLabel}`)
+      }
+    }
+    // nothing owed or resting but over a pair that needs a key that is gone
+    const needsGone = (x: Pair): boolean => !whole(end, ...(x.split('+') as Tuple[]))
+    if (people.some((p) => [...r.outstanding(end, p), ...end.people[p].dormant, ...end.people[p].lapsed].some((x) => !needsGone(x)))) problems.add(`with every sign of life given and all keys there, a mapping is still owed or rests: ${endLabel}`)
+  }
   for (let i = 0; i < todo.length; i++) {
     const n = todo[i] as Node, k = key(n)
     for (const { e, used } of next(n)) {
@@ -162,15 +239,7 @@ export function walkCarried (setup: Setup, budget: Budget = { ticks: 1, drops: 1
     const woken = revive(rest), end = woken.state, endLabel = describe(end)
     if (!(endLabel in revived)) shortest[`revived: ${endLabel}`] = [...scheduleOf(k), ...settled.events, ...woken.events]
     revived[endLabel] = (revived[endLabel] ?? 0) + 1
-    // every join both candidate relations hold is there, whatever was lost on the way, where both hold all keys
-    const joins = (g: string[][], want: string[][]): boolean => want.every((w) => g.some((x) => w.every((t) => x.includes(t))))
-    if (wholeKeys(end) && people.some((p) => !joins(groupsOf(end.devices[`${p}1`]), r.expected(end)))) problems.add(`with every sign of life given, a join both relations hold is missing: ${endLabel}`)
-    if (wholeKeys(end)) {
-      const [ga, gb] = [JSON.stringify(groupsOf(end.devices.a1)), JSON.stringify(groupsOf(end.devices.b1))]
-      if (ga !== gb) problems.add(`with every sign of life given, the two people hold different relationships: ${endLabel}`)
-      else if (JSON.stringify(r.heads(end.devices.a1, end.people.a.acknowledged)) !== JSON.stringify(r.heads(end.devices.b1, end.people.b.acknowledged))) problems.add(`with every sign of life given, the two people name different heads: ${endLabel}`)
-      if (r.outstanding(end, 'a').length || r.outstanding(end, 'b').length || people.some((p) => end.people[p].dormant.length + end.people[p].lapsed.length > 0)) problems.add(`with every sign of life given and all keys there, a mapping is still owed or rests: ${endLabel}`)
-    }
+    judgeEnd(end, endLabel)
   }
   return { states: seen.size, atRest, revived, problems: [...problems].sort(), first: shortest }
 }
@@ -210,7 +279,9 @@ export type DepartureBudget = { departs: number, ticks: number, drops: number, w
  *
  *  Checked at every departure, against the state before it: exactly the relationship that held the tuple named
  *  leaves; what the person holds of the tuples that stay (its relationships, their heads, what it owes, what rests) is
- *  what it was; nothing of the counterpart changes, on its devices or in what is kept for the person. Checked in every
+ *  what it was; every mapping it still owed over a pair with an end that left is under way (`late`), on the tuple it
+ *  travelled on, and the counterpart can fetch each that it could fetch before; nothing of the counterpart changes, on
+ *  its devices or in what is kept for the person. Checked in every
  *  state: nothing a person holds names a tuple it left (what a tuple was opened with is history). Every state with all
  *  tuples opened, both upgraded and a departure behind it is brought to rest (everything delivered, then the time
  *  passing for what cannot be delivered) and described; there nothing is still owed.
@@ -287,6 +358,14 @@ export function walkDeparture (setup: Setup, budget: Partial<DepartureBudget> = 
         const stays = (t: string): boolean => !want.includes(t)
         if (held(n.s, p, stays) !== held(to.state, p, stays)) problems.add('a departure moved something of the person that stays: a tuple, a relationship, a head, a pair, a probe')
         if (JSON.stringify([n.s.devices[`${o}1`], n.s.devices[`${o}2`], n.s.people[o]]) !== JSON.stringify([to.state.devices[`${o}1`], to.state.devices[`${o}2`], to.state.people[o]])) problems.add('a departure changed something of the counterpart')
+        // what is under way: every mapping the person still owed over a pair with an end that left is under way now, on the
+        // tuple it travelled on, and what was under way before stays so; nothing else is
+        const leaves = (x: Pair): boolean => x.split('+').some((t) => want.includes(t))
+        const underWay = Object.fromEntries([...Object.entries(n.s.people[p].late), ...r.outstanding(n.s, p).filter(leaves).map((x) => [x, r.travelsOn(n.s, p, x)])].sort())
+        if (JSON.stringify(underWay) !== JSON.stringify(Object.fromEntries(Object.entries(to.state.people[p].late).sort()))) problems.add('a departure did not keep under way the mappings the person still owed over a pair with an end that left')
+        // and as the counterpart sees it: each of those mappings it could fetch before, it can fetch after
+        const fetchable = (s: State): string[] => (['1', '2'] as const).flatMap((i) => [...r.events(s, false)].filter((x) => 'fetchMapping' in x && x.on === `${o}${i}` && leaves(x.fetchMapping)).map((x) => JSON.stringify(x)))
+        if (fetchable(n.s).some((x) => !fetchable(to.state).includes(x))) problems.add('a departure took from the counterpart a mapping it could fetch before')
       }
       const node = { s: to.state, used }, nk = key(node)
       if (!seen.has(nk)) { seen.set(nk, { from: k, by: e }); todo.push(node) }

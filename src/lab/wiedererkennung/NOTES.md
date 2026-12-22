@@ -51,7 +51,11 @@ model now keeps the tuple a mapping travels on.
 
 Three tuples with two devices each do not fit in memory as a full walk.
 Drawn instead: random schedules of the same steps, every one ending as the
-candidate relations say (300 in the test). Three hand-written traces cover
+candidate relations say (300 in the test). Every judged state, walked or
+drawn, is also judged against its schedule alone (`truth.ts`): what each
+opening device held, replayed from the openings and syncs, gives a lower
+and an upper bound on the relationships at rest, without the candidates
+the rule wrote. For two tuples the two bounds coincide. Three hand-written traces cover
 what two tuples cannot show: a chain of pairs, a device with an older
 state, and a mapping settled by a path.
 

@@ -2,34 +2,138 @@
 // needed rules of their own for with several devices, and the counter-runs
 // of three design reviews of 24 November. A measurement of the model, not
 // of the library.
+//
+// What a scenario reports is read against its script: the scenario writes
+// down every encounter as it calls `meet` (who met whom, on which devices,
+// the tuple that came about and its secret). A device's relationships are
+// shown by whom they hold, in the words of the script: `b#2` is the second
+// tuple this person has with b, `own#1` a tuple between two of its own
+// devices. Whether a proof was delivered is read from the carrier (what was
+// handed in, fetched and booked), not from the sender's own mark.
 import { randomInt } from 'node:crypto'
-import { Carrier, STEP, contacts, device, forge, headOf, image, meet, readable, receive, relationships, send, share, type Device, type End } from './model'
+import { Carrier, STEP, device, forge, headOf, image, meet, readable, receive, send, share, tag, type Device, type End, type Side } from './model'
 
 export type Row = Record<string, string | number | boolean>
-const settle = (c: Carrier, devs: Device[]): void => { for (const d of devs) receive(d, c) }
+
+/** The steps of the model a scenario takes. A test hands in a wrapped step (a model that does something wrong) to see
+ *  the checks fail; the scenarios take the model as it is unless told otherwise. */
+export type Steps = { meet: typeof meet, send: typeof send, receive: typeof receive, share: typeof share }
+export const MODEL: Steps = { meet, send, receive, share }
+
+type Encounter = { id: string, ends: Record<Side, { person: string, device: Device }>, key: string | undefined }
+
+/** What happened in a scenario, written down when it happens: the persons behind the devices, and every encounter. */
+export class Script {
+  readonly encounters: Encounter[] = []
+  private who = new Map<Device, string>()
+  constructor (readonly m: Steps = MODEL) {}
+  /** a device of `person`; `of`: a further device of the person `of` belongs to */
+  device (name: string, person: string, of?: Device): Device { return this.adopt(device(name, of), person) }
+  /** a device that came about otherwise (restored from an image) */
+  adopt (d: Device, person: string): Device { this.who.set(d, person); return d }
+  personOf (d: Device): string { const p = this.who.get(d); if (p === undefined) throw new Error(`device ${d.name} is not in the script`); return p }
+  /** An encounter: the model's `meet`, written down as it is called. The secret of the tuple is taken from the first
+   *  device right after (the script's record of what came about); a tuple the model did not book has none. */
+  meet (d1: Device, d2: Device, c: Carrier): string {
+    const id = this.m.meet(d1, d2, c)
+    this.encounters.push({ id, ends: { a: { person: this.personOf(d1), device: d1 }, b: { person: this.personOf(d2), device: d2 } }, key: d1.ends.get(`${id}/a`)?.key })
+    return id
+  }
+  private encounter (id: string): Encounter | undefined { return this.encounters.find((e) => e.id === id) }
+  /** the side `person` holds in the tuple `id`; both, for a tuple between two of its own devices */
+  sidesOf (person: string, id: string): Side[] { const e = this.encounter(id); return e ? (['a', 'b'] as const).filter((s) => e.ends[s].person === person) : [] }
+  /** the person on the other end of `id`, seen from `person` (the person itself for a tuple between its own devices) */
+  counterpart (person: string, id: string): string | undefined {
+    const e = this.encounter(id)
+    if (!e) return undefined
+    return e.ends.a.person === person ? e.ends.b.person : e.ends.b.person === person ? e.ends.a.person : undefined
+  }
+  /** the tuples `person` has with `other`, in the order they came about */
+  between (person: string, other: string): string[] { return this.encounters.filter((e) => this.counterpart(person, e.id) === other).map((e) => e.id) }
+  /** the tuples the script gives `person` */
+  tuplesOf (person: string): string[] { return this.encounters.filter((e) => this.counterpart(person, e.id) !== undefined).map((e) => e.id) }
+  /** a tuple in the words of the script, seen from `person`: `b#2`, `own#1`; `?` for one the script does not have */
+  label (person: string, id: string): string {
+    const q = this.counterpart(person, id)
+    if (q === undefined) return '?'
+    return `${q === person ? 'own' : q}#${this.between(person, q).indexOf(id) + 1}`
+  }
+
+  /** The relationships a device shows, grouped by the oracle's own union-find from the unions the device holds. */
+  groups (dev: Device): string[][] {
+    const ids = [...new Set([...dev.ends.values()].map((e) => e.id))], up = new Map(ids.map((k) => [k, k]))
+    const find = (k: string): string => (up.get(k) === k ? k : find(up.get(k) as string))
+    for (const p of dev.united) { const [x, y] = p.split('|') as [string, string]; if (up.has(x) && up.has(y)) up.set(find(x), find(y)) }
+    const out = new Map<string, string[]>()
+    for (const k of ids) out.set(find(k), [...(out.get(find(k)) ?? []), k])
+    return [...out.values()]
+  }
+  /** What a device shows, in the words of the script: `b#1 b#2 | c#1`. */
+  shows (dev: Device): string {
+    const p = this.personOf(dev)
+    return this.groups(dev).map((g) => g.map((id) => this.label(p, id)).sort().join(' ')).sort().join(' | ') || '-'
+  }
+  /** Where a device departs from one relationship per person met, holding every tuple met with it: tuples it misses or
+   *  holds without the script, relationships that hold tuples of two people, a person whose tuples it keeps apart. */
+  deviations (dev: Device): string[] {
+    const p = this.personOf(dev), gs = this.groups(dev), out: string[] = []
+    const held = gs.flat(), want = this.tuplesOf(p)
+    for (const id of want) if (!held.includes(id)) out.push(`misses ${this.label(p, id)}`)
+    for (const id of held) if (!want.includes(id)) out.push(`holds ${this.label(p, id)}, which the script does not give it`)
+    for (const g of gs) {
+      const people = [...new Set(g.map((id) => this.counterpart(p, id) ?? '?'))].sort()
+      if (people.length > 1) out.push(`joins ${g.map((id) => this.label(p, id)).sort().join(' ')}`)
+    }
+    for (const q of new Set(want.map((id) => this.counterpart(p, id) as string))) {
+      if (q === p) continue
+      const of = this.between(p, q).filter((id) => held.includes(id)), apart = new Set(of.map((id) => gs.findIndex((g) => g.includes(id))))
+      if (apart.size > 1) out.push(`keeps ${of.map((id) => this.label(p, id)).sort().join(' ')} apart`)
+    }
+    return out
+  }
+
+  /** Pairs of two tuples with the same counterpart that `person` (its devices `devs`) united or owes a proof for, and
+   *  whose proof the counterpart did not get: no mapping of `person` over the pair, with the value under both secrets,
+   *  that the carrier took in, handed out and saw booked. The sender's own mark of what is done is not read. */
+  undelivered (person: string, devs: Device[], c: Carrier): string[] {
+    const claimed = [...new Set(devs.flatMap((d) => [...d.united, ...d.owed]))].sort()
+    return claimed.filter((pair) => {
+      const [x, on] = pair.split('|') as [string, string], q = this.counterpart(person, x)
+      if (q === undefined || q === person || this.counterpart(person, on) !== q) return false
+      const [kx, kon] = [this.encounter(x)?.key, this.encounter(on)?.key], [sx, son] = [this.sidesOf(person, x)[0], this.sidesOf(person, on)[0]]
+      if (kx === undefined || kon === undefined || sx === undefined || son === undefined) return true
+      const value = tag('map', { id: x, key: kx }, sx, { id: on, key: kon }, son)
+      return !c.log.some((d) => d.kind === 'map' && d.on === on && d.from === son && d.tags.includes(value) && c.fetched.has(d.id) && c.acked.has(d.id))
+    }).map((pair) => pair.split('|').map((id) => this.label(person, id)).sort().join('+'))
+  }
+}
+
+const settle = (w: Script, c: Carrier, devs: Device[]): void => { for (const d of devs) w.m.receive(d, c) }
 /** The person's devices sync with each other. */
-const sync = (devs: Device[]): void => { for (const x of devs) for (const y of devs) if (x !== y) share(x, y) }
+const sync = (w: Script, devs: Device[]): void => { for (const x of devs) for (const y of devs) if (x !== y) w.m.share(x, y) }
 /** Every device fetches what waits; then every device sends what its person owes and all fetch, `n` times. Returns the documents sent. */
-const run = (c: Carrier, devs: Device[], n = 3): number => { let docs = 0; settle(c, devs); for (let i = 0; i < n; i++) { for (const d of devs) docs += send(d, c); settle(c, devs) } return docs }
-/** `dev` gets `n` contacts, each with one device, all settled. */
-function knows (dev: Device, n: number, c: Carrier): Device[] {
+const run = (w: Script, c: Carrier, devs: Device[], n = 3): number => { let docs = 0; settle(w, c, devs); for (let i = 0; i < n; i++) { for (const d of devs) docs += w.m.send(d, c); settle(w, c, devs) } return docs }
+/** `dev` gets `n` contacts, each with one device, all settled; the persons are named `${prefix}1` and on. */
+function knows (w: Script, dev: Device, n: number, c: Carrier, prefix = 'o'): Device[] {
   const out: Device[] = []
-  for (let i = 0; i < n; i++) { const o = device(`other-${i}`); meet(dev, o, c); settle(c, [dev, o]); out.push(o) }
+  for (let i = 0; i < n; i++) { const o = w.device(`other-${i}`, `${prefix}${i + 1}`); w.meet(dev, o, c); settle(w, c, [dev, o]); out.push(o) }
   return out
 }
 const endOf = (dev: Device, id: string): End => [...dev.ends.values()].find((e) => e.id === id) as End
-const together = (dev: Device, ...ids: string[]): boolean => relationships(dev).some((g) => ids.every((id) => g.includes(id)))
+const together = (w: Script, dev: Device, ...ids: string[]): boolean => w.groups(dev).some((g) => ids.every((id) => g.includes(id)))
+const each = (w: Script, devs: Device[]): string => devs.map((d) => `${d.name}: ${w.shows(d)}`).join('; ')
+const none = (xs: string[]): string => xs.join('; ') || 'none'
 
 /** Two people who never met; both have other contacts. */
-function strangers (): Row {
-  const c = new Carrier(), [a, x] = [device('a'), device('x')] as [Device, Device]
-  knows(a, 5, c); knows(x, 3, c)
+function strangers (m: Steps): Row {
+  const w = new Script(m), c = new Carrier(), [a, x] = [w.device('a', 'a'), w.device('x', 'x')]
+  knows(w, a, 5, c); knows(w, x, 3, c, 'p')
   const before = c.log.length
-  const t = meet(a, x, c); const later = run(c, [a, x])
+  const t = w.meet(a, x, c); const later = run(w, c, [a, x])
   const docs = c.log.slice(before)
   return {
-    'contacts of a afterwards': contacts(a),
-    'contacts of the stranger afterwards': contacts(x),
+    'a shows': w.shows(a),
+    'the stranger shows': w.shows(x),
     'values the stranger got from a (a holds 5 other contacts)': docs.filter((d) => d.from === 'a').reduce((n, d) => n + d.tags.length, 0),
     'of them the stranger can read': docs.filter((d) => d.from === 'a').reduce((n, d) => n + readable(x, d), 0),
     'documents on other tuples than the fresh one': docs.filter((d) => d.on !== t).length,
@@ -38,295 +142,314 @@ function strangers (): Row {
 }
 
 /** Two people with a relationship meet again, one device each. */
-function again (): Row {
-  const c = new Carrier(), [a, b] = [device('a'), device('b')] as [Device, Device]
-  knows(a, 4, c)
-  meet(a, b, c); run(c, [a, b])
+export function again (m: Steps = MODEL): Row {
+  const w = new Script(m), c = new Carrier(), [a, b] = [w.device('a', 'a'), w.device('b', 'b')]
+  knows(w, a, 4, c)
+  w.meet(a, b, c); run(w, c, [a, b])
   const before = c.log.length
-  meet(a, b, c); settle(c, [a, b])
-  const afterProbes = [contacts(a) - 4, contacts(b)]
-  run(c, [a, b])
+  w.meet(a, b, c); settle(w, c, [a, b])
+  const afterProbes = { a: w.shows(a), b: w.shows(b), off: none([...w.deviations(a), ...w.deviations(b)]) }
+  run(w, c, [a, b])
   return {
-    'after the two probes arrived, a holds of b': afterProbes[0] as number,
-    'and b holds of a': afterProbes[1] as number,
+    'after the two probes arrived, a shows': afterProbes.a,
+    'and b shows': afterProbes.b,
+    'where either departs from the script then': afterProbes.off,
     'documents in all (two probes, then each side\'s own proof for the pair)': c.log.length - before,
-    'pairs either side still owes a proof for': [...a.owed].filter((p) => !a.done.has(p)).length + [...b.owed].filter((p) => !b.done.has(p)).length,
+    'pairs whose proof the other side has not fetched and booked': none([...w.undelivered('a', [a], c), ...w.undelivered('b', [b], c)]),
     'acts of the users': 0,
   }
 }
 
 /** A has a phone and a laptop; the laptop meets B again. `synced`: whether the laptop knows the relationship the phone made. */
-function ownDevices (synced: boolean): Row {
-  const c = new Carrier(), phone = device('phone'), laptop = device('laptop', phone), b = device('b')
-  meet(phone, b, c); run(c, [phone, b])
-  if (synced) sync([phone, laptop])
-  meet(laptop, b, c); run(c, [laptop, b])
-  const first = { laptop: contacts(laptop), b: contacts(b) }
-  sync([phone, laptop])
-  const docs = run(c, [phone, laptop, b]); sync([phone, laptop])
+function ownDevices (m: Steps, synced: boolean): Row {
+  const w = new Script(m), c = new Carrier(), phone = w.device('phone', 'a'), laptop = w.device('laptop', 'a', phone), b = w.device('b', 'b')
+  w.meet(phone, b, c); run(w, c, [phone, b])
+  if (synced) sync(w, [phone, laptop])
+  w.meet(laptop, b, c); run(w, c, [laptop, b])
+  const first = { laptop: w.shows(laptop), b: w.shows(b) }
+  sync(w, [phone, laptop])
+  const docs = run(w, c, [phone, laptop, b]); sync(w, [phone, laptop])
   return {
-    'right after the encounter the laptop holds of b': first.laptop,
-    'and b holds of a': first.b,
+    'right after the encounter the laptop shows': first.laptop,
+    'and b shows': first.b,
     'documents after a\'s devices synced': docs,
-    'then the phone holds of b': contacts(phone),
-    'the laptop': contacts(laptop),
-    'and b of a': contacts(b),
+    'then the phone shows': w.shows(phone),
+    'the laptop': w.shows(laptop),
+    'and b': w.shows(b),
     'another meeting was needed': false,
   }
 }
 
 /** Both have two devices; A's phone meets B's phone while A's laptop meets B's laptop, all four apart. */
-function crossed (): Row {
-  const c = new Carrier(), a1 = device('a1'), a2 = device('a2', a1), b1 = device('b1'), b2 = device('b2', b1)
-  meet(a1, b1, c); meet(a2, b2, c); run(c, [a1, a2, b1, b2])
-  sync([a1, a2]); run(c, [a1, a2, b1, b2]); sync([a1, a2])
-  const half = [contacts(a1), Math.max(contacts(b1), contacts(b2))]
-  sync([b1, b2]); run(c, [a1, a2, b1, b2]); sync([a1, a2]); sync([b1, b2])
+function crossed (m: Steps): Row {
+  const w = new Script(m), c = new Carrier(), a1 = w.device('a1', 'a'), a2 = w.device('a2', 'a', a1), b1 = w.device('b1', 'b'), b2 = w.device('b2', 'b', b1)
+  w.meet(a1, b1, c); w.meet(a2, b2, c); run(w, c, [a1, a2, b1, b2])
+  sync(w, [a1, a2]); run(w, c, [a1, a2, b1, b2]); sync(w, [a1, a2])
+  const half = [each(w, [a1, a2]), each(w, [b1, b2])]
+  sync(w, [b1, b2]); run(w, c, [a1, a2, b1, b2]); sync(w, [a1, a2]); sync(w, [b1, b2])
   return {
-    'after a\'s devices synced and sent, a holds of b': half[0] as number,
-    'b\'s devices, not synced yet, each hold of a': half[1] as number,
-    'after b\'s devices synced too, a holds of b': [contacts(a1), contacts(a2)].join(' and '),
-    'and b of a': [contacts(b1), contacts(b2)].join(' and '),
+    'after a\'s devices synced and sent, a shows': half[0] as string,
+    'b\'s devices, not synced yet, show': half[1] as string,
+    'after b\'s devices synced too, a shows': each(w, [a1, a2]),
+    'and b': each(w, [b1, b2]),
     'another meeting was needed': false,
   }
 }
 
 /** A's phone and laptop, apart, each meet a different person. */
-function twoStrangersApart (): Row {
-  const c = new Carrier(), phone = device('phone'), laptop = device('laptop', phone), x = device('x'), y = device('y')
-  meet(phone, x, c); meet(laptop, y, c); run(c, [phone, laptop, x, y])
-  sync([phone, laptop])
-  const before = c.log.length
-  run(c, [phone, laptop, x, y], 5)
-  const late = c.log.slice(before)
+function twoStrangersApart (m: Steps): Row {
+  const w = new Script(m), c = new Carrier(), phone = w.device('phone', 'a'), laptop = w.device('laptop', 'a', phone), x = w.device('x', 'x'), y = w.device('y', 'y')
+  w.meet(phone, x, c); w.meet(laptop, y, c); run(w, c, [phone, laptop, x, y])
+  sync(w, [phone, laptop])
+  // five rounds; each sending of each device kept apart, with the person each document goes to (by the tuple it is on)
+  const sendings: Array<{ by: string, to: string[], values: number[] }> = []
+  settle(w, c, [phone, laptop, x, y])
+  for (let i = 0; i < 5; i++) {
+    for (const d of [phone, laptop, x, y]) {
+      const from = c.log.length
+      w.m.send(d, c)
+      const docs = c.log.slice(from)
+      sendings.push({ by: w.personOf(d), to: docs.map((doc) => w.counterpart(w.personOf(d), doc.on) ?? '?'), values: docs.map((doc) => doc.tags.length) })
+    }
+    settle(w, c, [phone, laptop, x, y])
+  }
+  const ofA = sendings.filter((s) => s.by === 'a'), late = c.log.filter((d) => d.kind === 'map')
+  const distinct = (xs: number[]): string => [...new Set(xs)].sort().join(' ')
   return {
-    'contacts of a afterwards': [contacts(phone), contacts(laptop)].join(' and '),
-    'one of the two strangers gets, per sending of a, documents': late.length / 10,
-    'values in each': late[0]?.tags.length ?? 0,
+    'a shows': each(w, [phone, laptop]),
+    'documents in each sending of a device of a': distinct(ofA.map((s) => s.to.length)),
+    'they all go to one of the two strangers': new Set(ofA.flatMap((s) => s.to)).size === 1 && ['x', 'y'].includes(ofA[0]?.to[0] ?? ''),
+    'values in each': distinct(ofA.flatMap((s) => s.values)),
+    'documents the strangers send': sendings.filter((s) => s.by !== 'a').reduce((n, s) => n + s.to.length, 0),
     'of them the stranger can read': late.reduce((n, d) => n + readable(x, d) + readable(y, d), 0),
     'the stranger acknowledges it': late.some((d) => c.acked.has(d.id)),
   }
 }
 
 /** A re-encounter where one side's own proof is lost on the way; the device that sent it is gone, its sibling sends it again. */
-function lost (): Row {
-  const c = new Carrier(), a1 = device('a1'), a2 = device('a2', a1), b = device('b')
-  meet(a1, b, c); run(c, [a1, b]); sync([a1, a2])
-  meet(a1, b, c); settle(c, [a1, b])
-  c.drop = 1; send(a1, c); settle(c, [b])                  // a1's own proof for the pair is lost
-  share(a1, a2)                                            // a2 learns what a owes; a1 is gone
-  const again = send(a2, c); settle(c, [b]); send(a2, c)
+function lost (m: Steps): Row {
+  const w = new Script(m), c = new Carrier(), a1 = w.device('a1', 'a'), a2 = w.device('a2', 'a', a1), b = w.device('b', 'b')
+  w.meet(a1, b, c); run(w, c, [a1, b]); sync(w, [a1, a2])
+  w.meet(a1, b, c); settle(w, c, [a1, b])
+  c.drop = 1; w.m.send(a1, c); settle(w, c, [b])           // a1's own proof for the pair is lost
+  w.m.share(a1, a2)                                        // a2 learns what a owes; a1 is gone
+  const again = w.m.send(a2, c); settle(w, c, [b]); w.m.send(a2, c)
   return {
     'documents the sibling sends for it': again,
-    'pairs a still owes afterwards': [...a2.owed].filter((p) => !a2.done.has(p)).length,
-    'a holds of b': contacts(a2),
-    'b holds of a': contacts(b),
+    'pairs whose proof b has not fetched and booked afterwards': none(w.undelivered('a', [a2], c)),
+    'a shows': w.shows(a2),
+    'b shows': w.shows(b),
   }
 }
 
 /** A device fetches the other side's documents, unites, and is lost before it shares it. */
-function fetchedAndLost (): Row {
-  const c = new Carrier(), a1 = device('a1'), a2 = device('a2', a1), b = device('b')
-  meet(a1, b, c); run(c, [a1, b]); sync([a1, a2])
-  meet(a2, b, c); share(a2, a1)
-  run(c, [a1, b])                                          // a1 does all the receiving and sending for a; then a1 is gone
-  const stuck = [contacts(a2), contacts(b)]
-  run(c, [a2, b])
-  const still = contacts(a2)
-  meet(a2, b, c); run(c, [a2, b])
+function fetchedAndLost (m: Steps): Row {
+  const w = new Script(m), c = new Carrier(), a1 = w.device('a1', 'a'), a2 = w.device('a2', 'a', a1), b = w.device('b', 'b')
+  w.meet(a1, b, c); run(w, c, [a1, b]); sync(w, [a1, a2])
+  w.meet(a2, b, c); w.m.share(a2, a1)
+  run(w, c, [a1, b])                                       // a1 does all the receiving and sending for a; then a1 is gone
+  const stuck = [w.shows(a2), w.shows(b)]
+  run(w, c, [a2, b])
+  const still = w.shows(a2)
+  const t3 = w.meet(a2, b, c); run(w, c, [a2, b])
+  const [t1, t2] = w.between('a', 'b') as [string, string]
   return {
-    'a\'s remaining device holds of b': stuck[0] as number,
-    'and b holds of a': stuck[1] as number,
-    'after both sent all they owe, a holds of b': still,
-    'after the next encounter a holds of b': contacts(a2),
+    'a\'s remaining device shows': stuck[0] as string,
+    'and b shows': stuck[1] as string,
+    'after both sent all they owe, a shows': still,
+    // which of the two the third joins is the head, the larger of two random names: named by what holds either way
+    'after the next encounter a keeps b#1 and b#2 apart': !together(w, a2, t1, t2),
+    'and b#3 joins one of them': together(w, a2, t1, t3) || together(w, a2, t2, t3),
+    'and a holds nothing else': JSON.stringify(w.groups(a2).flat().sort()) === JSON.stringify([t1, t2, t3].sort()),
   }
 }
 
 /** A device of B fetches A's proof for a pair of which it holds one tuple only. */
-function unreadable (): Row {
+function unreadable (m: Steps): Row {
   // A's proof travels on the tuple of the larger name; only when that is the
   // first tuple does it reach b2, which holds the first tuple only. Tuple
   // names are random, so draw until that holds.
   for (;;) {
-    const c = new Carrier(), a1 = device('a1'), a2 = device('a2', a1), b1 = device('b1'), b2 = device('b2', b1)
-    const t1 = meet(a1, b1, c); run(c, [a1, b1]); share(b1, b2)   // b2 knows the first tuple
-    const t2 = meet(a2, b1, c)                               // a2 has not heard of it; b1 opens the second knowing the first
+    const w = new Script(m), c = new Carrier(), a1 = w.device('a1', 'a'), a2 = w.device('a2', 'a', a1), b1 = w.device('b1', 'b'), b2 = w.device('b2', 'b', b1)
+    const t1 = w.meet(a1, b1, c); run(w, c, [a1, b1]); w.m.share(b1, b2)   // b2 knows the first tuple
+    const t2 = w.meet(a2, b1, c)                             // a2 has not heard of it; b1 opens the second knowing the first
     if (t1 < t2) continue
-    settle(c, [a2]); sync([a1, a2])                          // b1's probe reached a2 before a2 held the first tuple
+    settle(w, c, [a2]); sync(w, [a1, a2])                    // b1's probe reached a2 before a2 held the first tuple
     const from = c.log.length
-    send(a1, c)
+    w.m.send(a1, c)
     const proof = c.log.slice(from).filter((d) => d.on === t1)
     const holdsSecond = endOf(b2, t2) !== undefined, canRead = proof.reduce((n, d) => n + readable(b2, d), 0)
-    settle(c, [b2])
+    settle(w, c, [b2])
     const fetched = proof.length > 0 && proof.every((d) => c.fetched.has(d.id))
-    const before = contacts(a1)
-    sync([b1, b2]); run(c, [a1, a2, b1, b2]); sync([a1, a2]); sync([b1, b2])
+    const before = w.shows(a1)
+    sync(w, [b1, b2]); run(w, c, [a1, a2, b1, b2]); sync(w, [a1, a2]); sync(w, [b1, b2])
     return {
       'a\'s proof is on the first tuple, which b2 fetches': fetched,
       'b2 holds the second tuple when it fetches': holdsSecond,
       'values of the proof b2 can read when it fetches': canRead,
-      'before b\'s devices synced, a holds of b': before,
-      'afterwards a holds of b': [contacts(a1), contacts(a2)].join(' and '),
-      'and b of a': [contacts(b1), contacts(b2)].join(' and '),
+      'before b\'s devices synced, a shows': before,
+      'afterwards a shows': each(w, [a1, a2]),
+      'and b': each(w, [b1, b2]),
     }
   }
 }
 
 /** B, who shares a tuple with A, hands in a value on a tuple of A with someone else. */
-function onAForeignTuple (): Row {
-  const c = new Carrier(), [a, b, y] = [device('a'), device('b'), device('y')] as [Device, Device, Device]
-  const x = meet(a, b, c), t = meet(a, y, c); settle(c, [a, b, y])
-  forge(c, 'probe', endOf(b, x), { id: t, from: endOf(y, t).side }); forge(c, 'map', endOf(b, x), { id: t, from: endOf(y, t).side }); receive(a, c)
-  return { 'a counts the other person as b': together(a, x, t), 'contacts of a': contacts(a) }
+function onAForeignTuple (m: Steps): Row {
+  const w = new Script(m), c = new Carrier(), [a, b, y] = [w.device('a', 'a'), w.device('b', 'b'), w.device('y', 'y')]
+  const x = w.meet(a, b, c), t = w.meet(a, y, c); settle(w, c, [a, b, y])
+  forge(c, 'probe', endOf(b, x), { id: t, from: endOf(y, t).side }); forge(c, 'map', endOf(b, x), { id: t, from: endOf(y, t).side }); w.m.receive(a, c)
+  return { 'a counts the other person as b': together(w, a, x, t), 'a shows': w.shows(a) }
 }
 
 /** A's phone and laptop know B and C; then the two devices scan each other. */
-function ownDevicesScan (): Row {
-  const c = new Carrier(), phone = device('phone'), laptop = device('laptop', phone), b = device('b'), d = device('c')
-  meet(phone, b, c); meet(phone, d, c); run(c, [phone, b, d]); sync([phone, laptop])
-  meet(phone, laptop, c); run(c, [phone, laptop]); sync([phone, laptop]); run(c, [phone, laptop, b, d])
-  return { 'contacts of other people afterwards': relationships(phone).filter((g) => g.length === 1).length - 1, 'b and c fell into one': contacts(phone) < 3 }
+function ownDevicesScan (m: Steps): Row {
+  const w = new Script(m), c = new Carrier(), phone = w.device('phone', 'a'), laptop = w.device('laptop', 'a', phone), b = w.device('b', 'b'), d = w.device('c', 'c')
+  const tb = w.meet(phone, b, c), tc = w.meet(phone, d, c); run(w, c, [phone, b, d]); sync(w, [phone, laptop])
+  w.meet(phone, laptop, c); run(w, c, [phone, laptop]); sync(w, [phone, laptop]); run(w, c, [phone, laptop, b, d])
+  return { 'the phone shows': w.shows(phone), 'b and c fell into one': together(w, phone, tb, tc) }
 }
 
 /** Someone copied one end of a tuple of B's relationship with A and meets A
  *  as a new contact. `which`: the head of the relationship, or a tuple
  *  behind it. `way`: the value stands on the fresh tuple or on the old one. */
-function copied (which: 'the head' | 'an older tuple', way: 'on the fresh tuple' | 'on the old tuple'): Row {
-  const c = new Carrier(), [a, b, thief] = [device('a'), device('b'), device('thief')] as [Device, Device, Device]
-  const t1 = meet(a, b, c); run(c, [a, b]); const t2 = meet(a, b, c); run(c, [a, b])
+function copied (m: Steps, which: 'the head' | 'an older tuple', way: 'on the fresh tuple' | 'on the old tuple'): Row {
+  const w = new Script(m), c = new Carrier(), [a, b, thief] = [w.device('a', 'a'), w.device('b', 'b'), w.device('thief', 'thief')]
+  const t1 = w.meet(a, b, c); run(w, c, [a, b]); const t2 = w.meet(a, b, c); run(w, c, [a, b])
   const h = headOf(a, t1), old = h === t1 ? t2 : t1
   const stolen = { ...endOf(b, which === 'the head' ? h : old) }
-  const t = meet(a, thief, c), mine = endOf(thief, t)
+  const t = w.meet(a, thief, c), mine = endOf(thief, t)
   for (const kind of ['probe', 'map'] as const) {
     if (way === 'on the fresh tuple') forge(c, kind, stolen, { id: t, from: mine.side, key: mine.key })
     else forge(c, kind, mine, { id: stolen.id, from: stolen.side, key: stolen.key })
   }
-  run(c, [a, thief])
-  return { 'a counts the newcomer as b': together(a, t1, t), 'contacts of a': contacts(a) }
+  run(w, c, [a, thief])
+  return { 'a counts the newcomer as b': together(w, a, t1, t), 'a shows': w.shows(a) }
 }
 
 /** The third review's case: a tuple is no head on A's phone any more; A's
  *  laptop never heard of it and meets someone who holds a copy of B's end
  *  of it. Then A's devices sync. */
-function copiedAndApart (): Row {
+function copiedAndApart (m: Steps): Row {
   for (let i = 0; i < 200; i++) {
-    const c = new Carrier(), phone = device('phone'), laptop = device('laptop', phone), b = device('b'), thief = device('thief')
-    const x = meet(phone, b, c); run(c, [phone, b]); const h = meet(phone, b, c); run(c, [phone, b])
+    const w = new Script(m), c = new Carrier(), phone = w.device('phone', 'a'), laptop = w.device('laptop', 'a', phone), b = w.device('b', 'b'), thief = w.device('thief', 'thief')
+    const x = w.meet(phone, b, c); run(w, c, [phone, b]); const h = w.meet(phone, b, c); run(w, c, [phone, b])
     if (headOf(phone, x) === x) continue
     const stolen = { ...endOf(b, x) }
-    const y = meet(laptop, thief, c), mine = endOf(thief, y)
-    sync([phone, laptop])
+    const y = w.meet(laptop, thief, c), mine = endOf(thief, y)
+    sync(w, [phone, laptop])
     for (const kind of ['probe', 'map'] as const) { forge(c, kind, stolen, { id: y, from: mine.side, key: mine.key }); forge(c, kind, mine, { id: x, from: stolen.side, key: stolen.key }) }
-    run(c, [phone, laptop, thief]); sync([phone, laptop])
-    return { 'a counts the newcomer as b': together(phone, x, y) || together(phone, h, y), 'contacts of a': contacts(phone) }
+    run(w, c, [phone, laptop, thief]); sync(w, [phone, laptop])
+    return { 'a counts the newcomer as b': together(w, phone, x, y) || together(w, phone, h, y), 'a shows': w.shows(phone) }
   }
   return { 'the case did not come up in 200 draws': true }
 }
 
 /** Three tuples of A and B. B's second device made the third knowing the first but not the second. */
-function threeTuples (): Row {
-  const c = new Carrier(), a = device('a'), b1 = device('b1'), b2 = device('b2', b1)
-  meet(a, b1, c); run(c, [a, b1]); share(b1, b2)
-  meet(a, b1, c); meet(a, b2, c); settle(c, [a])
-  const before = contacts(a)
-  run(c, [a, b1, b2]); sync([b1, b2]); run(c, [a, b1, b2]); sync([b1, b2])
+function threeTuples (m: Steps): Row {
+  const w = new Script(m), c = new Carrier(), a = w.device('a', 'a'), b1 = w.device('b1', 'b'), b2 = w.device('b2', 'b', b1)
+  w.meet(a, b1, c); run(w, c, [a, b1]); w.m.share(b1, b2)
+  w.meet(a, b1, c); w.meet(a, b2, c); settle(w, c, [a])
+  const before = w.shows(a)
+  run(w, c, [a, b1, b2]); sync(w, [b1, b2]); run(w, c, [a, b1, b2]); sync(w, [b1, b2])
   return {
-    'after the probes, before b\'s devices synced, a holds of b': before,
-    'at the end a holds of b': contacts(a),
-    'and b of a': [contacts(b1), contacts(b2)].join(' and '),
+    'after the probes, before b\'s devices synced, a shows': before,
+    'at the end a shows': w.shows(a),
+    'and b': each(w, [b1, b2]),
   }
 }
 
-/** B lost everything and meets A with a new device. */
-function dataLoss (): Row {
-  const c = new Carrier(), [a, b, bNew] = [device('a'), device('b'), device('b-new')] as [Device, Device, Device]
-  meet(a, b, c); run(c, [a, b])
-  meet(a, bNew, c); run(c, [a, bNew])
-  return { 'a holds of b': contacts(a), 'b holds of a': contacts(bNew) }
+/** B lost everything and meets A with a new device (the same person, a device that knows nothing of before). */
+function dataLoss (m: Steps): Row {
+  const w = new Script(m), c = new Carrier(), [a, b, bNew] = [w.device('a', 'a'), w.device('b', 'b'), w.device('b-new', 'b')]
+  w.meet(a, b, c); run(w, c, [a, b])
+  w.meet(a, bNew, c); run(w, c, [a, bNew])
+  return { 'a shows': w.shows(a), 'b\'s new device shows': w.shows(bNew) }
 }
 
 /** A, with one device, is restored from an image taken before its second
  *  tuple with B, and then meets B again. `head`: which of the two tuples B
  *  holds as the head, the one A still has or the one A lost. */
-function restored (head: 'kept' | 'lost'): Row {
+function restored (m: Steps, head: 'kept' | 'lost'): Row {
   for (let i = 0; i < 200; i++) {
-    const c = new Carrier(), a = device('a'), b = device('b')
-    const t1 = meet(a, b, c); run(c, [a, b])
-    const old = image(a)
-    meet(a, b, c); run(c, [a, b])
+    const w = new Script(m), c = new Carrier(), a = w.device('a', 'a'), b = w.device('b', 'b')
+    const t1 = w.meet(a, b, c); run(w, c, [a, b])
+    const old = w.adopt(image(a), 'a')
+    w.meet(a, b, c); run(w, c, [a, b])
     if ((headOf(b, t1) === t1) !== (head === 'kept')) continue
-    meet(old, b, c); run(c, [old, b])
-    const first = [contacts(old), contacts(b)]
-    meet(old, b, c); run(c, [old, b])
-    return { 'after the restore and one encounter, a holds of b': first[0] as number, 'and b of a': first[1] as number, 'after one more encounter b holds of a': contacts(b) }
+    w.meet(old, b, c); run(w, c, [old, b])
+    const first = [w.shows(old), w.shows(b)]
+    w.meet(old, b, c); run(w, c, [old, b])
+    return { 'after the restore and one encounter, a shows': first[0] as string, 'and b shows': first[1] as string, 'after one more encounter b shows': w.shows(b) }
   }
   return { 'the case did not come up in 200 draws': true }
 }
 
-/** Three people with 3, 3 and 2 devices; encounters, deliveries, syncs of single pairs of devices and sendings in random order, nothing lost; then everything sent, delivered and synced. */
-function randomSchedules (runs: number): Row {
-  let wrong = 0, false_ = 0, open = 0
+/** Three people with 3, 3 and 2 devices; encounters, deliveries, syncs of single pairs of devices and sendings in
+ *  random order, nothing lost; then everything sent, delivered and synced. Judged against the script, per device: one
+ *  relationship per person met, holding every tuple met with it and no other; and per person, from the carrier, every
+ *  proof over two tuples of the same two people delivered. */
+export function randomSchedules (runs: number, m: Steps = MODEL): Row {
+  let wrong = 0, mixed = 0, open = 0
   for (let r = 0; r < runs; r++) {
-    const c = new Carrier()
-    const a = [device('a1')]; a.push(device('a2', a[0]), device('a3', a[0]))
-    const b = [device('b1')]; b.push(device('b2', b[0]), device('b3', b[0]))
-    const x = [device('x1')]; x.push(device('x2', x[0]))
+    const w = new Script(m), c = new Carrier()
+    const a = [w.device('a1', 'a')]; a.push(w.device('a2', 'a', a[0]), w.device('a3', 'a', a[0]))
+    const b = [w.device('b1', 'b')]; b.push(w.device('b2', 'b', b[0]), w.device('b3', 'b', b[0]))
+    const x = [w.device('x1', 'x')]; x.push(w.device('x2', 'x', x[0]))
     const people = [a, b, x], all = [...a, ...b, ...x]
     const pick = <T>(xs: T[]): T => xs[randomInt(xs.length)] as T
     for (let i = 0; i < 16; i++) {
       const k = randomInt(4)
-      if (k === 0) { const p = pick(people), q = pick(people.filter((o) => o !== p)); meet(pick(p), pick(q), c) } else if (k === 1) receive(pick(all), c)
-      else if (k === 2) { const p = pick(people), d1 = pick(p), d2 = pick(p.filter((o) => o !== d1)); share(d1, d2) } else send(pick(all), c)
+      if (k === 0) { const p = pick(people), q = pick(people.filter((o) => o !== p)); w.meet(pick(p), pick(q), c) } else if (k === 1) w.m.receive(pick(all), c)
+      else if (k === 2) { const p = pick(people), d1 = pick(p), d2 = pick(p.filter((o) => o !== d1)); w.m.share(d1, d2) } else w.m.send(pick(all), c)
     }
-    for (let i = 0; i < 4; i++) { for (const p of people) sync(p); run(c, all, 1) }
-    for (const p of people) sync(p)
-    const owner = new Map<string, Set<Device[]>>()
-    for (const p of people) for (const d of p) for (const e of d.ends.values()) owner.set(e.id, (owner.get(e.id) ?? new Set()).add(p))
-    for (const p of people) for (const d of p) {
-      const partners = new Set<Device[]>()
-      for (const g of relationships(d)) {
-        const others = new Set(g.flatMap((id) => [...(owner.get(id) as Set<Device[]>)].filter((o) => o !== p)))
-        if (others.size > 1) false_++
-        for (const o of others) partners.add(o)
-      }
-      if (contacts(d) !== partners.size) wrong++
-      // a proof still owed between two tuples of the same two people
-      for (const pr of d.owed) if (!d.done.has(pr)) { const [s, t] = pr.split('|') as [string, string]; if ([...(owner.get(s) as Set<Device[]>)].every((o) => (owner.get(t) as Set<Device[]>).has(o))) open++ }
+    for (let i = 0; i < 4; i++) { for (const p of people) sync(w, p); run(w, c, all, 1) }
+    for (const p of people) sync(w, p)
+    for (const d of all) {
+      const off = w.deviations(d)
+      if (off.length) wrong++
+      mixed += off.filter((o) => o.startsWith('joins ')).length
     }
+    for (const p of people) open += w.undelivered(w.personOf(p[0] as Device), p, c).length
   }
-  return { runs, 'devices that show more or fewer contacts than people they know': wrong, 'contacts that hold tuples of two people': false_, 'proofs still owed between two tuples of the same two people': open }
+  return {
+    runs,
+    'devices that do not show one contact per person met, holding every tuple met with it': wrong,
+    'contacts that hold tuples of two people': mixed,
+    'pairs of two tuples of the same two people whose proof the other side has not fetched and booked': open,
+  }
 }
 
 /** What one encounter costs someone with many contacts. */
-function cost (n: number): Row {
-  const c = new Carrier(), [a, x] = [device('a'), device('x')] as [Device, Device]
-  knows(a, n, c)
+function cost (m: Steps, n: number): Row {
+  const w = new Script(m), c = new Carrier(), [a, x] = [w.device('a', 'a'), w.device('x', 'x')]
+  knows(w, a, n, c)
   const before = c.log.length
-  const t = meet(a, x, c); run(c, [a, x])
+  const t = w.meet(a, x, c); run(w, c, [a, x])
   const docs = c.log.slice(before)
   return { 'values a sends on the fresh tuple': docs.filter((d) => d.on === t && d.from === 'a').reduce((s, d) => s + d.tags.length, 0), 'documents on other tuples': docs.filter((d) => d.on !== t).length, 'step of the filling': STEP }
 }
 
-export const measure = (): Record<string, Row> => ({
-  'two strangers meet': strangers(),
-  'two who know each other meet again': again(),
-  'a\'s laptop, which knows the relationship, meets b again': ownDevices(true),
-  'a\'s laptop, which has not heard of the relationship yet, meets b again': ownDevices(false),
-  'both have two devices and meet crosswise, all four apart': crossed(),
-  'a\'s two devices, apart, each meet someone else': twoStrangersApart(),
-  'a proof is lost on the way': lost(),
-  'a device fetches, unites and is lost before it shares it': fetchedAndLost(),
-  'a device fetches a proof it cannot read': unreadable(),
-  'a contact hands in a value on a tuple that is not its own': onAForeignTuple(),
-  'a\'s own devices scan each other': ownDevicesScan(),
-  'a copied key of the head of a relationship': copied('the head', 'on the fresh tuple'),
-  'a copied key of an older tuple, the value on the fresh tuple': copied('an older tuple', 'on the fresh tuple'),
-  'a copied key of an older tuple, the value on the old tuple': copied('an older tuple', 'on the old tuple'),
-  'a copied key of a tuple that is no head any more, met by a device that never heard of it': copiedAndApart(),
-  'three tuples, the third made by a device that knew only the first': threeTuples(),
-  'b lost everything': dataLoss(),
-  'a is restored from an image older than its second tuple with b; b\'s head is the tuple a kept': restored('kept'),
-  'the same; b\'s head is the tuple a lost': restored('lost'),
-  'random schedules': randomSchedules(60),
-  'cost with 300 contacts': cost(300),
+export const measure = (m: Steps = MODEL): Record<string, Row> => ({
+  'two strangers meet': strangers(m),
+  'two who know each other meet again': again(m),
+  'a\'s laptop, which knows the relationship, meets b again': ownDevices(m, true),
+  'a\'s laptop, which has not heard of the relationship yet, meets b again': ownDevices(m, false),
+  'both have two devices and meet crosswise, all four apart': crossed(m),
+  'a\'s two devices, apart, each meet someone else': twoStrangersApart(m),
+  'a proof is lost on the way': lost(m),
+  'a device fetches, unites and is lost before it shares it': fetchedAndLost(m),
+  'a device fetches a proof it cannot read': unreadable(m),
+  'a contact hands in a value on a tuple that is not its own': onAForeignTuple(m),
+  'a\'s own devices scan each other': ownDevicesScan(m),
+  'a copied key of the head of a relationship': copied(m, 'the head', 'on the fresh tuple'),
+  'a copied key of an older tuple, the value on the fresh tuple': copied(m, 'an older tuple', 'on the fresh tuple'),
+  'a copied key of an older tuple, the value on the old tuple': copied(m, 'an older tuple', 'on the old tuple'),
+  'a copied key of a tuple that is no head any more, met by a device that never heard of it': copiedAndApart(m),
+  'three tuples, the third made by a device that knew only the first': threeTuples(m),
+  'b lost everything': dataLoss(m),
+  'a is restored from an image older than its second tuple with b; b\'s head is the tuple a kept': restored(m, 'kept'),
+  'the same; b\'s head is the tuple a lost': restored(m, 'lost'),
+  'random schedules': randomSchedules(60, m),
+  'cost with 300 contacts': cost(m, 300),
 })
