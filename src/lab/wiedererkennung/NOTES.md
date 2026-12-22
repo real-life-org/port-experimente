@@ -79,7 +79,17 @@ acknowledgement of that same fetch. The inputs the schedule says are due
 upgrades, a sign of life for a debt that rests) are given by the walk
 itself; a refusal is reported at that step, and a walk that judges no end
 says so. The rule's `expected` is its own promise, checked as such; the
-verdict does not depend on it. Three hand-written traces cover
+verdict does not depend on it.
+
+A shipment is three things the walk saw: the fetch, the receiving device
+holding the pair united after it, and an acknowledgement by a step that
+gives one (with the acknowledgement apart, its own fetch). A person that
+holds an acknowledgement by any other step is reported at that step.
+
+The walks are no measure by which a rule is accepted. A counter-check ran
+falsified rules past them, and some passed; the header of `ledger.ts`
+names what the book does not carry. The measure for the library is its own
+tests (`lib/test/pair-register.test.mjs`, the recognition tests). Three hand-written traces cover
 what two tuples cannot show: a chain of pairs, a device with an older
 state, and a mapping settled by a path.
 
