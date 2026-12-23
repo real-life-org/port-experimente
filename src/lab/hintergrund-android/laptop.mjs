@@ -76,11 +76,12 @@ async function passOn(base, mediator) {
   return server
 }
 
-/** What the run changes on the device: how it is undone, and what the device says when it is. */
+/** What the run changes on the device: how it is undone, and what the device says when it is. Only a question that was
+ *  answered counts: a failed one, or an error that merely names the service, leaves the change standing. */
 const UNDO = [
-  { what: 'the simulated battery', undo: ['shell', 'dumpsys battery reset'], ask: ['shell', 'dumpsys battery'], done: (t) => /battery/i.test(t) && !/UPDATES STOPPED/.test(t) },
+  { what: 'the simulated battery', undo: ['shell', 'dumpsys battery reset'], ask: ['shell', 'dumpsys battery'], done: (t) => /Current Battery Service state/.test(t) && !/UPDATES STOPPED/.test(t) },
   { what: 'forced Doze', undo: ['shell', 'dumpsys deviceidle unforce'], ask: ['shell', 'dumpsys deviceidle'], done: (t) => /mForceIdle=false/.test(t) },
-  { what: 'the probe and its key', undo: ['uninstall', PACKAGE], ask: ['shell', `pm list packages ${PACKAGE}; echo asked`], done: (t) => /asked/.test(t) && !t.includes(`package:${PACKAGE}`), first: () => tell('delete') },
+  { what: 'the probe and its key', undo: ['uninstall', PACKAGE], ask: ['shell', `pm list packages ${PACKAGE} && echo asked`], done: (t) => /^asked$/m.test(t) && !t.includes(`package:${PACKAGE}`), first: () => tell('delete') },
 ]
 const commands = (of) => of.map((u) => `  ${[BIN, ...PRE].join(' ')} ${u.undo.join(' ')}`).join('\n')
 /** Undoes everything, each on its own and checked, and gives back what is not undone. */

@@ -15,7 +15,8 @@ const DID = `did:peer:2.V${multibase.encodeMultikey(multibase.MULTICODEC.ED25519
   + service({ t: 'dm', s: [{ uri: 'http://127.0.0.1:7037/mediator/v1', accept: ['didcomm/v2'] }] }) + service({ t: 'Authentication', s: 'http://127.0.0.1:7037/mediator/v1/authenticate', id: '#auth' })
 
 /** adb and a device: its state is three marks in a folder. It starts with everything changed, as a run may leave it, and
- *  FAIL names the commands that do nothing. */
+ *  FAIL names the commands that do nothing, DEAF the questions the device answers with an error. The line that asks for
+ *  packages is run as it is, with a stand-in for pm, so that its own logic counts. */
 const ADB = `#!/bin/sh
 cd "$STATE"; echo "$*" >> calls
 for f in $FAIL; do case "$*" in *"$f"*) echo 'error: no'; exit 1;; esac; done
@@ -23,11 +24,11 @@ case "$*" in
   *'uninstall ${PACKAGE}'*) rm -f installed; echo Success;;
   *'install '*) touch installed; echo Success;;
   *'dumpsys battery reset'*) rm -f unplugged;;
-  *'dumpsys battery'*) echo 'Current Battery Service state:'; [ -e unplugged ] && echo '  (UPDATES STOPPED -- use reset to restart)';;
+  *'dumpsys battery'*) [ "$DEAF" = battery ] && { echo "Can't find service: battery"; exit 0; }; echo 'Current Battery Service state:'; [ -e unplugged ] && echo '  (UPDATES STOPPED -- use reset to restart)';;
   *'deviceidle unforce'*) rm -f forced;;
   *'while ['*) exec sleep 60;;
   *'dumpsys deviceidle'*) if [ -e forced ]; then echo '  mForceIdle=true'; else echo '  mForceIdle=false'; fi;;
-  *'pm list packages'*) [ -e installed ] && echo 'package:${PACKAGE}'; echo asked;;
+  *'pm list packages'*) pm() { [ "$DEAF" = pm ] && { echo 'Failure calling service package' >&2; return 1; }; [ -e installed ] && echo 'package:${PACKAGE}'; return 0; }; line="$*"; eval "\${line#*shell }";;
   *'getprop ro.hardware'*) echo tensor;;
   *'cat /proc/uptime'*) echo '100.00 100.00';;
 esac
@@ -48,7 +49,7 @@ beforeEach(async () => {
 afterEach(() => rmSync(state, { recursive: true, force: true }))
 
 function drive(env: Record<string, string>, at?: (child: ReturnType<typeof spawn>, out: string) => void) {
-  const child = spawn(process.execPath, [LAPTOP, 'run', '--base', `http://${host}:${port}`, 'background'], { env: { ...process.env, PROBE_PIN: '', FAIL: '', STATE: state, ADB: join(state, 'adb'), MEDIATOR_DID: DID, ...env } })
+  const child = spawn(process.execPath, [LAPTOP, 'run', '--base', `http://${host}:${port}`, 'background'], { env: { ...process.env, PROBE_PIN: '', FAIL: '', DEAF: '', STATE: state, ADB: join(state, 'adb'), MEDIATOR_DID: DID, ...env } })
   let out = ''
   for (const s of [child.stdout, child.stderr]) s.on('data', (d) => { out += d; at?.(child, out) })
   return new Promise<{ code: number | null, out: string }>((r) => child.on('close', (code) => r({ code, out })))
@@ -87,6 +88,13 @@ describe('background probe: the driver leaves the device as it was', () => {
     expect(left()).toEqual([mark])
     expect(out).toMatch(new RegExp(`NOT undone on the device: ${what}\\. Run:\\n.*${cmd}`))
     expect([code, await connects()]).toEqual([2, false])
+  }, 30_000)
+  it.each([['pm', 'uninstall', 'the probe and its key', 'uninstall org\\.reallife', 'pm list packages'], ['battery', 'reset', 'the simulated battery', 'dumpsys battery reset', 'dumpsys battery\n']])('says so where undoing fails and the question whether it is undone fails too: %s', async (deaf, cmd, what, line, ask) => {
+    const { code, out } = await drive({ DEAF: deaf, FAIL: `${cmd} /proc/uptime` })
+    expect(out).toMatch(new RegExp(`NOT undone on the device: ${what}\\. Run:\\n.*${line}`))
+    expect(out).not.toContain('undone on the device: battery, Doze, app and key')
+    expect(calls().split(ask).length - 1, 'asked again').toBe(3)
+    expect(code).toBe(2)
   }, 30_000)
   it('when adb is not there at all', async () => {
     const { code, out } = await drive({ ADB: join(state, 'none') })
