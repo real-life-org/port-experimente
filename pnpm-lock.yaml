@@ -105,6 +105,12 @@ importers:
       vitest:
         specifier: ^4.1.0
         version: 4.1.11(@opentelemetry/api@1.9.1)(@types/node@22.20.5)(vite@6.4.3(@types/node@22.20.5)(yaml@2.9.1))
+      vti-didcomm-013:
+        specifier: npm:@openvtc/vti-didcomm-js@0.13.0
+        version: '@openvtc/vti-didcomm-js@0.13.0'
+      vti-tsp-10:
+        specifier: npm:@openvtc/vti-tsp-js@0.4.0
+        version: '@openvtc/vti-tsp-js@0.4.0'
       was-teaching-server:
         specifier: ^0.42.2
         version: 0.42.2
@@ -679,8 +685,15 @@ packages:
     resolution: {integrity: sha512-4/k/32YRhx7XSmwOgezP9RO0QZ0Qq/FPYnUWf6a8SdAlyRITRkhPXBg1LZG9gTelupEdQKBMixY+knSAd8NoBQ==}
     engines: {node: '>=20.0.0'}
 
+  '@openvtc/vti-didcomm-js@0.13.0':
+    resolution: {integrity: sha512-0+stJw0kSPZvJYG1ojYBOMrvFnnHIMMOsUNYlTClk4L8aN7wS8VHpbLrqJMq8BcI5tpZQaEEdP4LmLO769D6EA==}
+    engines: {node: '>=20.0.0'}
+
   '@openvtc/vti-tsp-js@0.3.0':
     resolution: {integrity: sha512-VXdCGei74IL5v4CZptM1u3LcrezzssmWvtuvreGEtqDGdbQWVBj7AskPoS+NJbZcOAxeltPfhW7RChFrzXWbWg==}
+
+  '@openvtc/vti-tsp-js@0.4.0':
+    resolution: {integrity: sha512-vWEQ8OWnNhuJR7HCNO91itkc/yD5y/mNTYKHIZbvuJWHBVS3wTad/JiTzlGdQXAksXmLizOFN9fXtlgOfrbttw==}
 
   '@pinojs/redact@0.4.0':
     resolution: {integrity: sha512-k2ENnmBugE/rzQfEcdWHcCY+/FM3VLzH9cYEsbdsoqrvzAKRhUZeRNhAZvB8OitQJ1TBed3yqWtdjzS6wJKBwg==}
@@ -2600,7 +2613,18 @@ snapshots:
       '@noble/curves': 2.4.0
       didwebvh-ts: 2.8.0
 
+  '@openvtc/vti-didcomm-js@0.13.0':
+    dependencies:
+      '@noble/curves': 2.4.0
+      didwebvh-ts: 2.8.0
+
   '@openvtc/vti-tsp-js@0.3.0':
+    dependencies:
+      '@noble/ciphers': 2.4.0
+      '@noble/curves': 2.4.0
+      '@noble/hashes': 2.4.0
+
+  '@openvtc/vti-tsp-js@0.4.0':
     dependencies:
       '@noble/ciphers': 2.4.0
       '@noble/curves': 2.4.0

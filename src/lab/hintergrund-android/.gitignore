@@ -1,0 +1,6 @@
+android/.gradle
+android/local.properties
+android/build
+android/app/build
+android/app/src/main/assets
+runs

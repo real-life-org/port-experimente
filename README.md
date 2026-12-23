@@ -133,6 +133,9 @@ S9 is almost all waiting.
 - `src/lab/gruppenlog-as2/`: the entries of a group log as Activity Streams
   activities read by a Fediverse library, and the group's view chain as a
   did:vh with the members as witnesses (`NOTES.md`).
+- `src/lab/hintergrund-android/`: a native Android app that shows whether a
+  device can look for mail in the background and post a notification
+  (`README.md` there); a Gradle project of its own, not part of `pnpm build`.
 - `rust/`: WebAssembly wrappers (`p2panda-wasm`, `beekem-wasm`, `mls-wasm`),
   built by `scripts/build-wasm.sh`; the bindings land under
   `src/candidates/*/pkg/`. `rust/mls-wasm/examples/vectors.rs` exchanges
