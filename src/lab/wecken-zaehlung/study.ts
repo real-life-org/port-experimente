@@ -73,7 +73,8 @@ const counted = (xs: Rates[]): Record<keyof Rates, number> =>
  *  the spread of one run (from their differences) and m worlds, the gap between the true start and the mean of the two
  *  has standard error s * sqrt(1.5 / m), and the bound is three of those. A bound above COARSE could not see a gap that
  *  matters, so it settles nothing either. Both the forced choice and the share of linked pairs must pass, and both are
- *  printed. The run begun at the truth never enters a result. */
+ *  printed. The run begun at the truth never enters a result. A pass
+ *  is agreement of the means within an estimated bound, no proof of mixing: opposite gaps in two worlds can cancel. */
 export interface Agreement { own: number | null, truth: number | null, bound: number | null, ok: boolean }
 export interface Mixing { best: Agreement, linkedRight: Agreement, ok: boolean }
 export const COARSE = 0.05

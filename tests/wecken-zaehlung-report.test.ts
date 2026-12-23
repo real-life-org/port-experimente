@@ -12,7 +12,8 @@ function put (name: string, change: (block: string) => string): void {
   const lock = new URL('../node_modules/.wecken-zaehlung-report.lock', import.meta.url), until = Date.now() + 60_000
   for (;;) {
     try { mkdirSync(lock); break } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'EEXIST' || Date.now() > until) throw e
+      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e
+      if (Date.now() > until) throw new Error(`still locked after a minute; if no other part is running, a killed run left it: remove ${lock.pathname}`)
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50)
     }
   }
@@ -36,6 +37,8 @@ const row = (table: keyof typeof TABLES, i: number): void => {
 
 test.runIf(part !== '')(`write the result tables: ${part}`, () => {
   const all = part === 'all', kinds = ['wake', 'poll'] as const
+  const known = ['all', 'frame', 'weeks', ...kinds.flatMap((k) => TABLES[k].names.map((_, i) => `${k}${i}`))]
+  if (!known.includes(part)) throw new Error(`unknown part ${part}; known: ${known.join(', ')}`)
   if (all || part === 'frame') {
     put('rights', () => rightsTable())
     for (const k of kinds) put(k, () => [HEAD, ...TABLES[k].names.map((x) => `| ${x} | not computed |`)].join('\n'))

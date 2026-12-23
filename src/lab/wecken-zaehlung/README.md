@@ -83,8 +83,9 @@ alone: s is the spread of one run, m the number of worlds, and the bound is 3 ·
 of the gap. A bound above 5 points settles nothing. Two quantities must pass, the forced choice and the share of
 linked pairs; if either fails, the whole row is undetermined. The run begun at the truth never enters a result. Two
 notes: a first look at two closed worlds came before this rule was fixed, so for those rows it was not set blind; and
-with 2 to 8 worlds the spread is itself roughly known, so a borderline failure is weak evidence, while a pass
-excludes only a gap larger than the bound.
+with 2 to 8 worlds the spread is itself roughly known, so a borderline failure is weak evidence. A pass means
+agreement within this check and no more: it compares means over worlds, so opposite gaps in two worlds can cancel, and
+the bound is an estimate, not a hard limit on the gap.
 
 **What the oracle reports**, each against the truth and, in brackets, against the reference:
 
@@ -310,6 +311,6 @@ Reading:
 - The two observations are studied apart. In a real system a wake is followed by polls, and the operator who runs
   both sees both; their combination is not studied.
 - The polling model assumes a device polls all its accounts in every run, as the app does today.
-- The mixing check shows that chains forget their start, not that the sampler is right; that is compared with the exact
-  posterior only in small worlds.
+- A passed mixing check is no proof that the chains mixed, nor that the sampler is right; the sampler is compared with
+  the exact posterior only in small worlds.
 - Counting per week uses coarse time; whether that still counts as "counts only" is not decided here.
