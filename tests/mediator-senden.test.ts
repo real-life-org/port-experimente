@@ -1,26 +1,31 @@
 import { describe, expect, test } from 'vitest'
-import { HABITS, known, law, MINUTES, partner, phoneSends, SETTINGS, timing, WINDOWS, type Habit } from '../src/lab/mediator-senden/study'
+import { HABITS, known, law, logRatio, MINUTES, partner, phoneSends, SETTINGS, timing, WINDOWS, type Habit, type Law, type Sends } from '../src/lab/mediator-senden/study'
 import { contacts, type Setting } from '../src/lab/mediator-verteilung/study'
-import { int, rng } from '../src/lab/wecken-zaehlung/rng'
+import { int, logFact, rng } from '../src/lab/wecken-zaehlung/rng'
 
 const cases = HABITS.flatMap(([n, h]) => WINDOWS.map(([w, m]): [string, Habit, number] => [`${n}, ${w}`, h, m]))
 
+const poissonLaw = (m: number, k: number): number => Math.exp(k * Math.log(m) - m - logFact(k))
+/** The chance of x and y messages in one window from two accounts of one phone, by way of the ratio. */
+const joint = (l: Law, x: number, y: number): number => Math.exp(logRatio(l, x, y)) * poissonLaw(l.shared + l.alone, x) * poissonLaw(l.shared + l.alone, y)
+
 describe('the law of a window', () => {
-  test('its chances sum to 1, are all positive, and two accounts of one phone go together more often than strangers', () => {
+  test('its chances sum to 1 and to the chances of one account alone', () => {
     for (const [name, h, m] of cases) {
       const l = law(h, m)
-      expect(l.p11 + 2 * l.p10 + l.p00, name).toBeCloseTo(1, 12); expect(l.p11 + l.p10, name).toBeCloseTo(l.p1, 12); expect(l.p1 + l.p0, name).toBeCloseTo(1, 12)
-      expect(Math.min(l.p11, l.p10, l.p00, l.p1, l.p0), name).toBeGreaterThan(0); expect(l.p11, name).toBeGreaterThan(l.p1 ** 2)
+      for (const x of [0, 1, 2, 6]) { let row = 0; for (let y = 0; y < 60; y++) row += joint(l, x, y); expect(row / poissonLaw(l.shared + l.alone, x), `${name}, ${x}`).toBeCloseTo(1, 9) }
     }
   })
-  test('it equals the drawn windows', () => {
+  test('it equals the drawn windows, by the number of messages', () => {
     for (const [name, h, m] of cases) {
-      const days = 40_000, r = rng(11), n = days * MINUTES / m, [a, b] = phoneSends(r, h, m, days, 2) as [Set<number>, Set<number>], l = law(h, m)
-      let both = 0
-      for (const w of a) if (b.has(w)) both++
-      const near = (seen: number, p: number, what: string): void => { expect(Math.abs(seen - n * p), `${name}: ${what}`).toBeLessThan(5 * Math.sqrt(n * p * (1 - p)) + 1) }
-      near(both, l.p11, 'both'); near(a.size - both, l.p10, 'one'); near(b.size - both, l.p10, 'the other'); near(a.size, l.p1, 'any')
+      const days = 20_000, n = days * MINUTES / m, [a, b] = phoneSends(rng(11), h, m, days, 2) as [Sends, Sends], l = law(h, m), seen = new Map<string, number>()
+      for (const w of new Set([...a.keys(), ...b.keys()])) { const k = `${a.get(w) ?? 0} ${b.get(w) ?? 0}`; seen.set(k, (seen.get(k) ?? 0) + 1) }
+      for (let x = 0; x < 8; x++) for (let y = x ? 0 : 1; y < 8; y++) { const p = joint(l, x, y); expect(Math.abs((seen.get(`${x} ${y}`) ?? 0) - n * p), `${name}: ${x} and ${y}`).toBeLessThan(5 * Math.sqrt(n * p) + 3) }
     }
+  })
+  test('how often counts, not only whether: many messages in the same window speak for one phone, one against many against it', () => {
+    const l = law(HABITS[2]![1], MINUTES)
+    expect(logRatio(l, 12, 12)).toBeGreaterThan(1); expect(logRatio(l, 1, 12)).toBeLessThan(-1)
   })
   test('habits and windows without a meaning are refused', () => {
     const h = HABITS[1]![1]
@@ -32,8 +37,8 @@ describe('the law of a window', () => {
 describe('the operator', () => {
   test('its probabilities equal the product over all windows, written out', () => {
     const h: Habit = { sessions: 6, each: 0.3, toAll: 0.5 }, m = 60, days = 10, l = law(h, m), r = rng(3), n = days * MINUTES / m
-    const [own, mine] = phoneSends(r, h, m, days, 2) as [Set<number>, Set<number>], others = [mine, ...Array.from({ length: 6 }, () => phoneSends(r, h, m, days, 1)[0] as Set<number>), new Set<number>()]
-    const lr = others.map((o) => { let x = 1; for (let w = 0; w < n; w++) { const a = own.has(w), b = o.has(w); x *= (a && b ? l.p11 : a || b ? l.p10 : l.p00) / ((a ? l.p1 : l.p0) * (b ? l.p1 : l.p0)) } return x })
+    const [own, mine] = phoneSends(r, h, m, days, 2) as [Sends, Sends], others = [mine, ...Array.from({ length: 6 }, () => phoneSends(r, h, m, days, 1)[0] as Sends), new Map() as Sends]
+    const lr = others.map((o) => { let x = 1; for (let w = 0; w < n; w++) { const a = own.get(w) ?? 0, b = o.get(w) ?? 0; let same = 0; for (let k = 0; k <= Math.min(a, b); k++) same += poissonLaw(l.shared, k) * poissonLaw(l.alone, a - k) * poissonLaw(l.alone, b - k); x *= same / (poissonLaw(l.shared + l.alone, a) * poissonLaw(l.shared + l.alone, b)) } return x })
     const sum = lr.reduce((a, b) => a + b, 0)
     partner(own, others, h, m, days).forEach((p, i) => expect(p).toBeCloseTo((lr[i] as number) / sum, 10))
   })
@@ -41,25 +46,27 @@ describe('the operator', () => {
   const off = (h: Habit, m: number, believes: Habit): number => {
     const d: number[] = []
     for (let seed = 1; seed <= 1500; seed++) {
-      const r = rng(seed), at = int(r, 9), [own, mine] = phoneSends(r, h, m, 28, 2) as [Set<number>, Set<number>]
-      const q = partner(own, Array.from({ length: 9 }, (_, j) => (j === at ? mine : phoneSends(r, h, m, 28, 1)[0] as Set<number>)), believes, m, 28)
+      const r = rng(seed), at = int(r, 9), [own, mine] = phoneSends(r, h, m, 28, 2) as [Sends, Sends]
+      const q = partner(own, Array.from({ length: 9 }, (_, j) => (j === at ? mine : phoneSends(r, h, m, 28, 1)[0] as Sends)), believes, m, 28)
       d.push(q.reduce((s, x, j) => s + (x - (j === at ? 1 : 0)) ** 2 - x * (1 - x), 0))
     }
     const mean = d.reduce((a, b) => a + b, 0) / d.length
     return mean / Math.sqrt(d.reduce((a, x) => a + (x - mean) ** 2, 0) / (d.length - 1) / d.length)
   }
-  test('its probabilities come true; those of an operator that believes in messages to all where there are none do not', () => {
-    const [, , , mixed] = HABITS.map(([, h]) => h) as [Habit, Habit, Habit, Habit], one = HABITS[1]![1]
-    for (const [h, m] of [[one, 1], [one, 60], [mixed, 60], [HABITS[2]![1], MINUTES]] as const) expect(Math.abs(off(h, m, h))).toBeLessThan(4)
+  const one = HABITS[1]![1]
+  test.each([['one a day, by the minute', one, 1], ['one a day, by the hour', one, 60], ['with messages to all, by the hour', HABITS[3]![1], 60], ['five a day, by the day', HABITS[2]![1], MINUTES]] as const)('its probabilities come true: %s', (_, h, m) => {
+    expect(Math.abs(off(h, m, h))).toBeLessThan(4)
+  }, 30_000)
+  test('those of an operator that believes in messages to all where there are none do not', () => {
     expect(off(one, 60, { ...one, toAll: 1 / 7 })).toBeGreaterThan(4)
-  })
+  }, 30_000)
   test('counter-test: many messages seen to the minute are linked, and without any common session nothing is', () => {
     expect(timing(HABITS[2]![1], 1, 28, 29, 40).sure.says).toBe('linked')
     // the partner drawn from a phone of its own: the choice falls back to chance
     const h = HABITS[2]![1]
     let hits = 0
     for (let seed = 1; seed <= 300; seed++) {
-      const r = rng(seed), one = (): Set<number> => phoneSends(r, h, 1, 28, 1)[0] as Set<number>, p = partner(one(), Array.from({ length: 10 }, one), h, 1, 28)
+      const r = rng(seed), one = (): Sends => phoneSends(r, h, 1, 28, 1)[0] as Sends, p = partner(one(), Array.from({ length: 10 }, one), h, 1, 28)
       if (p[0] === p.reduce((a, b) => Math.max(a, b))) hits++
     }
     expect(hits / 300).toBeLessThan(0.1 + 4 * Math.sqrt(0.09 / 300))

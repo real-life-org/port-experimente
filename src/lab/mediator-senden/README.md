@@ -7,9 +7,10 @@ phone, and how much of the contact graph does it know then?
 
 **Short answer.** Both ways show the contact's operator the sending account, the receiving account and the time. Passing
 on replaces the phone's network address by the address of the own mediator. That helps only if many people share that
-mediator: a mediator of one's own is itself a mark that links everything it sends. And in a crowd the times alone still
-link accounts that send often, unless the messages are held back for long: with five messages a day per contact, an hour
-is not enough. If the operator can link senders, it joins 99 to 100 % of the people in every setting tried,
+mediator: a mediator of one's own is itself a mark that links everything it sends. And in a crowd, the numbers and times
+of messages still link accounts that send often. Holding messages back slows this down but does not stop it: with five a day per contact
+an hour changes little, and even with a whole day the operator finds 43 % of the partners after 16 weeks, though it is
+sure of almost none. If the operator can link all senders, it joins 99 to 100 % of the people in every setting tried,
 also with 20 operators.
 
 ## What each way shows the contact's operator
@@ -28,16 +29,18 @@ The own mediator learns the receiving account and mediator of each message when 
 links those already. Our library serves one mediator per relationship today; neither way to a second one is built
 ([adapter profile](https://github.com/real-life-org/trust-protocol/blob/main/spec/adapter-vti-mediator.md), RLTP-VTI-7120).
 
-## Linking by times alone
+## Linking by times and numbers
 
 The operator does not look at network addresses, or sees only that of a mediator many people share. One sending account
 has exactly one partner on the same phone among 299 (or 29) others; the rest are on phones of their own. The operator
-knows the habits exactly and computes the exact posterior; there is no sampler.
+counts the messages of each account per minute, hour or day, knows the habits exactly, and computes the exact posterior;
+there is no sampler.
 
 Assumptions, not measurements: a phone sends in 20 sessions a day, at random moments of 16 waking hours; in each session
-every account sends with the same chance. Confirmations of receipt count as messages: a phone that fetches for all
+every account sends one message with the same chance. Confirmations of receipt count as messages: a phone that fetches for all
 accounts confirms for all of them together. *Messages to all* go to every contact at once, such as a changed profile.
-*Collected* means that the own mediator holds messages back and passes them on once per hour or day.
+*Collected* means that the own mediator holds messages back and passes them on once per hour or day, each as a message
+of its own, so that their number stays visible.
 
 Outcomes and band are those of the [polling study](../abruf-zeitplan/README.md), fixed there: *linked* is above chance
 by more than three standard errors, *not linked* at most 5 points above chance even at the upper end, else
@@ -46,39 +49,44 @@ by more than three standard errors, *not linked* at most 5 points above chance e
 <!-- timing:start -->
 | habit | messages arrive | others to choose from (chance) | 4 weeks: forced choice right | 4 weeks: linked at 0.95 | 16 weeks: forced choice right | 16 weeks: linked at 0.95 |
 |---|---|---:|---:|---:|---:|---:|
-| one message a week per contact | at once, seen to the minute | 299 (0.3 %) | 2.2 % ±3.0 **not linked** | 0 % ±1.5 **not linked** | 7.7 % ±5.6 **linked** | 0 % ±1.5 **not linked** |
-| one message a week per contact | collected for an hour | 299 (0.3 %) | 0 % ±1.5 **not linked** | 0 % ±1.5 **not linked** | 1.0 % ±2.1 **not linked** | 0 % ±1.5 **not linked** |
-| one message a week per contact | collected for a day | 299 (0.3 %) | 0.5 % ±1.5 **not linked** | 0 % ±1.5 **not linked** | 0 % ±1.5 **not linked** | 0 % ±1.5 **not linked** |
-| one a day | at once, seen to the minute | 299 (0.3 %) | 48 % ±10.5 **linked** | 17 % ±8.0 **linked** | 94 % ±5.1 **linked** | 86 % ±7.4 **linked** |
-| one a day | collected for an hour | 299 (0.3 %) | 4.8 % ±4.5 **undetermined** | 0 % ±1.5 **not linked** | 21 % ±8.7 **linked** | 0 % ±1.5 **not linked** |
-| one a day | collected for a day | 299 (0.3 %) | 0 % ±1.5 **not linked** | 0 % ±1.5 **not linked** | 0.5 % ±1.5 **not linked** | 0 % ±1.5 **not linked** |
-| five a day | at once, seen to the minute | 299 (0.3 %) | 100 % ±1.5 **linked** | 100 % ±1.5 **linked** | 100 % ±1.5 **linked** | 100 % ±1.5 **linked** |
-| five a day | collected for an hour | 299 (0.3 %) | 93 % ±5.4 **linked** | 80 % ±8.6 **linked** | 100 % ±1.5 **linked** | 100 % ±1.5 **linked** |
-| five a day | collected for a day | 299 (0.3 %) | 0.3 % ±1.5 **not linked** | 0 % ±1.5 **not linked** | 0.4 % ±1.5 **not linked** | 0 % ±1.5 **not linked** |
-| one a day, and one a week to all contacts at once | at once, seen to the minute | 299 (0.3 %) | 98 % ±2.7 **linked** | 96 % ±4.2 **linked** | 100 % ±1.5 **linked** | 100 % ±1.5 **linked** |
-| one a day, and one a week to all contacts at once | collected for an hour | 299 (0.3 %) | 57 % ±10.5 **linked** | 13 % ±7.0 **linked** | 99 % ±2.1 **linked** | 97 % ±3.6 **linked** |
-| one a day, and one a week to all contacts at once | collected for a day | 299 (0.3 %) | 1.1 % ±2.1 **not linked** | 0 % ±1.5 **not linked** | 4.5 % ±4.4 **undetermined** | 0 % ±1.5 **not linked** |
-| one a day | at once, seen to the minute | 29 (3.4 %) | 65 % ±10.1 **linked** | 45 % ±10.6 **linked** | 99 % ±2.2 **linked** | 94 % ±5.2 **linked** |
-| one a day | collected for an hour | 29 (3.4 %) | 18 % ±7.9 **linked** | 0 % ±1.5 **not linked** | 50 % ±10.6 **linked** | 2.5 % ±3.3 **undetermined** |
-| one a day | collected for a day | 29 (3.4 %) | 4.0 % ±4.2 **not linked** | 0 % ±1.5 **not linked** | 7.5 % ±5.6 **undetermined** | 0 % ±1.5 **not linked** |
+| one message a week per contact | at once, counted by the minute | 299 (0.3 %) | 2.6 % ±3.3 **undetermined** | 0 % ±1.5 **not linked** | 8.0 % ±5.8 **linked** | 0 % ±1.5 **not linked** |
+| one message a week per contact | collected for an hour | 299 (0.3 %) | 0.9 % ±1.7 **not linked** | 0 % ±1.5 **not linked** | 1.5 % ±2.6 **not linked** | 0 % ±1.5 **not linked** |
+| one message a week per contact | collected for a day | 299 (0.3 %) | 0.5 % ±1.5 **not linked** | 0 % ±1.5 **not linked** | 0.5 % ±1.5 **not linked** | 0 % ±1.5 **not linked** |
+| one a day | at once, counted by the minute | 299 (0.3 %) | 44 % ±10.4 **linked** | 15 % ±7.6 **linked** | 97 % ±3.9 **linked** | 91 % ±6.2 **linked** |
+| one a day | collected for an hour | 299 (0.3 %) | 4.5 % ±4.4 **undetermined** | 0 % ±1.5 **not linked** | 20 % ±8.5 **linked** | 0 % ±1.5 **not linked** |
+| one a day | collected for a day | 299 (0.3 %) | 1.0 % ±2.1 **not linked** | 0 % ±1.5 **not linked** | 0.5 % ±1.5 **not linked** | 0 % ±1.5 **not linked** |
+| five a day | at once, counted by the minute | 299 (0.3 %) | 100 % ±1.5 **linked** | 100 % ±1.5 **linked** | 100 % ±1.5 **linked** | 100 % ±1.5 **linked** |
+| five a day | collected for an hour | 299 (0.3 %) | 98 % ±3.3 **linked** | 90 % ±6.4 **linked** | 100 % ±1.5 **linked** | 100 % ±1.5 **linked** |
+| five a day | collected for a day | 299 (0.3 %) | 5.0 % ±4.6 **linked** | 0 % ±1.5 **not linked** | 43 % ±10.5 **linked** | 1.0 % ±2.1 **not linked** |
+| one a day, and one a week to all contacts at once | at once, counted by the minute | 299 (0.3 %) | 99 % ±2.1 **linked** | 95 % ±4.6 **linked** | 100 % ±1.5 **linked** | 100 % ±1.5 **linked** |
+| one a day, and one a week to all contacts at once | collected for an hour | 299 (0.3 %) | 51 % ±10.6 **linked** | 8.5 % ±5.9 **linked** | 98 % ±3.0 **linked** | 95 % ±4.8 **linked** |
+| one a day, and one a week to all contacts at once | collected for a day | 299 (0.3 %) | 3.0 % ±3.6 **undetermined** | 0 % ±1.5 **not linked** | 17 % ±8.0 **linked** | 0 % ±1.5 **not linked** |
+| one a day | at once, counted by the minute | 29 (3.4 %) | 64 % ±10.0 **linked** | 37 % ±10.2 **linked** | 99 % ±2.6 **linked** | 95 % ±4.6 **linked** |
+| one a day | collected for an hour | 29 (3.4 %) | 17 % ±7.9 **linked** | 0 % ±1.5 **not linked** | 49 % ±10.6 **linked** | 2.5 % ±3.3 **undetermined** |
+| one a day | collected for a day | 29 (3.4 %) | 6.5 % ±5.2 **undetermined** | 0 % ±1.5 **not linked** | 6.5 % ±5.2 **undetermined** | 0 % ±1.5 **not linked** |
 <!-- timing:end -->
 
 Reading:
 
-- **Seen to the minute, frequent senders are linked.** At one message a day per contact, 17 % are linked at 0.95 after 4 weeks and
-  86 % after 16; at five a day all are. At one a week none is.
-- **One message a week to all contacts at once gives nearly everybody away**: 96 % after 4 weeks.
-- **An hour of collecting slows this down, it does not stop it.** At five a day, 80 % are linked after 4 weeks and all
-  after 16. Collecting for a day leaves nothing linked at 0.95 in this model, at the price of messages about half a day late.
+- **Counted by the minute, frequent senders are linked.** At one message a day per contact, 15 % are linked at 0.95 after
+  4 weeks and 91 % after 16; at five a day all are. At one a week none is, though the forced choice is above chance after
+  16 weeks (8 %).
+- **One message a week to all contacts at once gives nearly everybody away**: 95 % after 4 weeks.
+- **An hour of collecting slows this down, it does not stop it.** At five a day, 90 % are linked after 4 weeks and all
+  after 16.
+- **A day of collecting does not hide frequent senders either.** The number of messages per day still shows on which days
+  a phone was busy: at five a day the forced choice is right for 43 % after 16 weeks, though hardly any pair is linked at
+  0.95. At one a day nothing is found beyond chance among 299. The price would be messages about half a day late.
 - With only 29 others to choose from, linking is easier: the crowd is made of the people whose mediator sends to this
   operator.
 
 ## The contact graph
 
-2000 people with 40 contacts by lot; the operator links the accounts it hosts of one phone (see the study on several mediators).
+This is a separate computation of the two ends, not a result of the table above: how often a partner is found does not say
+how much of the net is joined in between. It takes every relationship as already used, so that each account has sent at
+least once. 2000 people with 40 contacts by lot; the operator links the accounts it hosts of one phone (see the study on several mediators).
 It knows a relationship if it hosts either account. Two ends: *senders apart*, it cannot link accounts that only send to
-it; *senders linked*, it links all of one phone, as with the phone's own address or with a mediator of one's own. The table
-above says how close to which end one is. *Contacts put together*: the mean share of a person's contacts.
+it; *senders linked*, it links all of one phone, as with the phone's own address or with a mediator of one's own. *Contacts put together*: the mean share of a person's contacts.
 
 <!-- graph:start -->
 | setting | people it hosts: contacts put together, senders apart | senders linked | people it does not host: senders apart | senders linked | largest set of people joined: senders apart | senders linked |
@@ -98,14 +106,14 @@ Reading:
   puts together 19 % of a person's contacts instead of 10 %, and joins practically everybody instead of 0.4 %.
 - **The choice of one's own mediator does not decide alone.** Whoever runs a mediator of their own, while 90 % of the people are at one
   operator, shows that operator 90 % of their contacts through the messages sent there.
-- The numbers with senders apart are those of the study on several mediators; they are reached only with passing on
-  through a mediator that many share, and rare or long-delayed messages.
+- The numbers with senders apart are those of the study on several mediators; they presuppose that no two senders are
+  linked at all, which the table above supports only for rare messages, passed on through a mediator that many share.
 
 ## Checks
 
 | Check | How |
 |---|---|
-| The law of a window | sums to 1 and equals the windows drawn, for every habit and window of the table |
+| The law of a window | sums to 1 and matches the windows drawn day by day, by number of messages, for every habit and window of the table; numbers that differ speak against one phone |
 | The operator's posterior | equals the product over all windows written out; its probabilities come true; those of an operator with a wrong belief about messages to all do not |
 | Counter-test | many messages seen to the minute are linked; a partner from a phone of its own is found no more often than by chance |
 | The contact graph | a chain by hand; exact shares in a large graph; linking senders never shows less |
@@ -120,5 +128,5 @@ Regenerate with `SENDING_REPORT=<part> pnpm exec vitest run tests/mediator-sende
 - All phones have the same habit and send evenly over the waking hours. Phones that differ would be easier to link.
   Conversations, where an answer follows soon, are not modelled.
 - Collecting is computed as fixed hours or days of the operator's clock, without the own mediator's own cost or delay.
-- Hiding the network address by other means, dummy messages, groups, and two operators that pool are not studied.
+- Hiding the network address by other means, dummy messages, passing on in packets that hide the number, sizes, groups, and two operators that pool are not studied.
 - The operator is taken to keep all times; whether one does is not known to the people it serves.

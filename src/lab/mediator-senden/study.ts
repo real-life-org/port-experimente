@@ -2,43 +2,54 @@
 // phone, and what does it know of the contact graph then? What each way of delivery shows it is in the README.
 import { finding, hitOf, type Finding } from '../abruf-zeitplan/study'
 import { assign, check, contacts, type Setting } from '../mediator-verteilung/study'
-import { int, poisson, rng, type Rng } from '../wecken-zaehlung/rng'
+import { int, logFact, poisson, rng, type Rng } from '../wecken-zaehlung/rng'
 
 // ---------------------------------------------------------------- linking by the times of sending
 
 /** Assumptions, not measurements. A phone sends in `sessions` a day, at random moments of 16 waking hours; in each,
- *  every account sends with chance `each`. `toAll`: messages to all contacts at once, a day. */
+ *  every account sends one message with chance `each`. `toAll`: messages to all contacts at once, a day. */
 export interface Habit { sessions: number, each: number, toAll: number }
 export const MINUTES = 960
 
-/** The chances for one window of `window` minutes: an account sends in it or not (p1, p0); two accounts of ONE phone
- *  both send, one given one of them sends, none sends (p11, p10, p00). Exact: sessions are a Poisson process. */
-export interface Law { p1: number, p0: number, p11: number, p10: number, p00: number }
+/** The messages of two accounts of ONE phone in one window of `window` minutes, exactly: sessions are a Poisson
+ *  process, so the messages sent in sessions the two share (mean `shared`) and those of each alone (mean `alone`) are
+ *  independent Poisson numbers. An account on its own sends a Poisson number with mean `shared` + `alone`. */
+export interface Law { shared: number, alone: number }
 export function law (h: Habit, window: number): Law {
   if (!(h.sessions > 0 && h.each > 0 && h.each < 1 && h.toAll >= 0 && window > 0 && Number.isInteger(MINUTES / window))) throw new Error('habit or window without a meaning')
-  const w = window / MINUTES, one = (h.sessions * h.each + h.toAll) * w, any = (h.sessions * (2 * h.each - h.each ** 2) + h.toAll) * w
-  // written with expm1 so that small chances do not round to 0: p11 = 1 - 2 p0 + p00
-  return { p1: -Math.expm1(-one), p0: Math.exp(-one), p00: Math.exp(-any), p10: Math.exp(-one) * -Math.expm1(one - any), p11: Math.expm1(-any) - 2 * Math.expm1(-one) }
+  const w = window / MINUTES
+  return { shared: (h.sessions * h.each ** 2 + h.toAll) * w, alone: h.sessions * h.each * (1 - h.each) * w }
+}
+/** log of P(x and y messages | one phone) / (P(x) P(y)) for one window. */
+export function logRatio ({ shared, alone }: Law, x: number, y: number): number {
+  const base = logFact(x) + logFact(y) - (x + y) * Math.log(shared + alone), terms: number[] = []
+  for (let k = 0; k <= Math.min(x, y); k++) terms.push(base + (x + y - 2 * k) * Math.log(alone) + k * Math.log(shared) - logFact(x - k) - logFact(y - k) - logFact(k))
+  const top = Math.max(...terms)
+  return shared + top + Math.log(terms.reduce((a, t) => a + Math.exp(t - top), 0))
 }
 
-/** The windows in which the accounts of one phone send, over `days`. */
-export function phoneSends (r: Rng, h: Habit, window: number, days: number, accounts: number): Set<number>[] {
-  const out = Array.from({ length: accounts }, () => new Set<number>()), at = (): number => int(r, days * MINUTES / window)
-  for (let i = poisson(r, h.sessions * days); i > 0; i--) { const w = at(); for (const a of out) if (r.next() < h.each) a.add(w) }
-  for (let i = poisson(r, h.toAll * days); i > 0; i--) { const w = at(); for (const a of out) a.add(w) }
+/** What the operator sees of one account: how many messages arrive in which window. Windows without any are left out. */
+export type Sends = Map<number, number>
+/** The accounts of one phone over `days`, drawn day by day. */
+export function phoneSends (r: Rng, h: Habit, window: number, days: number, accounts: number): Sends[] {
+  const out = Array.from({ length: accounts }, (): Sends => new Map()), n = MINUTES / window, add = (a: Sends, w: number): void => { a.set(w, (a.get(w) ?? 0) + 1) }
+  for (let d = 0; d < days; d++) {
+    for (let i = poisson(r, h.sessions); i > 0; i--) { const w = d * n + int(r, n); for (const a of out) if (r.next() < h.each) add(a, w) }
+    for (let i = poisson(r, h.toAll); i > 0; i--) { const w = d * n + int(r, n); for (const a of out) add(a, w) }
+  }
   return out
 }
 
 /** The operator's probabilities: which of `others` shares the phone of `own`, knowing that exactly one does, that all
  *  the rest are on phones of their own, and the habit. */
-export function partner (own: Set<number>, others: readonly Set<number>[], h: Habit, window: number, days: number): number[] {
-  const l = law(h, window), all = days * MINUTES / window
-  const both = Math.log(l.p11) - 2 * Math.log(l.p1), single = Math.log(l.p10) - Math.log(l.p1) - Math.log(l.p0), none = Math.log(l.p00) - 2 * Math.log(l.p0)
+export function partner (own: Sends, others: readonly Sends[], h: Habit, window: number, days: number): number[] {
+  const l = law(h, window), all = days * MINUTES / window, known = new Map<number, number>()
+  const ratio = (x: number, y: number): number => { const at = x * 1000 + y; let v = known.get(at); if (v === undefined) known.set(at, v = logRatio(l, x, y)); return v }
   const score = others.map((o) => {
-    let n11 = 0
-    for (const w of o) if (own.has(w)) n11++
-    const n1 = own.size + o.size - 2 * n11
-    return n11 * both + n1 * single + (all - n11 - n1) * none
+    let sum = 0, empty = all - own.size
+    for (const [w, x] of own) sum += ratio(x, o.get(w) ?? 0)
+    for (const [w, y] of o) if (!own.has(w)) { sum += ratio(0, y); empty-- }
+    return sum + empty * ratio(0, 0)
   })
   const top = score.reduce((a, b) => Math.max(a, b), -Infinity), e = score.map((s) => Math.exp(s - top)), sum = e.reduce((a, b) => a + b, 0)
   return e.map((x) => x / sum)
@@ -48,8 +59,8 @@ export const WORLDS = 200
 export function timing (h: Habit, window: number, days: number, others: number, worlds = WORLDS): { choice: Finding, sure: Finding } {
   const choice: (number | null)[] = [], sure: (number | null)[] = []
   for (let seed = 1; seed <= worlds; seed++) {
-    const r = rng(seed), at = int(r, others), [own, mine] = phoneSends(r, h, window, days, 2) as [Set<number>, Set<number>]
-    const p = hitOf(partner(own, Array.from({ length: others }, (_, j) => (j === at ? mine : phoneSends(r, h, window, days, 1)[0] as Set<number>)), h, window, days), at)
+    const r = rng(seed), at = int(r, others), [own, mine] = phoneSends(r, h, window, days, 2) as [Sends, Sends]
+    const p = hitOf(partner(own, Array.from({ length: others }, (_, j) => (j === at ? mine : phoneSends(r, h, window, days, 1)[0] as Sends)), h, window, days), at)
     choice.push(p.choice); sure.push(p.sure)
   }
   return { choice: finding(choice, 1 / others), sure: finding(sure, 0) }
@@ -95,7 +106,7 @@ const day = (each: number, toAll = 0): Habit => ({ sessions: 20, each, toAll })
 export const HABITS: [string, Habit][] = [
   ['one message a week per contact', day(1 / 140)], ['one a day', day(1 / 20)], ['five a day', day(1 / 4)],
   ['one a day, and one a week to all contacts at once', day(1 / 20, 1 / 7)]]
-export const WINDOWS: [string, number][] = [['at once, seen to the minute', 1], ['collected for an hour', 60], ['collected for a day', MINUTES]]
+export const WINDOWS: [string, number][] = [['at once, counted by the minute', 1], ['collected for an hour', 60], ['collected for a day', MINUTES]]
 export const ROWS: [string, Habit, string, number, number][] = [...HABITS.flatMap(([n, h]) => WINDOWS.map(([w, m]): [string, Habit, string, number, number] => [n, h, w, m, 299])),
   ...WINDOWS.map(([w, m]): [string, Habit, string, number, number] => ['one a day', HABITS[1]![1], w, m, 29])]
 const pct = (x: number): string => (Number.isNaN(x) ? 'none' : `${(100 * x).toFixed(x > 0 && x < 0.1 ? 1 : 0)} %`)
