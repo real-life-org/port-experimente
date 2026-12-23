@@ -48,7 +48,7 @@ export function claimOf (v: Verdict, i: number, j: number, mutate?: ClaimMutatio
 }
 
 /** The forced choice: the partner with the highest probability, ties broken at random (never by label order). */
-function bestPartners (n: number, q: Float64Array, r: Rng): Int32Array {
+export function bestPartners (n: number, q: Float64Array, r: Rng): Int32Array {
   const best = new Int32Array(n).fill(-1)
   for (let i = 0; i < n; i++) {
     let top = -Infinity, ties = 0
