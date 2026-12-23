@@ -194,7 +194,7 @@ From start to notification a run took 0.6 to 1.3 s.
 
 ### Pixel 8 Pro with GrapheneOS, Android 17, 23 December 2026
 
-API 37, build 2026121001, WebView `app.vanadium.webview` 159.0.8154.112: not a
+API 37, build 2026121001, WebView `app.vanadium.webview` 159.0.8154.112.0: not a
 maker's Android. Mediator 0.66.0 on a laptop in the same Wi-Fi. Three scenes,
 one run each, the phone on the cable.
 
@@ -207,8 +207,9 @@ one run each, the phone on the cable.
 - **The control did not fail, so this run does not show that asking for the
   network is what makes the difference on this phone.** The job started with the
   network reported blocked, as on the emulator. 0.4 s later, before the sign-in,
-  the network was reported open, and the look went through. Without the
-  constraint it is a matter of timing: in the earlier run below it did not.
+  the network was reported open, and the look went through. In the earlier run
+  below nothing got through; that it depends on timing is possible, not shown:
+  that run had another version of WorkManager and no log to compare.
 - In the swiped scene the app's entries say that every step was made, but they
   count for no situation. The phone had locked itself 2 s after the job was due;
   the job started in the second in which the phone was unlocked again. Whether
