@@ -13,7 +13,7 @@ export interface Session { med: Mediator, token: string }
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>
 /** `base`: the address the mediator is reached at; `now`: a clock in ms that does not stop while the device sleeps. */
 export interface Io { mediatorDid: string, base: string, fetch: Fetch, now: () => number, deadlineMs: number }
-export type Step = { outcome: 'yes' | 'no' | 'open', why?: string, count?: number, ids?: string[] }
+export type Step = { outcome: 'yes' | 'no' | 'open', why?: string, code?: 'refused' | 'foreign' | 'wrong-crypto', count?: number, ids?: string[] }
 
 const STATUS_REQ = 'https://didcomm.org/messagepickup/3.0/status-request', STATUS = 'https://didcomm.org/messagepickup/3.0/status'
 const POLICY = { allowInsecure: true, allowPrivate: true }
@@ -106,7 +106,7 @@ async function status(io: Io, s: Session, id: Identity): Promise<Step> {
     const u = await unpack(answer.data.Ephemeral, mine, { publicJwk: theirs.publicJwk }) as { authenticated: boolean, message: { type?: string, thid?: string, body?: { recipient_did?: unknown, message_count?: unknown } } }
     if (!u.authenticated || u.message.type !== STATUS || u.message.thid !== message.id) return { outcome: 'open', why: 'no status that answers this request' }
     const { recipient_did: of, message_count: count } = u.message.body ?? {}
-    if (of !== id.did) return { outcome: 'no', why: 'a status of another account' }
+    if (of !== id.did) return { outcome: 'no', code: 'foreign', why: 'a status of another account' }
     return typeof count === 'number' && Number.isSafeInteger(count) && count >= 0 ? { outcome: 'yes', count } : { outcome: 'open', why: 'a status without a count' }
   })
 }
@@ -123,7 +123,7 @@ async function fetchIds(io: Io, s: Session, id: Identity): Promise<Step> {
     if (success.length >= PAGE) return { outcome: 'open', why: 'a full page: more may wait' }
     const own = await sha256(id.did), ids: string[] = []
     for (const m of success) {
-      if (m?.to_address !== own) return { outcome: 'no', why: 'a message of another account' }
+      if (m?.to_address !== own) return { outcome: 'no', code: 'foreign', why: 'a message of another account' }
       if (typeof m.msg !== 'string' || m.msg_id !== await sha256(m.msg) || ids.includes(m.msg_id)) return { outcome: 'open', why: 'a message whose id is not that of its text' }
       ids.push(m.msg_id)
     }
@@ -133,10 +133,10 @@ async function fetchIds(io: Io, s: Session, id: Identity): Promise<Step> {
 
 /** WebCrypto works here: the SHA-256 of "abc" is the published one, and AES-GCM opens what it closed. */
 async function webCrypto(): Promise<Step> {
-  if (await sha256('abc') !== 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad') return { outcome: 'no', why: 'a wrong SHA-256' }
+  if (await sha256('abc') !== 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad') return { outcome: 'no', code: 'wrong-crypto', why: 'a wrong SHA-256' }
   const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']), iv = crypto.getRandomValues(new Uint8Array(12))
   const open = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode('abc')))
-  return hex(open) === '616263' ? { outcome: 'yes' } : { outcome: 'no', why: 'AES-GCM did not give the text back' }
+  return hex(open) === '616263' ? { outcome: 'yes' } : { outcome: 'no', code: 'wrong-crypto', why: 'AES-GCM did not give the text back' }
 }
 
 /** The account's first sign-in, which makes it known to the mediator: before that nothing can be deposited for it. */
@@ -154,7 +154,7 @@ export async function register(io: Io, seed: Uint8Array): Promise<{ outcome: 'ye
 export async function look(io: Io, seed: Uint8Array, note: (kind: string, step: Step) => void): Promise<void> {
   const step = async (kind: string, work: () => Promise<Step>): Promise<boolean> => {
     let r: Step
-    try { r = await work() } catch (e) { r = { outcome: e instanceof Refused ? 'no' : 'open', why: reason(e) } }
+    try { r = await work() } catch (e) { r = e instanceof Refused ? { outcome: 'no', code: 'refused', why: reason(e) } : { outcome: 'open', why: reason(e) } }
     note(kind, r)
     return r.outcome === 'yes'
   }

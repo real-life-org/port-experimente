@@ -29,7 +29,9 @@ public final class LookWorker extends Worker {
             android.content.pm.PackageInfo web = WebView.getCurrentWebViewPackage();
             run.add("start", new JSONObject().put("outcome", "yes").put("sdk", Build.VERSION.SDK_INT).put("emulator", Control.emulator()).put("webview", web == null ? null : web.versionName));
             byte[] seed = null;
-            try { seed = Keys.read(getApplicationContext()); run.add("key", "yes", null); } catch (Exception e) { run.add("key", "no", "not readable: " + e.getClass().getSimpleName()); }
+            try { seed = Keys.read(getApplicationContext()); run.add("key", "yes", null); }
+            catch (Keys.Absent e) { run.add("key", new JSONObject().put("outcome", "no").put("code", "no-key").put("why", "there is no key")); }
+            catch (Exception e) { run.add("key", "no", "not readable: " + e.getClass().getSimpleName()); }
             if (seed == null) end = "no key";
             else {
                 page = new Page(run, "look", seed, getInputData().getString("mediator"), getInputData().getString("base"));

@@ -5,7 +5,6 @@ import android.content.SharedPreferences;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
-import java.security.GeneralSecurityException;
 import java.security.KeyStore;
 import java.security.SecureRandom;
 import javax.crypto.Cipher;
@@ -17,6 +16,9 @@ import javax.crypto.spec.GCMParameterSpec;
  *  need the device to be unlocked. That is the relaxation under test; a product would not do it by default. */
 final class Keys {
     private static final String ALIAS = "background-probe", SEED = "seed", IV = "iv";
+
+    /** The keystore was asked and holds no key, and no closed seed is there either: the account was deleted. */
+    static final class Absent extends Exception { }
 
     private static KeyStore store() throws Exception {
         KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
@@ -46,7 +48,7 @@ final class Keys {
     static byte[] read(Context c) throws Exception {
         String seed = prefs(c).getString(SEED, null), iv = prefs(c).getString(IV, null);
         java.security.Key key = store().getKey(ALIAS, null);
-        if (key == null || seed == null || iv == null) throw new GeneralSecurityException("there is no key");
+        if (key == null && seed == null && iv == null) throw new Absent();
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)));
         return cipher.doFinal(Base64.decode(seed, Base64.NO_WRAP));

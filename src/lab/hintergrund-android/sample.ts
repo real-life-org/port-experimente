@@ -1,29 +1,38 @@
-// Reads what adb said about the device. A line that is missing leaves its field out, and a field that is missing never
-// counts as the situation (judge.ts). No imports, as in judge.ts.
-import type { LaptopEntry } from './judge'
+// Asks adb about the device, over and over, and reads the answers. A line that is missing leaves its field out, and a
+// field that is missing never counts as the situation (judge.ts). No imports at run time, as in judge.ts.
+import type { Sample } from './judge'
 
 export const PACKAGE = 'org.reallife.lab.backgroundprobe'
 
-/** The question. The time is asked last: everything before it was so at `up` or shortly before. */
-export const SAMPLE = [
-  'echo deep=$(dumpsys deviceidle get deep)',
-  "echo locked=$(dumpsys trust | grep '(current)' | grep -o 'deviceLocked=[01]')",
-  `echo pid=$(pidof ${PACKAGE} || echo none)`,
-  `echo tasks=$(dumpsys activity recents | grep 'Recent #' | grep -c ${PACKAGE})`,
-  `echo stopped=$(dumpsys package ${PACKAGE} | grep -o ' stopped=[a-z]*' | head -1)`,
-  'echo up=$(cat /proc/uptime)',
+/** A loop in the device's own shell, one line a sample: over adb each question would take too long to fall into a run
+ *  of a second. The clock is read before and after, so everything in the line was so between the two. The loop ends when
+ *  nobody reads it any more, and after `n` lines. */
+export const sampler = (n: number) => [
+  `i=0; while [ $i -lt ${n} ]; do i=$((i+1)); read a z </proc/uptime`,
+  'd=$(dumpsys deviceidle get deep)',
+  "l=$(dumpsys trust | grep '(current)' | grep -o 'deviceLocked=[01]')",
+  `p=$(pidof ${PACKAGE} || echo none)`,
+  `r=$(dumpsys activity activities | grep -E 'topResumedActivity=|^ *ResumedActivity:')`,
+  `case "$r" in "") f=;; *${PACKAGE}/*) f=1;; *) f=0;; esac`,
+  `t=$(dumpsys activity recents | grep 'Recent #' | grep -c ${PACKAGE})`,
+  `s=$(dumpsys package ${PACKAGE} | grep -o ' stopped=[a-z]*' | head -n 1)`,
+  'read b z </proc/uptime',
+  'echo "from=$a;deep=$d;$l;pid=$p;front=$f;tasks=$t;$s;up=$b;" || exit; done',
 ].join('; ')
 
-export function readSample(text: string, scene: string): LaptopEntry | null {
-  const line = (name: string) => new RegExp(`^${name}=(.*)$`, 'm').exec(text)?.[1]?.trim()
-  const up = /^(\d+)\.(\d\d) /.exec(line('up') ?? '')
-  if (!up) return null
-  const e: LaptopEntry = { kind: 'sample', scene, up: Number(up[1]) * 1000 + Number(up[2]) * 10 }
-  const deep = line('deep'), locked = line('locked'), pid = line('pid'), tasks = line('tasks'), stopped = line('stopped')
+export function readSample(line: string, scene: string): Sample | null {
+  const at = (name: string) => new RegExp(`(?:^|;) ?${name}=([^;]*);`).exec(line)?.[1]
+  const ms = (t: string | undefined) => { const m = /^(\d+)\.(\d\d)$/.exec(t ?? ''); return m ? Number(m[1]) * 1000 + Number(m[2]) * 10 : null }
+  const from = ms(at('from')), up = ms(at('up'))
+  if (from === null || up === null || up < from) return null
+  const e: Sample = { kind: 'sample', scene, from, up }
+  const deep = at('deep'), locked = at('deviceLocked'), pid = at('pid'), front = at('front'), tasks = at('tasks'), stopped = at('stopped')
   if (deep && /^[A-Z_]+$/.test(deep)) e.deep = deep
-  if (locked === 'deviceLocked=1' || locked === 'deviceLocked=0') e.locked = locked.endsWith('1')
-  if (pid && /^(none|[\d ]+)$/.test(pid)) e.alive = pid !== 'none'
+  if (locked === '1' || locked === '0') e.locked = locked === '1'
+  if (pid === 'none') e.pid = null
+  else if (pid && /^\d+$/.test(pid)) e.pid = Number(pid)
+  if (front === '1' || front === '0') e.front = front === '1'
   if (tasks && /^\d+$/.test(tasks)) e.task = tasks !== '0'
-  if (stopped === 'stopped=true' || stopped === 'stopped=false') e.stopped = stopped.endsWith('true')
+  if (stopped === 'true' || stopped === 'false') e.stopped = stopped === 'true'
   return e
 }

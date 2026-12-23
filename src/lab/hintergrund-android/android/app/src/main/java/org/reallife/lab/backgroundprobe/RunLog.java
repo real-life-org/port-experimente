@@ -3,6 +3,7 @@ package org.reallife.lab.backgroundprobe;
 import android.app.KeyguardManager;
 import android.content.Context;
 import android.os.PowerManager;
+import android.os.Process;
 import android.os.SystemClock;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -28,7 +29,7 @@ final class RunLog {
                 .put("screen", context.getSystemService(PowerManager.class).isInteractive())
                 .put("visible", Probe.visible > 0);
             fields.put("kind", kind).put("up", SystemClock.elapsedRealtime()).put("at", System.currentTimeMillis())
-                .put("process", Probe.PROCESS).put("state", state);
+                .put("process", Probe.PROCESS).put("pid", Process.myPid()).put("state", state);
             try (FileOutputStream out = new FileOutputStream(new File(context.getFilesDir(), FILE), true)) {
                 out.write((fields + "\n").getBytes(StandardCharsets.UTF_8));
                 out.getFD().sync();

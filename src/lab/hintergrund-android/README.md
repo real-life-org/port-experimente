@@ -17,7 +17,7 @@ moment: locked, Doze, screen, app open.
 
 | Stage | Shown by |
 |---|---|
-| 1 job started | an entry of the worker, and the situation seen by `adb` before it |
+| 1 job started | an entry of the worker |
 | 2 key readable | the seed of the account opened with a key of the Android keystore |
 | 3 WebView runs JavaScript | a call from the bundled page, in a WebView without a window |
 | 4 WebCrypto | a published SHA-256, and AES-GCM there and back |
@@ -26,15 +26,32 @@ moment: locked, Doze, screen, app open.
 | 7 notification posted | the system lists the run's notification and names a time (`getPostTime`) within the run |
 
 `judge.ts` is the only place that says yes, no or undetermined, from the
-entries alone. What has no entry is undetermined, "not run". "The job did not
-start" is a no only if the driver watched for 60 s past the due time and saw
-the situation hold throughout.
+entries alone. What has no entry is undetermined, "not run".
+
+**The situation is shown, not assumed.** A loop in the device's shell reads the
+state from outside, several times a second: Doze, lock, the app's process, the
+recent apps, the open screen, the stopped state. A stage gets a yes or a no only
+if the last sample before the start, every one during the run and the first one
+after it show the situation, and the app's own entries agree. If a sample is
+missing, differs, or more than 5 s pass without one, all seven stages are
+undetermined.
+
+- Process ended: the old process was seen, then none, and the run has a new one.
+- Doze: `IDLE`. Maintenance window: `IDLE` before, `IDLE_MAINTENANCE` during
+  the whole run.
+- "The job did not start" needs 60 s of watching past the due time with the
+  situation shown throughout. A maintenance window is too short for that, so
+  there it is never said.
+
+A control counts as failed as it should only for the one reason it was made for:
+nothing deposited, a status of 0 and an empty list; or no key in the keystore.
 
 The keystore key asks for no confirmation and works while the device is
 locked. That relaxation is wanted here, for test accounts only. Every scene
 makes a new account with its own key, DID and sign-in, and its message comes
 from a fresh sender. Keys, tokens and message texts are never written down.
-The driver deletes the key at the end; the app has a button for it.
+The driver deletes the key and uninstalls the app at the end; the app also has
+a button that deletes the key.
 
 ## Files
 
@@ -47,7 +64,8 @@ The driver deletes the key at the end; the app has a button for it.
   way from the phone to the mediator.
 - Tests: `tests/hintergrund-android-*.test.ts`, without a device. They take
   each kind of entry out of a complete log, and put altered copies of
-  `judge.ts` through the same table, which each must fail.
+  `judge.ts` through the same table, which each must fail. The driver runs
+  against a stand-in for `adb` that fails on request.
 
 ## Running it
 
@@ -77,8 +95,22 @@ passes connections from there on to it, for as long as it runs; whoever is in
 that network can then reach the test mediator. A firewall on the laptop has to
 let the port through. The app refuses a loopback address, so that `adb reverse`
 cannot stand in for the phone's own network. The cable may stay in: for Doze
-the driver makes the system believe it is unplugged (`dumpsys battery unplug`)
-and resets that at the end. To do without it, connect `adb` over Wi-Fi.
+the driver makes the system believe it is unplugged.
+
+**What the run changes on the device.** The simulated battery (`dumpsys battery
+unplug`), forced Doze (`dumpsys deviceidle force-idle`), and the installed app
+with its key. At the end, also after an error or Ctrl+C, the driver undoes all
+three, asks the device whether they are undone, and prints the commands for what
+is not. It prints them at the start too, in case it is killed:
+
+```sh
+adb shell dumpsys battery reset
+adb shell dumpsys deviceidle unforce
+adb uninstall org.reallife.lab.backgroundprobe
+```
+
+It never types a PIN into a phone; you unlock it, and swipe the app away, when
+it asks.
 
 ## Results: emulator only
 
@@ -90,16 +122,17 @@ with its maker's power management, its radio and its WebView.
 | Situation | Result | Job started after its due time |
 |---|---|---|
 | app in the background | all seven stages: yes | at once |
-| process ended (`am kill`) | all seven stages: yes, in a new process | 31 s |
+| process ended (`am kill`) | all seven stages: yes | 31 s |
 | device locked | all seven stages: yes | at once |
-| swiped away from the recent apps | all seven stages: yes, in a new process | 31 s |
-| Doze (forced), process ended, device locked | stage 1: no, watched for 70 s; the rest not run | - |
-| maintenance window of Doze (forced), process ended, device locked | all seven stages: yes, in a new process | 9 s; the window was opened no earlier than 5 s after it |
+| swiped away from the recent apps | all seven stages: yes | 24 s |
+| Doze (forced), process ended, device locked | stage 1: no, watched for 71 s; the rest not run | - |
+| maintenance window of Doze (forced), process ended, device locked | all seven stages: yes | 9 s; the window was opened no earlier than 5 s after it |
 | forced stop | stage 1: no, watched for 70 s; the rest not run | - |
 | control: nothing deposited | fails at stage 6: the mailbox is empty | at once |
-| control: key deleted | fails at stage 2: not readable | at once |
+| control: key deleted | fails at stage 2: there is no key | at once |
 
-From start to notification a run took 1.1 to 2.0 s, most of it the sign-in.
+From start to notification a run took 1.4 to 2.2 s, most of it the sign-in,
+with 11 to 21 samples during it.
 
 Not shown: any phone; when a phone enters Doze by itself and how often it opens
 a window; a periodic job; more than one account; battery; a mediator behind TLS;

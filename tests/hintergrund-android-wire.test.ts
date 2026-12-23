@@ -76,7 +76,7 @@ describe('background probe: looking at the mailbox', () => {
     it(`${p}: an answer after the deadline does not count, nor does anything after it`, async () => {
       expect(last(await looked((await mediator(['one'], { late: (q) => (q === p ? 10_000 : 0) })).io))).toEqual([STEP[p], { outcome: 'open', why: 'no complete answer within 10000 ms' }])
     })
-    it(`${p}: a refusal is a no`, async () => { expect((await wrong(() => ({ status: 403, body: { httpCode: 403, errorCode: 7, errorCodeStr: 'Denied' } })))).toEqual([STEP[p], { outcome: 'no', why: 'the mediator refused: status 403, Denied' }]) })
+    it(`${p}: a refusal is a no`, async () => { expect((await wrong(() => ({ status: 403, body: { httpCode: 403, errorCode: 7, errorCodeStr: 'Denied' } })))).toEqual([STEP[p], { outcome: 'no', code: 'refused', why: 'the mediator refused: status 403, Denied' }]) })
     it(`${p}: anything else is open`, async () => {
       for (const alter of [
         () => ({ status: 503, body: { httpCode: 503, errorCode: 7, errorCodeStr: 'Busy' } }),
@@ -99,14 +99,14 @@ describe('background probe: looking at the mailbox', () => {
   })
   it('an answer about another account is a no', async () => {
     const other = identityOf(bytes(32)).did
-    expect(last(await looked((await mediator(['one'], { of: other })).io))).toEqual(['status', { outcome: 'no', why: 'a status of another account' }])
+    expect(last(await looked((await mediator(['one'], { of: other })).io))).toEqual(['status', { outcome: 'no', code: 'foreign', why: 'a status of another account' }])
   })
   it('a status that answers another request is no answer', async () => {
     expect(last(await looked((await mediator(['one'], { thid: 'x' })).io))).toEqual(['status', { outcome: 'open', why: 'no status that answers this request' }])
   })
   it('a list that is not sound is no list', async () => {
     const list = async (f: (d: { success: { msg: string, msg_id: string, to_address: string }[], get_errors: unknown[] }) => void) => last(await looked((await mediator(['one', 'two'], { alter: (p, r) => { if (p === 'fetch') f((r.body as { data: never }).data); return r } })).io))
-    expect((await list((d) => { d.success[1]!.to_address = 'x' }))[1].outcome).toBe('no')
+    expect((await list((d) => { d.success[1]!.to_address = 'x' }))[1]).toMatchObject({ outcome: 'no', code: 'foreign' })
     expect((await list((d) => { d.success[1]!.msg = 'x' }))[1].outcome).toBe('open')
     expect((await list((d) => { d.success[1] = d.success[0]! }))[1].outcome).toBe('open')
     expect((await list((d) => { d.get_errors.push({}) }))[1].outcome).toBe('open')
@@ -135,11 +135,17 @@ describe('background probe: only the local test mediator', () => {
 })
 
 describe('background probe: what adb said', () => {
-  const text = 'deep=IDLE\nlocked=deviceLocked=1\npid=none\ntasks=0\nstopped=stopped=false\nup=74.73 100.97\n'
-  it('reads a whole answer', () => { expect(readSample(text, 's')).toEqual({ kind: 'sample', scene: 's', up: 74_730, deep: 'IDLE', locked: true, alive: false, task: false, stopped: false }) })
-  it('leaves out what is not there', () => {
-    expect(readSample('up=74.73 100.97', 's')).toEqual({ kind: 'sample', scene: 's', up: 74_730 })
-    expect(readSample('deep=\nlocked=\npid=\ntasks=\nstopped=\nup=74.73 100.97', 's')).toEqual({ kind: 'sample', scene: 's', up: 74_730 })
-    expect(readSample(text.replace(/up=.*/, ''), 's')).toBe(null)
+  const line = 'from=360.49;deep=IDLE;deviceLocked=1;pid=none;front=0;tasks=0; stopped=false;up=360.66;'
+  const read = { kind: 'sample', scene: 's', from: 360_490, up: 360_660, deep: 'IDLE', locked: true, pid: null, front: false, task: false, stopped: false }
+  it('reads a whole line', () => {
+    expect(readSample(line, 's')).toEqual(read)
+    expect(readSample('from=1.00;deep=ACTIVE;deviceLocked=0;pid=4929;front=1;tasks=1; stopped=true;up=1.20;', 's')).toEqual({ kind: 'sample', scene: 's', from: 1000, up: 1200, deep: 'ACTIVE', locked: false, pid: 4929, front: true, task: true, stopped: true })
+  })
+  it('leaves out what is not there, or not one answer', () => {
+    expect(readSample('from=360.49;deep=;;pid=;front=;tasks=;;up=360.66;', 's')).toEqual({ kind: 'sample', scene: 's', from: 360_490, up: 360_660 })
+    expect(readSample(line.replace('pid=none', 'pid=12 13'), 's')).not.toHaveProperty('pid')
+  })
+  it('takes no line without both times', () => {
+    for (const l of [line.replace(/up=.*/, ''), line.replace('from=360.49', ''), line.replace('from=360.49', 'from=400.00'), line.slice(0, -1), '']) expect(readSample(l, 's')).toBe(null)
   })
 })

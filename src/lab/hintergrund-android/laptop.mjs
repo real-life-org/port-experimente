@@ -6,29 +6,37 @@
 //   node laptop.mjs judge <file>       the same reading again, of a file under runs/
 //
 // Environment: ADB (default "adb"), PROBE_PIN (types the PIN of an emulator; a phone is unlocked by hand).
+// The run changes three things on the device: it makes Android believe the battery is unplugged, it forces Doze, and it
+// installs the probe with its key. At the end, also after an error or Ctrl+C, it undoes all three and checks that they
+// are undone; for what it cannot undo it prints the commands. It never types or changes the PIN of a phone.
+//
 // Exit: 0 every scene came to a yes or a no and every control failed as it should; 1 a control did not; 3 something is
-// undetermined; 2 the run broke off.
+// undetermined; 2 the run broke off, or something on the device could not be undone.
 
 import { randomBytes } from 'node:crypto'
-import { spawnSync } from 'node:child_process'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { networkInterfaces } from 'node:os'
+import { spawn, spawnSync } from 'node:child_process'
+import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { networkInterfaces, tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { Worker } from 'node:worker_threads'
 import { pack, packRouted } from 'vti-tsp-10'
 import { PATIENCE_MS, SITUATIONS, STAGES, conclude, judgeScene } from './judge.ts'
-import { PACKAGE, SAMPLE, readSample } from './sample.ts'
+import { PACKAGE, readSample, sampler } from './sample.ts'
 import { assertAddress, encryptionKeyOf, identityOf, inTime, localMediator, post, sha256, signIn } from './wire.ts'
 
 const { values: opt, positionals: [command, ...rest] } = parseArgs({ allowPositionals: true, options: { base: { type: 'string' }, device: { type: 'string' } } })
 const at = (p) => fileURLToPath(new URL(p, import.meta.url))
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const pause = (ms) => new Promise((r) => setTimeout(r, ms))
+let broken = null
+/** Every wait of the run goes through here, so that Ctrl+C ends it at the next one. */
+const sleep = async (ms) => { await pause(ms); if (broken) throw new Error(broken) }
 const APK = at('android/app/build/outputs/apk/debug/app-debug.apk'), DELAY_S = 40
 
+const [BIN, ...PRE] = [...(process.env.ADB ?? 'adb').split(' '), ...(opt.device ? ['-s', opt.device] : [])]
 function adb(...args) {
-  const [bin, ...pre] = (process.env.ADB ?? 'adb').split(' ')
-  const r = spawnSync(bin, [...pre, ...(opt.device ? ['-s', opt.device] : []), ...args], { encoding: 'utf8', timeout: 120_000, maxBuffer: 1 << 26 })
+  const r = spawnSync(BIN, [...PRE, ...args], { encoding: 'utf8', timeout: args[0] === 'install' ? 120_000 : 30_000, maxBuffer: 1 << 26 })
   if (r.error) throw r.error
   return r.stdout
 }
@@ -55,7 +63,7 @@ async function deposit(did, scene, up) {
   const { answer } = await inTime(io, med, (ask) => post(ask, s, '/inbound', 'application/octet-stream', outer.bytes))
   const m = answer.data.Stored?.messages
   if (m?.length !== 1 || m[0][0] !== did || m[0][1] !== id || answer.data.Stored.errors?.length) throw new Error('the mediator did not say that the test message is stored')
-  return { kind: 'deposit', scene, up, state: 'stored', id }
+  return { kind: 'deposit', scene, up, id }
 }
 
 /** Passes connections to `base` on to the mediator, which listens on the loopback address only. Needed where `base` is
@@ -64,22 +72,92 @@ async function passOn(base, mediator) {
   const { hostname, port } = new URL(base)
   if (!Object.values(networkInterfaces()).flat().some((i) => i.address === hostname)) return null
   const server = new Worker(new URL('./pass-on.mjs', import.meta.url), { workerData: { host: hostname, port: Number(port), to: Number(new URL(mediator.restEndpoint).port) } })
-  await new Promise((ok, no) => { server.once('error', no); server.once('message', ok) })
+  await new Promise((ok, no) => { server.on('error', (e) => { broken ??= `the way to the mediator broke: ${e.message}`; no(e) }); server.once('message', ok) })
   return server
+}
+
+/** What the run changes on the device: how it is undone, and what the device says when it is. */
+const UNDO = [
+  { what: 'the simulated battery', undo: ['shell', 'dumpsys battery reset'], ask: ['shell', 'dumpsys battery'], done: (t) => /battery/i.test(t) && !/UPDATES STOPPED/.test(t) },
+  { what: 'forced Doze', undo: ['shell', 'dumpsys deviceidle unforce'], ask: ['shell', 'dumpsys deviceidle'], done: (t) => /mForceIdle=false/.test(t) },
+  { what: 'the probe and its key', undo: ['uninstall', PACKAGE], ask: ['shell', `pm list packages ${PACKAGE}; echo asked`], done: (t) => /asked/.test(t) && !t.includes(`package:${PACKAGE}`), first: () => tell('delete') },
+]
+const commands = (of) => of.map((u) => `  ${[BIN, ...PRE].join(' ')} ${u.undo.join(' ')}`).join('\n')
+/** Undoes everything, each on its own and checked, and gives back what is not undone. */
+async function undoAll() {
+  const left = []
+  for (const u of UNDO) {
+    let done = false
+    for (let i = 0; i < 3 && !done; i++) {
+      if (i) await pause(1000)
+      try { u.first?.() } catch { /* the app is not there, or does not answer; uninstalling takes the key as well */ }
+      try { adb(...u.undo) } catch { /* the check decides */ }
+      try { done = u.done(adb(...u.ask)) } catch { /* not undone as far as we know */ }
+    }
+    if (!done) left.push(u)
+  }
+  return left
+}
+
+/** Reads the device all the time, from a loop on the device into a file; the lines are there also while this process
+ *  waits for adb. */
+function openSampler() {
+  const dir = mkdtempSync(join(tmpdir(), 'background-probe-')), path = join(dir, 'samples'), fd = openSync(path, 'w')
+  const child = spawn(BIN, [...PRE, 'shell', sampler(40_000)], { stdio: ['ignore', fd, 'ignore'] })
+  child.on('error', () => {})
+  closeSync(fd)
+  return { lines: () => readFileSync(path, 'utf8').split('\n').slice(0, -1), close: () => { try { child.kill() } finally { rmSync(dir, { recursive: true, force: true }) } } }
 }
 
 async function run(scenes) {
   assertAddress(opt.base ?? '', true)
-  const mediator = await localMediator(process.env.MEDIATOR_DID ?? ''), server = await passOn(opt.base, mediator)
-  const laptop = [], sample = (scene) => { const e = readSample(shell(SAMPLE), scene); if (!e) throw new Error('the device does not answer'); laptop.push(e); return e }
+  const mediator = await localMediator(process.env.MEDIATOR_DID ?? '')
+  const onSignal = () => { console.log(broken ? 'still undoing what was changed on the device' : 'breaking off; what was changed on the device is undone'); broken ??= 'interrupted' }
+  const signals = ['SIGINT', 'SIGTERM', 'SIGHUP']
+  let server = null, samples = null, left = UNDO
+  for (const s of signals) process.on(s, onSignal)
+  console.log(`if this process is killed, these undo what it changed on the device:\n${commands(UNDO)}`)
+  try {
+    server = await passOn(opt.base, mediator)
+    console.log(server ? `passing ${opt.base} on to the mediator` : `${opt.base} is not an address of this machine; nothing is passed on`)
+    console.log('installing')
+    if (!/Success/.test(adb('install', '-r', APK))) throw new Error('the app was not installed')
+    await sleep(0)
+    const pin = process.env.PROBE_PIN
+    if (pin && !/ranchu|goldfish/.test(shell('getprop ro.hardware'))) throw new Error('PROBE_PIN is for an emulator only; unlock a phone by hand')
+    samples = openSampler()
+    return await playAll(scenes, mediator, samples, pin)
+  } finally {
+    // each on its own: none of them can keep another from running
+    try { samples?.close() } catch { /* the loop on the device ends by itself */ }
+    try { left = await undoAll() } finally {
+      if (left.length) { console.log(`NOT undone on the device: ${left.map((u) => u.what).join(', ')}. Run:\n${commands(left)}`); process.exitCode = 2 } else console.log('undone on the device: battery, Doze, app and key')
+      await server?.terminate()
+      for (const s of signals) process.off(s, onSignal)
+    }
+  }
+}
+
+async function playAll(scenes, mediator, samples, pin) {
+  const laptop = []
+  let read = 0
+  /** Takes over the lines that came since; the last one belongs to `scene` as well. */
+  const take = (scene) => { const all = samples.lines(), fresh = all.slice(read).map((l) => readSample(l, scene)).filter(Boolean); read = all.length; laptop.push(...fresh); return fresh }
+  /** The next sample that began after this call. */
+  const sample = async (scene) => {
+    const now = Number(shell('cat /proc/uptime').split(' ')[0]) * 1000
+    if (!(now > 0)) throw new Error('the device does not answer')
+    for (const t = performance.now(); performance.now() < t + 20_000;) { const e = take(scene).findLast((x) => x.from >= now); if (e) return e; await sleep(100) }
+    throw new Error('the device does not answer')
+  }
   const until = async (scene, ok, ask, ms = 60_000) => {
-    for (const t = performance.now(); performance.now() < t + ms; await sleep(500)) { const e = sample(scene); if (ok(e)) return true; if (ask) { console.log(`  >> ${ask}`); ask = null } }
+    for (const t = performance.now(); performance.now() < t + ms; await sleep(200)) { const e = await sample(scene); if (ok(e)) return true; if (ask) { console.log(`  >> ${ask}`); ask = null } }
     return false
   }
-  const calm = () => shell('dumpsys battery reset; dumpsys deviceidle unforce; dumpsys deviceidle step >/dev/null 2>&1; dumpsys deviceidle unforce')
+  const calm = () => shell('dumpsys battery reset; dumpsys deviceidle unforce')
   const home = () => shell('input keyevent KEYCODE_HOME')
   const lock = async (scene) => { home(); shell('input keyevent KEYCODE_SLEEP'); await until(scene, (e) => e.locked) }
-  const kill = async (scene) => { home(); await sleep(1500); await until(scene, (e) => { if (e.alive) shell(`am kill ${PACKAGE}`); return !e.alive }) }
+  const kill = async (scene) => { home(); await sleep(1500); await until(scene, (e) => { if (e.pid !== null) shell(`am kill ${PACKAGE}`); return e.pid === null }) }
   const doze = async (scene) => { await kill(scene); await lock(scene); shell('dumpsys battery unplug; dumpsys deviceidle force-idle deep'); await until(scene, (e) => e.deep === 'IDLE') }
   const enter = {
     background: home, 'no-mail': home, locked: lock, killed: kill, doze, window: doze,
@@ -87,48 +165,44 @@ async function run(scenes) {
     stopped: () => { shell(`am force-stop ${PACKAGE}`) },
     async swiped(scene) {
       shell('input keyevent KEYCODE_APP_SWITCH'); await sleep(2000)
-      if (process.env.PROBE_PIN) {   // an emulator; the first swipe may only close a hint of the launcher
+      if (pin) {   // an emulator; the first swipe may only close a hint of the launcher
         const [w, h] = /(\d+)x(\d+)/.exec(shell('wm size').split('\n').filter((l) => /\d+x\d+/.test(l)).at(-1)).slice(1).map(Number)
-        for (let i = 0; i < 3 && sample(scene).task; i++) { shell(`input swipe ${w >> 1} ${Math.round(h * 0.58)} ${w >> 1} ${Math.round(h * 0.08)} 60`); await sleep(1500) }
+        for (let i = 0; i < 3 && (await sample(scene)).task; i++) { shell(`input swipe ${w >> 1} ${Math.round(h * 0.58)} ${w >> 1} ${Math.round(h * 0.08)} 60`); await sleep(1500) }
       }
       await until(scene, (e) => e.task === false, 'swipe the app "Background probe" away now')
       home()
     },
   }
-  console.log(server ? `passing ${opt.base} on to the mediator` : `${opt.base} is not an address of this machine; nothing is passed on`)
-  console.log('installing'); if (!/Success/.test(adb('install', '-r', APK))) throw new Error('the app was not installed')
   shell(`pm grant ${PACKAGE} android.permission.POST_NOTIFICATIONS`)
   const old = deviceLog().length
-  try {
-    for (const scene of scenes) {
-      console.log(`── ${SITUATIONS[scene].title}`)
-      calm(); shell('input keyevent KEYCODE_WAKEUP')
-      if (process.env.PROBE_PIN && sample(scene).locked) { shell('wm dismiss-keyguard'); await sleep(1500); shell(`input text ${q(process.env.PROBE_PIN)}; input keyevent KEYCODE_ENTER`) }
-      if (!await until(scene, (e) => !e.locked, process.env.PROBE_PIN ? null : 'unlock the device', 300_000)) throw new Error('the device stayed locked')
-      shell(`am start -W -n ${PACKAGE}/.MainActivity`)
-      const before = deviceLog().length, own = () => deviceLog().slice(before).filter((e) => e.scene === scene)
-      tell('account', { scene, mediator: mediator.did, base: opt.base })
-      const made = own().find((e) => e.kind === 'account'), did = made?.did
-      if (!did) throw new Error(`the app made no account: ${made?.why ?? 'no reason'}; is the mediator reachable from the device at ${opt.base}?`)
-      if (scene !== 'no-mail') laptop.push(await deposit(did, scene, sample(scene).up))
-      tell('schedule', { scene, delay: DELAY_S, mediator: mediator.did, base: opt.base })
-      const { dueUp } = own().find((e) => e.kind === 'scheduled')
-      await enter[scene](scene)
-      const ended = () => own().some((e) => e.kind === 'end' && own().some((x) => x.kind === 'start' && x.run === e.run))
-      for (let now = sample(scene), opened = false; now.up < dueUp + PATIENCE_MS + 10_000 && !ended(); now = sample(scene)) {
-        if (scene === 'window' && !opened && now.up > dueUp + 5_000) { shell('dumpsys deviceidle step'); opened = true }
-        await sleep(500)
-      }
-      const { up } = sample(scene)
-      laptop.push({ kind: 'watched', scene, up })
+  for (const scene of scenes) {
+    console.log(`── ${SITUATIONS[scene].title}`)
+    calm(); shell('input keyevent KEYCODE_WAKEUP')
+    if (pin && (await sample(scene)).locked) { shell('wm dismiss-keyguard'); await sleep(1500); shell(`input text ${q(pin)}; input keyevent KEYCODE_ENTER`) }
+    if (!await until(scene, (e) => !e.locked, pin ? null : 'unlock the device', 300_000)) throw new Error('the device stayed locked')
+    shell(`am start -W -n ${PACKAGE}/.MainActivity`)
+    const before = deviceLog().length, own = () => deviceLog().slice(before).filter((e) => e.scene === scene)
+    tell('account', { scene, mediator: mediator.did, base: opt.base })
+    const made = own().find((e) => e.kind === 'account'), did = made?.did
+    if (!did) throw new Error(`the app made no account: ${made?.why ?? 'no reason'}; is the mediator reachable from the device at ${opt.base}?`)
+    if (scene !== 'no-mail') laptop.push(await deposit(did, scene, (await sample(scene)).up))
+    tell('schedule', { scene, delay: DELAY_S, mediator: mediator.did, base: opt.base })
+    const { dueUp } = own().find((e) => e.kind === 'scheduled')
+    await sample(scene)   // one with the app as it was when it scheduled the job
+    await enter[scene](scene)
+    const ended = () => own().some((e) => e.kind === 'end' && own().some((x) => x.kind === 'start' && x.run === e.run))
+    for (let now = await sample(scene), opened = false; now.up < dueUp + PATIENCE_MS + 10_000 && !ended(); now = await sample(scene)) {
+      if (scene === 'window' && !opened && now.up > dueUp + 5_000) { shell('dumpsys deviceidle step'); opened = true }
     }
-    const log = { device: deviceLog().slice(old), laptop }
-    mkdirSync(at('runs/'), { recursive: true })
-    const file = at(`runs/${new Date().toISOString().replace(/[:.]/g, '-')}.json`)
-    writeFileSync(file, JSON.stringify({ scenes, ...log }))
-    console.log(`\nwritten: ${file}`)
-    return file
-  } finally { calm(); try { tell('delete') } catch { console.log('the key on the device was not deleted; uninstall the app') } await server?.terminate() }
+    const { up } = await sample(scene)
+    laptop.push({ kind: 'watched', scene, up })
+  }
+  const log = { device: deviceLog().slice(old), laptop }
+  mkdirSync(at('runs/'), { recursive: true })
+  const file = at(`runs/${new Date().toISOString().replace(/[:.]/g, '-')}.json`)
+  writeFileSync(file, JSON.stringify({ scenes, ...log }))
+  console.log(`\nwritten: ${file}`)
+  return file
 }
 
 function report(file) {
@@ -149,6 +223,7 @@ try {
   else if (command === 'run') {
     const unknown = rest.find((s) => !Object.hasOwn(SITUATIONS, s))
     if (unknown) throw new Error(`no scene "${unknown}"; there are ${Object.keys(SITUATIONS).join(', ')}`)
-    process.exitCode = report(await run(rest.length ? rest : Object.keys(SITUATIONS)))
+    const code = report(await run(rest.length ? rest : Object.keys(SITUATIONS)))
+    process.exitCode ??= code
   } else throw new Error('run or judge')
 } catch (e) { console.error(`no result: ${e.message}`); process.exitCode = 2 }

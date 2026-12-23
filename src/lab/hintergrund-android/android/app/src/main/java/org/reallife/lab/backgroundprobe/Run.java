@@ -39,6 +39,7 @@ final class Run {
         try {
             JSONObject in = new JSONObject(step), out = new JSONObject().put("outcome", in.getString("outcome"));
             if (in.has("why")) { String why = in.getString("why"); out.put("why", why.substring(0, Math.min(120, why.length()))); }
+            if (in.has("code")) { String code = in.getString("code"); if (code.matches("[a-z-]{1,20}")) out.put("code", code); }
             for (String f : fields) if (in.has(f)) out.put(f, in.get(f));
             add(kind, out);
             if (!ended && kind.equals("status") && in.getString("outcome").equals("yes")) count = in.getInt("count");
