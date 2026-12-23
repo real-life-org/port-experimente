@@ -5,8 +5,11 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
 import android.os.SystemClock;
+import android.webkit.WebView;
+import androidx.work.Constraints;
 import androidx.work.Data;
 import androidx.work.ExistingWorkPolicy;
+import androidx.work.NetworkType;
 import androidx.work.OneTimeWorkRequest;
 import androidx.work.WorkManager;
 import java.util.concurrent.TimeUnit;
@@ -14,7 +17,17 @@ import org.json.JSONObject;
 
 /** The laptop's commands (adb): a new account, a job for later, the key deleted. */
 public final class Control extends BroadcastReceiver {
-    static boolean emulator() { return Build.HARDWARE.contains("ranchu") || Build.HARDWARE.contains("goldfish"); }
+    /** Longer than the page's own deadline (Page.STEP_MS), so that the page can still say why there is no account. */
+    private static final long ACCOUNT_MS = 12_000;
+
+    private static boolean emulator() { return Build.HARDWARE.contains("ranchu") || Build.HARDWARE.contains("goldfish"); }
+
+    /** Which system this is. Names of builds, the same on every device that runs them; nothing that names this one. */
+    private static JSONObject system() throws Exception {
+        android.content.pm.PackageInfo web = WebView.getCurrentWebViewPackage();
+        return new JSONObject().put("android", Build.VERSION.RELEASE).put("sdk", Build.VERSION.SDK_INT).put("flavor", Build.PRODUCT + "-" + Build.TYPE).put("build", Build.DISPLAY)
+            .put("emulator", emulator()).put("webview", web == null ? "none" : web.packageName + " " + web.versionName);
+    }
 
     @Override public void onReceive(Context context, Intent intent) {
         PendingResult result = goAsync();
@@ -31,18 +44,23 @@ public final class Control extends BroadcastReceiver {
         String scene = in.getStringExtra("scene"), command = String.valueOf(in.getAction());
         switch (command) {
             case "account": {
-                Keys.create(app);
+                WorkManager.getInstance(app).cancelUniqueWork("look").getResult().get();
                 Run run = new Run(scene);
-                boolean ok = new Page(run, "account", Keys.read(app), in.getStringExtra("mediator"), in.getStringExtra("base")).show(app, 8_000);
-                run.add("end", "yes", null);
-                return ok ? "ok" : "no account";
+                run.add("system", new JSONObject().put("system", system()));
+                Keys.create(app);
+                try (Net net = Net.open(app, run)) {
+                    new Page(run, "account", Keys.read(app), in.getStringExtra("mediator"), in.getStringExtra("base")).show(app, ACCOUNT_MS);
+                } finally { run.add("end", "yes", null); }
+                return "ok";   // whether there is an account is in the log
             }
             case "schedule": {
                 long delay = in.getIntExtra("delay", 60) * 1000L;
                 Data data = new Data.Builder().putString("scene", scene).putString("mediator", in.getStringExtra("mediator")).putString("base", in.getStringExtra("base")).build();
-                Probe.log().add("scheduled", new JSONObject().put("scene", scene).put("dueUp", SystemClock.elapsedRealtime() + delay).put("emulator", emulator()));
+                Probe.log().add("scheduled", new JSONObject().put("scene", scene).put("dueUp", SystemClock.elapsedRealtime() + delay));
+                // "any": the control, a job that does not tell the system that it needs the network
+                Constraints network = new Constraints.Builder().setRequiredNetworkType("any".equals(in.getStringExtra("network")) ? NetworkType.NOT_REQUIRED : NetworkType.CONNECTED).build();
                 WorkManager.getInstance(app).enqueueUniqueWork("look", ExistingWorkPolicy.REPLACE,
-                    new OneTimeWorkRequest.Builder(LookWorker.class).setInitialDelay(delay, TimeUnit.MILLISECONDS).setInputData(data).build()).getResult().get();
+                    new OneTimeWorkRequest.Builder(LookWorker.class).setConstraints(network).setInitialDelay(delay, TimeUnit.MILLISECONDS).setInputData(data).build()).getResult().get();
                 return "ok";
             }
             case "delete": Keys.delete(app); return "ok";

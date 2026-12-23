@@ -7,24 +7,25 @@ import * as judge from '../src/lab/hintergrund-android/judge'
 import type { DeviceEntry, Log, Sample, State } from '../src/lab/hintergrund-android/judge'
 
 type Judge = Pick<typeof judge, 'judgeScene' | 'conclude' | 'SITUATIONS'>
-const STEPS = ['start', 'key', 'js', 'webcrypto', 'signin', 'status', 'fetch', 'notified', 'end']
+const STEPS = ['start', 'net', 'key', 'js', 'webcrypto', 'signin', 'status', 'fetch', 'notified', 'end']
 const SCENES = ['background', 'killed', 'locked', 'swiped', 'doze', 'window', 'stopped']
-const NEW = ['killed', 'swiped', 'doze', 'window', 'stopped'], LOCKED = ['locked', 'doze', 'window'], ENDED = ['killed', 'doze', 'window', 'stopped']
-const OLD_PID = 100, NEW_PID = 200, SET = 10_000, DUE = 40_000, RUN = 40_100, END = 40_900
+const NEW = ['killed', 'swiped', 'doze', 'window', 'stopped'], LOCKED = ['locked', 'doze', 'window', 'any-network'], ENDED = ['killed', 'doze', 'window', 'stopped']
+const OLD_PID = 100, NEW_PID = 200, SET = 10_000, DUE = 40_000, RUN = 40_100, END = 41_000
+const watched = (scene: string) => DUE + (['doze', 'stopped'].includes(scene) ? 186_000 : 606_000)
 
 /** One sample every half second, as the device looks in `scene`: opened and scheduled at 1 s, in the situation from
  *  10 s on, the job's process there from `born` on. */
-function samples(scene: string, to: number, born = Infinity): Sample[] {
-  return Array.from({ length: Math.ceil((to - 1000) / 500) }, (_, i): Sample => {
-    const from = 1000 + i * 500, set = from >= SET, ended = NEW.includes(scene) && set
-    return { kind: 'sample', scene, from, up: from + 500, front: !set, locked: set && LOCKED.includes(scene), task: !(set && scene === 'swiped'), stopped: set && scene === 'stopped' && from < born,
+function samples(scene: string, to: number, born = Infinity, step = 500): Sample[] {
+  return Array.from({ length: Math.ceil((to - 1000) / step) }, (_, i): Sample => {
+    const from = 1000 + i * step, set = from >= SET, ended = NEW.includes(scene) && set
+    return { kind: 'sample', scene, from, up: from + step, front: !set, locked: set && LOCKED.includes(scene), task: !(set && scene === 'swiped'), stopped: set && scene === 'stopped' && from < born,
       pid: from >= born ? (ended ? NEW_PID : OLD_PID) : ended ? null : OLD_PID, deep: !set || !['doze', 'window'].includes(scene) ? 'ACTIVE' : scene === 'window' && from >= born ? 'IDLE_MAINTENANCE' : 'IDLE' }
   })
 }
 /** A log in which `scene` reached all seven stages. */
 function green(scene: string): Log {
   const locked = LOCKED.includes(scene), state: State = { locked, idle: scene === 'doze', screen: !locked, visible: false }, fresh = NEW.includes(scene)
-  const more: Record<string, Partial<DeviceEntry>> = { status: { count: 1 }, fetch: { ids: ['m1'] }, notified: { postedAt: 1_040_790 }, end: { why: 'all steps made' } }
+  const more: Record<string, Partial<DeviceEntry>> = { net: { net: 'open' }, status: { count: 1 }, fetch: { ids: ['m1'] }, notified: { postedAt: 1_040_790 }, end: { why: 'all steps made' } }
   return {
     device: [
       { kind: 'scheduled', scene, up: 1000, at: 1_001_000, process: 'p1', pid: OLD_PID, state: { locked: false, idle: false, screen: true, visible: true }, dueUp: DUE },
@@ -36,7 +37,7 @@ function green(scene: string): Log {
 /** The same, but the job never started. */
 function silent(scene: string): Log {
   const g = green(scene)
-  return { device: g.device.slice(0, 1), laptop: [g.laptop[0]!, ...samples(scene, 106_000), { kind: 'watched', scene, up: 106_000 }] }
+  return { device: g.device.slice(0, 1), laptop: [g.laptop[0]!, ...samples(scene, watched(scene), Infinity, 1000), { kind: 'watched', scene, up: watched(scene) }] }
 }
 const at = (l: Log, kind: string) => l.device.find((e) => e.kind === kind)!
 const drop = (l: Log, kind: string) => { l.device = l.device.filter((e) => e.kind !== kind); l.laptop = l.laptop.filter((e) => e.kind !== kind) }
@@ -98,6 +99,16 @@ const failed = (kind: string, code: string, outcome: 'no' | 'open' = 'no') => (l
 }
 const emptied = (l: Log) => { at(l, 'status').count = 0; at(l, 'fetch').ids = []; drop(l, 'notified'); drop(l, 'deposit') }
 
+/** `kind` ended without reaching the mediator, for the reason `code`. `nets`: what the system said of the network when
+ *  the step began, during it, and after it. */
+const net = (name: string, scene: string, kind: string, code: string, nets: (DeviceEntry['net'] | undefined)[], first: Case['first'], why: RegExp, end = first![1]): Case => change(`network ${name}`, scene, (l) => {
+  failed(kind, code, 'open')(l)
+  const e = at(l, kind), first = at(l, 'net'), i = l.device.indexOf(e)
+  drop(l, 'net')
+  const said = nets.map((n, j) => n && { ...first, up: e.up + [-100, -50, 50][j]!, net: n })
+  l.device.splice(i - 2, 2, ...(said[0] ? [said[0]] : []), l.device[i - 2]!, ...(said[1] ? [said[1]] : []), e, ...(said[2] ? [said[2]] : []))
+}, first, why, end)
+
 const CASES: Case[] = [
   ...SCENES.map((s): Case => ({ name: `${s}: all seven`, scene: s, log: green(s), first: null, end: 'yes' })),
   ...EVIDENCE,
@@ -137,13 +148,48 @@ const CASES: Case[] = [
   change('posted without a time', 'background', (l) => { delete at(l, 'notified').postedAt }, [7, 'undetermined'], /no time/),
   // no start
   unshown('no start', 'window', silent('window'), () => {}, /maintenance window was not shown/),
-  ...SCENES.filter((s) => s !== 'window').map((s): Case => ({ name: `${s}: no start`, scene: s, log: silent(s), first: [1, 'no'], why: /no start within 66 s/, end: 'no' })),
-  ...SCENES.filter((s) => s !== 'window').map((s): Case => { const log = silent(s); log.device.push(...ran(green(s)).map((e) => ({ ...e, up: e.up + 70_000, at: e.at + 70_000 }))); return { name: `${s}: a start after the watch`, scene: s, log, first: [1, 'no'], end: 'no' } }),
+  ...SCENES.filter((s) => s !== 'window').map((s): Case => ({ name: `${s}: no start`, scene: s, log: silent(s), first: [1, 'no'], why: new RegExp(`no start within ${(watched(s) - DUE) / 1000} s`), end: 'no' })),
+  ...SCENES.filter((s) => s !== 'window').map((s): Case => { const log = silent(s); log.device.push(...ran(green(s)).map((e) => ({ ...e, up: e.up + 610_000, at: e.at + 610_000 }))); return { name: `${s}: a start after the watch`, scene: s, log, first: [1, 'no'], end: 'no' } }),
   ...([
     ['no end of the watch', (l) => drop(l, 'watched'), /^not run/],
-    ['watched too briefly', (l) => { l.laptop.at(-1)!.up = 99_000 }, /less than 60 s/],
+    ['watched too briefly', (l) => { (l.laptop.at(-1) as Sample).up = 219_000 }, /less than 180 s/],
     ['the entry of another scene', (l) => { l.device[0]!.scene = 'killed' }, /^not run/],
-  ] as [string, (l: Log) => void, RegExp][]).map(([name, f, why]): Case => { const log = silent('doze'); f(log); return { name: `no start: ${name}`, scene: 'doze', log, first: [1, 'undetermined'], why } }),
+    ['watched for a while where a job may be late', (l) => { l.device[0]!.scene = 'locked'; for (const e of l.laptop) e.scene = 'locked' }, /less than 600 s/],
+  ] as [string, (l: Log) => void, RegExp][]).map(([name, f, why]): Case => { const log = silent('doze'); f(log); return { name: `no start: ${name}`, scene: log.laptop[0]!.scene, log, first: [1, 'undetermined'], why } }),
+  // the network of the app while a step did not reach the mediator
+  net('blocked all the time', 'locked', 'signin', 'net', ['blocked'], [5, 'no'], /^no answer, while the system reported the app's network as blocked/),
+  net('blocked all the time, noted again', 'locked', 'signin', 'net', ['blocked', 'blocked'], [5, 'no'], /^no answer, while the system/),
+  net('blocked from the status on', 'locked', 'status', 'net', ['blocked'], [6, 'no'], /^no answer, while the system/),
+  net('blocked, but the step failed for another reason', 'locked', 'signin', '', ['blocked'], [5, 'undetermined'], /^x$/),
+  net('open', 'locked', 'signin', 'net', ['open'], [5, 'undetermined'], /^x$/),
+  net('none', 'locked', 'signin', 'net', ['none'], [5, 'undetermined'], /none/),
+  net('opened during the step', 'locked', 'signin', 'net', ['blocked', 'open'], [5, 'undetermined'], /blocked, then open/),
+  net('blocked during the step', 'locked', 'signin', 'net', ['open', 'blocked'], [5, 'undetermined'], /open, then blocked/),
+  net('blocked, and open after the step', 'locked', 'signin', 'net', ['blocked', undefined, 'open'], [5, 'no'], /^no answer, while the system/),
+  net('open, and blocked after the step', 'locked', 'signin', 'net', ['open', undefined, 'blocked'], [5, 'undetermined'], /^x$/),
+  net('not known', 'locked', 'signin', 'net', [], [5, 'undetermined'], /not known/),
+  change('blocked before the step, open when it began', 'locked', (l) => { failed('signin', 'net', 'open')(l); at(l, 'net').net = 'blocked'; l.device.splice(4, 0, { ...at(l, 'net'), up: at(l, 'js').up + 10, net: 'open' }) }, [5, 'undetermined'], /^x$/, 'undetermined'),
+  // the order of the entries counts where they share a millisecond, and "stopped" is no step
+  change('blocked, and open after the step in the same millisecond', 'locked', (l) => { failed('signin', 'net', 'open')(l); at(l, 'net').net = 'blocked'; l.device.splice(l.device.indexOf(at(l, 'signin')) + 1, 0, { ...at(l, 'net'), up: at(l, 'signin').up, net: 'open' }) }, [5, 'no'], /^no answer, while the system/, 'no'),
+  change('blocked, and open at the end of the step in the same millisecond', 'locked', (l) => { failed('signin', 'net', 'open')(l); at(l, 'net').net = 'blocked'; l.device.splice(l.device.indexOf(at(l, 'signin')), 0, { ...at(l, 'net'), up: at(l, 'signin').up, net: 'open' }) }, [5, 'undetermined'], /blocked, then open/, 'undetermined'),
+  change('open, then blocked, then stopped during the step', 'locked', (l) => { failed('signin', 'net', 'open')(l); const up = at(l, 'webcrypto').up, n = at(l, 'net'); l.device.splice(l.device.indexOf(at(l, 'signin')), 0, { ...n, up: up + 20, net: 'blocked' }, { ...n, kind: 'stopped', up: up + 40, net: undefined }) }, [5, 'undetermined'], /open, then blocked/, 'undetermined'),
+  change('open, then blocked twice during the step', 'locked', (l) => { failed('signin', 'net', 'open')(l); const up = at(l, 'webcrypto').up, n = at(l, 'net'); l.device.splice(l.device.indexOf(at(l, 'signin')), 0, { ...n, up: up + 20, net: 'blocked' }, { ...n, up: up + 40, net: 'blocked' }) }, [5, 'undetermined'], /open, then blocked, then blocked/, 'undetermined'),
+  change('blocked in another run', 'locked', (l) => { failed('signin', 'net', 'open')(l); Object.assign(at(l, 'net'), { run: 'r0', net: 'blocked' }) }, [5, 'undetermined'], /not known/, 'undetermined'),
+  change('blocked, and yet signed in', 'locked', (l) => { at(l, 'net').net = 'blocked' }, null, undefined, 'yes'),
+  change('without a word on the network, all seven', 'locked', (l) => drop(l, 'net'), null, undefined, 'yes'),
+  net('any-network: blocked', 'any-network', 'signin', 'net', ['blocked'], [5, 'no'], /blocked/, 'yes'),
+  net('any-network: not reached, and the network was open', 'any-network', 'signin', 'net', ['open'], [5, 'undetermined'], /^x$/, 'undetermined'),
+  net('any-network: blocked only after the sign-in', 'any-network', 'status', 'net', ['blocked'], [6, 'no'], /blocked/, 'no'),
+  // the same two orders up to the verdict of the control
+  change('any-network: open, then blocked, then stopped during the step', 'any-network', (l) => { failed('signin', 'net', 'open')(l); const up = at(l, 'webcrypto').up, n = at(l, 'net'); l.device.splice(l.device.indexOf(at(l, 'signin')), 0, { ...n, up: up + 20, net: 'blocked' }, { ...n, kind: 'stopped', up: up + 40, net: undefined }) }, [5, 'undetermined'], /open, then blocked/, 'undetermined'),
+  change('any-network: blocked, and open after the step in the same millisecond', 'any-network', (l) => { failed('signin', 'net', 'open')(l); at(l, 'net').net = 'blocked'; l.device.splice(l.device.indexOf(at(l, 'signin')) + 1, 0, { ...at(l, 'net'), up: at(l, 'signin').up, net: 'open' }) }, [5, 'no'], /^no answer/, 'yes'),
+  change('any-network: blocked, but an answer had begun', 'any-network', (l) => { failed('signin', '', 'open')(l); at(l, 'net').net = 'blocked' }, [5, 'undetermined'], /x/, 'undetermined'),
+  change('any-network: passed', 'any-network', () => {}, null, undefined, 'no'),
+  change('any-network: the sign-in was refused', 'any-network', failed('signin', 'refused'), [5, 'no'], /x/, 'no'),
+  unshown('the device was not locked', 'any-network', green('any-network'), (l) => { failed('signin', 'net', 'open')(l); at(l, 'net').net = 'blocked'; each(l, always, (x) => { x.locked = false }) }, /locked/),
+  // the driver broke off: nothing it has of the scene counts
+  ...[...SCENES, 'no-mail', 'any-network'].map((s) => unshown('the driver broke off', s, green(s), (l) => { l.laptop.push({ kind: 'broke', scene: s, why: 'x' }) }, /^not run: the driver broke this scene off: x$/)),
+  { ...change('another scene broke off', 'background', (l) => { l.laptop.push({ kind: 'broke', scene: 'killed', why: 'x' }) }, null, undefined, 'yes') },
   // the controls: only the one no they were made for counts
   change('no-mail: empty', 'no-mail', emptied, [6, 'no'], /empty/, 'yes'),
   change('no-key: no key', 'no-key', failed('key', 'no-key'), [2, 'no'], /x/, 'yes'),
@@ -223,7 +269,8 @@ const MUTANTS: [string, string][] = [
   ["for (const e of run) {", 'for (const e of run.slice(0, 1)) {'],
   [" || e.up <= until", ' || true'],
   ["if (until === undefined) return", 'if (false) return'],
-  ["!start && until < job.dueUp + PATIENCE_MS", 'false'],
+  ["!start && until < job.dueUp + patience", 'false'],
+  ["180_000 : 600_000", '180_000 : 180_000'],
   ["if (off) return Array.from", 'if (false) return Array.from'],
   ["(e) => e.run === start.run", '() => true'],
   ["(e) => e.scene === scene && (until", '(e) => (until'],
@@ -239,6 +286,19 @@ const MUTANTS: [string, string][] = [
   ["e.postedAt <= end.at", 'true'],
   ["first.stage === control.stage && ", ''],
   ["first.code === control.code", 'true'],
+  ["if (broke) return", 'if (false) return'],
+  ["e.kind === 'broke'", "log.laptop.some((x) => x.kind === 'broke')"],
+  ["e.code !== 'net' || ", ''],
+  ["held.every((n) => n === 'blocked')", "held.some((n) => n === 'blocked')"],
+  ["held.every((n) => n === 'blocked')", "held.at(0) === 'blocked'"],
+  ["held.every((n) => n === 'blocked')", "held.at(-1) === 'blocked'"],
+  ["held.every((n) => n === 'open') ? null : ", ''],
+  ["before.slice(0, from).filter(isNet).at(-1)", 'before.find(isNet)'],
+  ["before = run.slice(0, run.indexOf(e))", 'before = run'],
+  ["before = run.slice(0, run.indexOf(e))", 'before = run.filter((x) => x.up <= e.up)'],
+  ["x.kind !== 'net' && x.kind !== 'stopped'", "x.kind !== 'net'"],
+  ["x.kind !== 'net' && x.kind !== 'stopped'", "x.kind !== 'stopped'"],
+  ["unreached(e) ?? ", ''],
   [" && rest.every((x) => x.verdict === 'undetermined')", ''],
   ["if (first?.verdict === 'undetermined')", 'if (false)'],
 ]
@@ -250,6 +310,12 @@ describe('background probe: reading the logs', () => {
   })
   it('gives no yes at all to an empty log', () => {
     for (const s of Object.keys(judge.SITUATIONS)) expect(judge.judgeScene({ device: [], laptop: [] }, s).stages.map((x) => x.verdict)).toEqual(Array(7).fill('undetermined'))
+  })
+  it('names the system, the second try for the account and what the network was', () => {
+    const l = green('locked'), system = { android: '17', sdk: 37, flavor: 'x-user', build: 'x', emulator: false, webview: 'app.x 1' }
+    l.device.unshift({ ...l.device[0]!, kind: 'system', up: 500, system }); l.laptop.push({ kind: 'again', scene: 'locked', why: 'x' })
+    expect(judge.judgeScene(l, 'locked')).toMatchObject({ system, again: 'x', net: ['open'] })
+    expect(judge.judgeScene(green('locked'), 'locked')).toMatchObject({ system: null, again: null })
   })
   const source = readFileSync(new URL('../src/lab/hintergrund-android/judge.ts', import.meta.url), 'utf8')
   it.each(MUTANTS)('fails the table with %j replaced by %j', async (from, to) => {

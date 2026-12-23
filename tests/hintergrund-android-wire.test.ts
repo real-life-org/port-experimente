@@ -68,13 +68,22 @@ describe('background probe: looking at the mailbox', () => {
     const seed = bytes(32)
     expect(await register((await mediator([])).io, seed)).toEqual({ outcome: 'yes', did: identityOf(seed).did })
     expect(await register((await mediator([], { alter: () => ({ status: 503, body: 'x' }) })).io, seed)).toEqual({ outcome: 'open', why: 'an unreadable answer (status 503)' })
+    expect(await register((await mediator([], { alter: () => Promise.reject(new Error('Failed to fetch')) })).io, seed)).toEqual({ outcome: 'open', code: 'net', why: 'Failed to fetch' })
+    expect(await register((await mediator([], { alter: () => ({ status: 403, body: { httpCode: 403, errorCode: 7, errorCodeStr: 'Denied' } }) })).io, seed)).toEqual({ outcome: 'open', why: 'the mediator refused: status 403, Denied' })
+  })
+
+  it('says that nothing was reached only where no answer came in the whole step', async () => {
+    const cut = (p: Path) => mediator(['one'], { alter: (q, r) => (q === p ? Promise.reject(new Error('Failed to fetch')) : r) })
+    expect(last(await looked((await cut('challenge')).io))).toEqual(['signin', { outcome: 'open', code: 'net', why: 'Failed to fetch' }])
+    expect(last(await looked((await cut('authenticate')).io))).toEqual(['signin', { outcome: 'open', why: 'Failed to fetch, though the mediator had begun to answer' }])
+    expect(last(await looked((await cut('status')).io))).toEqual(['status', { outcome: 'open', code: 'net', why: 'Failed to fetch' }])
   })
 
   const STEP: Record<Path, string> = { challenge: 'signin', authenticate: 'signin', status: 'status', fetch: 'fetch' }
   for (const p of Object.keys(STEP) as Path[]) {
     const wrong = async (alter: (r: Reply) => Reply | Promise<never>) => last(await looked((await mediator(['one'], { alter: (q, r) => (q === p ? alter(r) : r) })).io))
     it(`${p}: an answer after the deadline does not count, nor does anything after it`, async () => {
-      expect(last(await looked((await mediator(['one'], { late: (q) => (q === p ? 10_000 : 0) })).io))).toEqual([STEP[p], { outcome: 'open', why: 'no complete answer within 10000 ms' }])
+      expect(last(await looked((await mediator(['one'], { late: (q) => (q === p ? 10_000 : 0) })).io))).toEqual([STEP[p], { outcome: 'open', why: 'no complete answer within 10000 ms, though the mediator had begun to answer' }])
     })
     it(`${p}: a refusal is a no`, async () => { expect((await wrong(() => ({ status: 403, body: { httpCode: 403, errorCode: 7, errorCodeStr: 'Denied' } })))).toEqual([STEP[p], { outcome: 'no', code: 'refused', why: 'the mediator refused: status 403, Denied' }]) })
     it(`${p}: anything else is open`, async () => {
@@ -90,12 +99,13 @@ describe('background probe: looking at the mailbox', () => {
         const [kind, step] = await wrong(alter)
         expect([kind, step.outcome]).toEqual([STEP[p], 'open'])
         expect(step.why).not.toContain('10.0.2.2')
+        expect(step.code, 'only where no answer came in the whole step').toBe(step.why?.startsWith('Failed to fetch') && p !== 'authenticate' ? 'net' : undefined)
       }
     })
   }
   it('an answer that never comes ends the look at the timer', async () => {
     const { io } = await mediator(['one'])
-    expect(last(await looked({ ...io, deadlineMs: 30, now: Date.now, fetch: () => new Promise(() => {}) }))).toEqual(['signin', { outcome: 'open', why: 'no complete answer within 30 ms' }])
+    expect(last(await looked({ ...io, deadlineMs: 30, now: Date.now, fetch: () => new Promise(() => {}) }))).toEqual(['signin', { outcome: 'open', code: 'net', why: 'no complete answer within 30 ms' }])
   })
   it('an answer about another account is a no', async () => {
     const other = identityOf(bytes(32)).did
