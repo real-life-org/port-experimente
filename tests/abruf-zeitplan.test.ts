@@ -35,7 +35,7 @@ test.each(PLANS)('the operator knows the plan: its probabilities come true, %s',
 }, 120_000)
 test('mutant: an operator that believes in another plan or another life is caught', () => {
   expect(miscalibration(PLANS[2]![1], TODAY, ALIKE, ALIKE)).toBeGreaterThan(4)
-  expect(miscalibration(C8, C8, { ...LIFE, offStart: 0.1 }, { ...LIFE, offStart: 0.0001 })).toBeGreaterThan(4)
+  expect(miscalibration(C8, C8, { ...ALIKE, night: 1 }, ALIKE)).toBeGreaterThan(4)
 }, 120_000)
 
 test.each(PLANS)('the stated law of a day is the drawn one, %s', (_, plan) => {

@@ -56,10 +56,11 @@ export const BYTES = { token: 536 + 347, signIn: 3556 + 1795 }
 export interface Cost { median: number, p95: number, in15: number, in60: number, polls: number, runs: Record<number, number>, granted: number }
 /** Delay from a message's arrival (any minute, phone on or off) to the next poll of its account, in minutes. */
 export function cost (plan: Plan, l: Life, phones = 400, days = 56): Cost {
-  const r = rng(7), delays: number[] = [], runs: Record<number, number> = { 10: 0, 300: 0 }
+  const delays: number[] = [], runs: Record<number, number> = { 10: 0, 300: 0 }
   let polls = 0, granted = 0
   for (let x = 0; x < phones; x++) {
-    const ds = phone(r, l, days), one = (): number[] => ds.flatMap((d, i) => pollsOf(r, plan, l, d).map((s) => i * SLOTS + s))
+    // the same phones for every plan
+    const ds = phone(rng(x + 1), l, days), r = rng(x + 2_000_000), one = (upTo = days): number[] => ds.slice(0, upTo).flatMap((d, i) => pollsOf(r, plan, l, d).map((s) => i * SLOTS + s))
     const mine = one()
     polls += mine.length; granted += ds.reduce((s, d) => s + new Set(d?.map((y) => y.slot)).size, 0)
     for (let m = 0, i = 0; m < days - 14; m++) {
@@ -68,7 +69,8 @@ export function cost (plan: Plan, l: Life, phones = 400, days = 56): Cost {
       while (i < mine.length && (mine[i] as number) + 1 <= t) i++
       delays.push(i < mine.length ? ((mine[i] as number) + 1 - t) * 15 : Infinity)
     }
-    if (x < 40) for (const n of [10, 300]) runs[n] = (runs[n] as number) + new Set(Array.from({ length: n }, one).flat()).size / 40 / days
+    // runs that have a poll to make: over the first week
+    for (const n of [10, 300]) runs[n] = (runs[n] as number) + new Set(Array.from({ length: n }, () => one(7)).flat()).size / phones / 7
   }
   delays.sort((a, b) => a - b)
   const at = (q: number): number => delays[Math.floor(q * delays.length)] as number, within = (m: number): number => delays.filter((d) => d <= m).length / delays.length
