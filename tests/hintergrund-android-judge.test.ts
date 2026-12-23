@@ -106,7 +106,7 @@ const net = (name: string, scene: string, kind: string, code: string, nets: (Dev
   const e = at(l, kind), first = at(l, 'net'), i = l.device.indexOf(e)
   drop(l, 'net')
   const said = nets.map((n, j) => n && { ...first, up: e.up + [-100, -50, 50][j]!, net: n })
-  l.device.splice(i - 1, 1, ...(said[0] ? [said[0]] : []), ...(said[1] ? [said[1]] : []), e, ...(said[2] ? [said[2]] : []))
+  l.device.splice(i - 2, 2, ...(said[0] ? [said[0]] : []), l.device[i - 2]!, ...(said[1] ? [said[1]] : []), e, ...(said[2] ? [said[2]] : []))
 }, first, why, end)
 
 const CASES: Case[] = [
@@ -169,6 +169,11 @@ const CASES: Case[] = [
   net('open, and blocked after the step', 'locked', 'signin', 'net', ['open', undefined, 'blocked'], [5, 'undetermined'], /^x$/),
   net('not known', 'locked', 'signin', 'net', [], [5, 'undetermined'], /not known/),
   change('blocked before the step, open when it began', 'locked', (l) => { failed('signin', 'net', 'open')(l); at(l, 'net').net = 'blocked'; l.device.splice(4, 0, { ...at(l, 'net'), up: at(l, 'js').up + 10, net: 'open' }) }, [5, 'undetermined'], /^x$/, 'undetermined'),
+  // the order of the entries counts where they share a millisecond, and "stopped" is no step
+  change('blocked, and open after the step in the same millisecond', 'locked', (l) => { failed('signin', 'net', 'open')(l); at(l, 'net').net = 'blocked'; l.device.splice(l.device.indexOf(at(l, 'signin')) + 1, 0, { ...at(l, 'net'), up: at(l, 'signin').up, net: 'open' }) }, [5, 'no'], /^the system blocked/, 'no'),
+  change('blocked, and open at the end of the step in the same millisecond', 'locked', (l) => { failed('signin', 'net', 'open')(l); at(l, 'net').net = 'blocked'; l.device.splice(l.device.indexOf(at(l, 'signin')), 0, { ...at(l, 'net'), up: at(l, 'signin').up, net: 'open' }) }, [5, 'undetermined'], /blocked, then open/, 'undetermined'),
+  change('open, then blocked, then stopped during the step', 'locked', (l) => { failed('signin', 'net', 'open')(l); const up = at(l, 'webcrypto').up, n = at(l, 'net'); l.device.splice(l.device.indexOf(at(l, 'signin')), 0, { ...n, up: up + 20, net: 'blocked' }, { ...n, kind: 'stopped', up: up + 40, net: undefined }) }, [5, 'undetermined'], /open, then blocked/, 'undetermined'),
+  change('open, then blocked twice during the step', 'locked', (l) => { failed('signin', 'net', 'open')(l); const up = at(l, 'webcrypto').up, n = at(l, 'net'); l.device.splice(l.device.indexOf(at(l, 'signin')), 0, { ...n, up: up + 20, net: 'blocked' }, { ...n, up: up + 40, net: 'blocked' }) }, [5, 'undetermined'], /open, then blocked, then blocked/, 'undetermined'),
   change('blocked in another run', 'locked', (l) => { failed('signin', 'net', 'open')(l); Object.assign(at(l, 'net'), { run: 'r0', net: 'blocked' }) }, [5, 'undetermined'], /not known/, 'undetermined'),
   change('blocked, and yet signed in', 'locked', (l) => { at(l, 'net').net = 'blocked' }, null, undefined, 'yes'),
   change('without a word on the network, all seven', 'locked', (l) => drop(l, 'net'), null, undefined, 'yes'),
@@ -284,9 +289,11 @@ const MUTANTS: [string, string][] = [
   ["held.every((n) => n === 'blocked')", "held.at(0) === 'blocked'"],
   ["held.every((n) => n === 'blocked')", "held.at(-1) === 'blocked'"],
   ["held.every((n) => n === 'open') ? null : ", ''],
-  ["nets.filter((x) => x.up <= from).at(-1)", 'nets.at(0)'],
-  ["x.kind === 'net' && x.up <= e.up", "x.kind === 'net'"],
-  [".filter((x) => x.kind !== 'net').at(-1)?.up", '.at(-1)?.up'],
+  ["before.slice(0, from).filter(isNet).at(-1)", 'before.find(isNet)'],
+  ["before = run.slice(0, run.indexOf(e))", 'before = run'],
+  ["before = run.slice(0, run.indexOf(e))", 'before = run.filter((x) => x.up <= e.up)'],
+  ["x.kind !== 'net' && x.kind !== 'stopped'", "x.kind !== 'net'"],
+  ["x.kind !== 'net' && x.kind !== 'stopped'", "x.kind !== 'stopped'"],
   ["unreached(e) ?? ", ''],
   [" && rest.every((x) => x.verdict === 'undetermined')", ''],
   ["if (first?.verdict === 'undetermined')", 'if (false)'],

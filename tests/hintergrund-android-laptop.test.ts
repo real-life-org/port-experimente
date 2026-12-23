@@ -18,7 +18,8 @@ const DID = `did:peer:2.V${multibase.encodeMultikey(multibase.MULTICODEC.ED25519
 /** adb and a device: its state is three marks in a folder. It starts with everything changed, as a run may leave it, and
  *  FAIL names the commands that do nothing, DEAF the questions the device answers with an error. The line that asks for
  *  packages is run as it is, with a stand-in for pm, so that its own logic counts. The app makes no account in the
- *  scenes NONET names, in those of ONCE only the first time; its job starts and ends as soon as it is scheduled, or never with NOEND. */
+ *  scenes NONET names, in those of ONCE only the first time; its job starts and ends as soon as it is scheduled, or never with NOEND.
+ *  With GONE the app's log is read whole twice after the job's end (its scheduling, its end), then not at all or in part. */
 const ADB = `#!/bin/sh
 cd "$STATE"; echo "$*" >> calls
 for f in $FAIL; do case "$*" in *"$f"*) echo 'error: no'; exit 1;; esac; done
@@ -35,7 +36,7 @@ case "$*" in
     case " $NOPAGE " in *" $s "*) o='"outcome":"open","why":"something else"';; esac
     echo "{\\"kind\\":\\"account\\",\\"scene\\":\\"$s\\",$o}" >> log; echo 'Broadcast completed: result=0, data="ok"';;
   *'-a schedule'*) l="$*"; s=\${l#*scene \\'}; s=\${s%%\\'*}; read a z </proc/uptime; for e in "\\"scheduled\\",\\"dueUp\\":\${a%.*}000" '"start","run":"r"' '"end","run":"r"'; do echo "{\\"kind\\":$e,\\"scene\\":\\"$s\\",\\"up\\":1}" >> log; [ -n "$NOEND" ] && break; done; echo 'data="ok"';;
-  *'log.jsonl'*) cat log 2>/dev/null;;
+  *'log.jsonl'*) if [ -n "$GONE" ] && grep -q '"end"' log 2>/dev/null; then n="$(cat reads 2>/dev/null)x"; echo $n > reads; [ \${#n} -gt 2 ] && { [ "$GONE" = part ] && head -n 2 log; exit 0; }; fi; cat log 2>/dev/null;;
   *'dumpsys deviceidle'*) if [ -e forced ]; then echo '  mForceIdle=true'; else echo '  mForceIdle=false'; fi;;
   *'pm list packages'*) pm() { [ "$DEAF" = pm ] && { echo 'Failure calling service package' >&2; return 1; }; [ -e installed ] && echo 'package:${PACKAGE}'; return 0; }; line="$*"; eval "\${line#*shell }";;
   *'getprop ro.hardware'*) echo tensor;;
@@ -58,7 +59,7 @@ beforeEach(async () => {
 afterEach(() => rmSync(state, { recursive: true, force: true }))
 
 function drive(env: Record<string, string>, at?: (child: ReturnType<typeof spawn>, out: string) => void, scenes = ['background']) {
-  const child = spawn(process.execPath, [LAPTOP, 'run', '--base', `http://${host}:${port}`, ...scenes], { env: { ...process.env, RUNS: join(state, 'runs'), NONET: '', ONCE: '', NOPAGE: '', NOEND: '', PROBE_PIN: '', FAIL: '', DEAF: '', STATE: state, ADB: join(state, 'adb'), MEDIATOR_DID: DID, ...env } })
+  const child = spawn(process.execPath, [LAPTOP, 'run', '--base', `http://${host}:${port}`, ...scenes], { env: { ...process.env, RUNS: join(state, 'runs'), NONET: '', ONCE: '', NOPAGE: '', NOEND: '', GONE: '', PROBE_PIN: '', FAIL: '', DEAF: '', STATE: state, ADB: join(state, 'adb'), MEDIATOR_DID: DID, ...env } })
   let out = ''
   for (const s of [child.stdout, child.stderr]) s.on('data', (d) => { out += d; at?.(child, out) })
   return new Promise<{ code: number | null, out: string }>((r) => child.on('close', (code) => r({ code, out })))
@@ -147,7 +148,14 @@ describe('background probe: a scene that breaks off', () => {
     expect(calls().split("-a account --es scene 'no-mail'").length - 1).toBe(2)
     expect(calls().split("-a account --es scene 'background'").length - 1).toBe(2)
     expect(calls().split("-a account --es scene 'killed'").length - 1).toBe(1)
-    expect(out).toContain('the account was made at the second try; the first: no answer')
+    expect(out).toContain('the account was asked for a second time; the first answer: no answer')
+    expect(code).toBe(3)
+  }, 60_000)
+  it.each([['all', '0 of at least 4 entries'], ['part', '2 of at least 4 entries']])('says so where the app\'s log is lost at the end of a scene: %s', async (gone, lost) => {
+    const { code, out } = await drive({ GONE: gone }, undefined, ['no-mail'])
+    expect(of('watched')).toEqual([['no-mail', undefined]])
+    expect(of('broke')).toEqual([['no-mail', `the app's log could not be read after it: ${lost}`]])
+    expect(out).toMatch(/UNDETERMINED, .*the app's log could not be read/)
     expect(code).toBe(3)
   }, 60_000)
   it('leaves the log of the scenes before it, also where the driver is killed', async () => {

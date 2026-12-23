@@ -185,13 +185,15 @@ async function playAll(log, save, mediator, pin) {
     },
   }
   shell(`pm grant ${PACKAGE} android.permission.POST_NOTIFICATIONS`)
-  const old = deviceLog().length
+  let most = 0   // the longest log seen: a shorter answer is no answer
+  const readLog = () => { const l = deviceLog(); most = Math.max(most, l.length); return l }
+  const old = readLog().length
   const play = async (scene) => {
     calm(); shell('input keyevent KEYCODE_WAKEUP')
     if (pin && (await sample(scene)).locked) { shell('wm dismiss-keyguard'); await sleep(1500); shell(`input text ${q(pin)}; input keyevent KEYCODE_ENTER`) }
     if (!await until(scene, (e) => !e.locked, pin ? null : 'unlock the device', 300_000)) throw new Error('the device stayed locked')
     shell(`am start -W -n ${PACKAGE}/.MainActivity`)
-    const before = deviceLog().length, own = () => deviceLog().slice(before).filter((e) => e.scene === scene)
+    const before = readLog().length, own = () => readLog().slice(before).filter((e) => e.scene === scene)
     const account = () => { tell('account', { scene, mediator: mediator.did, base: opt.base }); return own().findLast((e) => e.kind === 'account' || e.kind === 'page') }
     let made = account()
     // once more after a network error, and it is written down; the job itself never tries again
@@ -203,7 +205,7 @@ async function playAll(log, save, mediator, pin) {
     const { dueUp } = own().find((e) => e.kind === 'scheduled')
     await sample(scene)   // one with the app as it was when it scheduled the job
     await enter[scene](scene)
-    const ended = () => own().some((e) => e.kind === 'end' && own().some((x) => x.kind === 'start' && x.run === e.run))
+    const ended = () => { const es = own(); return es.some((e) => e.kind === 'end' && es.some((x) => x.kind === 'start' && x.run === e.run)) }
     for (let now = await sample(scene), opened = false; now.up < dueUp + patienceOf(scene) + 10_000 && !ended(); now = await sample(scene)) {
       if (scene === 'window' && !opened && now.up > dueUp + 5_000) { shell('dumpsys deviceidle step'); opened = true }
     }
@@ -219,8 +221,10 @@ async function playAll(log, save, mediator, pin) {
       laptop.push({ kind: 'broke', scene, why: e.message })
     } finally {
       try { samples.close() } catch { /* the loop on the device ends by itself */ }
-      // an answer with fewer lines than before is no answer
-      try { const now = deviceLog().slice(old); if (now.length > log.device.length) log.device = now } catch { /* what was read before stays */ }
+      let lost = null
+      try { const now = readLog(); if (now.length < most) lost = `${now.length} of at least ${most} entries`; else log.device = now.slice(old) } catch (e) { lost = e.message }
+      // what was read before stays, and the scene says why its own entries are missing
+      if (lost) { console.log(`  the app's log was not read: ${lost}`); if (!laptop.some((e) => e.scene === scene && e.kind === 'broke')) laptop.push({ kind: 'broke', scene, why: `the app's log could not be read after it: ${lost}` }) }
       save()
     }
   }
@@ -236,7 +240,7 @@ function report(file) {
     if (on !== shown) console.log(`\nOn this system only: ${shown = on}`)
     console.log(`\n${r.title}: ${c.verdict.toUpperCase()}, ${c.text}`)
     console.log(`  runs ${r.runs}, new process ${r.newProcess ?? '-'}, after the due time ${r.lateMs === null ? '-' : `${(r.lateMs / 1000).toFixed(1)} s`}, network ${r.net.join(', then ') || '-'}`)
-    if (r.again) console.log(`  the account was made at the second try; the first: ${r.again}`)
+    if (r.again) console.log(`  the account was asked for a second time; the first answer: ${r.again}`)
     for (const s of r.stages) console.log(`  ${s.stage} ${STAGES[s.stage].padEnd(26)} ${s.verdict}${s.why ? ` (${s.why})` : ''}`)
   }
   if (all.some((c) => SITUATIONS[c.scene].control && c.verdict === 'no')) return 1

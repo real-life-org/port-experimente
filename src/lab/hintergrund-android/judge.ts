@@ -180,9 +180,10 @@ export function judgeScene(log: Log, scene: string): SceneResult {
   /** Where the mediator was not reached, and the system says that it kept the app from the network for the whole of the
    *  step: a no, for that reason. Blocked for a part of it, or no network at all, is named and stays undetermined. */
   const unreached = (e: DeviceEntry): Finding | null => {
-    const from = run.slice(0, run.indexOf(e)).filter((x) => x.kind !== 'net').at(-1)?.up
-    if (e.code !== 'net' || from === undefined) return null
-    const nets = run.filter((x) => x.kind === 'net' && x.up <= e.up), held = [nets.filter((x) => x.up <= from).at(-1), ...nets.filter((x) => x.up > from)].map((x) => x?.net)
+    // by the order of the entries, not by their times: two entries may share a millisecond. "stopped" ends no step
+    const before = run.slice(0, run.indexOf(e)), from = before.map((x) => x.kind !== 'net' && x.kind !== 'stopped').lastIndexOf(true)
+    if (e.code !== 'net' || from < 0) return null
+    const isNet = (x: DeviceEntry) => x.kind === 'net', held = [before.slice(0, from).filter(isNet).at(-1), ...before.slice(from).filter(isNet)].map((x) => x?.net)
     if (held.every((n) => n === 'blocked')) return ['no', `the system blocked the app's network (${e.why ?? 'no reason'})`, 'net-blocked']
     return held.every((n) => n === 'open') ? null : undetermined(`the app's network during this step: ${held.map((n) => n ?? 'not known').join(', then ')} (${e.why ?? 'no reason'})`)
   }
