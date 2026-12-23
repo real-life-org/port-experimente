@@ -62,6 +62,9 @@ Every statement holds for the time observed, 4 or 16 weeks.
 | The operator's probabilities come true under every plan (mean of (q − y)² equals mean of q(1 − q)), for mixed phones and for phones that all run alike | an operator that believes in another plan, or in phones that are never off at night, is caught |
 | The stated law of a day equals the drawn days, for every plan, with and without nights off | — |
 | The subset sum equals every split written out; equal counts leave every pair at chance | — |
+| What a phone can do never has chance 0, however rare: days made by hand and extreme draws, for every plan; tiny products and the capped openings | a cut-off for small chances, products without logarithms, and a rounded rest each turn it red |
+| Any observation, impossible ones too, gives finite numbers or no verdict, up to `finding`; an account that is impossible alone makes its whole world so | without that check it turns red |
+| Runs are counted by run, also with two in a quarter hour and several overdue polls in one run | counting quarter hours turns it red |
 | Impossible counts leave no verdict; the three outcomes; one world without a basis makes the measure undetermined | `noBand` |
 | Making up later is read back exactly | — |
 
@@ -99,9 +102,14 @@ Regenerate the tables with `ABRUF_REPORT=<part> pnpm exec vitest run tests/abruf
 
 Reading:
 
-- **No plan protects over 16 weeks.** Under every plan at least 91 % of forced choices are right in the small world
-  (chance 12 %), and at least 38 % among 299 (chance 0.3 %).
-- **Over 4 weeks the plans weaken the linking, none prevents it.** The weakest signal is A with a 32nd, about 2 polls a
+These statements hold for the plans in the table, under the assumed rates and habits, and for nothing beyond them.
+
+- **After 16 weeks** every plan in the table is above chance in all four measures, but not equally. Forced choice right
+  in the small world (chance 12 %): 91 % under A with a 32nd, 95 to 100 % under the others. Among 299 (chance 0.3 %):
+  38 % under A with a 32nd, 80 % under C with 2 a day, 83 to 100 % under the others. Linked at 0.95 among 299: 10 %
+  under A with a 32nd, 63 to 100 % under the others. Under A with a 32nd most accounts are therefore not found in the
+  crowd.
+- **After 4 weeks** the forced choice in the small world is right for 61 to 100 %. The weakest signal is A with a 32nd, about 2 polls a
   day per account: 61 % in the small world, no pair linked among 299, the forced choice there undetermined. C with 8 a
   day: 77 % and 29 %. Today's plan: 100 % in every measure.
 - C hides more than B at the same number of polls: with the same due times for all, a day cut short shortens every
@@ -134,9 +142,9 @@ Reading:
 
 Reading:
 
-- **Whole days off are what singles out a partner in a crowd.** Without them no pair among 299 is linked at 0.95, not
-  even after 16 weeks; with them 72 % (A) and 78 % (C) are. On such a day every account of the phone counts zero, and
-  no schedule on the phone can change that. Nights off add less.
+- **Whole days off are what singles out a partner in a crowd.** Without them no pair among 299 is linked at 0.95 under
+  the two plans tried, not even after 16 weeks; with them 72 % (A) and 78 % (C) are. On such a day every account of the phone counts zero, and
+  none of the plans here changes that: a phone that is off cannot poll. Nights off add less.
 - **Even without any outage the small world is not hidden.** Under A each phone keeps its own level, because the system
   grants each a different share of runs; with all phones alike 30 % remain after 16 weeks (chance 12 %), from days with
   more or fewer runs. Under C 64 % remain, 48 % with all phones alike: where the last run of a day comes early, polls
@@ -152,22 +160,23 @@ not measured here: 883 with a valid token, 5351 with a full sign-in, plain HTTP 
 <!-- cost:start -->
 | plan | delay, median | delay, 95th percentile | within 15 min | within 60 min | polls per account and day | 10 accounts: polls / runs with a poll a day | 300 accounts: polls / runs with a poll a day | 300 accounts, MB a day: valid token / full sign-in each time |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| today: every run asks every account | 15 min | 7.9 h | 51 % | 79 % | 53.9 | 539 / 49 | 16175 / 49 | 14.3 / 86.5 |
-| A: each run asks a random half of the accounts | 38 min | 8.8 h | 27 % | 63 % | 27.0 | 270 / 49 | 8090 / 49 | 7.1 / 43.3 |
-| A: each run asks a random eighth of the accounts | 2.7 h | 17.4 h | 6.9 % | 24 % | 6.8 | 68 / 37 | 2026 / 49 | 1.8 / 10.8 |
-| A: each run asks a random 32nd of the accounts | 10.7 h | 58.9 h | 1.6 % | 6.7 % | 1.7 | 17 / 14 | 504 / 49 | 0.45 / 2.7 |
+| today: every run asks every account | 15 min | 7.9 h | 51 % | 79 % | 53.9 | 539 / 55 | 16175 / 55 | 14.3 / 86.5 |
+| A: each run asks a random half of the accounts | 38 min | 8.8 h | 27 % | 63 % | 27.0 | 270 / 55 | 8090 / 55 | 7.1 / 43.3 |
+| A: each run asks a random eighth of the accounts | 2.7 h | 17.4 h | 6.9 % | 24 % | 6.8 | 68 / 40 | 2026 / 55 | 1.8 / 10.8 |
+| A: each run asks a random 32nd of the accounts | 10.7 h | 58.9 h | 1.6 % | 6.7 % | 1.7 | 17 / 15 | 504 / 55 | 0.45 / 2.7 |
 | B: 24 a day per account, same times for all | 39 min | 8.1 h | 20 % | 72 % | 22.4 | 224 / 19 | 6728 / 19 | 5.9 / 36.0 |
 | B: 8 a day per account, same times for all | 1.8 h | 9.3 h | 7.1 % | 29 % | 7.5 | 75 / 7 | 2251 / 7 | 2.0 / 12.0 |
 | C: 24 a day per account, at its own random times | 60 min | 8.7 h | 16 % | 50 % | 22.5 | 225 / 47 | 6744 / 49 | 6.0 / 36.1 |
 | C: 8 a day per account, at its own random times | 2.5 h | 11.6 h | 6.4 % | 24 % | 7.5 | 75 / 33 | 2247 / 49 | 2.0 / 12.0 |
 | C: 2 a day per account, at its own random times | 7.7 h | 25.8 h | 2.0 % | 7.8 % | 1.9 | 19 / 13 | 562 / 49 | 0.50 / 3.0 |
-| A, an eighth, but opening the app asks all | 78 min | 11.0 h | 14 % | 43 % | 15.0 | 150 / 38 | 4515 / 49 | 4.0 / 24.2 |
-| C, 8 a day, but opening the app asks all | 73 min | 9.2 h | 14 % | 44 % | 16.9 | 169 / 36 | 5083 / 49 | 4.5 / 27.2 |
+| A, an eighth, but opening the app asks all | 78 min | 11.0 h | 14 % | 43 % | 15.0 | 150 / 43 | 4515 / 55 | 4.0 / 24.2 |
+| C, 8 a day, but opening the app asks all | 73 min | 9.2 h | 14 % | 44 % | 16.9 | 169 / 40 | 5083 / 55 | 4.5 / 27.2 |
 <!-- cost:end -->
 
 Reading: fewer polls cost delay and save traffic. Today half of the messages are seen within about a quarter of an hour;
-with 8 polls a day per account it takes more than two hours, with 2 a day eight. The plan with the weakest signal is
-also the slowest, and after 16 weeks it links all the same.
+with 8 polls a day per account it takes about two hours, with 2 a day about eight. The plan with the weakest signal is
+also the slowest, and after 16 weeks it still links: 91 % in the small world, 38 % among
+299. Runs are counted one by one, also where two share a quarter hour.
 
 ## Limits
 

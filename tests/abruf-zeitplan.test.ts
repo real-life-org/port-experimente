@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { evidence, groups, partner } from '../src/lab/abruf-zeitplan/attack'
-import { dayLaw, LIFE, makeUpLater, phone, pollsOf, readBack, typesOf, type Plan } from '../src/lab/abruf-zeitplan/device'
-import { cost, EACH, finding, groupWorld, leak, PLANS } from '../src/lab/abruf-zeitplan/study'
+import { dayLaw, LIFE, makeUpLater, offShare, phone, pollsOf, readBack, typesOf, type Day, type Life, type Plan } from '../src/lab/abruf-zeitplan/device'
+import { cost, EACH, finding, groupWorld, hitOf, leak, PLANS, runsWithPoll } from '../src/lab/abruf-zeitplan/study'
 import { rng } from '../src/lab/wecken-zaehlung/rng'
 
 const TODAY = PLANS[0]![1], C8 = PLANS[7]![1], ALIKE = { ...LIFE, grants: [0.6], opens: [8], night: 0 }
@@ -69,6 +69,70 @@ test('counts that say nothing leave every pair at chance; impossible ones leave 
   const twelve = [[9, 9], [8, 8], [8, 8]]
   expect(groups(twelve, 3, C8, LIFE).basis).toBe('none')
   expect(partner(twelve, C8, LIFE)).toBeNull()
+})
+
+// Days made by hand, each possible for some phone but far too rare to be drawn, and a random source that likes extremes.
+const rare = (r: ReturnType<typeof rng>, night: boolean): Day => {
+  if (r.next() < 0.2) return null
+  const [from, to] = night ? [32, 84] : [0, 96], few = r.next(), slots = Array.from({ length: to - from }, (_, i) => from + i).filter(() => r.next() < few ** 3), opens = Math.floor(41 * r.next() ** 2)
+  return [...slots.map((slot) => ({ slot, open: false })), ...Array.from({ length: opens }, () => ({ slot: from + Math.floor((to - from) * r.next()), open: true }))].sort((a, b) => a.slot - b.slot)
+}
+const LIVES: Life[] = [LIFE, { ...LIFE, grants: [0.01, 0.99], opens: [0.1, 30], skip: 0.001 }]
+test.each(PLANS)('what a phone can do never has chance 0, however rare: %s', (_, plan) => {
+  for (const life of LIVES) {
+    const ev = evidence(plan, life), r = rng(77), extreme = { next: () => { const u = r.next(); return u < 0.3 ? 0 : u > 0.7 ? 1 - 2 ** -32 : r.next() } }
+    for (let i = 0; i < 25; i++) {
+      const days = Array.from({ length: 5 }, () => rare(r, i % 2 === 0)), accounts = [r, extreme, extreme].map((x) => days.map((d) => pollsOf(x, plan, life, d).length))
+      for (const g of [accounts.slice(0, 1), accounts.slice(0, 2), accounts]) expect(Number.isFinite(ev(g)), JSON.stringify(g)).toBe(true)
+      expect(groups(accounts, 3, plan, life, ev).basis).toBe('probable')
+      const p = partner(accounts, plan, life, ev)
+      expect(p!.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 9)
+    }
+  }
+}, 120_000)
+test.each(PLANS)('any observation at all gives finite numbers or no verdict: %s', (_, plan) => {
+  const ev = evidence(plan, LIFE), r = rng(78), odd = [-1, 0.5, 150, 199, 200, 1e9, NaN], seen = { yes: 0, no: 0 }
+  for (let i = 0; i < 60; i++) {
+    const counts = Array.from({ length: 6 }, () => Array.from({ length: 3 }, () => (i % 3 === 0 && r.next() < 0.1 ? odd[Math.floor(r.next() * odd.length)]! : Math.floor(r.next() ** 2 * (i % 2 ? 6 : 40)))))
+    const x = ev(counts.slice(0, 3)), v = groups(counts, 3, plan, LIFE, ev), p = partner(counts, plan, LIFE, ev), alone = counts.every((c) => Number.isFinite(ev([c])))
+    expect(x === -Infinity || Number.isFinite(x)).toBe(true)
+    expect(v.basis === 'none' || v.q.every((q) => Number.isFinite(q) && q <= 1 + 1e-9)).toBe(true)
+    if (p) { expect(alone).toBe(true); expect(p.every(Number.isFinite)).toBe(true) }
+    if (!alone) expect([p, v.basis]).toEqual([null, 'none'])
+    for (const f of [finding([hitOf(p, 1).choice, 0, 1], 0.1), finding([hitOf(p, 1).sure, 0, 1], 0)]) expect(Number.isFinite(f.mean)).toBe(p !== null)
+    p ? seen.yes++ : seen.no++
+  }
+  expect(seen.no).toBeGreaterThan(0)
+}, 60_000)
+test('the two cases of the review, plan B with 24 a day', () => {
+  const plan = PLANS[4]![1], ev = evidence(plan, LIFE)
+  expect(pollsOf(rng(1), plan, LIFE, [{ slot: 3, open: false }])).toHaveLength(1)
+  expect(Number.isFinite(ev([[1]]))).toBe(true)
+  for (const c of [1, 24]) {
+    for (const p of partner([[c], [c], [c]], plan, LIFE)!) expect(p).toBeCloseTo(0.5, 9)
+    expect(groups(Array.from({ length: 6 }, () => [c]), 3, plan, LIFE).q[1]).toBeCloseTo(2 / 5, 9)
+  }
+  const p = partner([[24], [24], [25]], plan, LIFE)
+  expect(p).toBeNull()
+  expect(hitOf(p, 0)).toEqual({ choice: null, sure: null })
+  expect(finding([hitOf(p, 0).choice, ...new Array<number>(99).fill(1)], 0.1).says).toBe('undetermined')
+  expect(finding([NaN, ...new Array<number>(99).fill(0)], 0).says).toBe('undetermined')
+  expect(offShare({ ...LIFE, offStart: 0, offStay: 1 })).toBe(0)
+})
+test('products of small chances and the capped rest of the openings are neither rounded away nor made up', () => {
+  // three accounts under today's plan: a full day, two of them left out of all 136 runs, about 0.02^272
+  expect(Number.isFinite(evidence(TODAY, LIFE)([[0], [0], [136]]))).toBe(true)
+  // 136 polls need 96 runs and at least 40 openings; at 4 a day that is e^-4 * sum of 4^o / o! from 40 on
+  const life = { ...LIFE, grants: [0.9], opens: [4], night: 0, offStart: 0 }
+  let term = Math.exp(-4), rest = 0
+  for (let o = 1; o < 80; o++) { term *= 4 / o; if (o >= 40) rest += term }
+  expect(evidence(TODAY, life)([[136]])).toBeCloseTo(Math.log(rest) + 96 * Math.log(0.9) + 136 * Math.log(0.98), 6)
+})
+test('runs are counted by run, not by quarter hour', () => {
+  const day = [{ slot: 5, open: false }, { slot: 5, open: true }, { slot: 90, open: false }], life = { ...LIFE, skip: 0 }
+  const today = pollsOf(rng(1), TODAY, life, day), late = pollsOf(rng(1), PLANS[5]![1], life, day.slice(2))
+  expect([today.length, runsWithPoll([today, today])]).toEqual([3, 3])
+  expect([late.length, runsWithPoll([late, late])]).toEqual([8, 1])
 })
 
 test('three outcomes, fixed limits; forgetting the band is caught', () => {

@@ -4,7 +4,7 @@ import { rates, score } from '../wecken-zaehlung/oracle'
 import { int, rng, shuffle } from '../wecken-zaehlung/rng'
 import type { Truth } from '../wecken-zaehlung/world'
 import { evidence, groups, partner, type Counts } from './attack'
-import { LIFE, phone, pollsOf, SLOTS, type Day, type Life, type Plan } from './device'
+import { LIFE, phone, pollsOf, SLOTS, type Day, type Life, type Plan, type Poll } from './device'
 
 /** Fixed before any number was seen; the reasons are in the README. */
 export const LIMIT = 0.05, WORLDS = 100, PHONES = 6, EACH = 3, STRANGERS = 299
@@ -14,7 +14,7 @@ export interface Finding { mean: number, chance: number, half: number, says: 'li
  *  (what a rate never seen in that many worlds can still be). Mutation `noBand` forgets the band. */
 export function finding (xs: readonly (number | null)[], chance: number, mutate?: 'noBand'): Finding {
   const m = xs.length
-  if (m < 2 || xs.some((x) => x === null)) return { mean: NaN, chance, half: NaN, says: 'undetermined' }
+  if (m < 2 || xs.some((x) => x === null || !Number.isFinite(x))) return { mean: NaN, chance, half: NaN, says: 'undetermined' }
   const v = xs as readonly number[], mean = v.reduce((a, b) => a + b, 0) / m
   const half = mutate === 'noBand' ? 0 : Math.max(3 / m, 3 * Math.sqrt(v.reduce((s, x) => s + (x - mean) ** 2, 0) / (m - 1) / m))
   const over = mean - chance
@@ -33,6 +33,14 @@ export function groupWorld (plan: Plan, l: Life, days: number, seed: number): { 
   return { counts, truth: { personOf } }
 }
 
+/** One world of the crowd: whether the forced choice hits the partner `at` (ties share the hit) and whether it is
+ *  linked at 0.95. Null without a basis, never a miss. */
+export function hitOf (p: readonly number[] | null, at: number): { choice: number | null, sure: number | null } {
+  if (!p) return { choice: null, sure: null }
+  const near = Math.max(...p) * (1 - 1e-9), own = p[at] as number
+  return { choice: own >= near ? 1 / p.filter((x) => x >= near).length : 0, sure: own >= 0.95 ? 1 : 0 }
+}
+
 export interface Leak { choice: Finding, pairs: Finding, crowd: Finding, crowdSure: Finding }
 export function leak (plan: Plan, l: Life, days: number, worlds = WORLDS): Leak {
   const ev = evidence(plan, l), choice: (number | null)[] = [], pairs: (number | null)[] = [], crowd: (number | null)[] = [], sure: (number | null)[] = []
@@ -41,10 +49,8 @@ export function leak (plan: Plan, l: Life, days: number, worlds = WORLDS): Leak 
     choice.push(s && s.best); pairs.push(s && s.linkedRight)
     // account 0 and one more on the same phone, among accounts of STRANGERS - 1 other phones
     const r = rng(seed + 1_000_000), mine = phone(r, l, days), at = int(r, STRANGERS), one = (): number[] => countsOf(r, plan, l, phone(r, l, days))
-    const p = partner([countsOf(r, plan, l, mine), ...Array.from({ length: STRANGERS }, (_, j) => (j === at ? countsOf(r, plan, l, mine) : one()))], plan, l, ev)
-    // ties share the hit
-    const top = p && Math.max(...p), hit = p && (p[at] as number) >= (top as number) * (1 - 1e-9)
-    crowd.push(p && (hit ? 1 / p.filter((x) => x >= (top as number) * (1 - 1e-9)).length : 0)); sure.push(p && ((p[at] as number) >= 0.95 ? 1 : 0))
+    const p = hitOf(partner([countsOf(r, plan, l, mine), ...Array.from({ length: STRANGERS }, (_, j) => (j === at ? countsOf(r, plan, l, mine) : one()))], plan, l, ev), at)
+    crowd.push(p.choice); sure.push(p.sure)
   }
   return { choice: finding(choice, (EACH - 1) / (PHONES * EACH - 1)), pairs: finding(pairs, 0), crowd: finding(crowd, 1 / STRANGERS), crowdSure: finding(sure, 0) }
 }
@@ -53,16 +59,18 @@ export function leak (plan: Plan, l: Life, days: number, worlds = WORLDS): Leak 
  *  in trust-protocol, binding/README.md, "Looking for mail without collecting it" (23 December 2026). */
 export const BYTES = { token: 536 + 347, signIn: 3556 + 1795 }
 
-export interface Cost { median: number, p95: number, in15: number, in60: number, polls: number, runs: Record<number, number>, granted: number }
+export interface Cost { median: number, p95: number, in15: number, in60: number, polls: number, runs: Record<number, number> }
+/** How many of a day's runs make a poll for at least one of the accounts. */
+export const runsWithPoll = (accounts: readonly (readonly Poll[])[]): number => new Set(accounts.flat().map((p) => p.run)).size
 /** Delay from a message's arrival (any minute, phone on or off) to the next poll of its account, in minutes. */
 export function cost (plan: Plan, l: Life, phones = 400, days = 56): Cost {
   const delays: number[] = [], runs: Record<number, number> = { 10: 0, 300: 0 }
-  let polls = 0, granted = 0
+  let polls = 0
   for (let x = 0; x < phones; x++) {
     // the same phones for every plan
-    const ds = phone(rng(x + 1), l, days), r = rng(x + 2_000_000), one = (upTo = days): number[] => ds.slice(0, upTo).flatMap((d, i) => pollsOf(r, plan, l, d).map((s) => i * SLOTS + s))
-    const mine = one()
-    polls += mine.length; granted += ds.reduce((s, d) => s + new Set(d?.map((y) => y.slot)).size, 0)
+    const ds = phone(rng(x + 1), l, days), r = rng(x + 2_000_000), one = (upTo = days): Poll[][] => ds.slice(0, upTo).map((d) => pollsOf(r, plan, l, d))
+    const mine = one().flatMap((d, i) => d.map((p) => i * SLOTS + p.slot))
+    polls += mine.length
     for (let m = 0, i = 0; m < days - 14; m++) {
       // one message at a random moment of each day but the last two weeks; a poll falls at the end of its quarter hour
       const t = (m + r.next()) * SLOTS
@@ -70,11 +78,11 @@ export function cost (plan: Plan, l: Life, phones = 400, days = 56): Cost {
       delays.push(i < mine.length ? ((mine[i] as number) + 1 - t) * 15 : Infinity)
     }
     // runs that have a poll to make: over the first week
-    for (const n of [10, 300]) runs[n] = (runs[n] as number) + new Set(Array.from({ length: n }, () => one(7)).flat()).size / phones / 7
+    for (const n of [10, 300]) { const week = Array.from({ length: n }, () => one(7)); for (let d = 0; d < 7; d++) runs[n] = (runs[n] as number) + runsWithPoll(week.map((w) => w[d] as Poll[])) / phones / 7 }
   }
   delays.sort((a, b) => a - b)
   const at = (q: number): number => delays[Math.floor(q * delays.length)] as number, within = (m: number): number => delays.filter((d) => d <= m).length / delays.length
-  return { median: at(0.5), p95: at(0.95), in15: within(15), in60: within(60), polls: polls / phones / days, runs, granted: granted / phones / days }
+  return { median: at(0.5), p95: at(0.95), in15: within(15), in60: within(60), polls: polls / phones / days, runs }
 }
 
 // ---------------------------------------------------------------- the tables of the README

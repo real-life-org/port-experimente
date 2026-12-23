@@ -33,7 +33,7 @@ const DOWN = [84, 96], UP = [24, 33]
 export interface Type { grant: number, opens: number, night: boolean, weight: number }
 export const typesOf = (l: Life): Type[] => l.grants.flatMap((grant) => l.opens.flatMap((opens) => [true, false].map((night) =>
   ({ grant, opens, night, weight: (night ? l.night : 1 - l.night) / l.grants.length / l.opens.length })))).filter((t) => t.weight > 0)
-export const offShare = (l: Life): number => l.offStart / (l.offStart + 1 - l.offStay)
+export const offShare = (l: Life): number => (l.offStart > 0 ? l.offStart / (l.offStart + 1 - l.offStay) : 0)
 
 /** A day's runs in order; null for a whole day off. */
 export type Day = readonly { slot: number, open: boolean }[] | null
@@ -52,15 +52,18 @@ export function phone (r: Rng, l: Life, days: number): Day[] {
   })
 }
 
-/** The polls of one account on one day: the quarter hour of each. */
-export function pollsOf (r: Rng, plan: Plan, l: Life, day: Day): number[] {
+/** A poll: the quarter hour, and which of the day's runs made it (several runs can share a quarter hour). */
+export interface Poll { slot: number, run: number }
+/** The polls of one account on one day. */
+export function pollsOf (r: Rng, plan: Plan, l: Life, day: Day): Poll[] {
   if (!day) return []
-  const out: number[] = [], due = plan.kind === 'fixed' ? Array.from({ length: plan.perDay }, (_, i) => SLOTS * (plan.own ? r.next() : (i + 0.5) / plan.perDay)).sort((a, b) => a - b) : []
-  for (const { slot, open } of day) {
-    if (plan.kind === 'all') { if (r.next() >= l.skip) out.push(slot); continue }
-    if (open && plan.opens === 'all') out.push(slot)
-    if (plan.kind === 'pick') { if (!(open && plan.opens === 'all') && r.next() < plan.share * (1 - l.skip)) out.push(slot) } else while (due.length && (due[0] as number) < slot + 1) { due.shift(); out.push(slot) }
-  }
+  const out: Poll[] = [], due = plan.kind === 'fixed' ? Array.from({ length: plan.perDay }, (_, i) => SLOTS * (plan.own ? r.next() : (i + 0.5) / plan.perDay)).sort((a, b) => a - b) : []
+  day.forEach(({ slot, open }, run) => {
+    const poll = { slot, run }
+    if (plan.kind === 'all') { if (r.next() >= l.skip) out.push(poll); return }
+    if (open && plan.opens === 'all') out.push(poll)
+    if (plan.kind === 'pick') { if (!(open && plan.opens === 'all') && r.next() < plan.share * (1 - l.skip)) out.push(poll) } else while (due.length && (due[0] as number) < slot + 1) { due.shift(); out.push(poll) }
+  })
   return out
 }
 
@@ -71,13 +74,16 @@ const logBin = (k: number, n: number, p: number): number =>
 const bin = (k: number, n: number, p: number): number => Math.exp(logBin(k, n, p))
 const opensLaw = (rate: number): number[] => {
   const p = Array.from({ length: MAX_OPENS + 1 }, (_, o) => Math.exp(o * Math.log(rate) - rate - logFact(o)))
-  p[MAX_OPENS] = 1 - p.slice(0, MAX_OPENS).reduce((a, b) => a + b, 0)
+  // the capped rest, summed term by term: 1 minus the others would round it to 0 or below
+  for (let o = MAX_OPENS + 1; o < MAX_OPENS + 200; o++) p[MAX_OPENS] = (p[MAX_OPENS] as number) + Math.exp(o * Math.log(rate) - rate - logFact(o))
   return p
 }
 
 /** What a day on is like for a phone of this type, as far as the counts depend on it: `weight[h]` the chance of the
- *  hidden day h, `chance[c][h]` that an account is polled c times on it. Given h the accounts are independent. */
-export interface DayLaw { weight: Float64Array, chance: Float64Array[] }
+ *  hidden day h, `chance[c][h]` that an account is polled c times on it. Given h the accounts are independent. Every
+ *  hidden day with a positive chance is kept, however small: what the phone can do is never impossible here. The
+ *  logarithms serve where a product of small chances would round to 0. */
+export interface DayLaw { weight: Float64Array, chance: Float64Array[], logWeight: Float64Array, logChance: Float64Array[] }
 
 export function dayLaw (plan: Plan, l: Life, t: Type): DayLaw {
   const spans: [number, number][] = t.night
@@ -96,13 +102,14 @@ export function dayLaw (plan: Plan, l: Life, t: Type): DayLaw {
     // x: runs that ask by plan
     } else for (let g = 0; g <= to - from; g++) put(o, extra ? g : g + o, po * bin(g, to - from, t.grant))
   })
-  const hs = [...hidden].filter(([, w]) => w > 1e-10), top = plan.kind === 'fixed' ? plan.perDay : SLOTS + MAX_OPENS
-  const chance = Array.from({ length: top + MAX_OPENS + 1 }, (_, c) => Float64Array.from(hs, ([k]) => {
+  const hs = [...hidden].filter(([, w]) => w > 0), top = plan.kind === 'fixed' ? plan.perDay : SLOTS + MAX_OPENS
+  const logChance = Array.from({ length: top + MAX_OPENS + 1 }, (_, c) => Float64Array.from(hs, ([k]) => {
     const x = k % 1000, own = c - Math.floor(k / 1000)
-    if (plan.kind === 'fixed') return plan.own ? bin(own, plan.perDay, x / SLOTS) : own === Array.from({ length: plan.perDay }, (_, i) => SLOTS * (i + 0.5) / plan.perDay).filter((d) => d < x).length ? 1 : 0
-    return bin(own, x, (plan.kind === 'pick' ? plan.share : 1) * (1 - l.skip))
+    if (plan.kind === 'fixed') return plan.own ? logBin(own, plan.perDay, x / SLOTS) : own === Array.from({ length: plan.perDay }, (_, i) => SLOTS * (i + 0.5) / plan.perDay).filter((d) => d < x).length ? 0 : -Infinity
+    return logBin(own, x, (plan.kind === 'pick' ? plan.share : 1) * (1 - l.skip))
   }))
-  return { weight: Float64Array.from(hs, ([, w]) => w), chance }
+  const weight = Float64Array.from(hs, ([, w]) => w)
+  return { weight, chance: logChance.map((row) => row.map(Math.exp)), logWeight: weight.map(Math.log), logChance }
 }
 
 /** A 'fixed' plan that makes up missed polls on later days instead of dropping them: daily counts out of what was

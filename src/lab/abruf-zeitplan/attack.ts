@@ -2,18 +2,30 @@
 // habits (`dayLaw`), not the truth. Everything here is an exact posterior; there is no sampler and nothing to mix.
 import { bestPartners, undetermined, type Verdict } from '../wecken-zaehlung/attack'
 import { maxOf, rng } from '../wecken-zaehlung/rng'
-import { dayLaw, offShare, typesOf, type Life, type Plan } from './device'
+import { dayLaw, offShare, typesOf, type DayLaw, type Life, type Plan } from './device'
 
 /** counts[account][day] */
 export type Counts = readonly (readonly number[])[]
 const logAdd = (a: number, b: number): number => (a < b ? logAdd(b, a) : b === -Infinity ? a : a + Math.log1p(Math.exp(b - a)))
 
+/** log P(these counts of one day | a day on). -Infinity only where no hidden day allows them. */
+function logDay (law: DayLaw, day: readonly number[]): number {
+  let p = 0
+  const rows = day.map((c) => law.chance[c] as Float64Array)
+  for (let h = 0; h < law.weight.length; h++) { let w = law.weight[h] as number; for (const row of rows) w *= row[h] as number; p += w }
+  if (p > 1e-200) return Math.log(p)
+  let log = -Infinity
+  for (let h = 0; h < law.weight.length; h++) { let w = law.logWeight[h] as number; for (const c of day) w += (law.logChance[c] as Float64Array)[h] as number; log = logAdd(log, w) }
+  return log
+}
+
 /** log P(the daily counts of these accounts | they share one phone), over every type of phone, hidden day and
- *  sequence of days off. */
+ *  sequence of days off. Finite for everything a phone can do, -Infinity for everything else, never NaN. */
 export function evidence (plan: Plan, l: Life): (group: Counts) => number {
   const types = typesOf(l).map((t) => ({ t, law: dayLaw(plan, l, t), memo: new Map<number, number>() })), off0 = offShare(l)
   return (group) => {
     const days = (group[0] as readonly number[]).length, day = new Array<number>(group.length)
+    if (group.some((c) => c.length !== days || c.some((x) => !((types[0] as { law: DayLaw }).law.chance[x])))) return -Infinity
     let all = -Infinity
     for (const { t, law, memo } of types) {
       if (memo.size > 1_000_000) memo.clear()
@@ -24,17 +36,13 @@ export function evidence (plan: Plan, l: Life): (group: Counts) => number {
         day.sort((a, b) => a - b)
         const key = day.reduce((k, c) => k * 200 + c + 1, 0)
         let p = memo.get(key)
-        if (p === undefined) {
-          p = 0
-          const rows = day.map((c) => law.chance[c])
-          if (rows.every((x) => x)) for (let h = 0; h < law.weight.length; h++) { let w = law.weight[h] as number; for (const row of rows) w *= (row as Float64Array)[h] as number; p += w }
-          memo.set(key, p)
+        if (p === undefined) { p = logDay(law, day); memo.set(key, p) }
+        // a poll, or no days off at all: the day was on, whatever its chance; else both remain, weighed
+        if ((day[day.length - 1] as number) > 0 || off === 0) { log += Math.log(on) + p; on = 1; off = 0; if (log === -Infinity) break } else {
+          on *= Math.exp(p)
+          const s = on + off
+          on /= s; off /= s; log += Math.log(s)
         }
-        on *= p
-        if ((day[day.length - 1] as number) > 0) off = 0
-        const s = on + off
-        if (!(s > 0)) { log = -Infinity; break }
-        on /= s; off /= s; log += Math.log(s)
       }
       all = logAdd(all, log)
     }
@@ -69,9 +77,11 @@ export function groups (counts: Counts, k: number, plan: Plan, l: Life, ev = evi
 }
 
 /** Account 0 has exactly one partner among the others, which are otherwise all on phones of their own: the exact
- *  chance of each. Null if none is possible. */
+ *  chance of each. Null if the observation is impossible: one account alone is, or no pair fits. */
 export function partner (counts: Counts, plan: Plan, l: Life, ev = evidence(plan, l)): number[] | null {
-  const [me, ...rest] = counts, x = rest.map((c) => ev([me as readonly number[], c]) - ev([c])), top = maxOf(x)
+  const [me, ...rest] = counts, alone = counts.map((c) => ev([c]))
+  if (alone.some((x) => x === -Infinity)) return null
+  const x = rest.map((c, j) => ev([me as readonly number[], c]) - (alone[j + 1] as number)), top = maxOf(x)
   if (!(top > -Infinity)) return null
   const p = x.map((v) => Math.exp(v - top)), sum = p.reduce((a, b) => a + b, 0)
   return p.map((v) => v / sum)
