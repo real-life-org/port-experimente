@@ -18,6 +18,9 @@ export interface Verdict {
   readonly why?: string
   readonly consistent?: number
   readonly of?: number
+  /** for the samplers: draws taken, and how many of them were possible under the model and counted */
+  readonly drawn?: number
+  readonly kept?: number
 }
 
 /** The most assignments an exact enumeration walks; above it the verdict is undetermined, never a guess. */
@@ -214,78 +217,194 @@ export function posteriorWake (obs: WakeObservation, k: WakeKnowledge, mutate?: 
 
 const bump = (A: Int32Array[], w: number, t: number, d: number): void => { const row = A[w] as Int32Array; row[t] = (row[t] as number) + d }
 
+/** Penalties per missing or surplus deposit, loosest first; draws are taken at the last. */
+export const LADDER: readonly number[] = [0.05, 0.1, 0.2, 0.4, 0.8, 1.5, 2, 2.5, 3, 3.4, 3.8, 4.2, 4.6, 5]
+
+/** `ladder`: the penalties of the replicas where the model rules states out. `start`: every chain
+ *  begins at this assignment; for diagnosis only (does a chain forget where it began?), never for a result. */
+export interface SampleOptions { ladder: readonly number[], start?: ArrayLike<number>, mutate?: 'countImpossible' }
+
+/** The one place where a sampler's draw becomes a count. A draw is counted only if it is possible under the declared
+ *  model, read from the model itself (`wakeLogLik`, no penalty, no temperature); the penalties that help the search
+ *  never reach here. Every chain weighs the same, and every chain must have counted something: otherwise the one chain
+ *  that did would pass for agreement among all. Mutation `countImpossible`: a faulty tally that counts every draw. */
+export class WakeTally {
+  readonly #n: number
+  readonly #T: number
+  readonly #W: number
+  readonly #ll: (c: number, A: number) => number
+  readonly #cnt: (w: number, t: number) => number
+  readonly #mutate: 'countImpossible' | undefined
+  readonly #q: Float64Array
+  #chain: { kept: number, q: Float64Array }
+  #empty = 0
+  #chains = 0
+  drawn = 0
+  kept = 0
+  constructor (obs: WakeObservation, k: WakeKnowledge, mutate?: 'countImpossible') {
+    this.#n = (obs.deposits[0] as readonly number[]).length
+    this.#T = (obs.wakes[0] as readonly number[]).length
+    this.#W = obs.deposits.length
+    this.#ll = wakeLogLik(k.wakeChance, k.extraPerWindow)
+    this.#cnt = (w, t) => (obs.wakes[w] as readonly number[])[t] as number
+    this.#mutate = mutate
+    this.#q = new Float64Array(this.#n * this.#n)
+    this.#chain = this.#fresh()
+  }
+
+  #fresh (): { kept: number, q: Float64Array } { return { kept: 0, q: new Float64Array(this.#n * this.#n) } }
+
+  /** the sum of all pair counts of the running chain, for the counter-test */
+  get pairs (): number { return this.#chain.q.reduce((s, x) => s + x, 0) }
+
+  /** whether the assignment with these target sums is possible under the model */
+  possible (A: readonly ArrayLike<number>[]): boolean {
+    for (let w = 0; w < this.#W; w++) for (let t = 0; t < this.#T; t++) if (!(this.#ll(this.#cnt(w, t), (A[w] as ArrayLike<number>)[t] as number) > -Infinity)) return false
+    return true
+  }
+
+  /** offer one draw: assignment z with its target sums A; returns whether it was counted */
+  add (z: ArrayLike<number>, A: readonly ArrayLike<number>[]): boolean {
+    this.drawn++
+    if (this.#mutate !== 'countImpossible' && !this.possible(A)) return false
+    this.kept++
+    const c = this.#chain, q = c.q
+    c.kept++
+    const n = this.#n, by: number[][] = Array.from({ length: this.#T }, () => [])
+    for (let j = 0; j < n; j++) (by[z[j] as number] as number[]).push(j)
+    for (const g of by) for (const a of g) for (const b of g) if (a !== b) q[a * n + b] = (q[a * n + b] as number) + 1
+    return true
+  }
+
+  endChain (): void {
+    const c = this.#chain
+    this.#chains++
+    if (c.kept === 0) this.#empty++
+    else {
+      for (let i = 0; i < c.q.length; i++) this.#q[i] = (this.#q[i] as number) + (c.q[i] as number) / c.kept
+    }
+    this.#chain = this.#fresh()
+  }
+
+  verdict (r: Rng): Verdict {
+    const n = this.#n, { drawn, kept } = this
+    if (this.#chains === 0 || this.#empty > 0) return { ...undetermined(n, kept === 0 ? 'no draw was possible under the model' : 'a chain found no possible state'), drawn, kept }
+    const q = this.#q.map((x) => x / this.#chains)
+    return { n, q, best: bestPartners(n, q, r), basis: 'probable', drawn, kept }
+  }
+}
+
 /** Posterior sampling over the assignment of accounts to targets. Each target's count in each window is taken as
  *  Binomial(deposits of its accounts, wakeChance) plus Poisson(extraPerWindow). Prior: every account equally likely at
  *  every target. Redemptions that name an account (the wrong variant) pin that account to its target.
  *
  *  Moves: single-account Gibbs steps and Metropolis swaps of two accounts (a swap keeps sums when deposits match, which
- *  single steps cannot do where counts are tight). Burn-in anneals the unexplained-redemption rate from a loose value
- *  down to the declared one. Several chains from random starts are pooled, so a chain stuck in one mode cannot make a
- *  pair look certain on its own. This is an estimator, not the exact posterior; on small worlds the tests compare it
- *  with `posteriorWake`. Where counts are tight (everything wakes, nothing unseen) single chains can stick in one of
- *  several exact fits, so the pooled weights of those fits are rough. */
-export function sampleWake (obs: WakeObservation, k: WakeKnowledge, seed: number, sweeps = 600, burn = 200, chains = 4): Verdict {
+ *  single steps cannot do where counts are tight). Where the model rules nothing out, burn-in anneals the
+ *  unexplained-redemption rate from a loose value down to the declared one; where it rules states out, replica exchange
+ *  over the penalties of LADDER. What is counted decides `WakeTally`. Several chains from random starts weigh the same, so a chain stuck in one mode cannot
+ *  make a pair look certain on its own. This is an estimator, not the exact posterior; on small worlds the tests compare it
+ *  with `posteriorWake`. */
+export function sampleWake (obs: WakeObservation, k: WakeKnowledge, seed: number, sweeps = 600, burn = 200, chains = 4, given: Partial<SampleOptions> = {}): Verdict {
+  const o: SampleOptions = { ladder: LADDER, ...given }
   const r = rng(seed), W = obs.deposits.length, n = (obs.deposits[0] as readonly number[]).length, T = (obs.wakes[0] as readonly number[]).length
   const p = k.wakeChance, mu = k.extraPerWindow, { pinned, conflict } = pinsOf(obs)
   if (conflict) return undetermined(n, 'an account is named at two targets')
-  // burn-in anneals the unseen rate from loose to the declared one; the last level is exactly the declared model.
-  // Impossible states are clamped to a large finite penalty so that a chain can leave them.
-  const LEVELS = 16, low = Math.max(mu, 1e-3), mu0 = Math.max(10 * low, 3)
-  const lls = Array.from({ length: LEVELS }, (_, l) => { const f = wakeLogLik(p, l === LEVELS - 1 ? mu : low * (mu0 / low) ** (1 - l / (LEVELS - 1))); return (c: number, A: number): number => Math.max(f(c, A), -1e6) })
-  let ll = lls[0] as (c: number, A: number) => number
-  const setLevel = (l: number): void => { ll = lls[l] as (c: number, A: number) => number }
+  // Search aids; what is counted, WakeTally decides on the declared model alone.
+  // (1) The model rules nothing out (0 < p < 1 and mu > 0): burn-in anneals the unseen rate down to the declared one.
+  // (2) It rules states out: a chain may pass through them at a penalty per missing or surplus deposit. One replica
+  // runs at each penalty of the ladder and neighbours exchange states (replica exchange), so the loose replicas carry
+  // the strict one from one exact fit to another. On possible states every replica's density is the declared model's,
+  // so the possible states among the strict replica's draws follow the exact posterior.
+  const strict = mu <= 0 || p >= 1, LEVELS = 16, mu0 = Math.max(10 * mu, 3), model = wakeLogLik(p, mu)
+  type LL = (c: number, A: number) => number
+  type LLt = (w: number, t: number, a: number) => number
+  const relaxed = (penalty: number): LL => (c, A) => {
+    const v = model(c, A)
+    if (v > -Infinity) return v
+    const near = model(c, c)
+    return (near > -Infinity ? near : 0) - penalty * Math.max(1, Math.abs(c - A))
+  }
+  const annealed: LL[] = strict ? [] : Array.from({ length: LEVELS }, (_, l) => wakeLogLik(p, l === LEVELS - 1 ? mu : mu * (mu0 / mu) ** (1 - l / (LEVELS - 1))))
+  const ladder: LL[] = o.ladder.map(relaxed)
   const dep = (w: number, j: number): number => (obs.deposits[w] as readonly number[])[j] as number
   const cnt = (w: number, t: number): number => (obs.wakes[w] as readonly number[])[t] as number
   const free: number[] = []
   for (let j = 0; j < n; j++) if ((pinned[j] as number) < 0) free.push(j)
-  const q = new Float64Array(n * n), logw = new Float64Array(T)
-  let samples = 0
-  for (let ch = 0; ch < chains; ch++) {
+  const logw = new Float64Array(T), tally = new WakeTally(obs, k, o.mutate)
+  interface State { z: Int32Array, A: Int32Array[] }
+  const begin = (): State => {
     const z = new Int32Array(n), A = Array.from({ length: W }, () => new Int32Array(T))
-    const move = (j: number, from: number, to: number): void => { for (let w = 0; w < W; w++) { bump(A, w, from, -dep(w, j)); bump(A, w, to, dep(w, j)) } }
     for (let j = 0; j < n; j++) {
-      z[j] = (pinned[j] as number) >= 0 ? pinned[j] as number : Math.floor(r.next() * T)
+      z[j] = (pinned[j] as number) >= 0 ? pinned[j] as number : o.start ? o.start[j] as number : Math.floor(r.next() * T)
       for (let w = 0; w < W; w++) bump(A, w, z[j] as number, dep(w, j))
     }
-    for (let s = 0; s < sweeps; s++) {
-      setLevel(s < burn ? Math.min(LEVELS - 1, Math.floor(s / burn * LEVELS)) : LEVELS - 1)
-      for (const j of free) {
-        const cur = z[j] as number
-        for (let w = 0; w < W; w++) bump(A, w, cur, -dep(w, j))
-        let m = -Infinity
-        for (let t = 0; t < T; t++) {
-          let v = 0
-          for (let w = 0; w < W; w++) { const a = (A[w] as Int32Array)[t] as number; v += ll(cnt(w, t), a + dep(w, j)) - ll(cnt(w, t), a) }
-          logw[t] = v; if (v > m) m = v
-        }
-        let tot = 0
-        for (let t = 0; t < T; t++) { logw[t] = Math.exp((logw[t] as number) - m); tot += logw[t] as number }
-        let u = r.next() * tot, pick = T - 1
-        for (let t = 0; t < T; t++) { u -= logw[t] as number; if (u <= 0) { pick = t; break } }
-        z[j] = pick
-        for (let w = 0; w < W; w++) bump(A, w, pick, dep(w, j))
+    return { z, A }
+  }
+  // log densities as dense rows [window][target][deposits], filled on demand
+  const most = maxOf(obs.deposits.map((row) => row.reduce((x, y) => x + y, 0))) + 1
+  type Rows = Float64Array[][]
+  const rowsOf = (): Rows => Array.from({ length: W }, () => Array.from({ length: T }, () => new Float64Array(most).fill(NaN)))
+  const dense = (f: LL): LLt => { const rows = rowsOf(); return (w, t, a) => { const row = (rows[w] as Float64Array[])[t] as Float64Array, hit = row[a] as number; return hit === hit ? hit : (row[a] = f(cnt(w, t), a)) } }
+  const sweep = ({ z, A }: State, ll: LLt): void => {
+    const move = (j: number, from: number, to: number): void => { for (let w = 0; w < W; w++) { bump(A, w, from, -dep(w, j)); bump(A, w, to, dep(w, j)) } }
+    for (const j of free) {
+      const cur = z[j] as number
+      for (let w = 0; w < W; w++) bump(A, w, cur, -dep(w, j))
+      let m = -Infinity
+      for (let t = 0; t < T; t++) {
+        let v = 0
+        for (let w = 0; w < W; w++) { const a = (A[w] as Int32Array)[t] as number; v += ll(w, t, a + dep(w, j)) - ll(w, t, a) }
+        logw[t] = v; if (v > m) m = v
       }
-      for (let x = 0; x < free.length; x++) {
-        const i = free[Math.floor(r.next() * free.length)] as number, j = free[Math.floor(r.next() * free.length)] as number
-        const a = z[i] as number, b = z[j] as number
-        if (a === b) continue
-        let d = 0
-        for (let w = 0; w < W; w++) {
-          const Aa = (A[w] as Int32Array)[a] as number, Ab = (A[w] as Int32Array)[b] as number, diff = dep(w, j) - dep(w, i)
-          d += ll(cnt(w, a), Aa + diff) - ll(cnt(w, a), Aa) + ll(cnt(w, b), Ab - diff) - ll(cnt(w, b), Ab)
-        }
-        if (d >= 0 || r.next() < Math.exp(d)) { move(i, a, b); move(j, b, a); z[i] = b; z[j] = a }
+      let tot = 0
+      for (let t = 0; t < T; t++) { const v = (logw[t] as number) - m; logw[t] = v < -45 ? 0 : Math.exp(v); tot += logw[t] as number }
+      let u = r.next() * tot, pick = T - 1
+      for (let t = 0; t < T; t++) { u -= logw[t] as number; if (u <= 0) { pick = t; break } }
+      z[j] = pick
+      for (let w = 0; w < W; w++) bump(A, w, pick, dep(w, j))
+    }
+    for (let x = 0; x < free.length; x++) {
+      const i = free[Math.floor(r.next() * free.length)] as number, j = free[Math.floor(r.next() * free.length)] as number
+      const a = z[i] as number, b = z[j] as number
+      if (a === b) continue
+      let d = 0
+      for (let w = 0; w < W; w++) {
+        const Aa = (A[w] as Int32Array)[a] as number, Ab = (A[w] as Int32Array)[b] as number, diff = dep(w, j) - dep(w, i)
+        d += ll(w, a, Aa + diff) - ll(w, a, Aa) + ll(w, b, Ab - diff) - ll(w, b, Ab)
       }
-      if (s >= burn && (s - burn) % 2 === 0) {
-        samples++
-        const by: number[][] = Array.from({ length: T }, () => [])
-        for (let j = 0; j < n; j++) (by[z[j] as number] as number[]).push(j)
-        for (const g of by) for (const a of g) for (const b of g) if (a !== b) q[a * n + b] = (q[a * n + b] as number) + 1
-      }
+      if (d >= 0 || r.next() < Math.exp(d)) { move(i, a, b); move(j, b, a); z[i] = b; z[j] = a }
     }
   }
-  for (let i = 0; i < q.length; i++) q[i] = (q[i] as number) / samples
-  return { n, q, best: bestPartners(n, q, r), basis: 'probable' }
+  const density = ({ A }: State, ll: LLt): number => { let v = 0; for (let w = 0; w < W; w++) for (let t = 0; t < T; t++) v += ll(w, t, (A[w] as Int32Array)[t] as number); return v }
+  const loose = annealed.map(dense), rungs = strict ? ladder.map(dense) : []
+  for (let ch = 0; ch < chains; ch++) {
+    const reps = Array.from({ length: strict ? ladder.length : 1 }, begin), top = reps.length - 1
+    // a constructed start: cool one state down the ladder, up to ten times, until it is possible; each replica takes
+    // the state as it passes. The truth plays no part. Not for a given start, which the replicas must keep.
+    if (strict && !o.start) for (let tries = 0; tries < 10; tries++) {
+      const x = begin()
+      for (let s = 0; s < burn; s++) {
+        const l = Math.floor(s / burn * ladder.length)
+        sweep(x, rungs[l] as LLt)
+        if (s === burn - 1 || Math.floor((s + 1) / burn * ladder.length) > l) reps[l] = { z: x.z.slice(), A: x.A.map((row) => row.slice()) }
+      }
+      if (tally.possible(x.A)) break
+    }
+    for (let s = 0; s < sweeps; s++) {
+      if (!strict) sweep(reps[0] as State, loose[s < burn ? Math.min(LEVELS - 1, Math.floor(s / burn * LEVELS)) : LEVELS - 1] as LLt)
+      else {
+        reps.forEach((x, l) => sweep(x, rungs[l] as LLt))
+        for (let l = s % 2; l < top; l += 2) {
+          const x = reps[l] as State, y = reps[l + 1] as State, lx = rungs[l] as LLt, ly = rungs[l + 1] as LLt
+          const d = density(y, lx) + density(x, ly) - density(x, lx) - density(y, ly)
+          if (d >= 0 || r.next() < Math.exp(d)) { reps[l] = y; reps[l + 1] = x }
+        }
+      }
+      if (s >= burn && (s - burn) % 2 === 0) { const x = reps[top] as State; tally.add(x.z, x.A) }
+    }
+    tally.endChain()
+  }
+  return tally.verdict(r)
 }
 
 /** What the poll attacker is declared to know: the chance that an account is left out of a run, and how many accounts
@@ -295,8 +414,9 @@ export interface PollKnowledge { skip: number, accountsPerPerson: number }
 /** Posterior sampling over groupings of accounts into devices (a Dirichlet-process mixture, collapsed Gibbs). All
  *  accounts of one person see the same runs R, so each count is about Normal(mean of its group, count * skip): only
  *  left-out polls tell them apart. Group means have a broad Normal prior fitted to all counts; the concentration is set
- *  so that the expected number of groups is accounts / accountsPerPerson. Several chains are pooled. */
-export function samplePoll (obs: PollObservation, k: PollKnowledge, seed: number, sweeps = 300, burn = 100, chains = 4): Verdict {
+ *  so that the expected number of groups is accounts / accountsPerPerson. Several chains are pooled. Every account
+ *  begins alone; `start` (group labels) is for the mixing check only. */
+export function samplePoll (obs: PollObservation, k: PollKnowledge, seed: number, sweeps = 300, burn = 100, chains = 4, start?: ArrayLike<number>): Verdict {
   const c = obs.polls, n = c.length, r = rng(seed), q = new Float64Array(n * n)
   const m0 = c.reduce((s, x) => s + x, 0) / n, s0 = Math.max(1, c.reduce((s, x) => s + (x - m0) ** 2, 0) / n)
   const v = c.map((x) => Math.max(0.25, x * k.skip / (1 - k.skip) + 0.25))
@@ -310,7 +430,11 @@ export function samplePoll (obs: PollObservation, k: PollKnowledge, seed: number
     const open = (): number => { const id = freeIds.pop(); if (id !== undefined) return id; size.push(0); sw.push(0); swx.push(0); return size.length - 1 }
     const add = (j: number, id: number): void => { size[id] = (size[id] as number) + 1; sw[id] = (sw[id] as number) + 1 / (v[j] as number); swx[id] = (swx[id] as number) + (c[j] as number) / (v[j] as number) }
     const del = (j: number, id: number): void => { size[id] = (size[id] as number) - 1; sw[id] = (sw[id] as number) - 1 / (v[j] as number); swx[id] = (swx[id] as number) - (c[j] as number) / (v[j] as number); if (size[id] === 0) { sw[id] = 0; swx[id] = 0; freeIds.push(id) } }
-    for (let j = 0; j < n; j++) { const id = open(); g[j] = id; add(j, id) }
+    const ids0 = new Map<number, number>()
+    for (let j = 0; j < n; j++) {
+      const label = start ? start[j] as number : j, id = ids0.get(label) ?? open()
+      ids0.set(label, id); g[j] = id; add(j, id)
+    }
     const ids: number[] = [], lw: number[] = []
     const logPred = (j: number, prec: number, mean: number): number => { const var_ = 1 / prec + (v[j] as number); return -0.5 * Math.log(2 * Math.PI * var_) - 0.5 * ((c[j] as number) - mean) ** 2 / var_ }
     for (let s = 0; s < sweeps; s++) {
@@ -342,7 +466,8 @@ export function samplePoll (obs: PollObservation, k: PollKnowledge, seed: number
     }
   }
   for (let i = 0; i < q.length; i++) q[i] = (q[i] as number) / samples
-  return { n, q, best: bestPartners(n, q, r), basis: 'probable' }
+  // a Normal density is positive everywhere: every draw is possible under this model and counted
+  return { n, q, best: bestPartners(n, q, r), basis: 'probable', drawn: samples, kept: samples }
 }
 
 // ---------------------------------------------------------------- the faulty attacker

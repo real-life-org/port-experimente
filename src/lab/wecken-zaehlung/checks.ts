@@ -5,9 +5,9 @@
 // in which all counts are equal land at the reference; (d) a mutant attacker that sees the truth and a mutant oracle
 // that takes the attacker's guesses as the truth each turn a check red (tests/wecken-zaehlung-mutations.test.ts).
 // Part 2: the counts of rights per contact, read by opening what the contact holds.
-import { claimOf, enumeratePoll, enumerateWake, peeking, posteriorWake, samplePoll, sampleWake, undetermined, type ClaimMutation, type Verdict, type WakeMutation } from './attack'
+import { claimOf, enumeratePoll, enumerateWake, peeking, posteriorWake, samplePoll, sampleWake, undetermined, WakeTally, type ClaimMutation, type Verdict, type WakeMutation } from './attack'
 import { judge, rates, score, type OracleMutation } from './oracle'
-import { maxOf } from './rng'
+import { maxOf, rng } from './rng'
 import { run, S, scenarios, type Count } from './rights'
 import { collect, line, pollKnowledge, runWake, wakeKnowledge, WAKE } from './study'
 import { equalPollWorld, equalWakeWorld, wakeWorld, type Truth, type WakeObservation } from './world'
@@ -244,7 +244,7 @@ export function checkNoBasis (mutate?: 'zeroWithoutBasis'): string[] {
   const nothingLinked: Verdict = { n: 4, q: new Float64Array(16), best: new Int32Array([1, 0, 3, 2]), basis: 'probable' }
   if (rates(score(nothingLinked, truth), mutate).linkedWrong !== null) out.push('no pair called linked, yet a share of wrong links')
   const row = collect([1, 2], () => ({ v: undetermined(4, 'test'), truth, method: 'test' }))
-  const cells = line('x', row).split('|').slice(5, 10)
+  const cells = line('x', row).split('|').slice(-6, -1)
   if (cells.some((c) => c.includes('%'))) out.push(`a row without a basis prints ${cells.join('|')}`)
   return out
 }
@@ -260,5 +260,58 @@ export function checkLarge (mutate?: 'spreadMax'): string[] {
     const v = posteriorWake(obs, { wakeChance: 0.5, extraPerWindow: 0.2 }, mutate)
     if (v.basis !== 'probable') out.push(`17 accounts on 2 targets: basis ${v.basis} (${v.why ?? ''})`)
   } catch (e) { out.push(`17 accounts on 2 targets: ${(e as Error).name}`) }
+  return out
+}
+
+/** What is counted is possible under the declared model; what only helped the search is not. An impossible draw slipped
+ *  in at the count changes neither the counted draws nor the pairs; with no possible draw, or a chain without one,
+ *  there is no basis; and on small closed worlds, where most states are impossible, the counted draws follow the exact
+ *  posterior. */
+export function checkDraws (mutate?: 'countImpossible'): string[] {
+  const out: string[] = [], m = mutate ? { mutate } : {}
+  const obs: WakeObservation = { kind: 'wake', deposits: [[1, 1, 3, 3]], wakes: [[2, 6]], tagged: [] }, k = { wakeChance: 1, extraPerWindow: 0 }
+  const good = [0, 0, 1, 1], goodA = [[2, 6]], bad = [0, 1, 0, 1], badA = [[4, 4]]
+  const t = new WakeTally(obs, k, mutate)
+  if (!t.add(good, goodA)) out.push('a possible draw is not counted')
+  const kept = t.kept, pairs = t.pairs
+  if (t.add(bad, badA) || t.kept !== kept || t.pairs !== pairs) out.push('an impossible draw changes the count')
+  if (t.drawn !== 2) out.push('the impossible draw is not reported as drawn')
+  t.endChain()
+  const v = t.verdict(rng(1))
+  if (v.basis !== 'probable' || v.q[0 * 4 + 1] !== 1 || v.q[0 * 4 + 2] !== 0) out.push('an impossible draw changes the probabilities')
+  const two = new WakeTally(obs, k, mutate)
+  two.add(good, goodA); two.endChain(); two.add(bad, badA); two.endChain()
+  if (two.verdict(rng(1)).basis !== 'none') out.push('a chain without a possible draw passes for agreement')
+  const never = sampleWake({ kind: 'wake', deposits: [[1, 1]], wakes: [[5, 5]], tagged: [] }, k, 3, 60, 20, 2, m)
+  if (never.basis !== 'none' || never.kept !== 0) out.push(`nothing possible: basis ${never.basis}, ${never.kept} draws counted`)
+  for (const windows of [1, 2]) for (const seed of [1, 2, 3, 4]) {
+    const p = { ...WAKE, persons: 3, accounts: { kind: 'fixed' as const, k: 3 }, humanShare: 1, supply: 1, misuse: 0, foreign: 0, windows }
+    const w = wakeWorld(p, seed), s = sampleWake(w.obs, wakeKnowledge(p), seed + 100, 3000, 300, 8, m)
+    if (s.basis === 'none') { out.push(`closed small world, ${windows} windows, seed ${seed}: ${s.why}`); continue }
+    const d = maxDiff(s, posteriorWake(w.obs, wakeKnowledge(p)))
+    if (!(d <= 0.08)) out.push(`closed small world, ${windows} windows, seed ${seed}: sampler and reference differ by ${d.toFixed(2)}`)
+  }
+  return out
+}
+
+/** A sampled row whose chains remember where they began is undetermined, with the reason; so is one whose check
+ *  cannot be made or is too coarse. A chain that never moves is made by giving each run its start as its verdict. */
+export function checkMixing (mutate?: 'ignoreStart'): string[] {
+  const out: string[] = [], n = 40, truth: Truth = { personOf: Array.from({ length: n }, (_, i) => Math.floor(i / 2)) }
+  // the forced choice right for the first `hits` people, wrong for the others
+  const guess = (hits: number): Verdict => ({ n, q: new Float64Array(n * n), best: Int32Array.from({ length: n }, (_, i) => (i < 2 * hits ? i ^ 1 : (i + 2) % n)), basis: 'probable' })
+  const row = (a: (s: number) => Verdict, again: (s: number) => Verdict, fromTruth: Verdict): ReturnType<typeof collect> => collect([1, 2, 3, 4, 5, 6, 7, 8], (s) => ({ v: a(s), truth, method: 'test', check: { again: again(s), fromTruth } }), mutate)
+  const want = (name: string, r: ReturnType<typeof collect>, why: string): void => {
+    if (r.undetermined !== 8 || !r.why.includes(why) || r.real.best !== null) out.push(`${name}: the row still prints a result`)
+  }
+  const near = (s: number): Verdict => guess(1 + s % 2), far = (s: number): Verdict => guess(2 - s % 2)
+  want('stuck chains', row(near, far, guess(20)), 'chains do not mix (forced choice)')
+  want('stuck chains that all repeat one start', row(() => guess(1), () => guess(1), guess(20)), 'chains do not mix (forced choice)')
+  want('a check without a basis', row(near, far, undetermined(n, 'test')), 'chains do not mix (forced choice)')
+  want('a check drowned in noise', row(() => guess(0), () => guess(10), guess(5)), 'mixing not settled, the check is too coarse (forced choice)')
+  // the same forced choice everywhere, but the chains begun at the truth link the pairs of one more person
+  const links = (hits: number): Verdict => { const v = guess(5); for (let i = 0; i < 2 * hits; i++) v.q[i * n + (i ^ 1)] = 1; return v }
+  want('only the linked pairs differ', row(() => links(0), () => links(0), links(1)), 'chains do not mix (linked pairs)')
+  if (row(near, far, guess(1)).undetermined !== 0) out.push('chains that agree within the bound: the row is undetermined')
   return out
 }

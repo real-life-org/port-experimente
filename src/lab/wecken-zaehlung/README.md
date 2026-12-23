@@ -62,8 +62,10 @@ probability that both belong to the same person.
   counts groupings into devices of known sizes with equal counts; `posteriorWake` weighs every assignment by the
   likelihood of the model below.
 - Large worlds, wake: posterior sampling over assignments of accounts to targets; each target's count is
-  Binomial(deposits of its accounts, wake chance) plus Poisson(unseen redemptions). Gibbs steps, swaps, annealed
-  burn-in, four chains pooled. On small worlds it agrees with `posteriorWake` within 0.08 per pair (checked).
+  Binomial(deposits of its accounts, wake chance) plus Poisson(unseen redemptions). Gibbs steps and swaps, four chains
+  of equal weight. Where the model rules states out (closed worlds), replica exchange over a ladder of penalties helps
+  the search; only draws that are possible under the declared model are counted (`WakeTally`), and a chain without
+  one leaves no verdict. On small worlds it agrees with `posteriorWake` within 0.08 per pair (checked).
 - Large worlds, polling: posterior sampling over groupings (Dirichlet-process mixture): accounts of one device
   share a mean count and differ only by left-out polls.
 
@@ -73,6 +75,16 @@ sampler): linked from 0.95, never excluded, because a pair a sampler never drew 
 *None* (nothing fits the counts, or the enumeration is over its limit): every pair undetermined, with the reason.
 Otherwise a pair is *undetermined*. The attacker also makes a forced choice: for each account, the one partner it
 thinks most likely.
+
+**The mixing check**, a fixed condition for every sampled row. In each world the attacker runs three times: twice from
+its own start with different random numbers, once with its chains begun at the true assignment. Chains that mixed have
+forgotten where they began, so the third run must score like the first two. The bound comes from the two like runs
+alone: s is the spread of one run, m the number of worlds, and the bound is 3 · s · √(1.5 / m), three standard errors
+of the gap. A bound above 5 points settles nothing. Two quantities must pass, the forced choice and the share of
+linked pairs; if either fails, the whole row is undetermined. The run begun at the truth never enters a result. Two
+notes: a first look at two closed worlds came before this rule was fixed, so for those rows it was not set blind; and
+with 2 to 8 worlds the spread is itself roughly known, so a borderline failure is weak evidence, while a pass
+excludes only a gap larger than the bound.
 
 **What the oracle reports**, each against the truth and, in brackets, against the reference:
 
@@ -92,6 +104,8 @@ thinks most likely.
 | (c) | All counts equal (wake and polling): forced choice within 10 points of the reference, no true pair linked | `checkEqual` |
 | (d) | A mutant attacker that sees the truth, and a mutant oracle that takes the attacker's guesses as the truth: each turns (c) red | `tests/wecken-zaehlung-mutations.test.ts` |
 | | The wake sampler agrees with the exact posterior on small worlds | `checkSampler` |
+| | Only possible draws are counted: an impossible one changes neither counts nor pairs; no possible draw, or a chain without one, gives no verdict; on small closed worlds the counted draws follow the exact posterior. Mutation `countImpossible` turns it red | `checkDraws` |
+| | A row whose chains remember their start (forced choice or linked pairs), or whose check has no basis or is too coarse, is undetermined. Tested with chains that never move. Mutation `ignoreStart` turns it red | `checkMixing` |
 | | Evidence missing gives undetermined: no assignment fits (1,1 against 5,5; polls 1,2,30,40), over the enumeration limit, a pair the sampler never drew together. Mutations `zeroIsExcluded` and `sampledIsCertain` turn it red | `checkUndetermined` |
 | | Part 2 without the gateway key: every count is undetermined, never 0. Mutation `unopenedIsRefused` turns it red | `checkRightsWithoutKey` |
 
@@ -119,9 +133,11 @@ gateway accepts three. Checked in `checkRights`.
 
 ## Results
 
-Numbers, not passed or failed. Each row gives its number of seeds, how many of them gave no verdict (left out of the
-means), and the attacker's method and budget (chains × sweeps), so a smaller run shows as such. Regenerate with
-`ZAEHLUNG_REPORT=1 pnpm exec vitest run tests/wecken-zaehlung-report.test.ts`.
+Numbers, not passed or failed. Each row gives its number of seeds, how many of them gave no verdict (with the reason),
+the attacker's method and budget (chains × sweeps), how many of its draws were possible under the model, and the
+mixing check in percent. Regenerate with
+`ZAEHLUNG_REPORT=all pnpm exec vitest run tests/wecken-zaehlung-report.test.ts` (hours), or in parts side by side:
+first `frame`, then `weeks`, `wake0` to `wake11`, `poll0` to `poll8`.
 
 Each cell: against the truth, and in brackets against the reference. "—" means the share has no basis (nothing to
 divide by, e.g. no pair called linked, so no share of wrong links); it is never written as 0 %. "[k of m]" means only
@@ -131,64 +147,126 @@ the attacker could use.
 ### Wake tokens: deposits per account against redemptions per wake target
 
 <!-- wake:start -->
-| variant | seeds (undetermined) | attacker | accounts | linked, right | linked, wrong | excluded, wrong | accounts covered | forced choice right |
-|---|---:|---|---:|---:|---:|---:|---:|---:|
-| default: 40 people, about 8 accounts each (uneven), one count per account and target over 4 weeks | 8 (0) | sampler 4×600 | 321 | 0 % (0 %) | — | 0 % (0 %) | 0 % (0 %) | 4 % (5 %) |
-| the same, counted per week (4 windows) | 8 (0) | sampler 4×600 | 317 | 0 % (0 %) | — | 0 % (0 %) | 0 % (0 %) | 5 % (4 %) |
-| every human act finds a token (supply 1) | 8 (0) | sampler 4×600 | 332 | 0 % (0 %) | — | 0 % (0 %) | 0 % (0 %) | 4 % (4 %) |
-| nothing unseen: no abuse, no contacts at other mediators | 8 (0) | sampler 4×600 | 409 | 0 % (0 %) | — | 0 % (0 %) | 0 % (0 %) | 4 % (4 %) |
-| closed: every deposit wakes, nothing unseen (1) | 8 (0) | sampler 4×600 | 443 | 0 % (0 %) | — | 0 % (0 %) | 0 % (0 %) | 5 % (4 %) |
-| closed, per week (1) | 8 (0) | sampler 4×600 | 425 | 0 % (0 %) | — | 0 % (0 %) | 0 % (0 %) | 4 % (4 %) |
-| 2 accounts each | 8 (0) | sampler 4×600 | 64 | 0 % (0 %) | — | 0 % (0 %) | 0 % (0 %) | 1.0 % (1 %) |
-| 5 people | 8 (0) | sampler 4×600 | 40 | 0.0 % (0 %) | 0 % (100 %) [1 of 8] | 0 % (0 %) | 0.5 % (0.5 %) | 25 % (26 %) |
-| 2 people with 2 accounts, closed (exact) | 40 (0) | exact posterior | 4 | 69 % (24 %) | 0 % (64 %) [33 of 40] | 0 % (0 %) | 69 % (69 %) | 86 % (33 %) |
-| 2 people with 2 accounts, default rates (exact) | 40 (0) | exact posterior | 3 | 0 % (0 %) [32 of 40] | — | 0 % (0 %) [32 of 40] | 0 % (0 %) [39 of 40] | 54 % (41 %) [32 of 40] |
-| 160 people | 2 (0) | sampler 2×300 | 1261 | 0 % (0 %) | — | 0 % (0 %) | 0 % (0 %) | 1.0 % (2 %) |
-| wrong variant: the token names the relationship handle | 8 (0) | sampler 4×600 | 321 | 51 % (2 %) | 0 % (96 %) | 0 % (0 %) | 70 % (70 %) | 72 % (4 %) |
+| variant | seeds (undetermined) | attacker | possible draws | mixing check, own / true start (bound): forced choice; linked, right | accounts | linked, right | linked, wrong | excluded, wrong | accounts covered | forced choice right |
+|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| default: 40 people, about 8 accounts each (uneven), one count per account and target over 4 weeks | 8 (0) | sampler 4×600 | 6400 of 6400 | 4.5 / 4.3 (±1.4); 0.0 / 0.0 (±0.0) | 321 | 0 % (0 %) | — | 0 % (0 %) | 0 % (0 %) | 4 % (5 %) |
+| the same, counted per week (4 windows) | 8 (0) | sampler 4×600 | 6400 of 6400 | 3.9 / 4.4 (±2.1); 0.0 / 0.0 (±0.0) | 317 | 0 % (0 %) | — | 0 % (0 %) | 0 % (0 %) | 5 % (4 %) |
+| every human act finds a token (supply 1) | 8 (0) | sampler 4×600 | 6400 of 6400 | 3.9 / 3.4 (±1.7); 0.0 / 0.0 (±0.0) | 332 | 0 % (0 %) | — | 0 % (0 %) | 0 % (0 %) | 4 % (4 %) |
+| nothing unseen: no abuse, no contacts at other mediators | 8 (0) | sampler 4×600 | 6400 of 6400 | 3.7 / 4.4 (±0.7); 0.0 / 0.0 (±0.0) | 409 | 0 % (0 %) | — | 0 % (0 %) | 0 % (0 %) | 3 % (4 %) |
+| closed: every deposit wakes, nothing unseen (1) | 4 (4: chains do not mix (forced choice)) | sampler 4×6000 | 29806 of 32000 | 4.1 / 7.3 (±0.5); 0.0 / 0.0 (±0.0) | 435 | — | — | — | — | — |
+| closed, per week (1) | 2 (2: chains do not mix (forced choice); chains do not mix (linked pairs)) | sampler 4×3000 | 6169 of 8000 | 4.1 / 41.7 (±1.4); 0.0 / 0.7 (±0.0) | 461 | — | — | — | — | — |
+| 2 accounts each | 8 (0) | sampler 4×600 | 6400 of 6400 | 1.4 / 0.4 (±2.2); 0.0 / 0.0 (±0.0) | 64 | 0 % (0 %) | — | 0 % (0 %) | 0 % (0 %) | 1.0 % (1 %) |
+| 5 people | 64 (64: chains do not mix (linked pairs)) | sampler 4×600 | 51200 of 51200 | 29.0 / 29.0 (±2.6); 0.1 / 0.1 (±0.0) | 45 | — | — | — | — | — |
+| 2 people with 2 accounts, closed (exact) | 40 (0) | exact posterior | exact | not needed | 4 | 69 % (24 %) | 0 % (64 %) [33 of 40] | 0 % (0 %) | 69 % (69 %) | 86 % (33 %) |
+| 2 people with 2 accounts, default rates (exact) | 40 (0) | exact posterior | exact | not needed | 3 | 0 % (0 %) [32 of 40] | — | 0 % (0 %) [32 of 40] | 0 % (0 %) [39 of 40] | 54 % (41 %) [32 of 40] |
+| 160 people | 2 (0) | sampler 2×300 | 400 of 400 | 1.0 / 1.2 (±0.5); 0.0 / 0.0 (±0.0) | 1261 | 0 % (0 %) | — | 0 % (0 %) | 0 % (0 %) | 1.0 % (2 %) |
+| wrong variant: the token names the relationship handle | 8 (0) | sampler 4×600 | 6400 of 6400 | 72.1 / 72.0 (±0.5); 51.3 / 51.3 (±0.0) | 321 | 51 % (2 %) | 0 % (96 %) | 0 % (0 %) | 70 % (70 %) | 72 % (4 %) |
 <!-- wake:end -->
 
-Reading:
+Reading. Every statement holds for the observation time it names:
 
-- Under the assumed rates (most contacts quiet, half of the post technical, some contacts without a token, a few
-  unseen redemptions) the attacker links **nothing**: no pair reaches 0.95, and the forced choice is at the reference
-  (4 % against 5 %). The same holds per week, with every human act waking, and with nothing unseen.
-- Counts link only in very small closed worlds: two people with two accounts each, every deposit waking, nothing
-  unseen: 69 % of true pairs linked with none wrong, forced choice 86 % against 33 %. With the default rates the same
-  small world gives no link (forced choice 54 % against 41 %, over the 32 of 40 seeds in which some account still has
-  a partner after contacts at other mediators are removed).
-- (1) Where every deposit wakes and nothing is unseen the counts must match exactly, and the sampler's chains can stick
-  in one of several exact fits; the pooled weights of those fits are rough. Read these rows as "no signal the sampler
-  can find", not as calibrated numbers.
-- 160 people ran with fewer seeds and a smaller budget (2 seeds, 2 × 300 sweeps), as the row says.
+- **Usual rates, 4 weeks, 40 people: practically no linkage found.** Most contacts quiet, half of the post technical,
+  some contacts without a token, a few unseen redemptions. No pair reaches 0.95, the forced choice is at the reference
+  (4 % against 5 %), and the mixing check passes. The same holds counted per week, with every human act waking, with
+  nothing unseen, with 2 accounts each, and with 160 people (2 seeds, smaller budget).
+- **5 people, usual rates, 4 weeks: undetermined.** The forced choice agrees between the starts (29 %), the very small
+  share of linked pairs does not.
+- **Closed worlds with 40 people (1): undetermined.** Every deposit wakes and nothing is unseen, so sums must match
+  exactly and almost every assignment is impossible. Chains find possible assignments, but not the ones near the
+  truth, and do not travel between them: begun at the truth they score higher (per week 42 % against 4 %). An
+  operator with a better search may link here; this study cannot say how much. An earlier version counted
+  impossible draws in these rows: its penalty for impossible states was flat, with no direction towards possible ones,
+  and its chains froze between them.
+- Very small closed worlds do link (exact): two people with two accounts each, 4 weeks: 69 % of true pairs linked with
+  none wrong, forced choice 86 % against 33 %. With the default rates the same small world gives no link (54 % against
+  41 %, over the 32 of 40 seeds in which some account still has a partner after contacts at other mediators are
+  removed).
 - The wrong variant (token names the relationship handle) links the accounts that redeemed: 51 % of true pairs with
   none wrong, forced choice 72 % against 4 %; the rest are accounts that never redeemed. With every
   human act waking and busier contacts (`checkLeak`) it is above 90 %.
 
-### Polling by the device: polls per account
+### Longer observation, small worlds, exact
 
-<!-- poll:start -->
-| variant | seeds (undetermined) | attacker | accounts | linked, right | linked, wrong | excluded, wrong | accounts covered | forced choice right |
-|---|---:|---|---:|---:|---:|---:|---:|---:|
-| default: polls on opening the app, 40 people, about 8 accounts each, 28 days, 2 % of polls left out | 6 (0) | sampler 4×300 | 440 | 20 % (0.9 %) | 12 % (96 %) | 0 % (0 %) | 23 % (23 %) | 84 % (4 %) |
-| periodic background runs (as many as the OS grants) plus opening | 6 (0) | sampler 4×300 | 441 | 25 % (1 %) | 16 % (96 %) | 0 % (0 %) | 41 % (41 %) | 88 % (4 %) |
-| 0.1 % of polls left out | 6 (0) | sampler 4×300 | 440 | 89 % (4 %) | 7 % (96 %) | 0 % (0 %) | 92 % (92 %) | 95 % (5 %) |
-| 10 % of polls left out | 6 (0) | sampler 4×300 | 440 | 7 % (0.4 %) | 5 % (80 %) | 0 % (0 %) | 6 % (6 %) | 67 % (4 %) |
-| periodic, 10 % left out | 6 (0) | sampler 4×300 | 441 | 6 % (0.3 %) | 10 % (96 %) | 0 % (0 %) | 10 % (10 %) | 76 % (4 %) |
-| nobody has a second device | 6 (0) | sampler 4×300 | 423 | 14 % (0.7 %) | 5 % (96 %) | 0 % (0 %) | 18 % (18 %) | 78 % (4 %) |
-| 2 accounts each | 6 (0) | sampler 4×300 | 80 | 3 % (0 %) | 0 % (100 %) [5 of 6] | 0 % (0 %) | 3 % (3 %) | 69 % (1 %) |
-| 10 people | 6 (0) | sampler 4×300 | 122 | 67 % (12 %) | 1 % (83 %) | 0 % (0 %) | 74 % (74 %) | 96 % (17 %) |
-| 160 people | 2 (0) | sampler 4×150 | 1720 | 5 % (0.0 %) | 0 % (99 %) | 0 % (0 %) | 4 % (4 %) | 56 % (1 %) |
-<!-- poll:end -->
+Four weeks is a choice, not a limit on the operator. In worlds small enough to weigh every assignment (3 people with 3
+accounts each, 60 seeds) no sampler and no mixing check is needed.
+
+<!-- weeks:start -->
+| 3 people with 3 accounts each, exact posterior | weeks observed | count windows | linked, right | linked, wrong | forced choice right |
+|---|---:|---:|---:|---:|---:|
+| usual rates, counted per week | 1 | 1 | 0 % (0 %) | — | 24 % (25 %) |
+| usual rates, counted per week | 2 | 2 | 0 % (0 %) | 100 % (100 %) [1 of 60] | 30 % (24 %) |
+| usual rates, counted per week | 4 | 4 | 2 % (2 %) | 50 % (63 %) [8 of 60] | 33 % (28 %) |
+| usual rates, counted per week | 8 | 8 | 2 % (0.8 %) | 14 % (57 %) [7 of 60] | 41 % (24 %) |
+| usual rates, counted per week | 16 | 16 | 11 % (4 %) | 18 % (74 %) [30 of 60] | 61 % (29 %) |
+| usual rates, counted per week | 32 | 32 | 15 % (5 %) | 22 % (76 %) [40 of 60] | 61 % (33 %) |
+| usual rates, one count for the whole time | 2 | 1 | 1.0 % (0 %) | 0 % (100 %) [2 of 60] | 28 % (24 %) |
+| usual rates, one count for the whole time | 4 | 1 | 0.9 % (0.6 %) [59 of 60] | 0 % (33 %) [3 of 60] | 30 % (26 %) [59 of 60] |
+| usual rates, one count for the whole time | 8 | 1 | 0.4 % (0.3 %) | 60 % (80 %) [5 of 60] | 31 % (25 %) |
+| usual rates, one count for the whole time | 16 | 1 | 4 % (4 %) | 67 % (70 %) [6 of 60] | 33 % (26 %) |
+| usual rates, one count for the whole time | 32 | 1 | 2 % (2 %) [59 of 60] | 70 % (80 %) [9 of 60] | 28 % (33 %) [59 of 60] |
+| usual rates, nothing unseen, counted per week | 1 | 1 | 0.2 % (0.2 %) | 0 % (0 %) [1 of 60] | 33 % (24 %) |
+| usual rates, nothing unseen, counted per week | 2 | 2 | 0.6 % (0 %) | 0 % (100 %) [3 of 60] | 32 % (26 %) |
+| usual rates, nothing unseen, counted per week | 4 | 4 | 0.4 % (0.2 %) | 0 % (50 %) [2 of 60] | 41 % (27 %) |
+| usual rates, nothing unseen, counted per week | 8 | 8 | 5 % (2 %) | 0 % (69 %) [20 of 60] | 61 % (27 %) |
+| usual rates, nothing unseen, counted per week | 16 | 16 | 22 % (6 %) | 0 % (69 %) [47 of 60] | 76 % (23 %) |
+| usual rates, nothing unseen, counted per week | 32 | 32 | 52 % (15 %) | 0 % (75 %) [59 of 60] | 89 % (30 %) |
+| usual rates, nothing unseen, one count for the whole time | 2 | 1 | 0.2 % (0.2 %) | 0 % (0 %) [1 of 60] | 30 % (24 %) |
+| usual rates, nothing unseen, one count for the whole time | 4 | 1 | 0.4 % (0 %) | 0 % (100 %) [2 of 60] | 30 % (25 %) |
+| usual rates, nothing unseen, one count for the whole time | 8 | 1 | 0.2 % (0 %) | 0 % (100 %) [1 of 60] | 32 % (23 %) |
+| usual rates, nothing unseen, one count for the whole time | 16 | 1 | 0.6 % (0 %) | 0 % (100 %) [3 of 60] | 35 % (24 %) |
+| usual rates, nothing unseen, one count for the whole time | 32 | 1 | 1 % (0.4 %) | 0 % (73 %) [5 of 60] | 38 % (25 %) |
+| closed, counted per week | 1 | 1 | 6 % (3 %) | 0 % (55 %) [24 of 60] | 43 % (26 %) |
+| closed, counted per week | 2 | 2 | 26 % (8 %) | 0 % (70 %) [47 of 60] | 63 % (29 %) |
+| closed, counted per week | 4 | 4 | 71 % (18 %) | 0 % (73 %) | 86 % (27 %) |
+| closed, counted per week | 8 | 8 | 91 % (20 %) | 0 % (78 %) | 97 % (22 %) |
+| closed, counted per week | 16 | 16 | 98 % (26 %) | 0 % (74 %) | 100 % (26 %) |
+| closed, counted per week | 32 | 32 | 99 % (23 %) | 0 % (77 %) | 100 % (23 %) |
+| closed, one count for the whole time | 2 | 1 | 8 % (2 %) | 0 % (79 %) [28 of 60] | 50 % (25 %) |
+| closed, one count for the whole time | 4 | 1 | 14 % (4 %) | 0 % (76 %) [32 of 60] | 61 % (27 %) |
+| closed, one count for the whole time | 8 | 1 | 26 % (6 %) | 0 % (79 %) [40 of 60] | 71 % (24 %) |
+| closed, one count for the whole time | 16 | 1 | 51 % (14 %) | 0 % (71 %) [53 of 60] | 84 % (27 %) |
+| closed, one count for the whole time | 32 | 1 | 72 % (17 %) | 0 % (77 %) [58 of 60] | 92 % (25 %) |
+<!-- weeks:end -->
 
 Reading:
 
-- Polling **does** link. With polls on opening the app and 2 % of polls left out per account, the forced choice finds
-  a true partner for 84 % of accounts against 4 % by chance; 20 % of true pairs are linked with 0.95 or more, of these
-  links 12 % wrong (the sampler is overconfident where two people's counts lie close).
-- It gets stronger the fewer polls are left out (0.1 %: 89 % of pairs linked, forced choice 95 %) and the fewer people
-  share the mediator (10 people: 96 %). It weakens, but stays far above chance, with many partial aborts (10 %: 67 %)
-  and with many people (160: 56 % against 1 %; 2 seeds, smaller budget).
-- Periodic background runs do not hide it: the OS grants each device a different share, so devices still differ.
+- **Counting week by week, a longer observation links more, at usual rates too.** Forced choice: 33 % after 4 weeks
+  (reference 28 %), 41 % after 8 (24 %), 61 % after 16 (29 %) and after 32 (33 %). With nothing unseen it reaches 89 %
+  after 32 weeks, in closed worlds 86 % after 4.
+- One count for the whole time gains nothing at usual rates (28 % against 33 % after 32 weeks); in closed worlds it
+  does (92 %).
+- What this means for 40 people over months is not computed. The 4-week rows above must not be extended to it.
+
+### Polling by the device: polls per account
+
+<!-- poll:start -->
+| variant | seeds (undetermined) | attacker | possible draws | mixing check, own / true start (bound): forced choice; linked, right | accounts | linked, right | linked, wrong | excluded, wrong | accounts covered | forced choice right |
+|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| default: polls on opening the app, 40 people, about 8 accounts each, 28 days, 2 % of polls left out | 6 (6: mixing not settled, the check is too coarse (linked pairs)) | sampler 4×300 | 4800 of 4800 | 84.2 / 82.9 (±3.2); 19.3 / 21.7 (±9.6) | 440 | — | — | — | — | — |
+| periodic background runs (as many as the OS grants) plus opening | 6 (6: mixing not settled, the check is too coarse (linked pairs)) | sampler 4×300 | 4800 of 4800 | 87.8 / 87.9 (±1.5); 27.8 / 24.9 (±7.4) | 441 | — | — | — | — | — |
+| 0.1 % of polls left out | 6 (6: mixing not settled, the check is too coarse (linked pairs)) | sampler 4×300 | 4800 of 4800 | 94.6 / 95.6 (±1.6); 90.5 / 93.0 (±5.3) | 440 | — | — | — | — | — |
+| 10 % of polls left out | 6 (6: mixing not settled, the check is too coarse (linked pairs)) | sampler 4×300 | 4800 of 4800 | 66.9 / 66.0 (±2.1); 6.6 / 6.7 (±11.7) | 440 | — | — | — | — | — |
+| periodic, 10 % left out | 6 (0) | sampler 4×300 | 4800 of 4800 | 76.6 / 77.3 (±2.8); 4.7 / 3.2 (±4.0) | 441 | 6 % (0.3 %) | 10 % (96 %) | 0 % (0 %) | 10 % (10 %) | 76 % (4 %) |
+| nobody has a second device | 6 (6: mixing not settled, the check is too coarse (linked pairs)) | sampler 4×300 | 4800 of 4800 | 77.2 / 76.6 (±2.1); 14.8 / 16.0 (±15.0) | 423 | — | — | — | — | — |
+| 2 accounts each | 6 (6: mixing not settled, the check is too coarse (forced choice)) | sampler 4×300 | 4800 of 4800 | 69.0 / 69.2 (±5.0); 2.7 / 2.5 (±1.1) | 80 | — | — | — | — | — |
+| 10 people | 6 (6: mixing not settled, the check is too coarse (linked pairs)) | sampler 4×300 | 4800 of 4800 | 96.7 / 96.2 (±1.6); 68.1 / 69.2 (±16.8) | 122 | — | — | — | — | — |
+| 160 people | 2 (0) | sampler 4×150 | 800 of 800 | 54.9 / 55.2 (±2.8); 4.7 / 4.9 (±0.9) | 1720 | 5 % (0.0 %) | 0 % (99 %) | 0 % (0 %) | 4 % (4 %) | 56 % (1 %) |
+<!-- poll:end -->
+
+Reading. Two things must be kept apart here:
+
+- **The forced choice is a score this attacker reached without the truth.** Whoever runs it on such counts gets that
+  many partners right, whether or not its chains cover the whole posterior; as a lower bound on linkability it needs no
+  mixing. Over 28 days, by run from the attacker's own start: 84 % with polls on opening the app and 2 % left out, 88 %
+  with periodic background runs, 95 % with 0.1 % left out, 67 % with 10 % left out, 97 % with 10 people; chance is
+  about 4 % with 40 people. In these five rows the forced choice also agrees between the starts, within the bound.
+- **The share of pairs linked at 0.95 is not settled in those rows.** It varies so much from run to run (bounds of 5 to
+  17 points) that the check cannot judge it, so by the fixed rule the whole row is undetermined. For 2 accounts each
+  the forced choice itself (69 %) misses the 5-point limit narrowly.
+- The rows that pass in full: periodic with 10 % left out (76 % against 4 %), and 160 people (56 % against 1 %; 2 seeds,
+  smaller budget).
+- So polling **does** link. Periodic background runs do not hide it: the OS grants each device a different share, so
+  devices still differ. It weakens with many partial aborts and with many people.
 - The share of polls left out is an assumption here; the measurement of polling on real phones will give it.
 
 ### Rights per contact
@@ -223,8 +301,8 @@ Reading:
 
 ## Limits
 
-- A finite bench is no proof of unlinkability. That this attacker finds nothing in the wake counts does not show
-  that no attacker can; a better estimator, more periods, or more knowledge may find more. Where it does find
+- A finite bench is no proof of unlinkability. That this attacker finds nothing in the wake counts of 4 weeks does not
+  show that no attacker can; a better estimator, more periods, or more knowledge may find more. Where it does find
   something (polling, the wrong variant, small closed worlds), that is a lower bound.
 - All rates are assumptions of this study, not measurements. The attacker is told the true rates (worst case).
 - Only counts. Times, addresses, sizes, order and session reuse are out of scope here; they are a named limit of
@@ -232,4 +310,6 @@ Reading:
 - The two observations are studied apart. In a real system a wake is followed by polls, and the operator who runs
   both sees both; their combination is not studied.
 - The polling model assumes a device polls all its accounts in every run, as the app does today.
+- The mixing check shows that chains forget their start, not that the sampler is right; that is compared with the exact
+  posterior only in small worlds.
 - Counting per week uses coarse time; whether that still counts as "counts only" is not decided here.

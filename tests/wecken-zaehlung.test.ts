@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { checkEdges, checkEqual, checkExamples, checkLarge, checkLeak, checkNoBasis, checkPins, checkRights, checkRightsWithoutKey, checkSampler, checkUndetermined } from '../src/lab/wecken-zaehlung/checks'
+import { checkDraws, checkEdges, checkEqual, checkExamples, checkLarge, checkLeak, checkMixing, checkNoBasis, checkPins, checkRights, checkRightsWithoutKey, checkSampler, checkUndetermined } from '../src/lab/wecken-zaehlung/checks'
 import { gateway, open, TOKEN_LEN } from '../src/lab/wecken-zaehlung/rights'
 
 // The study's machinery (src/lab/wecken-zaehlung/README.md). How strongly counts link accounts is a number of the
@@ -55,3 +55,11 @@ test('without a basis a share is "—", never 0 %', () => {
 test('maxima by a loop: 2^17 values, 17 accounts on 2 targets', () => {
   expect(checkLarge()).toEqual([])
 }, 120_000)
+
+test('only draws possible under the model are counted', () => {
+  expect(checkDraws()).toEqual([])
+}, 120_000)
+
+test('a row whose chains remember where they began is undetermined', () => {
+  expect(checkMixing()).toEqual([])
+})

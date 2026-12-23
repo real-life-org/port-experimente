@@ -59,7 +59,8 @@ export interface WakeObservation {
   readonly tagged: readonly { target: number, account: number }[]
 }
 
-export interface WakeWorld { truth: Truth, obs: WakeObservation, targets: number }
+/** `targetOf`: the true target of each account, for the oracle's side only (diagnosis of the sampler). */
+export interface WakeWorld { truth: Truth, obs: WakeObservation, targets: number, targetOf: number[] }
 
 export function wakeWorld (p: WakeParams, seed: number): WakeWorld {
   const r = rng(seed), W = p.windows, perWindow = p.weeks / W
@@ -98,6 +99,7 @@ export function wakeWorld (p: WakeParams, seed: number): WakeWorld {
     truth: { personOf },
     obs: { kind: 'wake', deposits, wakes: wakesL, tagged: tagged.map((t) => ({ target: tgtLabel[t.person] as number, account: accLabel[t.acc] as number })) },
     targets: p.persons,
+    targetOf: personOf.map((x) => tgtLabel[x] as number),
   }
 }
 
@@ -157,6 +159,7 @@ export function equalWakeWorld (persons: number, k: number, deposits: number, wa
     truth: { personOf },
     obs: { kind: 'wake', deposits: [new Array<number>(n).fill(deposits)], wakes: [new Array<number>(persons).fill(wakes)], tagged: [] },
     targets: persons,
+    targetOf: [...personOf],
   }
 }
 

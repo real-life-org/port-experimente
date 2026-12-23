@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { ClaimMutation } from '../src/lab/wecken-zaehlung/attack'
-import { checkEdges, checkEqual, checkLarge, checkNoBasis, checkPins, checkRightsWithoutKey, checkUndetermined, type Mutation } from '../src/lab/wecken-zaehlung/checks'
+import { checkDraws, checkEdges, checkEqual, checkLarge, checkMixing, checkNoBasis, checkPins, checkRightsWithoutKey, checkUndetermined, type Mutation } from '../src/lab/wecken-zaehlung/checks'
 
 // (d) A faulty attacker that sees the truth, and a faulty oracle that takes the attacker's guesses as the truth: each
 // must turn the check "equal counts land at the reference" red.
@@ -32,3 +32,13 @@ test('mutation zeroWithoutBasis turns the no-basis test red', () => {
 test('mutation spreadMax turns the large-list test red', () => {
   expect(checkLarge('spreadMax').length).toBeGreaterThan(0)
 }, 120_000)
+
+test('mutation countImpossible turns the possible-draws test red', () => {
+  const problems = checkDraws('countImpossible')
+  expect(problems).toContain('an impossible draw changes the count')
+  expect(problems).toContain('an impossible draw changes the probabilities')
+}, 120_000)
+
+test('mutation ignoreStart turns the mixing test red', () => {
+  expect(checkMixing('ignoreStart').length).toBeGreaterThan(0)
+})
