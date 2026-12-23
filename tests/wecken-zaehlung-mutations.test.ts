@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { ClaimMutation } from '../src/lab/wecken-zaehlung/attack'
-import { checkEqual, checkRightsWithoutKey, checkUndetermined, type Mutation } from '../src/lab/wecken-zaehlung/checks'
+import { checkEdges, checkEqual, checkLarge, checkNoBasis, checkPins, checkRightsWithoutKey, checkUndetermined, type Mutation } from '../src/lab/wecken-zaehlung/checks'
 
 // (d) A faulty attacker that sees the truth, and a faulty oracle that takes the attacker's guesses as the truth: each
 // must turn the check "equal counts land at the reference" red.
@@ -16,3 +16,19 @@ test.each(['zeroIsExcluded', 'sampledIsCertain'] as ClaimMutation[])('mutation %
 test('mutation unopenedIsRefused turns the part 2 counter-test red', () => {
   expect(checkRightsWithoutKey('unopenedIsRefused').length).toBeGreaterThan(0)
 })
+
+test('mutation ignorePins turns the shared-pins test red', () => {
+  expect(checkPins('ignorePins').length).toBeGreaterThan(0)
+}, 120_000)
+
+test('mutation zeroChanceImpossible turns the edge test red', () => {
+  expect(checkEdges('zeroChanceImpossible').length).toBeGreaterThan(0)
+}, 120_000)
+
+test('mutation zeroWithoutBasis turns the no-basis test red', () => {
+  expect(checkNoBasis('zeroWithoutBasis').length).toBeGreaterThan(0)
+})
+
+test('mutation spreadMax turns the large-list test red', () => {
+  expect(checkLarge('spreadMax').length).toBeGreaterThan(0)
+}, 120_000)

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { checkEqual, checkExamples, checkLeak, checkRights, checkRightsWithoutKey, checkSampler, checkUndetermined } from '../src/lab/wecken-zaehlung/checks'
+import { checkEdges, checkEqual, checkExamples, checkLarge, checkLeak, checkNoBasis, checkPins, checkRights, checkRightsWithoutKey, checkSampler, checkUndetermined } from '../src/lab/wecken-zaehlung/checks'
 import { gateway, open, TOKEN_LEN } from '../src/lab/wecken-zaehlung/rights'
 
 // The study's machinery (src/lab/wecken-zaehlung/README.md). How strongly counts link accounts is a number of the
@@ -38,3 +38,20 @@ test('where the evidence is missing, every pair is undetermined (nothing fits, o
 test('part 2 without the gateway key: every count is undetermined, never 0', () => {
   expect(checkRightsWithoutKey()).toEqual([])
 })
+
+// Review of #254: each class with its counter-test; the mutations are in tests/wecken-zaehlung-mutations.test.ts.
+test('the exact reference and the sampler use the same named assignments', () => {
+  expect(checkPins()).toEqual([])
+}, 120_000)
+
+test('valid edges are modelled: no deposit wakes, no call, nothing unseen', () => {
+  expect(checkEdges()).toEqual([])
+}, 120_000)
+
+test('without a basis a share is "—", never 0 %', () => {
+  expect(checkNoBasis()).toEqual([])
+})
+
+test('maxima by a loop: 2^17 values, 17 accounts on 2 targets', () => {
+  expect(checkLarge()).toEqual([])
+}, 120_000)

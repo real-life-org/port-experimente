@@ -51,16 +51,23 @@ export const pollKnowledge = (p: PollParams): { skip: number, accountsPerPerson:
 
 /** One row: means over the seeds whose verdict had a basis; `undetermined` counts the seeds whose verdict had none
  *  (left out of the means, shown in the table); `method` names how the attacker worked and with what budget. */
-export interface Row { real: Rates, ref: Rates, accounts: number, seeds: number, undetermined: number, method: string }
+export interface Row { real: Rates, ref: Rates, accounts: number, seeds: number, undetermined: number, method: string, counted: Record<keyof Rates, number> }
 
+const KEYS = ['linkedRight', 'linkedWrong', 'excludedWrong', 'covered', 'best'] as const
+
+/** Mean per share over the seeds where that share has a basis; null where none has. */
 function mean (xs: Rates[]): Rates {
-  const keys = ['linkedRight', 'linkedWrong', 'excludedWrong', 'covered', 'best'] as const
-  const o = { linkedRight: 0, linkedWrong: 0, excludedWrong: 0, covered: 0, best: 0 }
-  if (xs.length) for (const k of keys) o[k] = xs.reduce((s, x) => s + x[k], 0) / xs.length
+  const o: Rates = { linkedRight: null, linkedWrong: null, excludedWrong: null, covered: null, best: null }
+  for (const k of KEYS) {
+    const v = xs.map((x) => x[k]).filter((x): x is number => x !== null)
+    o[k] = v.length ? v.reduce((s, x) => s + x, 0) / v.length : null
+  }
   return o
 }
+const counted = (xs: Rates[]): Record<keyof Rates, number> =>
+  Object.fromEntries(KEYS.map((k) => [k, xs.filter((x) => x[k] !== null).length])) as Record<keyof Rates, number>
 
-function collect (seeds: readonly number[], one: (seed: number) => { v: Verdict, truth: Truth, method: string }): Row {
+export function collect (seeds: readonly number[], one: (seed: number) => { v: Verdict, truth: Truth, method: string }): Row {
   const real: Rates[] = [], ref: Rates[] = [], methods = new Set<string>()
   let accounts = 0, undetermined = 0
   for (const seed of seeds) {
@@ -70,7 +77,7 @@ function collect (seeds: readonly number[], one: (seed: number) => { v: Verdict,
     const j = judge(v, truth, seed + 2)
     real.push(j.real); ref.push(j.ref)
   }
-  return { real: mean(real), ref: mean(ref), accounts: accounts / seeds.length, seeds: seeds.length, undetermined, method: [...methods].join(' / ') }
+  return { real: mean(real), ref: mean(ref), accounts: accounts / seeds.length, seeds: seeds.length, undetermined, method: [...methods].join(' / '), counted: counted(real) }
 }
 
 /** Small worlds (at most 50 000 assignments) get the exact posterior, larger ones the sampler. */
@@ -92,9 +99,16 @@ export function runPoll (p: PollParams, seeds: readonly number[], sweeps = 300, 
 const pct = (x: number): string => `${(100 * x).toFixed(x > 0 && x < 0.01 ? 1 : 0)} %`
 
 export const HEAD = '| variant | seeds (undetermined) | attacker | accounts | linked, right | linked, wrong | excluded, wrong | accounts covered | forced choice right |\n|---|---:|---|---:|---:|---:|---:|---:|---:|'
+/** One table line. A share without a basis is "—", never 0 %; a share that only some seeds could give names how
+ *  many, as [k of m]. */
 export function line (name: string, r: Row): string {
-  const two = (a: number, b: number): string => `${pct(a)} (${pct(b)})`
-  return `| ${name} | ${r.seeds} (${r.undetermined}) | ${r.method} | ${Math.round(r.accounts)} | ${two(r.real.linkedRight, r.ref.linkedRight)} | ${two(r.real.linkedWrong, r.ref.linkedWrong)} | ${two(r.real.excludedWrong, r.ref.excludedWrong)} | ${two(r.real.covered, r.ref.covered)} | ${two(r.real.best, r.ref.best)} |`
+  const one = (x: number | null): string => (x === null ? '—' : pct(x))
+  const cell = (k: keyof Rates): string => {
+    const determined = r.seeds - r.undetermined, c = r.counted[k]
+    if (r.real[k] === null) return '—'
+    return `${one(r.real[k])} (${one(r.ref[k])})${c < determined ? ` [${c} of ${determined}]` : ''}`
+  }
+  return `| ${name} | ${r.seeds} (${r.undetermined}) | ${r.method} | ${Math.round(r.accounts)} | ${cell('linkedRight')} | ${cell('linkedWrong')} | ${cell('excludedWrong')} | ${cell('covered')} | ${cell('best')} |`
 }
 
 // ---------------------------------------------------------------- the tables of the README

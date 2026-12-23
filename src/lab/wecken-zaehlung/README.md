@@ -123,7 +123,9 @@ Numbers, not passed or failed. Each row gives its number of seeds, how many of t
 means), and the attacker's method and budget (chains × sweeps), so a smaller run shows as such. Regenerate with
 `ZAEHLUNG_REPORT=1 pnpm exec vitest run tests/wecken-zaehlung-report.test.ts`.
 
-Each cell: against the truth, and in brackets against the reference. Where the two agree, the counts carried nothing
+Each cell: against the truth, and in brackets against the reference. "—" means the share has no basis (nothing to
+divide by, e.g. no pair called linked, so no share of wrong links); it is never written as 0 %. "[k of m]" means only
+k of the m seeds with a verdict could give that share, and the mean is over those k. Where the two agree, the counts carried nothing
 the attacker could use.
 
 ### Wake tokens: deposits per account against redemptions per wake target
@@ -131,17 +133,17 @@ the attacker could use.
 <!-- wake:start -->
 | variant | seeds (undetermined) | attacker | accounts | linked, right | linked, wrong | excluded, wrong | accounts covered | forced choice right |
 |---|---:|---|---:|---:|---:|---:|---:|---:|
-| default: 40 people, about 8 accounts each (uneven), one count per account and target over 4 weeks | 8 (0) | sampler 4×600 | 321 | 0 % (0 %) | 0 % (0 %) | 0 % (0 %) | 0 % (0 %) | 4 % (5 %) |
-| the same, counted per week (4 windows) | 8 (0) | sampler 4×600 | 317 | 0 % (0 %) | 0 % (0 %) | 0 % (0 %) | 0 % (0 %) | 5 % (4 %) |
-| every human act finds a token (supply 1) | 8 (0) | sampler 4×600 | 332 | 0 % (0 %) | 0 % (0 %) | 0 % (0 %) | 0 % (0 %) | 4 % (4 %) |
-| nothing unseen: no abuse, no contacts at other mediators | 8 (0) | sampler 4×600 | 409 | 0 % (0 %) | 0 % (0 %) | 0 % (0 %) | 0 % (0 %) | 4 % (3 %) |
-| closed: every deposit wakes, nothing unseen (1) | 8 (0) | sampler 4×600 | 443 | 0 % (0 %) | 0 % (0 %) | 0 % (0 %) | 0 % (0 %) | 4 % (4 %) |
-| closed, per week (1) | 8 (0) | sampler 4×600 | 425 | 0.0 % (0 %) | 83 % (88 %) | 0 % (0 %) | 0.5 % (0.5 %) | 4 % (4 %) |
-| 2 accounts each | 8 (0) | sampler 4×600 | 64 | 0 % (0 %) | 0 % (0 %) | 0 % (0 %) | 0 % (0 %) | 1.0 % (1 %) |
-| 5 people | 8 (0) | sampler 4×600 | 40 | 0.0 % (0 %) | 0 % (13 %) | 0 % (0 %) | 0.5 % (0.5 %) | 25 % (26 %) |
-| 2 people with 2 accounts, closed (exact) | 40 (0) | exact posterior | 4 | 69 % (24 %) | 0 % (53 %) | 0 % (0 %) | 69 % (69 %) | 86 % (33 %) |
-| 2 people with 2 accounts, default rates (exact) | 40 (0) | exact posterior | 3 | 0 % (0 %) | 0 % (0 %) | 0 % (0 %) | 0 % (0 %) | 43 % (33 %) |
-| 160 people | 2 (0) | sampler 2×300 | 1261 | 0 % (0 %) | 0 % (0 %) | 0 % (0 %) | 0 % (0 %) | 1.0 % (2 %) |
+| default: 40 people, about 8 accounts each (uneven), one count per account and target over 4 weeks | 8 (0) | sampler 4×600 | 321 | 0 % (0 %) | — | 0 % (0 %) | 0 % (0 %) | 4 % (5 %) |
+| the same, counted per week (4 windows) | 8 (0) | sampler 4×600 | 317 | 0 % (0 %) | — | 0 % (0 %) | 0 % (0 %) | 5 % (4 %) |
+| every human act finds a token (supply 1) | 8 (0) | sampler 4×600 | 332 | 0 % (0 %) | — | 0 % (0 %) | 0 % (0 %) | 4 % (4 %) |
+| nothing unseen: no abuse, no contacts at other mediators | 8 (0) | sampler 4×600 | 409 | 0 % (0 %) | — | 0 % (0 %) | 0 % (0 %) | 4 % (4 %) |
+| closed: every deposit wakes, nothing unseen (1) | 8 (0) | sampler 4×600 | 443 | 0 % (0 %) | — | 0 % (0 %) | 0 % (0 %) | 5 % (4 %) |
+| closed, per week (1) | 8 (0) | sampler 4×600 | 425 | 0 % (0 %) | — | 0 % (0 %) | 0 % (0 %) | 4 % (4 %) |
+| 2 accounts each | 8 (0) | sampler 4×600 | 64 | 0 % (0 %) | — | 0 % (0 %) | 0 % (0 %) | 1.0 % (1 %) |
+| 5 people | 8 (0) | sampler 4×600 | 40 | 0.0 % (0 %) | 0 % (100 %) [1 of 8] | 0 % (0 %) | 0.5 % (0.5 %) | 25 % (26 %) |
+| 2 people with 2 accounts, closed (exact) | 40 (0) | exact posterior | 4 | 69 % (24 %) | 0 % (64 %) [33 of 40] | 0 % (0 %) | 69 % (69 %) | 86 % (33 %) |
+| 2 people with 2 accounts, default rates (exact) | 40 (0) | exact posterior | 3 | 0 % (0 %) [32 of 40] | — | 0 % (0 %) [32 of 40] | 0 % (0 %) [39 of 40] | 54 % (41 %) [32 of 40] |
+| 160 people | 2 (0) | sampler 2×300 | 1261 | 0 % (0 %) | — | 0 % (0 %) | 0 % (0 %) | 1.0 % (2 %) |
 | wrong variant: the token names the relationship handle | 8 (0) | sampler 4×600 | 321 | 51 % (2 %) | 0 % (96 %) | 0 % (0 %) | 70 % (70 %) | 72 % (4 %) |
 <!-- wake:end -->
 
@@ -152,10 +154,11 @@ Reading:
   (4 % against 5 %). The same holds per week, with every human act waking, and with nothing unseen.
 - Counts link only in very small closed worlds: two people with two accounts each, every deposit waking, nothing
   unseen: 69 % of true pairs linked with none wrong, forced choice 86 % against 33 %. With the default rates the same
-  small world gives no link.
+  small world gives no link (forced choice 54 % against 41 %, over the 32 of 40 seeds in which some account still has
+  a partner after contacts at other mediators are removed).
 - (1) Where every deposit wakes and nothing is unseen the counts must match exactly, and the sampler's chains can stick
-  in one of several exact fits. The few links it then claims (0.5 % of accounts per week) are mostly wrong, as wrong
-  as against the reference; read this row as "no signal the sampler can find", not as a calibrated number.
+  in one of several exact fits; the pooled weights of those fits are rough. Read these rows as "no signal the sampler
+  can find", not as calibrated numbers.
 - 160 people ran with fewer seeds and a smaller budget (2 seeds, 2 × 300 sweeps), as the row says.
 - The wrong variant (token names the relationship handle) links the accounts that redeemed: 51 % of true pairs with
   none wrong, forced choice 72 % against 4 %; the rest are accounts that never redeemed. With every
@@ -172,7 +175,7 @@ Reading:
 | 10 % of polls left out | 6 (0) | sampler 4×300 | 440 | 7 % (0.4 %) | 5 % (80 %) | 0 % (0 %) | 6 % (6 %) | 67 % (4 %) |
 | periodic, 10 % left out | 6 (0) | sampler 4×300 | 441 | 6 % (0.3 %) | 10 % (96 %) | 0 % (0 %) | 10 % (10 %) | 76 % (4 %) |
 | nobody has a second device | 6 (0) | sampler 4×300 | 423 | 14 % (0.7 %) | 5 % (96 %) | 0 % (0 %) | 18 % (18 %) | 78 % (4 %) |
-| 2 accounts each | 6 (0) | sampler 4×300 | 80 | 3 % (0 %) | 0 % (83 %) | 0 % (0 %) | 3 % (3 %) | 69 % (1 %) |
+| 2 accounts each | 6 (0) | sampler 4×300 | 80 | 3 % (0 %) | 0 % (100 %) [5 of 6] | 0 % (0 %) | 3 % (3 %) | 69 % (1 %) |
 | 10 people | 6 (0) | sampler 4×300 | 122 | 67 % (12 %) | 1 % (83 %) | 0 % (0 %) | 74 % (74 %) | 96 % (17 %) |
 | 160 people | 2 (0) | sampler 4×150 | 1720 | 5 % (0.0 %) | 0 % (99 %) | 0 % (0 %) | 4 % (4 %) | 56 % (1 %) |
 <!-- poll:end -->

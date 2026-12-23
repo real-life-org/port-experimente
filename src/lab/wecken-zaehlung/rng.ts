@@ -76,3 +76,8 @@ export function logFact (n: number): number {
   for (let i = LOG_FACT.length; i <= n; i++) LOG_FACT[i] = (LOG_FACT[i - 1] as number) + Math.log(i)
   return LOG_FACT[n] as number
 }
+
+/** The largest and smallest value, by a loop: spreading a large array into Math.max throws RangeError. -Infinity and
+ *  Infinity for an empty list. */
+export function maxOf (xs: ArrayLike<number>): number { let m = -Infinity; for (let i = 0; i < xs.length; i++) if ((xs[i] as number) > m) m = xs[i] as number; return m }
+export function minOf (xs: ArrayLike<number>): number { let m = Infinity; for (let i = 0; i < xs.length; i++) if ((xs[i] as number) < m) m = xs[i] as number; return m }

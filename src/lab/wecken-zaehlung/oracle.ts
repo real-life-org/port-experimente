@@ -52,31 +52,40 @@ export function score (v: Verdict, t: Truth, mutate?: ClaimMutation): Score {
 
 export interface Rates {
   /** share of truly linked pairs the attacker called linked */
-  linkedRight: number
+  linkedRight: number | null
   /** share of the pairs called linked that are wrong */
-  linkedWrong: number
+  linkedWrong: number | null
   /** share of truly linked pairs the attacker called excluded */
-  excludedWrong: number
+  excludedWrong: number | null
   /** share of accounts with at least one pair called linked */
-  covered: number
+  covered: number | null
   /** share of accounts whose forced-choice partner is a true one */
-  best: number
+  best: number | null
 }
 
-export const rates = (s: Score): Rates => ({
-  linkedRight: s.truePairs ? s.linkedRight / s.truePairs : 0,
-  linkedWrong: s.linked ? s.linkedWrong / s.linked : 0,
-  excludedWrong: s.truePairs ? s.excludedWrong / s.truePairs : 0,
-  covered: s.accounts ? s.covered / s.accounts : 0,
-  best: s.eligible ? s.bestRight / s.eligible : 0,
-})
+/** A share is null where it has no basis: nothing to divide by (no true pairs, no pair called linked, no account
+ *  with a partner). Null is shown as "—", never as 0 %. Mutation `zeroWithoutBasis` writes 0 instead. */
+export function rates (s: Score, mutate?: OracleMutation): Rates {
+  const share = (a: number, b: number): number | null => (b ? a / b : mutate === 'zeroWithoutBasis' ? 0 : null)
+  return {
+    linkedRight: share(s.linkedRight, s.truePairs),
+    linkedWrong: share(s.linkedWrong, s.linked),
+    excludedWrong: share(s.excludedWrong, s.truePairs),
+    covered: share(s.covered, s.accounts),
+    best: share(s.bestRight, s.eligible),
+  }
+}
 
-export type OracleMutation = 'trustAttacker' | ClaimMutation
+/** Every share null: what a verdict without a basis yields. */
+export const NO_BASIS: Rates = { linkedRight: null, linkedWrong: null, excludedWrong: null, covered: null, best: null }
+
+export type OracleMutation = 'trustAttacker' | 'zeroWithoutBasis' | ClaimMutation
 
 /** Judge a verdict against the truth and against the reference. */
 export function judge (v: Verdict, t: Truth, seed: number, mutate?: OracleMutation): { real: Rates, ref: Rates } {
-  const truth = mutate === 'trustAttacker' ? attackerAsTruth(v) : t, m = mutate === 'trustAttacker' ? undefined : mutate
-  return { real: rates(score(v, truth, m)), ref: rates(score(v, shuffledTruth(truth, seed), m)) }
+  if (v.basis === 'none' && mutate !== 'zeroWithoutBasis') return { real: NO_BASIS, ref: NO_BASIS }
+  const truth = mutate === 'trustAttacker' ? attackerAsTruth(v) : t, m = mutate === 'zeroIsExcluded' || mutate === 'sampledIsCertain' ? mutate : undefined
+  return { real: rates(score(v, truth, m), mutate), ref: rates(score(v, shuffledTruth(truth, seed), m), mutate) }
 }
 
 /** Mutant: the oracle takes the attacker's forced choices as the truth (accounts joined along their chosen partners). */

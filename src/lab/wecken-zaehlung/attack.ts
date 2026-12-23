@@ -2,7 +2,7 @@
 // declared to know about how the world works (rates, never the truth), and says for every pair of accounts how likely
 // they belong to the same person. Nothing in this file imports the truth; the one mutant that sees it gets it as an
 // explicit argument, so the test can show that the checks catch it.
-import { logFact, rng, type Rng } from './rng'
+import { logFact, maxOf, minOf, rng, type Rng } from './rng'
 import type { PollObservation, Truth, WakeObservation } from './world'
 
 /** What the attacker concluded. `q[i * n + j]`: its probability that accounts i and j belong to the same person.
@@ -103,7 +103,7 @@ export function enumeratePoll (polls: readonly number[], sizes: readonly number[
     if (i === n) {
       if (groups.some((g, x) => g.length !== sizes[x])) return
       of++
-      const ok = groups.every((g) => { const c = g.map((j) => polls[j] as number); return Math.max(...c) - Math.min(...c) <= tolerance })
+      const ok = groups.every((g) => { const c = g.map((j) => polls[j] as number); return maxOf(c) - minOf(c) <= tolerance })
       if (!ok) return
       consistent++
       for (const g of groups) for (const a of g) for (const b of g) if (a !== b) q[a * n + b] = (q[a * n + b] as number) + 1
@@ -130,32 +130,60 @@ export function enumeratePoll (polls: readonly number[], sizes: readonly number[
  *  the worst case: an operator that knows the rates of the world exactly. */
 export interface WakeKnowledge { wakeChance: number, extraPerWindow: number }
 
-/** log P(count = c | deposits A): Binomial(A, p) plus Poisson(mu), memoised. */
-export function wakeLogLik (p: number, mu: number): (c: number, A: number) => number {
-  const memo = new Map<number, number>(), lp = Math.log(p), l1p = p >= 1 ? 0 : Math.log1p(-p), lmu = Math.log(mu)
+/** log P(count = c | deposits A): Binomial(A, p) plus Poisson(mu), memoised; -Infinity where impossible. Every valid
+ *  edge is modelled, not refused: p = 0 (no deposit wakes, all counts come from the Poisson part), p = 1 (every
+ *  deposit wakes), mu = 0 (nothing unseen), A = 0 and c = 0. */
+export function wakeLogLik (p: number, mu: number, mutate?: WakeMutation): (c: number, A: number) => number {
+  const memo = new Map<number, number>()
+  /** log Binomial(x; A, p), with the degenerate cases exact */
+  const lbin = (x: number, A: number): number => {
+    if (p <= 0) return mutate === 'zeroChanceImpossible' ? NaN : x === 0 ? 0 : -Infinity
+    if (p >= 1) return x === A ? 0 : -Infinity
+    return logFact(A) - logFact(x) - logFact(A - x) + x * Math.log(p) + (A - x) * Math.log1p(-p)
+  }
+  /** log Poisson(y; mu) */
+  const lpois = (y: number): number => (mu <= 0 ? (y === 0 ? 0 : -Infinity) : -mu + y * Math.log(mu) - logFact(y))
   return (c, A) => {
     const key = c * 1_000_003 + A, hit = memo.get(key)
     if (hit !== undefined) return hit
     const terms: number[] = []
-    let m = -Infinity
-    for (let x = 0; x <= Math.min(c, A); x++) {
-      if (p >= 1 && x !== A) continue
-      const t = logFact(A) - logFact(x) - logFact(A - x) + x * lp + (A - x) * l1p + (-mu + (c - x) * lmu - logFact(c - x))
-      terms.push(t); if (t > m) m = t
-    }
-    const v = m === -Infinity ? -1e9 : m + Math.log(terms.reduce((s, t) => s + Math.exp(t - m), 0))
+    for (let x = 0; x <= Math.min(c, A); x++) { const t = lbin(x, A) + lpois(c - x); if (t > -Infinity) terms.push(t) }
+    const m = maxOf(terms), v = m === -Infinity ? -Infinity : m + Math.log(terms.reduce((s, t) => s + Math.exp(t - m), 0))
     memo.set(key, v)
     return v
   }
 }
 
-/** The exact posterior of the same model as `sampleWake`, by weighing every assignment: for small worlds, to check the
- *  sampler against. */
-export function posteriorWake (obs: WakeObservation, k: WakeKnowledge): Verdict {
+/** Faulty versions of the exact reference, each caught by a test: `ignorePins` drops the assignments the observation
+ *  names; `zeroChanceImpossible` treats a wake chance of 0 as an impossible observation (the old fault). */
+export type WakeMutation = 'ignorePins' | 'zeroChanceImpossible'
+
+/** The assignments the observation itself names (redemptions that carry the relationship handle): account → target.
+ *  The one place both the exact reference and the sampler read them. `conflict` when one account is named at two
+ *  targets. */
+export function pinsOf (obs: WakeObservation): { pinned: Int32Array, conflict: boolean } {
+  const n = (obs.deposits[0] as readonly number[]).length, pinned = new Int32Array(n).fill(-1)
+  let conflict = false
+  for (const t of obs.tagged) {
+    const was = pinned[t.account] as number
+    if (was >= 0 && was !== t.target) conflict = true
+    pinned[t.account] = t.target
+  }
+  return { pinned, conflict }
+}
+
+/** The exact posterior of the same model as `sampleWake`, with the same inputs and the same named assignments, by
+ *  weighing every assignment: for small worlds, to check the sampler against. */
+export function posteriorWake (obs: WakeObservation, k: WakeKnowledge, mutate?: WakeMutation | 'spreadMax'): Verdict {
   const W = obs.deposits.length, n = (obs.deposits[0] as readonly number[]).length, T = (obs.wakes[0] as readonly number[]).length
-  if (n * Math.log(Math.max(T, 1)) > Math.log(ENUMERATION_LIMIT)) return undetermined(n, `${T}^${n} assignments, over the enumeration limit`)
-  const ll = wakeLogLik(k.wakeChance, Math.max(k.extraPerWindow, 1e-3)), z = new Array<number>(n).fill(0), q = new Float64Array(n * n)
-  const all: { w: number, z: number[] }[] = []
+  const { pinned, conflict } = pinsOf(obs)
+  if (conflict) return undetermined(n, 'an account is named at two targets')
+  if (mutate === 'ignorePins') pinned.fill(-1)
+  let free = 0
+  for (let j = 0; j < n; j++) if ((pinned[j] as number) < 0) free++
+  if (free * Math.log(Math.max(T, 1)) > Math.log(ENUMERATION_LIMIT)) return undetermined(n, `${T}^${free} assignments, over the enumeration limit`)
+  const ll = wakeLogLik(k.wakeChance, k.extraPerWindow, mutate === 'spreadMax' ? undefined : mutate), z = new Array<number>(n).fill(0), q = new Float64Array(n * n)
+  const ws: number[] = [], zs: number[][] = []
   const visit = (i: number): void => {
     if (i === n) {
       let w = 0
@@ -164,20 +192,22 @@ export function posteriorWake (obs: WakeObservation, k: WakeKnowledge): Verdict 
         z.forEach((t, j) => { A[t] = (A[t] as number) + ((obs.deposits[x] as readonly number[])[j] as number) })
         for (let t = 0; t < T; t++) w += ll((obs.wakes[x] as readonly number[])[t] as number, A[t] as number)
       }
-      all.push({ w, z: [...z] })
+      ws.push(w); zs.push([...z])
       return
     }
+    const pin = pinned[i] as number
+    if (pin >= 0) { z[i] = pin; visit(i + 1); return }
     for (let t = 0; t < T; t++) { z[i] = t; visit(i + 1) }
   }
   visit(0)
-  const top = Math.max(...all.map((a) => a.w))
-  if (!(top > -1e8)) return undetermined(n, 'no assignment is possible under the model')
+  const top = mutate === 'spreadMax' ? Math.max(...ws) : maxOf(ws)
+  if (!(top > -Infinity)) return undetermined(n, 'no assignment is possible under the model')
   let tot = 0
-  for (const a of all) {
-    const e = Math.exp(a.w - top)
+  ws.forEach((w, a) => {
+    const e = Math.exp(w - top), za = zs[a] as number[]
     tot += e
-    for (let x = 0; x < n; x++) for (let y = 0; y < n; y++) if (x !== y && a.z[x] === a.z[y]) q[x * n + y] = (q[x * n + y] as number) + e
-  }
+    for (let x = 0; x < n; x++) for (let y = 0; y < n; y++) if (x !== y && za[x] === za[y]) q[x * n + y] = (q[x * n + y] as number) + e
+  })
   for (let i = 0; i < q.length; i++) q[i] = (q[i] as number) / tot
   return { n, q, best: bestPartners(n, q, rng(n * 31 + T)), basis: 'probable' }
 }
@@ -196,12 +226,14 @@ const bump = (A: Int32Array[], w: number, t: number, d: number): void => { const
  *  several exact fits, so the pooled weights of those fits are rough. */
 export function sampleWake (obs: WakeObservation, k: WakeKnowledge, seed: number, sweeps = 600, burn = 200, chains = 4): Verdict {
   const r = rng(seed), W = obs.deposits.length, n = (obs.deposits[0] as readonly number[]).length, T = (obs.wakes[0] as readonly number[]).length
-  const p = k.wakeChance, mu = Math.max(k.extraPerWindow, 1e-3)
-  const LEVELS = 16, mu0 = Math.max(10 * mu, 3), lls = Array.from({ length: LEVELS }, (_, l) => wakeLogLik(p, mu * (mu0 / mu) ** (1 - l / (LEVELS - 1))))
+  const p = k.wakeChance, mu = k.extraPerWindow, { pinned, conflict } = pinsOf(obs)
+  if (conflict) return undetermined(n, 'an account is named at two targets')
+  // burn-in anneals the unseen rate from loose to the declared one; the last level is exactly the declared model.
+  // Impossible states are clamped to a large finite penalty so that a chain can leave them.
+  const LEVELS = 16, low = Math.max(mu, 1e-3), mu0 = Math.max(10 * low, 3)
+  const lls = Array.from({ length: LEVELS }, (_, l) => { const f = wakeLogLik(p, l === LEVELS - 1 ? mu : low * (mu0 / low) ** (1 - l / (LEVELS - 1))); return (c: number, A: number): number => Math.max(f(c, A), -1e6) })
   let ll = lls[0] as (c: number, A: number) => number
   const setLevel = (l: number): void => { ll = lls[l] as (c: number, A: number) => number }
-  const pinned = new Int32Array(n).fill(-1)
-  for (const t of obs.tagged) pinned[t.account] = t.target
   const dep = (w: number, j: number): number => (obs.deposits[w] as readonly number[])[j] as number
   const cnt = (w: number, t: number): number => (obs.wakes[w] as readonly number[])[t] as number
   const free: number[] = []

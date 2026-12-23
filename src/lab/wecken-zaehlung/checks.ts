@@ -5,11 +5,12 @@
 // in which all counts are equal land at the reference; (d) a mutant attacker that sees the truth and a mutant oracle
 // that takes the attacker's guesses as the truth each turn a check red (tests/wecken-zaehlung-mutations.test.ts).
 // Part 2: the counts of rights per contact, read by opening what the contact holds.
-import { claimOf, enumeratePoll, enumerateWake, peeking, posteriorWake, samplePoll, sampleWake, type ClaimMutation, type Verdict } from './attack'
-import { judge, type OracleMutation } from './oracle'
+import { claimOf, enumeratePoll, enumerateWake, peeking, posteriorWake, samplePoll, sampleWake, undetermined, type ClaimMutation, type Verdict, type WakeMutation } from './attack'
+import { judge, rates, score, type OracleMutation } from './oracle'
+import { maxOf } from './rng'
 import { run, S, scenarios, type Count } from './rights'
-import { pollKnowledge, wakeKnowledge, WAKE } from './study'
-import { equalPollWorld, equalWakeWorld, wakeWorld, type Truth } from './world'
+import { collect, line, pollKnowledge, runWake, wakeKnowledge, WAKE } from './study'
+import { equalPollWorld, equalWakeWorld, wakeWorld, type Truth, type WakeObservation } from './world'
 
 export type Mutation = 'peek' | 'trustAttacker'
 
@@ -44,6 +45,8 @@ export function checkExamples (): string[] {
 }
 
 const SEEDS = [11, 12, 13, 14, 15, 16]
+/** a share without a basis makes any comparison with it fail */
+const num = (x: number | null): number => (x === null ? NaN : x)
 
 /** (b) Positive control: a token that names the relationship's handle. Every account that redeemed is pinned. */
 export function checkLeak (m?: Mutation): string[] {
@@ -51,12 +54,12 @@ export function checkLeak (m?: Mutation): string[] {
   let right = 0, wrong = 0, best = 0, ref = 0
   for (const seed of SEEDS) {
     const w = wakeWorld(p, seed), v = attackerFor(m, () => sampleWake(w.obs, wakeKnowledge(p), seed, 120, 40, 2), w.truth, seed), j = judge(v, w.truth, seed, oracleMutation(m))
-    right += j.real.linkedRight / SEEDS.length; wrong += j.real.linkedWrong / SEEDS.length; best += j.real.best / SEEDS.length; ref += j.ref.best / SEEDS.length
+    right += num(j.real.linkedRight) / SEEDS.length; wrong += (j.real.linkedWrong ?? 0) / SEEDS.length; best += num(j.real.best) / SEEDS.length; ref += num(j.ref.best) / SEEDS.length
   }
   const out: string[] = []
-  if (right < 0.9) out.push(`leaking variant: only ${(100 * right).toFixed(0)} % of true pairs linked`)
+  if (!(right >= 0.9)) out.push(`leaking variant: only ${(100 * right).toFixed(0)} % of true pairs linked`)
   if (wrong > 0.02) out.push(`leaking variant: ${(100 * wrong).toFixed(0)} % of linked pairs wrong`)
-  if (best - ref < 0.8) out.push(`leaking variant: forced choice ${(100 * best).toFixed(0)} % against ${(100 * ref).toFixed(0)} % reference`)
+  if (!(best - ref >= 0.8)) out.push(`leaking variant: forced choice ${(100 * best).toFixed(0)} % against ${(100 * ref).toFixed(0)} % reference`)
   return out
 }
 
@@ -85,10 +88,10 @@ export function checkEqual (m?: Mutation): string[] {
     let best = 0, ref = 0, linked = 0
     for (const seed of SEEDS) {
       const j = x.judge(seed)
-      best += j.real.best / SEEDS.length; ref += j.ref.best / SEEDS.length; linked += j.real.linkedRight / SEEDS.length
+      best += num(j.real.best) / SEEDS.length; ref += num(j.ref.best) / SEEDS.length; linked += num(j.real.linkedRight) / SEEDS.length
     }
-    if (Math.abs(best - ref) > 0.1) out.push(`${x.name}, equal counts: forced choice ${(100 * best).toFixed(0)} % against ${(100 * ref).toFixed(0)} % reference`)
-    if (linked > 0.01) out.push(`${x.name}, equal counts: ${(100 * linked).toFixed(0)} % of true pairs linked`)
+    if (!(Math.abs(best - ref) <= 0.1)) out.push(`${x.name}, equal counts: forced choice ${(100 * best).toFixed(0)} % against ${(100 * ref).toFixed(0)} % reference`)
+    if (!(linked <= 0.01)) out.push(`${x.name}, equal counts: ${(100 * linked).toFixed(0)} % of true pairs linked`)
   }
   return out
 }
@@ -179,5 +182,83 @@ export function checkUndetermined (mutate?: ClaimMutation): string[] {
   // a sampled 0 is no proof: in an equal world with many targets most pairs are never drawn together
   const w = equalWakeWorld(20, 2, 5, 4, 7), v = sampleWake(w.obs, { wakeChance: 0.4, extraPerWindow: 0.1 }, 7, 30, 10, 1)
   for (let i = 0; i < v.n; i++) for (let j = 0; j < v.n; j++) if (i !== j && claimOf(v, i, j, mutate) === 'excluded') { out.push('sampler: a pair never drawn together is claimed excluded'); i = v.n; break }
+  return out
+}
+
+// ---------------------------------------------------------------- review of #254: one class each
+
+const maxDiff = (a: Verdict, b: Verdict): number => { let d = 0; for (let i = 0; i < a.q.length; i++) d = Math.max(d, Math.abs((a.q[i] as number) - (b.q[i] as number))); return d }
+
+/** The exact reference and the sampler get the same inputs and the same named assignments. Accounts named at one
+ *  target come out together with certainty, accounts named at two targets never together; on small tagged worlds the
+ *  sampler agrees with the reference. */
+export function checkPins (mutate?: WakeMutation): string[] {
+  const out: string[] = []
+  const p = { ...WAKE, persons: 2, accounts: { kind: 'fixed' as const, k: 2 }, foreign: 0, tag: 'handle' as const }
+  const w = wakeWorld(p, 1), v = posteriorWake(w.obs, wakeKnowledge(p), mutate), at = new Map(w.obs.tagged.map((t) => [t.account, t.target]))
+  if (at.size < 2) out.push('generated case: fewer than two named accounts, nothing to check')
+  for (const [a, ta] of at) for (const [b, tb] of at) {
+    if (a >= b) continue
+    const q = v.q[a * v.n + b] as number
+    if (ta === tb && q !== 1) out.push(`generated case: accounts ${a} and ${b} named at one target, reference gives ${q.toFixed(5)}`)
+    if (ta !== tb && q !== 0) out.push(`generated case: accounts ${a} and ${b} named at two targets, reference gives ${q.toFixed(5)}`)
+  }
+  const obs: WakeObservation = { kind: 'wake', deposits: [[1, 1, 1]], wakes: [[1, 1]], tagged: [{ target: 0, account: 0 }, { target: 1, account: 1 }] }
+  const e = posteriorWake(obs, { wakeChance: 0.5, extraPerWindow: 0.1 }, mutate)
+  if (e.q[0 * 3 + 1] !== 0) out.push(`explicit: accounts named at two targets, reference gives ${(e.q[1] as number).toFixed(5)}`)
+  for (const seed of [1, 2, 3, 4]) {
+    const t = { ...WAKE, persons: 3, accounts: { kind: 'fixed' as const, k: 3 }, foreign: 0, tag: 'handle' as const }
+    const x = wakeWorld(t, seed), d = maxDiff(posteriorWake(x.obs, wakeKnowledge(t), mutate), sampleWake(x.obs, wakeKnowledge(t), seed + 100))
+    if (!(d <= 0.08)) out.push(`tagged world, seed ${seed}: sampler and reference differ by ${d.toFixed(2)}`)
+  }
+  return out
+}
+
+/** Every valid edge of the model is modelled, not refused: no deposit wakes (p = 0), no call at all, nothing unseen
+ *  with every deposit waking (exact, against the enumeration), and a world with no supply in the study. */
+export function checkEdges (mutate?: WakeMutation): string[] {
+  const out: string[] = []
+  const zero = posteriorWake({ kind: 'wake', deposits: [[1, 1]], wakes: [[0, 0]], tagged: [] }, { wakeChance: 0, extraPerWindow: 0.1 }, mutate)
+  if (zero.basis !== 'probable' || zero.q[1] !== 0.5) out.push(`p = 0, no calls: basis ${zero.basis}, pair ${zero.q[1]}, want probable and 0.5`)
+  const calls = posteriorWake({ kind: 'wake', deposits: [[1, 1]], wakes: [[2, 0]], tagged: [] }, { wakeChance: 0, extraPerWindow: 0.1 }, mutate)
+  if (calls.basis !== 'probable') out.push('p = 0, calls from the unseen part: no basis')
+  const none = posteriorWake({ kind: 'wake', deposits: [[3, 0, 2]], wakes: [[0, 0]], tagged: [] }, { wakeChance: 0.5, extraPerWindow: 0.1 }, mutate)
+  if (none.basis !== 'probable') out.push('no call at all: no basis')
+  const closed = posteriorWake({ kind: 'wake', deposits: [[1, 1, 3, 3]], wakes: [[2, 6]], tagged: [] }, { wakeChance: 1, extraPerWindow: 0 }, mutate), exact = enumerateWake([1, 1, 3, 3], [2, 6])
+  if (closed.basis !== 'probable' || maxDiff(closed, exact) !== 0) out.push('p = 1 with nothing unseen: the reference differs from the enumeration')
+  const s = sampleWake({ kind: 'wake', deposits: [[1, 2, 0, 4]], wakes: [[1, 0]], tagged: [] }, { wakeChance: 0, extraPerWindow: 0.5 }, 9)
+  const r = posteriorWake({ kind: 'wake', deposits: [[1, 2, 0, 4]], wakes: [[1, 0]], tagged: [] }, { wakeChance: 0, extraPerWindow: 0.5 }, mutate)
+  if (r.basis !== 'probable' || !(maxDiff(s, r) <= 0.08)) out.push('p = 0: sampler and reference differ')
+  if (!mutate) {
+    const row = runWake({ ...WAKE, persons: 2, accounts: { kind: 'fixed', k: 2 }, supply: 0 }, [1, 2, 3])
+    if (row.undetermined !== 0) out.push(`no supply: ${row.undetermined} of 3 seeds without a basis`)
+  }
+  return out
+}
+
+/** Without a basis, a share is null and its cell "—", never 0 %. */
+export function checkNoBasis (mutate?: 'zeroWithoutBasis'): string[] {
+  const out: string[] = [], truth: Truth = { personOf: [0, 0, 1, 1] }
+  const j = judge(undetermined(4, 'test'), truth, 1, mutate)
+  for (const [k, v] of Object.entries(j.real)) if (v !== null) out.push(`a verdict without a basis gives ${k} = ${v}`)
+  const nothingLinked: Verdict = { n: 4, q: new Float64Array(16), best: new Int32Array([1, 0, 3, 2]), basis: 'probable' }
+  if (rates(score(nothingLinked, truth), mutate).linkedWrong !== null) out.push('no pair called linked, yet a share of wrong links')
+  const row = collect([1, 2], () => ({ v: undetermined(4, 'test'), truth, method: 'test' }))
+  const cells = line('x', row).split('|').slice(5, 10)
+  if (cells.some((c) => c.includes('%'))) out.push(`a row without a basis prints ${cells.join('|')}`)
+  return out
+}
+
+/** Maxima over large lists by a loop: 2^17 weights, and the exact reference over 17 accounts and 2 targets. */
+export function checkLarge (mutate?: 'spreadMax'): string[] {
+  const out: string[] = [], xs = new Float64Array(1 << 17)
+  for (let i = 0; i < xs.length; i++) xs[i] = -i
+  xs[77777] = 5
+  if (maxOf(xs) !== 5) out.push('maxOf over 2^17 values is wrong')
+  try {
+    const obs: WakeObservation = { kind: 'wake', deposits: [Array.from({ length: 17 }, (_, i) => 1 + (i % 3))], wakes: [[6, 9]], tagged: [] }
+    const v = posteriorWake(obs, { wakeChance: 0.5, extraPerWindow: 0.2 }, mutate)
+    if (v.basis !== 'probable') out.push(`17 accounts on 2 targets: basis ${v.basis} (${v.why ?? ''})`)
+  } catch (e) { out.push(`17 accounts on 2 targets: ${(e as Error).name}`) }
   return out
 }
