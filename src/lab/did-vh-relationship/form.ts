@@ -6,7 +6,7 @@
 // `undetermined` (this bench cannot tell, and says why). An observation never
 // throws: what goes wrong inside is `undetermined`, with the error.
 import { createHash, createPrivateKey, createPublicKey, sign } from 'node:crypto'
-import { create, deactivate, multikey, rotate, toJsonl, verify, scidVh, vh, webvh, type Entry, type Signer } from 'rltp-context/did-log'
+import { create, deactivate, keyHash, multikey, rotate, toJsonl, verify, scidVh, vh, webvh, type Entry, type Signer } from 'rltp-context/did-log'
 // `append` writes any entry and checks nothing ("for the tests of rules", not in the entry point). The bench uses
 // it for continuations the exported writers do not write, and says so at each place.
 import { append } from '../../../node_modules/rltp-context/dist/did-log/log.js'
@@ -42,6 +42,25 @@ const check = (log: unknown, did?: string, profile = vh): Promise<any> => verify
 export function open1 (k: Signer, time = T(0), wrong: { commit?: Signer } = {}): Promise<Entry[]> {
   return create({ profile: vh, updateKey: k, next: wrong.commit ? [wrong.commit.publicKey] : [], authKey: k.publicKey, time })
 }
+
+/** One attempt to write a log and have the reader take it. Three ends, never mixed: `accepted` (the reader takes
+ *  it; the caller still has to look at what it says), `refused` (a rule of the reader refuses it, with the rule's
+ *  words), `failed` (anything else: the bench cannot tell). An exported writer checks what it wrote with the same
+ *  reader and throws the reader's refusal; only that message counts as `refused`, every other throw is `failed`. */
+type Attempt = { kind: 'accepted', res: any } | { kind: 'refused', reason: string } | { kind: 'failed', why: string }
+const WRITER_REFUSAL = /the written log does not verify: invalid at entry \d+: (.+)$/
+export async function attempt (write: () => Promise<Entry[]>, did?: string, profile = vh): Promise<Attempt> {
+  let log: Entry[]
+  try { log = await write() } catch (e) {
+    const m = WRITER_REFUSAL.exec(e instanceof Error ? e.message : '')
+    return m ? { kind: 'refused', reason: m[1]! } : { kind: 'failed', why: 'could not be written: ' + (e instanceof Error ? e.message : String(e)).slice(0, 120) }
+  }
+  let res: any
+  try { res = await check(log, did, profile) } catch (e) { return { kind: 'failed', why: 'the reader threw: ' + (e instanceof Error ? e.message : String(e)).slice(0, 120) } }
+  if (res?.ok === true) return { kind: 'accepted', res }
+  return res?.ok === false && res.kind === 'invalid' && typeof res.reason === 'string' ? { kind: 'refused', reason: res.reason } : { kind: 'failed', why: 'the reader gave no verdict on a rule: ' + JSON.stringify(res).slice(0, 120) }
+}
+const same = (x: unknown, y: unknown): boolean => JSON.stringify(x) === JSON.stringify(y)
 const didOfLog = (log: Entry[]): string => (log[0] as any).state.id
 const docOf = (log: Entry[]): any => (log.at(-1) as any).state
 
@@ -50,38 +69,67 @@ const docOf = (log: Entry[]): any => (log.at(-1) as any).state
 /** After the proposed first entry, is every way still open in which a later decision could let a change be
  *  written? Tried: the same key changes the document's key; the update key is handed to another key; several
  *  update keys; a commitment to a next key is turned on; the identifier is deactivated. */
-export async function laterWaysStayOpen (wrong: { commit?: boolean } = {}): Promise<Observed> {
+export async function laterWaysStayOpen (wrong: { commit?: boolean, noSecondEntry?: boolean } = {}): Promise<Observed> {
   const a = key('a'), b = key('b'), c = key('c')
+  const [A, B] = [multikey(a.publicKey), multikey(b.publicKey)]
   const g = await open1(a, T(0), wrong.commit ? { commit: c } : {})
   const first = await check(g)
   if (!first.ok) return open('the first entry does not verify: ' + first.reason)
-  const ways: Record<string, () => Promise<Entry[]>> = {
-    'same key, new document key (exported writer)': () => rotate(g, { profile: vh, signer: a, next: [], authKey: b.publicKey, time: T(5) }),
-    'hand the update key to another key (rule-test writer)': () => append(g, { parameters: { updateKeys: [multikey(b.publicKey)] }, state: docOf(g), signer: a, time: T(5) }),
-    'several update keys (rule-test writer)': () => append(g, { parameters: { updateKeys: [multikey(a.publicKey), multikey(b.publicKey)] }, state: docOf(g), signer: a, time: T(5) }),
-    'turn a commitment on (rule-test writer)': async () => append(g, { parameters: { nextKeyHashes: [await (await import('rltp-context/did-log')).keyHash(multikey(b.publicKey))] }, state: docOf(g), signer: a, time: T(5) }),
-    'deactivate (exported writer)': () => deactivate(g, { profile: vh, signer: a, time: T(5) }),
+  const hashB = await keyHash(B)
+  // each way: how the second entry is written, and what the reader must then say of the second version
+  const ways: Array<{ name: string, write: () => Promise<Entry[]>, effect: (h: any) => boolean }> = [
+    { name: 'same key, new document key (exported writer)',
+      write: () => rotate(g, { profile: vh, signer: a, next: [], authKey: b.publicKey, time: T(5) }),
+      effect: (h) => h.doc.verificationMethod.length === 1 && h.doc.verificationMethod[0].publicKeyMultibase === B && same(h.updateKeys, [A]) },
+    { name: 'hand the update key to another key (rule-test writer)',
+      write: () => wrong.noSecondEntry ? Promise.resolve(g) : append(g, { parameters: { updateKeys: [B], nextKeyHashes: [] }, state: docOf(g), signer: a, time: T(5) }),
+      effect: (h) => same(h.updateKeys, [B]) },
+    { name: 'several update keys (rule-test writer)',
+      write: () => append(g, { parameters: { updateKeys: [A, B], nextKeyHashes: [] }, state: docOf(g), signer: a, time: T(5) }),
+      effect: (h) => same(h.updateKeys, [A, B]) },
+    { name: 'turn a commitment on (rule-test writer)',
+      write: () => append(g, { parameters: { updateKeys: [A], nextKeyHashes: [hashB] }, state: docOf(g), signer: a, time: T(5) }),
+      effect: (h) => same(h.nextKeyHashes, [hashB]) && same(h.updateKeys, [A]) },
+    { name: 'deactivate (exported writer)',
+      write: () => deactivate(g, { profile: vh, signer: a, time: T(5) }),
+      effect: (h) => h.deactivated === true },
+  ]
+  const closed: string[] = [], unclear: string[] = []
+  for (const w of ways) {
+    const t = await attempt(w.write, first.did)
+    if (t.kind === 'failed') unclear.push(`${w.name}: ${t.why}`)
+    else if (t.kind === 'refused') closed.push(`${w.name}: ${t.reason.slice(0, 90)}`)
+    else if (t.res.did !== first.did || t.res.versions.length !== 2 || t.res.head.versionNumber !== 2) unclear.push(`${w.name}: the reader took a log that has no second version of this identifier`)
+    else if (!w.effect(t.res.head)) unclear.push(`${w.name}: the second version does not say what this way writes`)
   }
-  const closed: string[] = []
-  for (const [name, write] of Object.entries(ways)) {
-    let written: Entry[]
-    try { written = await write() } catch (e) { closed.push(`${name}: could not be written: ${(e as Error).message.slice(0, 90)}`); continue }
-    const res = await check(written, first.did)
-    if (!res.ok) closed.push(`${name}: refused by the reader: ${String(res.reason).slice(0, 90)}`)
-  }
-  return closed.length === 0 ? yes(`all ${Object.keys(ways).length} ways tried verify as the same identifier (their second entry; no other way was tried)`) : no('closed after this first entry: ' + closed.join(' | '))
+  if (unclear.length > 0) return open('not shown either way: ' + unclear.join(' | '))
+  return closed.length === 0 ? yes(`all ${ways.length} ways tried verify as the same identifier, and its second version says what each wrote (no other way was tried)`) : no('closed after this first entry: ' + closed.join(' | '))
 }
 
 /** Does a first entry WITH a commitment already decide who writes the next one? (Then that form could not be
  *  fixed without the decision.) */
-export async function commitmentDecides (): Promise<Observed> {
+export async function commitmentDecides (wrong: { othersFail?: boolean } = {}): Promise<Observed> {
   const a = key('a'), b = key('b'), c = key('c')
+  const B = multikey(b.publicKey)
   const g = await open1(a, T(0), { commit: b })
-  const by = async (signer: Signer): Promise<boolean> => { try { return (await check(await rotate(g, { profile: vh, signer, next: [], time: T(5) }))).ok === true } catch { return false } }
-  const [committed, same, other] = [await by(b), await by(a), await by(c)]
-  if (committed && !same && !other) return yes('only the key the first entry committed to can write the second; not even the key that wrote the first')
-  if (committed && (same || other)) return no('a key that was not committed to wrote the second entry')
-  return open('the committed key could not write the second entry')
+  const did = didOfLog(g)
+  // two tries per key: it names itself the update key; it names the committed key and signs itself
+  const tries = (signer: Signer, fail = false): Array<() => Promise<Entry[]>> => [multikey(signer.publicKey), B].map((named) => async () => {
+    if (fail) throw new Error('made to fail before writing')
+    return append(g, { parameters: { updateKeys: [named], nextKeyHashes: [] }, state: docOf(g), signer, time: T(5) })
+  })
+  const committed = await attempt(tries(b)[0]!, did)
+  if (committed.kind !== 'accepted' || committed.res.head.versionNumber !== 2 || !same(committed.res.head.updateKeys, [B])) return open('the committed key could not write the second entry')
+  const reasons: string[] = []
+  for (const [name, signer] of [['the key of the first entry', a], ['a third key', c]] as Array<[string, Signer]>) {
+    for (const t of tries(signer, wrong.othersFail)) {
+      const r = await attempt(t, did)
+      if (r.kind === 'accepted') return no(`${name} wrote the second entry though it was not committed to`)
+      if (r.kind === 'failed') return open(`${name}: no rule refused the try, it did not run: ${r.why}`)
+      reasons.push(r.reason)
+    }
+  }
+  return yes('only the key the first entry committed to writes the second; the reader refuses the key of the first entry and a third key: ' + [...new Set(reasons)].join(' / '))
 }
 
 /** Two devices hold the same update key (the same seed). Each writes a second entry. Do both logs verify as the
@@ -93,6 +141,7 @@ export async function twoContinuations (wrong: { sameEntry?: boolean } = {}): Pr
   const two = await rotate(g, { profile: vh, signer: a, next: [], authKey: key(wrong.sameEntry ? 'device 1' : 'device 2').publicKey, time: T(5) })
   const [c1, c2] = [await check(one), await check(two)]
   if (!c1.ok || !c2.ok) return open('one of the two does not verify')
+  if (c1.head.versionNumber !== 2 || c2.head.versionNumber !== 2) return open('one of the two has no second entry')
   if (c1.did !== c2.did) return open('the two are not the same identifier')
   return c1.head.versionId !== c2.head.versionId
     ? yes(`both verify as ${c1.did.slice(0, 20)}… with different second entries; \`verify\` takes each`)
@@ -104,12 +153,14 @@ export async function twoContinuations (wrong: { sameEntry?: boolean } = {}): Pr
 /** The same keys, opened in another second: another identifier? */
 export async function otherSecondOtherDid (wrong: { sameSecond?: boolean } = {}): Promise<Observed> {
   const [g1, g2] = [await open1(key('a'), T(0)), await open1(key('a'), wrong.sameSecond ? T(0) : '2026-12-23T10:00:01Z')]
+  if (!(await check(g1)).ok || !(await check(g2)).ok) return open('one of the two does not verify')
   return didOfLog(g1) !== didOfLog(g2) ? yes(`${didOfLog(g1).slice(8, 20)}… and ${didOfLog(g2).slice(8, 20)}…`) : no('the same identifier')
 }
 /** The same key and the same second, written twice (as a second device with the same seed would): the same
  *  entry, byte for byte? (Then a device need not be handed the entry, only the second.) */
 export async function sameSecondSameEntry (wrong: { otherKey?: boolean } = {}): Promise<Observed> {
   const [g1, g2] = [await open1(key('a')), await open1(key(wrong.otherKey ? 'b' : 'a'))]
+  if (!(await check(g1)).ok || !(await check(g2)).ok) return open('one of the two does not verify')
   return toJsonl(g1) === toJsonl(g2) ? yes(`${toJsonl(g1).length} bytes, equal`) : no('the entries differ')
 }
 /** Is one log, with the same keys and time, the same identifier under did:vh, did:scid:vh and did:webvh? */
@@ -121,8 +172,9 @@ export async function oneLogThreeMethods (): Promise<Observed> {
   const profiles: Record<string, any> = { 'did:vh': vh, 'did:scid:vh': scidVh, 'did:webvh': webvh('example.org') }
   let cross = false, own = true
   for (const [w, log] of Object.entries(logs)) for (const [r, profile] of Object.entries(profiles)) {
-    const ok = (await check(log, undefined, profile)).ok === true
-    if (w === r) own &&= ok; else cross ||= ok
+    const t = await attempt(async () => log, undefined, profile)
+    if (t.kind === 'failed') return open(`${w} read as ${r}: ${t.why}`)
+    if (w === r) own &&= t.kind === 'accepted'; else cross ||= t.kind === 'accepted'
   }
   if (!own) return open('a log does not verify under its own method')
   if (new Set(scids).size === 1 && cross) return yes('one SCID, and a log written as one verifies as another')
@@ -172,7 +224,7 @@ export async function documentCarriesReceivingKey (): Promise<Observed> {
 // ── 5. Sizes and times ──
 
 /** What one identifier costs: bytes of the first entry and of a later one, and the time to write and to verify. */
-export async function costs (relationships = 300): Promise<Observed> {
+export async function costs (relationships = 300, wrong: { oneBad?: boolean } = {}): Promise<Observed> {
   const a = key('a')
   const g = await open1(a)
   let log = g
@@ -181,13 +233,15 @@ export async function costs (relationships = 300): Promise<Observed> {
   const t0 = performance.now()
   const all: Entry[][] = []
   for (let i = 0; i < relationships; i++) all.push(await open1(key('rel' + i)))
+  if (wrong.oneBad) all[7] = [{ ...(all[7]![0] as any), versionTime: '2026-12-23T10:00:01Z' }]
   const t1 = performance.now()
   let bad = 0
   for (const one of all) if (!(await check(one)).ok) bad++
   const t2 = performance.now()
   if (bad > 0 || new Set(all.map(didOfLog)).size !== relationships) return open(`${bad} of ${relationships} first entries do not verify, or two are the same`)
-  await check(log)
+  const long = await check(log)
   const t3 = performance.now()
+  if (!long.ok || long.versions.length !== 10) return open('the log of 10 entries does not verify as 10 versions')
   return yes('measured', {
     'bytes, first entry': first,
     'bytes, each later entry': each,
@@ -203,9 +257,10 @@ export async function costs (relationships = 300): Promise<Observed> {
 export async function identifierAloneGivesKey (): Promise<Observed> {
   const g = await open1(key('a'))
   const did = didOfLog(g)
-  const fromDid = (await check([], did)).ok === true
+  const alone = await attempt(async () => [], did)
   const fromEntry = (await check(g, did)).ok === true
-  if (fromDid) return yes('the identifier alone verifies')
+  if (alone.kind === 'accepted') return yes('the identifier alone verifies')
+  if (alone.kind === 'failed') return open(alone.why)
   return fromEntry ? no('the identifier names a hash of the first entry, not a key: the reader needs the first entry as well') : open('not even the first entry verifies')
 }
 
@@ -224,9 +279,14 @@ export async function cardCanStayShort (wrong: { otherSecond?: boolean } = {}, a
   let again: Entry[]
   try { again = await open1(reader, wrong.otherSecond ? '2026-12-23T10:01:00Z' : onCard.second) } catch (e) { return no('the reader cannot write the entry again: ' + (e as Error).message.slice(0, 100)) }
   const extra = onCard.second.length + onCard.signature.length
-  return toJsonl(again) === toJsonl(g)
+  if (toJsonl(again) !== toJsonl(g)) return no('the entry the reader writes is another one')
+  // the writer checked the entry at the entry's own time; the reader checks it by its own clock, as the identifier the card stands for
+  const read = await attempt(async () => again, didOfLog(g))
+  if (read.kind === 'failed') return open(read.why)
+  if (read.kind === 'refused') return no('the reader writes the same entry and then refuses it: ' + read.reason)
+  return read.res.head.versionNumber === 1 && read.res.head.updateKeys[0] === onCard.key
     ? yes('the reader writes the same first entry, byte for byte, and it verifies', { 'bytes of the signature': unbase58(onCard.signature.slice(1)).length, 'characters on the card beside the key': extra, 'characters of the whole first entry': toJsonl(g).length })
-    : no('the entry the reader writes is another one')
+    : open('the reader took something else than the first entry of this key')
 }
 
 // ── 6. The founding second need not be "now" ───────────────────────────
@@ -237,8 +297,9 @@ export async function cardCanStayShort (wrong: { otherSecond?: boolean } = {}, a
 export async function pastSecondVerifies (wrong: { ahead?: boolean } = {}): Promise<Observed> {
   const a = key('a')
   const time = wrong.ahead ? '2026-12-24T12:00:00Z' : '2025-03-01T09:30:00Z'
-  const res = await check(await open1(a, time))
-  return res.ok ? yes(`a first entry dated ${time} verifies on ${NOW.toISOString()}`) : no(`dated ${time}: ${String(res.reason).slice(0, 120)}`)
+  const t = await attempt(() => open1(a, time))
+  if (t.kind === 'failed') return open(t.why)
+  return t.kind === 'accepted' ? yes(`a first entry dated ${time} verifies on ${NOW.toISOString()}`) : no(`dated ${time}: ${t.reason.slice(0, 120)}`)
 }
 
 /** The same instant written as another text ("+00:00" for "Z"): another identifier? (Then the second is a text
@@ -261,7 +322,9 @@ export async function firstChangeWithoutFirstKey (wrong: { committed?: boolean }
   const a = key('a'), rescue = key('rescue')
   const g = await open1(a, T(0), wrong.committed ? { commit: rescue } : {})
   const did = didOfLog(g)
-  let res: any
-  try { res = await check(await append(g, { parameters: { updateKeys: [multikey(rescue.publicKey)], ...(wrong.committed ? { nextKeyHashes: [] } : {}) }, state: docOf(g), signer: rescue, time: T(5) }), did) } catch (e) { return open('the entry could not be written: ' + (e as Error).message.slice(0, 100)) }
-  return res.ok ? yes('a key the first entry committed to writes the first change without the first key') : no('only the key of the first entry can write the second: ' + String(res.reason).slice(0, 100))
+  const R = multikey(rescue.publicKey)
+  const t = await attempt(() => append(g, { parameters: { updateKeys: [R], nextKeyHashes: [] }, state: docOf(g), signer: rescue, time: T(5) }), did)
+  if (t.kind === 'failed') return open(t.why)
+  if (t.kind === 'refused') return no('only the key of the first entry can write the second: ' + t.reason.slice(0, 100))
+  return t.res.head.versionNumber === 2 && same(t.res.head.updateKeys, [R]) ? yes('a key the first entry committed to writes the first change without the first key') : open('the reader took a log without that change')
 }

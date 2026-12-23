@@ -2,7 +2,7 @@
 
 Bench: [`form.ts`](form.ts), run by
 [`tests/did-vh-relationship.test.ts`](../../../tests/did-vh-relationship.test.ts)
-(16 tests), against the did-log of the published library
+(21 tests), against the did-log of the published library
 (`rltp-context` = `@real-life/trust-protocol` 0.51.0), unchanged. No holder
 is run: this bench is about the identifier and its log alone.
 
@@ -20,6 +20,11 @@ change, and what does that form cost?
 Every observation ends in `yes`, `no` or `undetermined` (the bench cannot
 tell, and says why). An observation never throws. Where a run can be made
 wrong on purpose, the test does so and expects another outcome.
+
+A `yes` needs the effect, not only a log the reader takes: where an entry is said to be written, the reader's
+second version must say what was written. A `no` needs a rule of the reader that refuses, with its words. A try
+that does not run (a writer that throws for another reason, a method version the reader does not support) is
+neither: the observation ends `undetermined`. Timings are reported only for logs that verified.
 
 ## The form tried
 

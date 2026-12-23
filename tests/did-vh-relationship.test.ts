@@ -14,8 +14,18 @@ describe('1. the form, without deciding who may write a change', () => {
     expect(committed.outcome).toBe('no')
     expect(committed.why).toMatch(/same key, new document key/)
   })
+  test('a way whose second entry is missing is not counted as open: undetermined', async () => {
+    const r = await see(() => F.laterWaysStayOpen({ noSecondEntry: true }))
+    expect(r.outcome).toBe('undetermined')
+    expect(r.why).toMatch(/hand the update key .* no second version/)
+  })
   test('a first entry with a commitment already decides who writes the second: yes', async () => {
-    expect(await see(() => F.commitmentDecides())).toMatchObject({ outcome: 'yes' })
+    const r = await see(() => F.commitmentDecides())
+    expect(r.outcome).toBe('yes')
+    expect(r.why).toMatch(/not committed to|authorized/)
+  })
+  test('tries of the other keys that fail before a rule is asked do not count as a refusal: undetermined', async () => {
+    expect((await see(() => F.commitmentDecides({ othersFail: true }))).outcome).toBe('undetermined')
   })
   test('two devices with the same update key each write a second entry, and both logs verify as the same identifier: yes. (Made wrong: both write the same entry: no)', async () => {
     expect((await see(() => F.twoContinuations())).outcome).toBe('yes')
@@ -81,6 +91,11 @@ describe('4b. the card', () => {
     expect(r.numbers['characters on the card beside the key']).toBeGreaterThan(104); expect(r.numbers['characters on the card beside the key']).toBeLessThan(113)
     expect((await see(() => F.cardCanStayShort({ otherSecond: true }))).outcome).toBe('no')
   })
+  test('a card whose second lies ahead of the reader\'s clock: the reader writes the same entry and refuses it: no', async () => {
+    const r = await see(() => F.cardCanStayShort({}, F.key('control'), '2026-12-24T12:00:00Z'))
+    expect(r.outcome).toBe('no')
+    expect(r.why).toMatch(/refuses it: .*future/)
+  })
   test('the same with a signature whose text begins with a zero byte (a vector found in review): yes, 64 bytes', async () => {
     const r = await see(() => F.cardCanStayShort({}, F.keyOfSeed(new Uint8Array(32).fill(1)), '2025-03-01T09:38:17Z'))
     expect(r).toMatchObject({ outcome: 'yes', numbers: { 'bytes of the signature': 64 } })
@@ -98,6 +113,16 @@ describe('5. sizes and times', () => {
   }, 120_000)
 })
 
+test('a measurement over logs of which one does not verify is no measurement: undetermined', async () => {
+  expect((await see(() => F.costs(20, { oneBad: true }))).outcome).toBe('undetermined')
+})
+test('an attempt ends as accepted, refused (a rule of the reader) or failed; a method version the reader does not support is failed, not refused', async () => {
+  const g = await F.open1(F.key('a'))
+  expect((await F.attempt(async () => g)).kind).toBe('accepted')
+  expect(await F.attempt(async () => [{ ...g[0], versionTime: '2026-12-23T10:00:01Z' }])).toMatchObject({ kind: 'refused' })
+  expect(await F.attempt(async () => [{ ...g[0], parameters: { ...g[0].parameters, method: 'did:vh:1.1' } }])).toMatchObject({ kind: 'failed' })
+  expect(await F.attempt(async () => { throw new Error('no log') })).toMatchObject({ kind: 'failed' })
+})
 test('an observation whose run fails ends as undetermined, with the error, and does not throw', async () => {
   expect(await F.observe(async () => { throw new Error('broken') })).toEqual({ outcome: 'undetermined', why: 'the run itself failed: broken' })
 })
