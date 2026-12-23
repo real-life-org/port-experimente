@@ -1,9 +1,9 @@
 // The study: worlds over many seeds and parameters, each judged by the oracle against the truth and the reference.
 // The result is numbers, not passed or failed.
-import { posteriorWake, samplePoll, sampleWake } from './attack'
+import { posteriorWake, samplePoll, sampleWake, type Verdict } from './attack'
 import { judge, type Rates } from './oracle'
 import { run as runRights, S, scenarios } from './rights'
-import { pollWorld, wakeWorld, type PollParams, type WakeParams } from './world'
+import { pollWorld, wakeWorld, type PollParams, type Truth, type WakeParams } from './world'
 
 /** Assumptions of this session, not measurements: a period of four weeks, most contacts quiet. */
 export const WAKE: WakeParams = {
@@ -49,44 +49,52 @@ export const pollKnowledge = (p: PollParams): { skip: number, accountsPerPerson:
   accountsPerPerson: p.accounts.kind === 'fixed' ? p.accounts.k : p.accounts.median * Math.exp(p.accounts.sigma ** 2 / 2),
 })
 
-export interface Row { real: Rates, ref: Rates, accounts: number, seeds: number }
+/** One row: means over the seeds whose verdict had a basis; `undetermined` counts the seeds whose verdict had none
+ *  (left out of the means, shown in the table); `method` names how the attacker worked and with what budget. */
+export interface Row { real: Rates, ref: Rates, accounts: number, seeds: number, undetermined: number, method: string }
 
 function mean (xs: Rates[]): Rates {
   const keys = ['linkedRight', 'linkedWrong', 'excludedWrong', 'covered', 'best'] as const
   const o = { linkedRight: 0, linkedWrong: 0, excludedWrong: 0, covered: 0, best: 0 }
-  for (const k of keys) o[k] = xs.reduce((s, x) => s + x[k], 0) / xs.length
+  if (xs.length) for (const k of keys) o[k] = xs.reduce((s, x) => s + x[k], 0) / xs.length
   return o
+}
+
+function collect (seeds: readonly number[], one: (seed: number) => { v: Verdict, truth: Truth, method: string }): Row {
+  const real: Rates[] = [], ref: Rates[] = [], methods = new Set<string>()
+  let accounts = 0, undetermined = 0
+  for (const seed of seeds) {
+    const { v, truth, method } = one(seed)
+    methods.add(method); accounts += v.n
+    if (v.basis === 'none') { undetermined++; continue }
+    const j = judge(v, truth, seed + 2)
+    real.push(j.real); ref.push(j.ref)
+  }
+  return { real: mean(real), ref: mean(ref), accounts: accounts / seeds.length, seeds: seeds.length, undetermined, method: [...methods].join(' / ') }
 }
 
 /** Small worlds (at most 50 000 assignments) get the exact posterior, larger ones the sampler. */
 export function runWake (p: WakeParams, seeds: readonly number[], sweeps = 600, chains = 4): Row {
-  const real: Rates[] = [], ref: Rates[] = []
-  let accounts = 0
-  for (const seed of seeds) {
+  return collect(seeds, (seed) => {
     const w = wakeWorld(p, seed), n = (w.obs.deposits[0] as readonly number[]).length, small = n * Math.log(w.targets) <= Math.log(50_000)
     const v = small ? posteriorWake(w.obs, wakeKnowledge(p)) : sampleWake(w.obs, wakeKnowledge(p), seed + 1, sweeps, Math.floor(sweeps / 3), chains)
-    const j = judge(v, w.truth, seed + 2)
-    real.push(j.real); ref.push(j.ref); accounts += v.n
-  }
-  return { real: mean(real), ref: mean(ref), accounts: accounts / seeds.length, seeds: seeds.length }
+    return { v, truth: w.truth, method: small ? 'exact posterior' : `sampler ${chains}×${sweeps}` }
+  })
 }
 
-export function runPoll (p: PollParams, seeds: readonly number[], sweeps = 300): Row {
-  const real: Rates[] = [], ref: Rates[] = []
-  let accounts = 0
-  for (const seed of seeds) {
-    const w = pollWorld(p, seed), v = samplePoll(w.obs, pollKnowledge(p), seed + 1, sweeps, Math.floor(sweeps / 3)), j = judge(v, w.truth, seed + 2)
-    real.push(j.real); ref.push(j.ref); accounts += v.n
-  }
-  return { real: mean(real), ref: mean(ref), accounts: accounts / seeds.length, seeds: seeds.length }
+export function runPoll (p: PollParams, seeds: readonly number[], sweeps = 300, chains = 4): Row {
+  return collect(seeds, (seed) => {
+    const w = pollWorld(p, seed)
+    return { v: samplePoll(w.obs, pollKnowledge(p), seed + 1, sweeps, Math.floor(sweeps / 3), chains), truth: w.truth, method: `sampler ${chains}×${sweeps}` }
+  })
 }
 
 const pct = (x: number): string => `${(100 * x).toFixed(x > 0 && x < 0.01 ? 1 : 0)} %`
 
-export const HEAD = '| variant | accounts | linked, right | linked, wrong | excluded, wrong | accounts covered | forced choice right |\n|---|---:|---:|---:|---:|---:|---:|'
+export const HEAD = '| variant | seeds (undetermined) | attacker | accounts | linked, right | linked, wrong | excluded, wrong | accounts covered | forced choice right |\n|---|---:|---|---:|---:|---:|---:|---:|---:|'
 export function line (name: string, r: Row): string {
   const two = (a: number, b: number): string => `${pct(a)} (${pct(b)})`
-  return `| ${name} | ${Math.round(r.accounts)} | ${two(r.real.linkedRight, r.ref.linkedRight)} | ${two(r.real.linkedWrong, r.ref.linkedWrong)} | ${two(r.real.excludedWrong, r.ref.excludedWrong)} | ${two(r.real.covered, r.ref.covered)} | ${two(r.real.best, r.ref.best)} |`
+  return `| ${name} | ${r.seeds} (${r.undetermined}) | ${r.method} | ${Math.round(r.accounts)} | ${two(r.real.linkedRight, r.ref.linkedRight)} | ${two(r.real.linkedWrong, r.ref.linkedWrong)} | ${two(r.real.excludedWrong, r.ref.excludedWrong)} | ${two(r.real.covered, r.ref.covered)} | ${two(r.real.best, r.ref.best)} |`
 }
 
 // ---------------------------------------------------------------- the tables of the README
@@ -136,7 +144,8 @@ export function rightsTable (): string {
   det.forEach((s, i) => {
     const a = runRights(s), b = runRights(rnd[i] as typeof s)
     const refused = Object.entries(a.refused).map(([k, v]) => `${v} refused (${k})`).join(', ')
-    out.push(`| ${s.name}: ${s.shows} | ${a.maxValid} (${a.bound})${a.over > 0 ? ` **over by ${a.over}**` : ''}${refused ? `, ${refused}` : ''} | ${b.maxValid} (${b.bound})${b.over > 0 ? ` **over by ${b.over}**` : ''} | ${a.maxHeldBytes}${a.equalBytes ? ' (some equal)' : ''} |`)
+    const cell = (c: typeof a): string => c.maxValid === null ? `undetermined (${c.why ?? ''})` : `${c.maxValid} (${c.bound})${(c.over ?? 0) > 0 ? ` **over by ${c.over}**` : ''}`
+    out.push(`| ${s.name}: ${s.shows} | ${cell(a)}${refused ? `, ${refused}` : ''} | ${cell(b)} | ${a.maxHeldBytes}${a.equalBytes ? ' (some equal)' : ''} |`)
   })
   return out.join('\n') + `\n\ns = ${S} tokens per relationship and day of issue; valid to the end of the week two weeks after the week of issue.`
 }

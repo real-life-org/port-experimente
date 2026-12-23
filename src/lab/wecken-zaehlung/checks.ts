@@ -5,13 +5,13 @@
 // in which all counts are equal land at the reference; (d) a mutant attacker that sees the truth and a mutant oracle
 // that takes the attacker's guesses as the truth each turn a check red (tests/wecken-zaehlung-mutations.test.ts).
 // Part 2: the counts of rights per contact, read by opening what the contact holds.
-import { enumeratePoll, enumerateWake, peeking, posteriorWake, samplePoll, sampleWake, type Verdict } from './attack'
+import { claimOf, enumeratePoll, enumerateWake, peeking, posteriorWake, samplePoll, sampleWake, type ClaimMutation, type Verdict } from './attack'
 import { judge, type OracleMutation } from './oracle'
 import { run, S, scenarios, type Count } from './rights'
 import { pollKnowledge, wakeKnowledge, WAKE } from './study'
 import { equalPollWorld, equalWakeWorld, wakeWorld, type Truth } from './world'
 
-export type Mutation = 'peek' | OracleMutation
+export type Mutation = 'peek' | 'trustAttacker'
 
 /** The attacker the checks use; the mutant `peek` is handed the truth. */
 const attackerFor = (m: Mutation | undefined, honest: () => Verdict, truth: Truth, seed: number): Verdict => (m === 'peek' ? peeking(truth, seed) : honest())
@@ -106,24 +106,78 @@ export function checkSampler (): string[] {
   return out
 }
 
-/** Part 2. Deterministic numbers keep parallel issue, resends and stale devices of the same relationship at the bound;
- *  random numbers and a merge of two relationships go over it; the contact sees no equal bytes. */
+const same = (a: ReadonlySet<string> | null | undefined, b: ReadonlySet<string> | null | undefined): boolean =>
+  !!a && !!b && a.size === b.size && [...a].every((x) => b.has(x))
+const apart = (a: ReadonlySet<string> | null | undefined, b: ReadonlySet<string> | null | undefined): boolean =>
+  !!a && !!b && [...a].every((x) => !b.has(x))
+const union = (...xs: (ReadonlySet<string> | null | undefined)[]): Set<string> | null =>
+  xs.every((x) => !!x) ? new Set(xs.flatMap((x) => [...(x as ReadonlySet<string>)])) : null
+
+/** Part 2, compared as sets of the numbers the oracle opened, never through their counts. Deterministic numbers give
+ *  the same set to parallel issue and resends of one relationship; different days, different relationship secrets and
+ *  random numbers give disjoint sets; what the contact holds is their union; a stale key generation opens to nothing.
+ *  A merge of two relationships goes over the bound (counter-run), and so do random numbers. The contact sees no
+ *  equal bytes. */
 export function checkRights (): { problems: string[], det: Map<string, Count>, rnd: Map<string, Count> } {
   const det = new Map(scenarios('hmac').map((s) => [s.name, run(s)])), rnd = new Map(scenarios('random').map((s) => [s.name, run(s)]))
   const out: string[] = [], get = (m: Map<string, Count>, n: string): Count => m.get(n) as Count
-  const at = (m: Map<string, Count>, n: string, want: number): void => { const c = get(m, n); if (c.maxValid !== want) out.push(`${n}: ${c.maxValid} distinct valid rights, want ${want}`) }
-  at(det, 'one device, one day', S)
-  at(det, 'two devices, same day', S)
-  at(det, 'sent again', S)
-  at(det, 'next day', 2 * S)
-  at(det, 'stale device after a key renewal', S)
-  for (const n of ['one device, one day', 'two devices, same day', 'sent again', 'next day', 'traffic every day, three weeks', 'stale device after a key renewal']) if (get(det, n).over > 0) out.push(`${n}: over the bound with deterministic numbers`)
-  if (get(det, 'stale device after a key renewal').refused.generation !== S) out.push('stale device after a key renewal: the old generation is not refused')
-  // counter-runs
-  if (get(rnd, 'two devices, same day').over <= 0) out.push('random numbers, two devices: the supply does not grow')
-  if (get(det, 'two encounters, merged').over <= 0) out.push('merge without a shared b: the supply stays within the bound')
+  const step = (c: Count, i: number): ReadonlySet<string> | null | undefined => c.steps[i]?.opened
+  const expect = (ok: boolean, words: string): void => { if (!ok) out.push(words) }
+
+  const one = get(det, 'one device, one day')
+  expect(step(one, 0)?.size === S && same(one.valid[0], step(one, 0)), 'one device: the contact does not hold exactly the s numbers issued')
+  for (const n of ['two devices, same day', 'sent again']) {
+    const c = get(det, n)
+    expect(step(c, 0)?.size === S && same(step(c, 0), step(c, 1)), `${n}: the second issue is not the same set of numbers`)
+    expect(same(c.valid[0], step(c, 0)), `${n}: the contact holds other numbers than the one set issued`)
+    const r = get(rnd, n)
+    expect(apart(step(r, 0), step(r, 1)) && same(r.valid[0], union(step(r, 0), step(r, 1))), `${n}, random numbers: the two issues are not disjoint, or the contact does not hold both (counter-run)`)
+  }
+  const next = get(det, 'next day')
+  expect(apart(step(next, 0), step(next, 1)) && same(next.valid[1], union(step(next, 0), step(next, 1))), 'next day: the two days are not disjoint, or the contact does not hold both')
+  const daily = get(det, 'traffic every day, three weeks')
+  expect(same(daily.valid[20], union(...daily.steps.map((d) => d.opened))) && daily.valid[20]?.size === 21 * S, 'three weeks: on day 20 the contact does not hold the union of all 21 days')
+  const merged = get(det, 'two encounters, merged')
+  expect(apart(step(merged, 0), step(merged, 1)), 'merge: two relationship secrets give overlapping numbers')
+  expect(same(step(merged, 2), step(merged, 3)), 'merge: after the merge both devices do not issue the same set')
+  expect(same(merged.valid[1], union(step(merged, 0), step(merged, 1), step(merged, 2))) && (merged.over ?? 0) > 0, 'merge without a shared b: the contact does not hold all three sets, over the bound (counter-run)')
+  const staleMerge = get(det, 'stale device after a merge')
+  expect(apart(step(staleMerge, 2), step(staleMerge, 3)), 'stale device after a merge: it issues the same numbers as the merged relationship')
+  const renewal = get(det, 'stale device after a key renewal')
+  expect(step(renewal, 2)?.size === 0 && renewal.steps[2]?.refused.generation === S, 'key renewal: the stale generation is not refused at the gateway')
+  expect(same(renewal.valid[1], step(renewal, 1)), 'key renewal: the contact holds other valid numbers than those of the new generation')
   // the contact cannot tell a resend from new rights
-  const again = get(det, 'sent again')
-  if (again.equalBytes || again.maxHeldBytes !== 2 * S) out.push(`sent again: the contact holds ${again.maxHeldBytes} distinct byte strings${again.equalBytes ? ', some equal' : ''}, want ${2 * S} all different`)
+  const again = get(det, 'sent again'), bytes = new Set([...(again.steps[0]?.sealed ?? []), ...(again.steps[1]?.sealed ?? [])])
+  expect(bytes.size === 2 * S && !again.equalBytes, 'sent again: the contact holds equal sealed bytes')
   return { problems: out, det, rnd }
+}
+
+/** Counter-test for part 2: without the gateway key the oracle has no evidence of validity; every count must be
+ *  undetermined, never 0. */
+export function checkRightsWithoutKey (mutate?: 'unopenedIsRefused'): string[] {
+  const out: string[] = []
+  for (const sc of scenarios('hmac')) {
+    const c = run(sc, { oracleKey: false, ...(mutate ? { mutate } : {}) })
+    if (c.maxValid !== null || c.valid.some((v) => v !== null) || c.steps.some((d) => d.opened !== null)) out.push(`${sc.name}: without the gateway key the oracle still says how many rights are valid`)
+  }
+  return out
+}
+
+/** Counter-tests for part 1: where the evidence is missing, the claim must be undetermined. Each returns the problems
+ *  for the given faulty reading of verdicts. */
+export function checkUndetermined (mutate?: ClaimMutation): string[] {
+  const out: string[] = []
+  const all = (v: Verdict, words: string): void => {
+    for (let i = 0; i < v.n; i++) for (let j = 0; j < v.n; j++) if (i !== j && claimOf(v, i, j, mutate) !== 'undetermined') { out.push(words); return }
+  }
+  // no assignment fits (more redemptions than deposits, nothing unseen allowed)
+  all(enumerateWake([1, 1], [5, 5]), 'wake, nothing fits: a pair is claimed')
+  all(enumeratePoll([1, 2, 30, 40], [2, 2]), 'poll, nothing fits: a pair is claimed')
+  // over the enumeration limit
+  all(enumerateWake(new Array<number>(30).fill(1), [3, 3, 3, 3]), 'wake, over the limit: a pair is claimed')
+  all(enumeratePoll(new Array<number>(20).fill(1), [10, 10]), 'poll, over the limit: a pair is claimed')
+  // a sampled 0 is no proof: in an equal world with many targets most pairs are never drawn together
+  const w = equalWakeWorld(20, 2, 5, 4, 7), v = sampleWake(w.obs, { wakeChance: 0.4, extraPerWindow: 0.1 }, 7, 30, 10, 1)
+  for (let i = 0; i < v.n; i++) for (let j = 0; j < v.n; j++) if (i !== j && claimOf(v, i, j, mutate) === 'excluded') { out.push('sampler: a pair never drawn together is claimed excluded'); i = v.n; break }
+  return out
 }

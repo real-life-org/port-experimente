@@ -91,55 +91,86 @@ export type Step =
 
 export interface Scenario { name: string, shows: string, steps: Step[], days: number }
 
+/** What one issue step delivered, as the oracle read it at the gateway on the day of issue. `opened` is null when the
+ *  oracle could not read it (undetermined, see `why`), never an empty set in its place. */
+export interface Delivered { day: number, device: string, b: string, sealed: string[], opened: Set<string> | null, refused: Record<string, number> }
+
 export interface Count {
-  /** the most distinct numbers the gateway would accept that the contact held at once */
-  maxValid: number
+  /** per issue step, in the order of the scenario */
+  steps: Delivered[]
+  /** per day: the distinct numbers the gateway would accept that the contact holds; null = undetermined */
+  valid: (Set<string> | null)[]
+  /** why something is undetermined, if it is */
+  why?: string
+  /** the most distinct valid numbers held at once; null = undetermined */
+  maxValid: number | null
   /** at that day: s times the days with issuance to this contact whose tokens were still valid (the sketch's bound) */
   bound: number
+  /** the most the distinct valid numbers exceeded the bound on any day (0: never over); null = undetermined */
+  over: number | null
   /** the most sealed tokens the contact held at once, as distinct byte strings: all it can count itself */
   maxHeldBytes: number
-  /** the most the distinct valid numbers exceeded the bound on any day (0: never over) */
-  over: number
   /** whether any two sealed tokens the contact holds are equal bytes */
   equalBytes: boolean
-  /** tokens the gateway refused, by reason */
+  /** tokens the gateway refused on their day of issue, by reason */
   refused: Record<string, number>
 }
 
 export const S = 3
 
-export function run (sc: Scenario): Count {
-  const g = gateway(), secrets = new Map<string, Uint8Array>()
+/** `oracleKey: false`: the oracle has no gateway key, so it has no evidence of what is valid; its counts must come out
+ *  undetermined. Mutation `unopenedIsRefused`: a faulty oracle that counts what it could not open as refused. */
+export interface RunOptions { oracleKey?: boolean, mutate?: 'unopenedIsRefused' }
+
+export function run (sc: Scenario, o: RunOptions = {}): Count {
+  const g = gateway(), secrets = new Map<string, Uint8Array>(), haveKey = o.oracleKey !== false
   let t = target(), stale = t
   const keys = new Map<number, Uint8Array>([[t.gen, t.k]])
-  const held: { sealed: Uint8Array, day: number }[] = [], issueDays = new Set<number>()
-  let maxValid = 0, bound = 0, maxHeldBytes = 0, equalBytes = false, over = 0
+  const held: { sealed: Uint8Array, day: number }[] = [], issueDays = new Set<number>(), steps: Delivered[] = [], valid: (Set<string> | null)[] = []
+  let maxValid: number | null = 0, bound = 0, maxHeldBytes = 0, equalBytes = false, over: number | null = 0
   const refused: Record<string, number> = {}
+  /** the oracle's reading of one sealed token on one day: a number, a refusal, or nothing it can say */
+  const read = (sealed: Uint8Array, day: number): { n: string } | { refused: string } | null => {
+    if (!haveKey) return o.mutate === 'unopenedIsRefused' ? { refused: 'unopened' } : null
+    const r = open(g, sealed, keys, t.gen)
+    if (!r.ok) return { refused: r.why }
+    return r.expiry < week(day) ? { refused: 'expired' } : { n: r.n }
+  }
   for (let day = 0; day < sc.days; day++) {
     for (const st of sc.steps.filter((x) => x.day === day)) {
       if (st.do === 'renew') { stale = t; t = renew(t); keys.set(t.gen, t.k); continue }
       const b = secrets.get(st.b) ?? new Uint8Array(randomBytes(32))
       secrets.set(st.b, b)
-      for (const tok of issue(st.stale ? stale : t, b, day, st.s ?? S, st.numbering)) held.push({ sealed: seal(g, tok), day })
+      const d: Delivered = { day, device: st.device, b: st.b, sealed: [], opened: new Set(), refused: {} }
+      for (const tok of issue(st.stale ? stale : t, b, day, st.s ?? S, st.numbering)) {
+        const sealed = seal(g, tok), x = read(sealed, day)
+        held.push({ sealed, day })
+        d.sealed.push(Buffer.from(sealed).toString('hex'))
+        if (x === null) d.opened = null
+        else if ('n' in x) d.opened?.add(x.n)
+        else { d.refused[x.refused] = (d.refused[x.refused] ?? 0) + 1; refused[x.refused] = (refused[x.refused] ?? 0) + 1 }
+      }
+      steps.push(d)
       issueDays.add(day)
     }
-    // observe: what the contact holds, opened as the gateway would on this day
-    const valid = new Set<string>()
+    // observe: what the contact holds, read as the gateway would on this day
+    let today: Set<string> | null = new Set<string>()
     for (const h of held) {
-      const o = open(g, h.sealed, keys, t.gen)
-      if (!o.ok) { if (h.day === day) refused[o.why] = (refused[o.why] ?? 0) + 1; continue }
-      if (o.expiry < week(day)) continue
-      valid.add(o.n)
+      const x = read(h.sealed, day)
+      if (x === null) { today = null; break }
+      if ('n' in x) today.add(x.n)
     }
+    valid.push(today)
     // the contact cannot read the expiry inside; it can only keep what it got within the validity it was told
     const live = held.filter((h) => expiryWeek(h.day) >= week(day)), hex = new Set(live.map((h) => Buffer.from(h.sealed).toString('hex')))
     if (hex.size < live.length) equalBytes = true
-    const b = S * [...issueDays].filter((d) => expiryWeek(d) >= week(day)).length
-    if (valid.size > maxValid || (valid.size === maxValid && b < bound)) { maxValid = valid.size; bound = b }
-    over = Math.max(over, valid.size - b)
     maxHeldBytes = Math.max(maxHeldBytes, hex.size)
+    const bnd = S * [...issueDays].filter((x) => expiryWeek(x) >= week(day)).length
+    if (today === null || maxValid === null || over === null) { maxValid = null; over = null; bound = bnd; continue }
+    if (today.size > maxValid || (today.size === maxValid && bnd < bound)) { maxValid = today.size; bound = bnd }
+    over = Math.max(over, today.size - bnd)
   }
-  return { maxValid, bound, over, maxHeldBytes, equalBytes, refused }
+  return { steps, valid, maxValid, bound, over, maxHeldBytes, equalBytes, refused, ...(maxValid === null ? { why: 'the oracle holds no gateway key and cannot open what the contact holds' } : {}) }
 }
 
 const issueAt = (day: number, device: string, b: string, numbering: Numbering, stale?: boolean): Step => ({ day, do: 'issue', device, b, numbering, ...(stale ? { stale } : {}) })

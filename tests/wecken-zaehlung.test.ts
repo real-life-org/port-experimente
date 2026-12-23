@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { checkEqual, checkExamples, checkLeak, checkRights, checkSampler } from '../src/lab/wecken-zaehlung/checks'
+import { checkEqual, checkExamples, checkLeak, checkRights, checkRightsWithoutKey, checkSampler, checkUndetermined } from '../src/lab/wecken-zaehlung/checks'
 import { gateway, open, TOKEN_LEN } from '../src/lab/wecken-zaehlung/rights'
 
 // The study's machinery (src/lab/wecken-zaehlung/README.md). How strongly counts link accounts is a number of the
@@ -29,4 +29,12 @@ test('the gateway reading never throws on broken input', () => {
   const g = gateway(), keys = new Map([[1, new Uint8Array(32)]])
   const broken = [new Uint8Array(0), new Uint8Array(32 + 12 + TOKEN_LEN + 16), new Uint8Array(32 + 12 + TOKEN_LEN + 16).fill(255), new Uint8Array(500)]
   for (const b of broken) expect(open(g, b, keys, 1).ok).toBe(false)
+})
+
+test('where the evidence is missing, every pair is undetermined (nothing fits, over the limit, a sampled 0)', () => {
+  expect(checkUndetermined()).toEqual([])
+}, 60_000)
+
+test('part 2 without the gateway key: every count is undetermined, never 0', () => {
+  expect(checkRightsWithoutKey()).toEqual([])
 })

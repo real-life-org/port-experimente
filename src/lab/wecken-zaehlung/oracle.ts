@@ -2,7 +2,7 @@
 // It never takes anything from the attacker as true. Each score comes twice: against the real truth and against a
 // random relabelling of it with the same group sizes (the reference). An attacker that learned nothing from the counts
 // scores the same against both.
-import { claim, type Verdict } from './attack'
+import { claimOf, type ClaimMutation, type Verdict } from './attack'
 import { shuffledTruth, type Truth } from './world'
 
 export interface Score {
@@ -24,7 +24,7 @@ export interface Score {
   accounts: number
 }
 
-export function score (v: Verdict, t: Truth): Score {
+export function score (v: Verdict, t: Truth, mutate?: ClaimMutation): Score {
   const n = v.n, who = t.personOf
   if (who.length !== n) throw new Error('verdict and truth disagree on the number of accounts')
   const s: Score = { truePairs: 0, linked: 0, linkedRight: 0, linkedWrong: 0, excludedWrong: 0, undetermined: 0, covered: 0, eligible: 0, bestRight: 0, accounts: n }
@@ -34,7 +34,7 @@ export function score (v: Verdict, t: Truth): Score {
     let covered = false
     for (let j = 0; j < n; j++) {
       if (j === i) continue
-      const same = who[i] === who[j], c = claim(v.q[i * n + j] as number)
+      const same = who[i] === who[j], c = claimOf(v, i, j, mutate)
       if (c === 'linked') covered = true
       if (j < i) continue
       if (same) s.truePairs++
@@ -71,12 +71,12 @@ export const rates = (s: Score): Rates => ({
   best: s.eligible ? s.bestRight / s.eligible : 0,
 })
 
-export type OracleMutation = 'trustAttacker'
+export type OracleMutation = 'trustAttacker' | ClaimMutation
 
 /** Judge a verdict against the truth and against the reference. */
 export function judge (v: Verdict, t: Truth, seed: number, mutate?: OracleMutation): { real: Rates, ref: Rates } {
-  const truth = mutate === 'trustAttacker' ? attackerAsTruth(v) : t
-  return { real: rates(score(v, truth)), ref: rates(score(v, shuffledTruth(truth, seed))) }
+  const truth = mutate === 'trustAttacker' ? attackerAsTruth(v) : t, m = mutate === 'trustAttacker' ? undefined : mutate
+  return { real: rates(score(v, truth, m)), ref: rates(score(v, shuffledTruth(truth, seed), m)) }
 }
 
 /** Mutant: the oracle takes the attacker's forced choices as the truth (accounts joined along their chosen partners). */

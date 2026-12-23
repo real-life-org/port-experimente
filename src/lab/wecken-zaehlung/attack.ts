@@ -6,20 +6,43 @@ import { logFact, rng, type Rng } from './rng'
 import type { PollObservation, Truth, WakeObservation } from './world'
 
 /** What the attacker concluded. `q[i * n + j]`: its probability that accounts i and j belong to the same person.
- *  `best[i]`: its forced choice of a partner for account i (-1 if it has none to give). `consistent`: for the exact
- *  enumerators, how many assignments agree with the observation. */
+ *  `best[i]`: its forced choice of a partner for account i (-1 if it has none to give). `basis` says what the numbers
+ *  rest on: `certain` (every assignment that fits was counted: 1 and 0 are proofs), `probable` (a probability, exact
+ *  or sampled: never a proof that a pair is apart), `none` (nothing could be concluded, `why` says why). `consistent`
+ *  and `of`: for the exact enumerators, how many assignments fit the observation and how many there were. */
 export interface Verdict {
   readonly n: number
   readonly q: Float64Array
   readonly best: Int32Array
+  readonly basis: 'certain' | 'probable' | 'none'
+  readonly why?: string
   readonly consistent?: number
   readonly of?: number
 }
 
+/** The most assignments an exact enumeration walks; above it the verdict is undetermined, never a guess. */
+export const ENUMERATION_LIMIT = 2_000_000
+
+/** A verdict that says nothing: every pair undetermined, no forced choice. */
+export const undetermined = (n: number, why: string, counted?: { consistent: number, of: number }): Verdict =>
+  ({ n, q: new Float64Array(n * n), best: new Int32Array(n).fill(-1), basis: 'none', why, ...(counted ?? {}) })
+
 export type Claim = 'linked' | 'excluded' | 'undetermined'
-/** The three states. Exact enumeration gives 1 and 0; the estimators are called linked from 0.95 of their own
- *  probability and excluded up to 0.001 (for the samplers: never together in any sample). */
-export const claim = (q: number, hi = 0.95, lo = 0.001): Claim => (q >= hi ? 'linked' : q <= lo ? 'excluded' : 'undetermined')
+/** Faulty readings of a verdict, each caught by a test: `zeroIsExcluded` reads a verdict with no basis as certain;
+ *  `sampledIsCertain` reads a probability of 0 as a proof that a pair is apart. */
+export type ClaimMutation = 'zeroIsExcluded' | 'sampledIsCertain'
+
+/** The one place a verdict becomes a claim about a pair. Certain: linked at 1, excluded at 0. Probable: linked from
+ *  0.95, never excluded (a pair the sampler never drew together is not shown apart). None: undetermined. */
+export function claimOf (v: Verdict, i: number, j: number, mutate?: ClaimMutation): Claim {
+  let basis = v.basis
+  if (mutate === 'zeroIsExcluded' && basis === 'none') basis = 'certain'
+  if (mutate === 'sampledIsCertain' && basis === 'probable') basis = 'certain'
+  if (basis === 'none') return 'undetermined'
+  const q = v.q[i * v.n + j] as number
+  if (basis === 'certain') return q === 1 ? 'linked' : q === 0 ? 'excluded' : 'undetermined'
+  return q >= 0.95 ? 'linked' : 'undetermined'
+}
 
 /** The forced choice: the partner with the highest probability, ties broken at random (never by label order). */
 function bestPartners (n: number, q: Float64Array, r: Rng): Int32Array {
@@ -43,6 +66,7 @@ function bestPartners (n: number, q: Float64Array, r: Rng): Int32Array {
  *  attacker also knows how many accounts each target has. */
 export function enumerateWake (deposits: readonly number[], wakes: readonly number[], foreign = 0, sizes?: readonly number[]): Verdict {
   const n = deposits.length, T = wakes.length, q = new Float64Array(n * n), z = new Array<number>(n).fill(0)
+  if (n * Math.log(Math.max(T, 1)) > Math.log(ENUMERATION_LIMIT)) return undetermined(n, `${T}^${n} assignments, over the enumeration limit`)
   let consistent = 0, of = 0
   const visit = (i: number): void => {
     if (i === n) {
@@ -60,8 +84,9 @@ export function enumerateWake (deposits: readonly number[], wakes: readonly numb
     for (let t = 0; t < T; t++) { z[i] = t; visit(i + 1) }
   }
   visit(0)
-  if (consistent > 0) for (let i = 0; i < q.length; i++) q[i] = (q[i] as number) / consistent
-  return { n, q, best: bestPartners(n, q, rng(n * 7919 + T)), consistent, of }
+  if (consistent === 0) return undetermined(n, 'no assignment fits the counts', { consistent, of })
+  for (let i = 0; i < q.length; i++) q[i] = (q[i] as number) / consistent
+  return { n, q, best: bestPartners(n, q, rng(n * 7919 + T)), basis: 'certain', consistent, of }
 }
 
 /** Polling, one window. Every way to group the accounts into devices of the given sizes (the groups themselves carry
@@ -69,6 +94,8 @@ export function enumerateWake (deposits: readonly number[], wakes: readonly numb
  *  device polls all its accounts in every run. */
 export function enumeratePoll (polls: readonly number[], sizes: readonly number[], tolerance = 0): Verdict {
   const n = polls.length, q = new Float64Array(n * n), groups: number[][] = sizes.map(() => [])
+  if (sizes.reduce((a, b) => a + b, 0) !== n) return undetermined(n, 'the group sizes do not add up to the accounts')
+  if (n > 14) return undetermined(n, `${n} accounts, over the enumeration limit`)
   let consistent = 0, of = 0
   // canonical: each account goes into a group; groups of equal size are filled in order so that no grouping is
   // counted twice (the first empty group of a size is the only one an account may open)
@@ -91,8 +118,9 @@ export function enumeratePoll (polls: readonly number[], sizes: readonly number[
     })
   }
   visit(0)
-  if (consistent > 0) for (let i = 0; i < q.length; i++) q[i] = (q[i] as number) / consistent
-  return { n, q, best: bestPartners(n, q, rng(n * 104729)), consistent, of }
+  if (consistent === 0) return undetermined(n, 'no grouping fits the counts', { consistent, of })
+  for (let i = 0; i < q.length; i++) q[i] = (q[i] as number) / consistent
+  return { n, q, best: bestPartners(n, q, rng(n * 104729)), basis: 'certain', consistent, of }
 }
 
 // ---------------------------------------------------------------- estimators, large worlds
@@ -125,6 +153,7 @@ export function wakeLogLik (p: number, mu: number): (c: number, A: number) => nu
  *  sampler against. */
 export function posteriorWake (obs: WakeObservation, k: WakeKnowledge): Verdict {
   const W = obs.deposits.length, n = (obs.deposits[0] as readonly number[]).length, T = (obs.wakes[0] as readonly number[]).length
+  if (n * Math.log(Math.max(T, 1)) > Math.log(ENUMERATION_LIMIT)) return undetermined(n, `${T}^${n} assignments, over the enumeration limit`)
   const ll = wakeLogLik(k.wakeChance, Math.max(k.extraPerWindow, 1e-3)), z = new Array<number>(n).fill(0), q = new Float64Array(n * n)
   const all: { w: number, z: number[] }[] = []
   const visit = (i: number): void => {
@@ -142,6 +171,7 @@ export function posteriorWake (obs: WakeObservation, k: WakeKnowledge): Verdict 
   }
   visit(0)
   const top = Math.max(...all.map((a) => a.w))
+  if (!(top > -1e8)) return undetermined(n, 'no assignment is possible under the model')
   let tot = 0
   for (const a of all) {
     const e = Math.exp(a.w - top)
@@ -149,7 +179,7 @@ export function posteriorWake (obs: WakeObservation, k: WakeKnowledge): Verdict 
     for (let x = 0; x < n; x++) for (let y = 0; y < n; y++) if (x !== y && a.z[x] === a.z[y]) q[x * n + y] = (q[x * n + y] as number) + e
   }
   for (let i = 0; i < q.length; i++) q[i] = (q[i] as number) / tot
-  return { n, q, best: bestPartners(n, q, rng(n * 31 + T)) }
+  return { n, q, best: bestPartners(n, q, rng(n * 31 + T)), basis: 'probable' }
 }
 
 const bump = (A: Int32Array[], w: number, t: number, d: number): void => { const row = A[w] as Int32Array; row[t] = (row[t] as number) + d }
@@ -223,7 +253,7 @@ export function sampleWake (obs: WakeObservation, k: WakeKnowledge, seed: number
     }
   }
   for (let i = 0; i < q.length; i++) q[i] = (q[i] as number) / samples
-  return { n, q, best: bestPartners(n, q, r) }
+  return { n, q, best: bestPartners(n, q, r), basis: 'probable' }
 }
 
 /** What the poll attacker is declared to know: the chance that an account is left out of a run, and how many accounts
@@ -280,7 +310,7 @@ export function samplePoll (obs: PollObservation, k: PollKnowledge, seed: number
     }
   }
   for (let i = 0; i < q.length; i++) q[i] = (q[i] as number) / samples
-  return { n, q, best: bestPartners(n, q, r) }
+  return { n, q, best: bestPartners(n, q, r), basis: 'probable' }
 }
 
 // ---------------------------------------------------------------- the faulty attacker
@@ -289,5 +319,5 @@ export function samplePoll (obs: PollObservation, k: PollKnowledge, seed: number
 export function peeking (truth: Truth, seed: number): Verdict {
   const n = truth.personOf.length, q = new Float64Array(n * n)
   for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (i !== j && truth.personOf[i] === truth.personOf[j]) q[i * n + j] = 1
-  return { n, q, best: bestPartners(n, q, rng(seed)) }
+  return { n, q, best: bestPartners(n, q, rng(seed)), basis: 'certain' }
 }
