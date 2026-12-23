@@ -1,0 +1,145 @@
+// The background probe's side of the mediator (src/lab/hintergrund-android/wire.ts) over a simulated mediator that
+// speaks the real sign-in and Message Pickup, and what adb's answers are read as (sample.ts).
+import { randomUUID } from 'node:crypto'
+import { didKey, jwk, multibase, pack, unpack } from 'vti-didcomm-013'
+import { ed25519, x25519 } from '@noble/curves/ed25519.js'
+import { describe, expect, it } from 'vitest'
+import { readSample } from '../src/lab/hintergrund-android/sample'
+import { assertAddress, encryptionKeyOf, identityOf, localMediator, look, register, sha256, type Io, type Step } from '../src/lab/hintergrund-android/wire'
+
+const bytes = (n: number) => crypto.getRandomValues(new Uint8Array(n)), OWN = 'http://127.0.0.1:7037', BASE = 'http://10.0.2.2:7037'
+type Path = 'challenge' | 'authenticate' | 'status' | 'fetch'
+type Reply = { status: number, body: unknown }
+
+/** A mediator with one mailbox. `alter` changes an answer on its way; `late` moves the clock while it is on its way. */
+async function mediator(mail: string[], o: { alter?: (p: Path, r: Reply) => Reply | Promise<never>, late?: (p: Path) => number, of?: string, thid?: string, auth?: string } = {}) {
+  const secret = bytes(32), pub = x25519.getPublicKey(secret), service = (s: object) => `.S${Buffer.from(JSON.stringify(s)).toString('base64url')}`
+  const did = `did:peer:2.V${multibase.encodeMultikey(multibase.MULTICODEC.ED25519_PUB, ed25519.getPublicKey(bytes(32)))}.E${multibase.encodeMultikey(multibase.MULTICODEC.X25519_PUB, pub)}`
+    + service({ t: 'dm', s: [{ uri: `${OWN}/mediator/v1`, accept: ['didcomm/v2'] }] }) + service({ t: 'Authentication', s: `${o.auth ?? OWN}/mediator/v1/authenticate`, id: '#auth' })
+  const med = await localMediator(did), mine = { kid: med.kid, privateJwk: jwk.privateJwk('X25519', secret, pub) }
+  const asked: string[] = [], token = `token-${randomUUID()}`, clock = { ms: 0 }
+  const open = async (text: string, client: string) => (await unpack(text, mine, { publicJwk: jwk.publicJwk('X25519', encryptionKeyOf(client)) })) as unknown as { message: { id: string, from: string, body: { challenge?: string } } }
+  let client = '', challenge = ''
+  const ok = (data: object): Reply => ({ status: 200, body: { httpCode: 200, errorCode: 0, data } })
+  const answer = async (path: string, init: RequestInit): Promise<[Path, Reply]> => {
+    const text = String(init.body)
+    if (path.endsWith('/challenge')) { client = JSON.parse(text).did; challenge = randomUUID(); return ['challenge', ok({ challenge, session_id: 's' })] }
+    if (path.endsWith('/authenticate')) {
+      const { message } = await open(text, client)
+      return ['authenticate', message.body.challenge === challenge && message.from === client ? ok({ access_token: token, access_expires_at: 0, refresh_token: 'refresh', refresh_expires_at: 0 }) : { status: 401, body: { httpCode: 401, errorCode: 1, errorCodeStr: 'x' } }]
+    }
+    if ((init.headers as Record<string, string>).authorization !== `Bearer ${token}`) return ['fetch', { status: 401, body: { httpCode: 401, errorCode: 1, errorCodeStr: 'x' } }]
+    if (path.endsWith('/inbound')) {
+      const { message } = await open(text, client), body = { recipient_did: o.of ?? client, message_count: mail.length }
+      const kid = (didKey.resolve(client).didDocument as { keyAgreement: string[] }).keyAgreement[0]!
+      const status = { id: randomUUID(), typ: 'application/didcomm-plain+json', type: 'https://didcomm.org/messagepickup/3.0/status', from: did, to: [client], thid: o.thid ?? message.id, body }
+      return ['status', ok({ Ephemeral: await pack({ message: status, sender: mine, recipient: { kid, publicJwk: jwk.publicJwk('X25519', encryptionKeyOf(client)) } }) })]
+    }
+    const to = await sha256(o.of ?? client)
+    return ['fetch', ok({ success: await Promise.all(mail.map(async (msg) => ({ msg, msg_id: await sha256(msg), to_address: to }))), get_errors: [], delete_errors: [] })]
+  }
+  const io: Io = { mediatorDid: did, base: BASE, deadlineMs: 10_000, now: () => clock.ms, fetch: async (url, init) => {
+    asked.push(url)
+    const [p, r] = await answer(url, init), out = await (o.alter?.(p, r) ?? r)
+    clock.ms += o.late?.(p) ?? 1
+    return new Response(typeof out.body === 'string' ? out.body : JSON.stringify(out.body), { status: out.status })
+  } }
+  return { io, asked, token }
+}
+async function looked(io: Io, seed = bytes(32)) {
+  const notes: [string, Step][] = []
+  await look(io, seed, (k, s) => notes.push([k, s]))
+  return notes
+}
+const last = (n: [string, Step][]) => n.at(-1)!
+
+describe('background probe: looking at the mailbox', () => {
+  it('names the messages that wait, and notes no secret', async () => {
+    const { io, asked, token } = await mediator(['one', 'two']), seed = bytes(32), notes = await looked(io, seed)
+    expect(notes).toEqual([['webcrypto', { outcome: 'yes' }], ['signin', { outcome: 'yes' }], ['status', { outcome: 'yes', count: 2 }], ['fetch', { outcome: 'yes', ids: [await sha256('one'), await sha256('two')] }]])
+    expect(asked.every((u) => u.startsWith(`${BASE}/`))).toBe(true)
+    const written = JSON.stringify(notes)
+    for (const s of [token, Buffer.from(seed).toString('base64'), Buffer.from(seed).toString('hex')]) expect(written).not.toContain(s)
+  })
+  it('says that an empty mailbox is empty', async () => {
+    expect((await looked((await mediator([])).io)).slice(2)).toEqual([['status', { outcome: 'yes', count: 0 }], ['fetch', { outcome: 'yes', ids: [] }]])
+  })
+  it('registers an account under the DID of its seed', async () => {
+    const seed = bytes(32)
+    expect(await register((await mediator([])).io, seed)).toEqual({ outcome: 'yes', did: identityOf(seed).did })
+    expect(await register((await mediator([], { alter: () => ({ status: 503, body: 'x' }) })).io, seed)).toEqual({ outcome: 'open', why: 'an unreadable answer (status 503)' })
+  })
+
+  const STEP: Record<Path, string> = { challenge: 'signin', authenticate: 'signin', status: 'status', fetch: 'fetch' }
+  for (const p of Object.keys(STEP) as Path[]) {
+    const wrong = async (alter: (r: Reply) => Reply | Promise<never>) => last(await looked((await mediator(['one'], { alter: (q, r) => (q === p ? alter(r) : r) })).io))
+    it(`${p}: an answer after the deadline does not count, nor does anything after it`, async () => {
+      expect(last(await looked((await mediator(['one'], { late: (q) => (q === p ? 10_000 : 0) })).io))).toEqual([STEP[p], { outcome: 'open', why: 'no complete answer within 10000 ms' }])
+    })
+    it(`${p}: a refusal is a no`, async () => { expect((await wrong(() => ({ status: 403, body: { httpCode: 403, errorCode: 7, errorCodeStr: 'Denied' } })))).toEqual([STEP[p], { outcome: 'no', why: 'the mediator refused: status 403, Denied' }]) })
+    it(`${p}: anything else is open`, async () => {
+      for (const alter of [
+        () => ({ status: 503, body: { httpCode: 503, errorCode: 7, errorCodeStr: 'Busy' } }),
+        () => ({ status: 200, body: 'not json' }),
+        (r: Reply) => ({ status: 200, body: { ...(r.body as object), httpCode: 403 } }),
+        (r: Reply) => ({ status: 200, body: { ...(r.body as object), errorCode: 7 } }),
+        () => ({ status: 200, body: { httpCode: 200, errorCode: 0, data: {} } }),
+        () => ({ status: 403, body: { httpCode: 403, errorCode: 0 } }),
+        () => Promise.reject(new Error('Failed to fetch http://10.0.2.2:7037/x')),
+      ]) {
+        const [kind, step] = await wrong(alter)
+        expect([kind, step.outcome]).toEqual([STEP[p], 'open'])
+        expect(step.why).not.toContain('10.0.2.2')
+      }
+    })
+  }
+  it('an answer that never comes ends the look at the timer', async () => {
+    const { io } = await mediator(['one'])
+    expect(last(await looked({ ...io, deadlineMs: 30, now: Date.now, fetch: () => new Promise(() => {}) }))).toEqual(['signin', { outcome: 'open', why: 'no complete answer within 30 ms' }])
+  })
+  it('an answer about another account is a no', async () => {
+    const other = identityOf(bytes(32)).did
+    expect(last(await looked((await mediator(['one'], { of: other })).io))).toEqual(['status', { outcome: 'no', why: 'a status of another account' }])
+  })
+  it('a status that answers another request is no answer', async () => {
+    expect(last(await looked((await mediator(['one'], { thid: 'x' })).io))).toEqual(['status', { outcome: 'open', why: 'no status that answers this request' }])
+  })
+  it('a list that is not sound is no list', async () => {
+    const list = async (f: (d: { success: { msg: string, msg_id: string, to_address: string }[], get_errors: unknown[] }) => void) => last(await looked((await mediator(['one', 'two'], { alter: (p, r) => { if (p === 'fetch') f((r.body as { data: never }).data); return r } })).io))
+    expect((await list((d) => { d.success[1]!.to_address = 'x' }))[1].outcome).toBe('no')
+    expect((await list((d) => { d.success[1]!.msg = 'x' }))[1].outcome).toBe('open')
+    expect((await list((d) => { d.success[1] = d.success[0]! }))[1].outcome).toBe('open')
+    expect((await list((d) => { d.get_errors.push({}) }))[1].outcome).toBe('open')
+    expect((await list((d) => { while (d.success.length < 100) d.success.push(d.success[0]!) }))[1].why).toMatch(/full page/)
+  })
+})
+
+describe('background probe: only the local test mediator', () => {
+  it('asks no other address', async () => {
+    for (const a of ['http://10.0.2.2:7037', 'http://192.168.1.5:7037', 'http://172.16.0.1:8080']) expect(() => assertAddress(a, true)).not.toThrow()
+    for (const a of ['https://10.0.2.2:7037', 'http://mediator.example:7037', 'http://8.8.8.8:7037', 'http://172.32.0.1:7037', 'http://192.169.0.1:7037', 'http://10.0.2.2:7037/x', 'http://10.0.2.2@8.8.8.8:80', 'http://010.0.2.2:7037', 'http://10.0.2.999:7037', 'http://127.0.0.1:7037', '']) expect(() => assertAddress(a, true), a).toThrow()
+    expect(() => assertAddress('http://127.0.0.1:7037', false)).not.toThrow()
+    const { io, asked } = await mediator(['one'])
+    expect(last(await looked({ ...io, base: 'http://8.8.8.8:7037' }))[1].outcome).toBe('open')
+    expect(asked).toEqual([])
+    const two = await mediator(['one'], { auth: 'http://127.0.0.1:9999' })
+    expect(last(await looked(two.io))).toEqual(['signin', { outcome: 'open', why: 'a request to another host' }])
+    expect(two.asked).toEqual([])
+  })
+  it('takes no mediator that is not on the loopback address', async () => {
+    const service = `.S${Buffer.from(JSON.stringify({ t: 'dm', s: [{ uri: 'http://10.0.0.1:7037/mediator/v1' }] })).toString('base64url')}`
+    const far = (await mediator([])).io.mediatorDid.replace(/\.S.*/, '') + service
+    await expect(localMediator(far)).rejects.toThrow()
+    await expect(localMediator('did:web:mediator.example')).rejects.toThrow()
+  })
+})
+
+describe('background probe: what adb said', () => {
+  const text = 'deep=IDLE\nlocked=deviceLocked=1\npid=none\ntasks=0\nstopped=stopped=false\nup=74.73 100.97\n'
+  it('reads a whole answer', () => { expect(readSample(text, 's')).toEqual({ kind: 'sample', scene: 's', up: 74_730, deep: 'IDLE', locked: true, alive: false, task: false, stopped: false }) })
+  it('leaves out what is not there', () => {
+    expect(readSample('up=74.73 100.97', 's')).toEqual({ kind: 'sample', scene: 's', up: 74_730 })
+    expect(readSample('deep=\nlocked=\npid=\ntasks=\nstopped=\nup=74.73 100.97', 's')).toEqual({ kind: 'sample', scene: 's', up: 74_730 })
+    expect(readSample(text.replace(/up=.*/, ''), 's')).toBe(null)
+  })
+})

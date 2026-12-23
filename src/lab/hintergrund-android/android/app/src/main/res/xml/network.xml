@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The test mediator speaks plain HTTP. Which address may be asked is decided in wire.ts (assertAddress). -->
+<network-security-config><base-config cleartextTrafficPermitted="true" /></network-security-config>
