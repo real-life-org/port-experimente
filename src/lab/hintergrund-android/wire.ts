@@ -13,7 +13,7 @@ export interface Session { med: Mediator, token: string }
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>
 /** `base`: the address the mediator is reached at; `now`: a clock in ms that does not stop while the device sleeps. */
 export interface Io { mediatorDid: string, base: string, fetch: Fetch, now: () => number, deadlineMs: number }
-export type Step = { outcome: 'yes' | 'no' | 'open', why?: string, code?: 'refused' | 'foreign' | 'wrong-crypto', count?: number, ids?: string[] }
+export type Step = { outcome: 'yes' | 'no' | 'open', why?: string, code?: 'refused' | 'net' | 'foreign' | 'wrong-crypto', count?: number, ids?: string[] }
 
 const STATUS_REQ = 'https://didcomm.org/messagepickup/3.0/status-request', STATUS = 'https://didcomm.org/messagepickup/3.0/status'
 const POLICY = { allowInsecure: true, allowPrivate: true }
@@ -21,6 +21,8 @@ const PAGE = 100
 
 /** An answer of the mediator that says no. Everything else that goes wrong is "open". */
 export class Refused extends Error {}
+/** The mediator was not reached, or did not answer in time: code "net". */
+export class Unreached extends Error {}
 
 const agreementOf = (did: string) => {
   const doc = didKey.resolve(did).didDocument as { keyAgreement: (string | { id: string })[], verificationMethod: { id: string, publicKeyMultibase: string }[] }
@@ -65,10 +67,11 @@ type Ask = (url: string, init: RequestInit) => Promise<{ answer: Answer, res: Re
  *  late. An answer is a success only where HTTP status and body agree on it, and a no only where both say so. */
 export async function inTime<T>(io: Io, med: Mediator, work: (ask: Ask) => Promise<T>): Promise<T> {
   const until = io.now() + io.deadlineMs, stop = new AbortController(), own = new URL(med.restEndpoint).origin
-  const late = () => new Error(`no complete answer within ${io.deadlineMs} ms`)
+  const late = () => new Unreached(`no complete answer within ${io.deadlineMs} ms`)
   const ask: Ask = async (url, init) => {
     if (new URL(url).origin !== own) throw new Error('a request to another host')
-    const res = await io.fetch(io.base + url.slice(own.length), { ...init, signal: stop.signal }), text = await res.text()
+    let res: Response, text: string
+    try { res = await io.fetch(io.base + url.slice(own.length), { ...init, signal: stop.signal }); text = await res.text() } catch (e) { throw new Unreached(reason(e)) }
     let j: { httpCode?: unknown, errorCode?: unknown, errorCodeStr?: unknown, data?: unknown } | null = null
     try { j = JSON.parse(text) } catch { /* unreadable */ }
     if (!j || typeof j !== 'object' || j.httpCode !== res.status) throw new Error(`an unreadable answer (status ${res.status})`)
@@ -140,13 +143,13 @@ async function webCrypto(): Promise<Step> {
 }
 
 /** The account's first sign-in, which makes it known to the mediator: before that nothing can be deposited for it. */
-export async function register(io: Io, seed: Uint8Array): Promise<{ outcome: 'yes', did: string } | { outcome: 'open', why: string }> {
+export async function register(io: Io, seed: Uint8Array): Promise<{ outcome: 'yes', did: string } | (Step & { outcome: 'open' })> {
   try {
     assertAddress(io.base, true)
     const id = identityOf(seed)
     await signIn(io, await localMediator(io.mediatorDid), id)
     return { outcome: 'yes', did: id.did }
-  } catch (e) { return { outcome: 'open', why: reason(e) } }
+  } catch (e) { return { outcome: 'open', why: reason(e), ...(e instanceof Unreached ? { code: 'net' } : {}) } }
 }
 
 /** One look at the account's mailbox. Every step is noted once, when it has ended; after one that is no yes, nothing
@@ -154,7 +157,7 @@ export async function register(io: Io, seed: Uint8Array): Promise<{ outcome: 'ye
 export async function look(io: Io, seed: Uint8Array, note: (kind: string, step: Step) => void): Promise<void> {
   const step = async (kind: string, work: () => Promise<Step>): Promise<boolean> => {
     let r: Step
-    try { r = await work() } catch (e) { r = e instanceof Refused ? { outcome: 'no', code: 'refused', why: reason(e) } : { outcome: 'open', why: reason(e) } }
+    try { r = await work() } catch (e) { r = e instanceof Refused ? { outcome: 'no', code: 'refused', why: reason(e) } : { outcome: 'open', why: reason(e), ...(e instanceof Unreached ? { code: 'net' } : {}) } }
     note(kind, r)
     return r.outcome === 'yes'
   }

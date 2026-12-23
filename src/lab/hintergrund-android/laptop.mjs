@@ -5,24 +5,28 @@
 //   MEDIATOR_DID=did:peer:2… node laptop.mjs run --base http://10.0.2.2:7037 [--device <serial>] [scene …]
 //   node laptop.mjs judge <file>       the same reading again, of a file under runs/
 //
-// Environment: ADB (default "adb"), PROBE_PIN (types the PIN of an emulator; a phone is unlocked by hand).
+// Environment: ADB (default "adb"), PROBE_PIN (types the PIN of an emulator; a phone is unlocked by hand), RUNS (the
+// folder for the logs, default runs/).
 // The run changes three things on the device: it makes Android believe the battery is unplugged, it forces Doze, and it
 // installs the probe with its key. At the end, also after an error or Ctrl+C, it undoes all three and checks that they
 // are undone; for what it cannot undo it prints the commands. It never types or changes the PIN of a phone.
 //
+// The log is written after every scene and at the end, whatever happens. A scene that breaks off is undetermined, with
+// its reason, and the next one is played.
+//
 // Exit: 0 every scene came to a yes or a no and every control failed as it should; 1 a control did not; 3 something is
-// undetermined; 2 the run broke off, or something on the device could not be undone.
+// undetermined; 2 the whole run broke off, or something on the device could not be undone.
 
 import { randomBytes } from 'node:crypto'
 import { spawn, spawnSync } from 'node:child_process'
-import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { networkInterfaces, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { Worker } from 'node:worker_threads'
 import { pack, packRouted } from 'vti-tsp-10'
-import { PATIENCE_MS, SITUATIONS, STAGES, conclude, judgeScene } from './judge.ts'
+import { SITUATIONS, STAGES, conclude, judgeScene, patienceOf } from './judge.ts'
 import { PACKAGE, readSample, sampler } from './sample.ts'
 import { assertAddress, encryptionKeyOf, identityOf, inTime, localMediator, post, sha256, signIn } from './wire.ts'
 
@@ -114,8 +118,11 @@ async function run(scenes) {
   assertAddress(opt.base ?? '', true)
   const mediator = await localMediator(process.env.MEDIATOR_DID ?? '')
   const onSignal = () => { console.log(broken ? 'still undoing what was changed on the device' : 'breaking off; what was changed on the device is undone'); broken ??= 'interrupted' }
-  const signals = ['SIGINT', 'SIGTERM', 'SIGHUP']
-  let server = null, samples = null, left = UNDO
+  const runs = process.env.RUNS ?? at('runs/'), file = join(runs, `${new Date().toISOString().replace(/[:.]/g, '-')}.json`)
+  const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'], log = { scenes, device: [], laptop: [] }
+  /** All at once, so that there is never half a log; what cannot be written is said, and undoing goes on. */
+  const save = () => { try { mkdirSync(runs, { recursive: true }); writeFileSync(`${file}.part`, JSON.stringify(log)); renameSync(`${file}.part`, file) } catch (e) { broken ??= `the log cannot be written: ${e.message}` } }
+  let server = null, left = UNDO
   for (const s of signals) process.on(s, onSignal)
   console.log(`if this process is killed, these undo what it changed on the device:\n${commands(UNDO)}`)
   try {
@@ -126,22 +133,25 @@ async function run(scenes) {
     await sleep(0)
     const pin = process.env.PROBE_PIN
     if (pin && !/ranchu|goldfish/.test(shell('getprop ro.hardware'))) throw new Error('PROBE_PIN is for an emulator only; unlock a phone by hand')
-    samples = openSampler()
-    return await playAll(scenes, mediator, samples, pin)
-  } finally {
-    // each on its own: none of them can keep another from running
-    try { samples?.close() } catch { /* the loop on the device ends by itself */ }
+    await playAll(log, save, mediator, pin)
+  } catch (e) { broken ??= e.message } finally {
+    for (const scene of scenes) if (!log.laptop.some((e) => e.scene === scene && (e.kind === 'watched' || e.kind === 'broke'))) log.laptop.push({ kind: 'broke', scene, why: `not reached: ${broken}` })
+    save()
     try { left = await undoAll() } finally {
       if (left.length) { console.log(`NOT undone on the device: ${left.map((u) => u.what).join(', ')}. Run:\n${commands(left)}`); process.exitCode = 2 } else console.log('undone on the device: battery, Doze, app and key')
       await server?.terminate()
       for (const s of signals) process.off(s, onSignal)
     }
   }
+  console.log(`\nwritten: ${file}`)
+  if (broken) { console.log(`broken off: ${broken}`); process.exitCode = 2 }
+  return file
 }
 
-async function playAll(scenes, mediator, samples, pin) {
-  const laptop = []
-  let read = 0
+/** Plays every scene of `log`, each with samples of its own, and hands the log to `save` after each. */
+async function playAll(log, save, mediator, pin) {
+  const { laptop } = log
+  let read = 0, samples = null
   /** Takes over the lines that came since; the last one belongs to `scene` as well. */
   const take = (scene) => { const all = samples.lines(), fresh = all.slice(read).map((l) => readSample(l, scene)).filter(Boolean); read = all.length; laptop.push(...fresh); return fresh }
   /** The next sample that began after this call. */
@@ -161,7 +171,7 @@ async function playAll(scenes, mediator, samples, pin) {
   const kill = async (scene) => { home(); await sleep(1500); await until(scene, (e) => { if (e.pid !== null) shell(`am kill ${PACKAGE}`); return e.pid === null }) }
   const doze = async (scene) => { await kill(scene); await lock(scene); shell('dumpsys battery unplug; dumpsys deviceidle force-idle deep'); await until(scene, (e) => e.deep === 'IDLE') }
   const enter = {
-    background: home, 'no-mail': home, locked: lock, killed: kill, doze, window: doze,
+    background: home, 'no-mail': home, locked: lock, 'any-network': lock, killed: kill, doze, window: doze,
     'no-key': () => { home(); tell('delete') },
     stopped: () => { shell(`am force-stop ${PACKAGE}`) },
     async swiped(scene) {
@@ -176,43 +186,57 @@ async function playAll(scenes, mediator, samples, pin) {
   }
   shell(`pm grant ${PACKAGE} android.permission.POST_NOTIFICATIONS`)
   const old = deviceLog().length
-  for (const scene of scenes) {
-    console.log(`── ${SITUATIONS[scene].title}`)
+  const play = async (scene) => {
     calm(); shell('input keyevent KEYCODE_WAKEUP')
     if (pin && (await sample(scene)).locked) { shell('wm dismiss-keyguard'); await sleep(1500); shell(`input text ${q(pin)}; input keyevent KEYCODE_ENTER`) }
     if (!await until(scene, (e) => !e.locked, pin ? null : 'unlock the device', 300_000)) throw new Error('the device stayed locked')
     shell(`am start -W -n ${PACKAGE}/.MainActivity`)
     const before = deviceLog().length, own = () => deviceLog().slice(before).filter((e) => e.scene === scene)
-    tell('account', { scene, mediator: mediator.did, base: opt.base })
-    const made = own().find((e) => e.kind === 'account'), did = made?.did
+    const account = () => { tell('account', { scene, mediator: mediator.did, base: opt.base }); return own().findLast((e) => e.kind === 'account' || e.kind === 'page') }
+    let made = account()
+    // once more after a network error, and it is written down; the job itself never tries again
+    if (made?.code === 'net') { console.log(`  no account: ${made.why}; asking once more`); laptop.push({ kind: 'again', scene, why: made.why }); await sleep(0); made = account() }
+    const did = made?.did
     if (!did) throw new Error(`the app made no account: ${made?.why ?? 'no reason'}; is the mediator reachable from the device at ${opt.base}?`)
     if (scene !== 'no-mail') laptop.push(await deposit(did, scene, (await sample(scene)).up))
-    tell('schedule', { scene, delay: DELAY_S, mediator: mediator.did, base: opt.base })
+    tell('schedule', { scene, delay: DELAY_S, network: scene === 'any-network' ? 'any' : 'connected', mediator: mediator.did, base: opt.base })
     const { dueUp } = own().find((e) => e.kind === 'scheduled')
     await sample(scene)   // one with the app as it was when it scheduled the job
     await enter[scene](scene)
     const ended = () => own().some((e) => e.kind === 'end' && own().some((x) => x.kind === 'start' && x.run === e.run))
-    for (let now = await sample(scene), opened = false; now.up < dueUp + PATIENCE_MS + 10_000 && !ended(); now = await sample(scene)) {
+    for (let now = await sample(scene), opened = false; now.up < dueUp + patienceOf(scene) + 10_000 && !ended(); now = await sample(scene)) {
       if (scene === 'window' && !opened && now.up > dueUp + 5_000) { shell('dumpsys deviceidle step'); opened = true }
     }
     const { up } = await sample(scene)
     laptop.push({ kind: 'watched', scene, up })
   }
-  const log = { device: deviceLog().slice(old), laptop }
-  mkdirSync(at('runs/'), { recursive: true })
-  const file = at(`runs/${new Date().toISOString().replace(/[:.]/g, '-')}.json`)
-  writeFileSync(file, JSON.stringify({ scenes, ...log }))
-  console.log(`\nwritten: ${file}`)
-  return file
+  for (const scene of log.scenes) {
+    if (broken) return
+    console.log(`── ${SITUATIONS[scene].title}`)
+    samples = openSampler(); read = 0
+    try { await play(scene) } catch (e) {
+      console.log(`  broke off: ${e.message}`)
+      laptop.push({ kind: 'broke', scene, why: e.message })
+    } finally {
+      try { samples.close() } catch { /* the loop on the device ends by itself */ }
+      // an answer with fewer lines than before is no answer
+      try { const now = deviceLog().slice(old); if (now.length > log.device.length) log.device = now } catch { /* what was read before stays */ }
+      save()
+    }
+  }
 }
 
 function report(file) {
   const log = JSON.parse(readFileSync(file, 'utf8')), all = []
+  let shown = ''
   for (const scene of log.scenes) {
     const r = judgeScene(log, scene), c = conclude(r)
     all.push({ scene, ...c })
-    console.log(`\n${r.title}${r.emulator ? ' (emulator)' : ''}: ${c.verdict.toUpperCase()}, ${c.text}`)
-    console.log(`  runs ${r.runs}, new process ${r.newProcess ?? '-'}, after the due time ${r.lateMs === null ? '-' : `${(r.lateMs / 1000).toFixed(1)} s`}, WebView ${r.webview ?? '-'}`)
+    const y = r.system, on = y ? `Android ${y.android} (API ${y.sdk}), ${y.flavor}, ${y.build}, WebView ${y.webview}${y.emulator ? ', an emulator' : ''}` : shown
+    if (on !== shown) console.log(`\nOn this system only: ${shown = on}`)
+    console.log(`\n${r.title}: ${c.verdict.toUpperCase()}, ${c.text}`)
+    console.log(`  runs ${r.runs}, new process ${r.newProcess ?? '-'}, after the due time ${r.lateMs === null ? '-' : `${(r.lateMs / 1000).toFixed(1)} s`}, network ${r.net.join(', then ') || '-'}`)
+    if (r.again) console.log(`  the account was made at the second try; the first: ${r.again}`)
     for (const s of r.stages) console.log(`  ${s.stage} ${STAGES[s.stage].padEnd(26)} ${s.verdict}${s.why ? ` (${s.why})` : ''}`)
   }
   if (all.some((c) => SITUATIONS[c.scene].control && c.verdict === 'no')) return 1
@@ -224,7 +248,7 @@ try {
   else if (command === 'run') {
     const unknown = rest.find((s) => !Object.hasOwn(SITUATIONS, s))
     if (unknown) throw new Error(`no scene "${unknown}"; there are ${Object.keys(SITUATIONS).join(', ')}`)
-    const code = report(await run(rest.length ? rest : Object.keys(SITUATIONS)))
+    const code = report(await run([...new Set(rest.length ? rest : Object.keys(SITUATIONS))]))
     process.exitCode ??= code
   } else throw new Error('run or judge')
 } catch (e) { console.error(`no result: ${e.message}`); process.exitCode = 2 }

@@ -10,7 +10,7 @@ and asks nothing but a local test mediator.
 
 ## What runs
 
-A `WorkManager` job (one-time, with a delay, no constraints) goes through
+A `WorkManager` job (one-time, with a delay, `NetworkType.CONNECTED`) goes through
 seven stages. Each step writes an entry on the device when it has ended, with
 both clocks, a random name of the process and what the system says at that
 moment: locked, Doze, screen, app open.
@@ -39,12 +39,26 @@ undetermined.
 - Process ended: the old process was seen, then none, and the run has a new one.
 - Doze: `IDLE`. Maintenance window: `IDLE` before, `IDLE_MAINTENANCE` during
   the whole run.
-- "The job did not start" needs 60 s of watching past the due time with the
-  situation shown throughout. A maintenance window is too short for that, so
+- "The job did not start" needs ten minutes of watching past the due time with
+  the situation shown throughout, three in Doze and after a forced stop, where
+  the system holds jobs back. A maintenance window is too short for that, so
   there it is never said.
 
+**The network is asked for, and its state written down.** At the start of the
+job and at every change the app notes what the system says of its own network:
+`open`, `blocked` (there is a network, but not for this app) or `none`. If the
+mediator was not reached and the network was blocked for the whole of that step,
+the stage is a no with the reason `net-blocked`. If it was blocked for a part of
+the step, or there was none, the stage stays undetermined and says so.
+
 A control counts as failed as it should only for the one reason it was made for:
-nothing deposited, a status of 0 and an empty list; or no key in the keystore.
+nothing deposited, a status of 0 and an empty list; no key in the keystore; or
+the network blocked at the sign-in, for a job that did not ask for it.
+
+A scene that breaks off, such as one without an account, is undetermined with
+its reason, and the next one is played. The account is asked for once more after
+a network error, and the report says so; the job itself never tries again. The
+log is written after every scene and at the end, also after an error or Ctrl+C.
 
 The keystore key asks for no confirmation and works while the device is
 locked. That relaxation is wanted here, for test accounts only. Every scene
@@ -84,10 +98,12 @@ PROBE_PIN=1234 node src/lab/hintergrund-android/laptop.mjs run --base http://10.
 node src/lab/hintergrund-android/laptop.mjs run --base http://192.168.x.y:7037
 ```
 
-A run of all scenes takes about ten minutes. Scenes can be named: `background
-killed locked swiped doze window stopped`, and the controls `no-mail` and
-`no-key`, which are made wrong on purpose and must fail at stage 6 and 2. The
-logs go to `runs/` (not committed); `laptop.mjs judge <file>` reads them again.
+A run of all scenes takes about 25 minutes, more where jobs start late. Scenes
+can be named: `background killed locked swiped doze window stopped`, and the
+controls `no-mail`, `no-key` and `any-network`, which are made wrong on purpose
+and must fail at stage 6, 2 and 5. `any-network` can only fail from Android 15
+on. The logs go to `runs/` (not committed); `laptop.mjs judge <file>` reads them
+again.
 
 **Reaching the mediator from a phone.** The mediator listens on the laptop's
 loopback address only. If `--base` is an address of the laptop, the driver
@@ -112,29 +128,74 @@ adb uninstall org.reallife.lab.backgroundprobe
 It never types a PIN into a phone; you unlock it, and swipe the app away, when
 it asks.
 
-## Results: emulator only
+## Why the job asks for the network
 
-23 December 2026, Android 14 emulator (API 34, Google APIs, x86_64, WebView
-113), mediator 0.66.0 on the same machine, one run of all scenes. **An
-emulator shows that the sequence works. It does not show what a phone does**,
-with its maker's power management, its radio and its WebView.
+From Android 15 on the system keeps apps in the background from the network,
+whatever version they target ([behavior changes](https://developer.android.com/about/versions/15/behavior-changes-all),
+"Background network access restrictions"); the documentation points to
+WorkManager. In the source (`android-15.0.0_r1` and `android-16.0.0_r1`,
+`NetworkPolicyManager.isProcStateAllowedNetworkWhileBackground`) an app keeps
+the network only while its process counts for more than `TOP_SLEEPING`, as it
+does while the system runs a job of it.
+
+WorkManager also starts due work by itself, inside a process that is still
+alive. The system does not know of a job then, and the process stays in the
+background. On an Android 16 emulator with the device locked:
+
+| Job | Result |
+|---|---|
+| no constraint | starts on time in the living process, network blocked, no sign-in |
+| `CONNECTED`, WorkManager 2.10.5 | the same: that version takes a blocked network for a connection |
+| `CONNECTED`, WorkManager 2.11.2 | starts later, network open, all seven stages |
+
+WorkManager has respected the block since 2.11.1
+([release notes](https://developer.android.com/jetpack/androidx/releases/work#2.11.1)).
+The first row is the control `any-network`; the second was a build of its own
+for this comparison.
+
+The job is not punctual. The alarm that ends its delay does not wake the device
+(`TimeController`, `android-16.0.0_r1`), so it starts when something else does.
+
+## Results
+
+A result holds for the system named with it, and for no other. The report names
+the Android version, the build and the package of the WebView. An emulator shows
+that the sequence works. It does not show what a phone does, with its maker's
+power management, its radio and its WebView.
+
+### Android 16 emulator, 23 December 2026
+
+API 36, Google APIs, x86_64, build BE2A.250530.026.F3, WebView
+`com.google.android.webview` 133.0.6943.137, mediator 0.66.0 on the same
+machine, one run of all scenes.
 
 | Situation | Result | Job started after its due time |
 |---|---|---|
-| app in the background | all seven stages: yes | at once |
-| process ended (`am kill`) | all seven stages: yes | 31 s |
-| device locked | all seven stages: yes | at once |
-| swiped away from the recent apps | all seven stages: yes | 24 s |
-| Doze (forced), process ended, device locked | stage 1: no, watched for 71 s; the rest not run | - |
+| app in the background | all seven stages: yes | 22 s |
+| process ended (`am kill`) | all seven stages: yes | 30 s |
+| device locked | all seven stages: yes | 141 s |
+| swiped away from the recent apps | all seven stages: yes | 37 s |
+| Doze (forced), process ended, device locked | stage 1: no, watched for 191 s; the rest not run | - |
 | maintenance window of Doze (forced), process ended, device locked | all seven stages: yes | 9 s; the window was opened no earlier than 5 s after it |
-| forced stop | stage 1: no, watched for 70 s; the rest not run | - |
-| control: nothing deposited | fails at stage 6: the mailbox is empty | at once |
-| control: key deleted | fails at stage 2: there is no key | at once |
+| forced stop | stage 1: no, watched for 190 s; the rest not run | - |
+| control: nothing deposited | fails at stage 6: the mailbox is empty | 21 s |
+| control: key deleted | fails at stage 2: there is no key | 21 s |
+| control: locked, network not asked for | fails at stage 5: the network is blocked | at once |
 
-From start to notification a run took 1.4 to 2.2 s, most of it the sign-in,
-with 11 to 21 samples during it.
+From start to notification a run took 0.6 to 1.3 s.
 
-Not shown: any phone; when a phone enters Doze by itself and how often it opens
-a window; a periodic job; more than one account; battery; a mediator behind TLS;
-the time before the first unlock after a restart, when the app's files are still
-closed.
+### Pixel 8 Pro with GrapheneOS, Android 17, 23 December 2026
+
+One run, broken off, with the probe as it was before (no constraint, WorkManager
+2.10.5, no log written). Not a maker's Android: the WebView is Vanadium. From the
+system's log: with the app in the background and with the process ended the job
+reached the mediator, 83 s late in the second case. With the device locked it
+started on time, the system had blocked the app's network, and nothing reached
+the mediator. After that the app, opened again, made no account within 8 s. The
+last could not be brought about on the Android 16 emulator, neither after a
+blocked job nor during one; its cause is open.
+
+Not shown: a complete run on a phone; when a phone enters Doze by itself and how
+often it opens a window; a periodic job; more than one account; battery; a
+mediator behind TLS; the time before the first unlock after a restart, when the
+app's files are still closed.

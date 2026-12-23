@@ -8,7 +8,6 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.service.notification.StatusBarNotification;
-import android.webkit.WebView;
 import androidx.work.Worker;
 import androidx.work.WorkerParameters;
 import org.json.JSONObject;
@@ -25,9 +24,10 @@ public final class LookWorker extends Worker {
 
     @Override public Result doWork() {
         String end = "all steps made";
+        Net net = null;
         try {
-            android.content.pm.PackageInfo web = WebView.getCurrentWebViewPackage();
-            run.add("start", new JSONObject().put("outcome", "yes").put("sdk", Build.VERSION.SDK_INT).put("emulator", Control.emulator()).put("webview", web == null ? null : web.versionName));
+            run.add("start", new JSONObject().put("outcome", "yes").put("given", getNetwork() != null));   // given: the system handed the job a network
+            net = Net.open(getApplicationContext(), run);
             byte[] seed = null;
             try { seed = Keys.read(getApplicationContext()); run.add("key", "yes", null); }
             catch (Keys.Absent e) { run.add("key", new JSONObject().put("outcome", "no").put("code", "no-key").put("why", "there is no key")); }
@@ -41,6 +41,7 @@ public final class LookWorker extends Worker {
                 else end = "no mail shown";
             }
         } catch (Exception e) { end = "broke off: " + e.getClass().getSimpleName(); }
+        finally { if (net != null) net.close(); }
         run.add("end", "yes", end);
         return Result.success();
     }
