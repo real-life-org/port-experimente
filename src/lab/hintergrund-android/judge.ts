@@ -177,14 +177,14 @@ export function judgeScene(log: Log, scene: string): SceneResult {
     if (Array.isArray(e)) return e
     return e.outcome === 'yes' ? ['yes', ''] : e.outcome === 'no' ? ['no', e.why ?? 'no reason', e.code] : unreached(e) ?? undetermined(e.why ?? 'no reason')
   }
-  /** Where the mediator was not reached, and the system says that it kept the app from the network for the whole of the
-   *  step: a no, for that reason. Blocked for a part of it, or no network at all, is named and stays undetermined. */
+  /** Where no answer of the mediator came in time, and the system reported the app's network as blocked for the whole of
+   *  the step: a no, with both observations. That one caused the other is not shown. Blocked for a part of it, or no network at all, is named and stays undetermined. */
   const unreached = (e: DeviceEntry): Finding | null => {
     // by the order of the entries, not by their times: two entries may share a millisecond. "stopped" ends no step
     const before = run.slice(0, run.indexOf(e)), from = before.map((x) => x.kind !== 'net' && x.kind !== 'stopped').lastIndexOf(true)
     if (e.code !== 'net' || from < 0) return null
     const isNet = (x: DeviceEntry) => x.kind === 'net', held = [before.slice(0, from).filter(isNet).at(-1), ...before.slice(from).filter(isNet)].map((x) => x?.net)
-    if (held.every((n) => n === 'blocked')) return ['no', `the system blocked the app's network (${e.why ?? 'no reason'})`, 'net-blocked']
+    if (held.every((n) => n === 'blocked')) return ['no', `no answer, while the system reported the app's network as blocked (${e.why ?? 'no reason'})`, 'net-blocked']
     return held.every((n) => n === 'open') ? null : undetermined(`the app's network during this step: ${held.map((n) => n ?? 'not known').join(', then ')} (${e.why ?? 'no reason'})`)
   }
   const seen = (): Finding => {

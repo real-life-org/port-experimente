@@ -46,18 +46,26 @@ undetermined.
 
 **The network is asked for, and its state written down.** At the start of the
 job and at every change the app notes what the system says of its own network:
-`open`, `blocked` (there is a network, but not for this app) or `none`. If the
-mediator was not reached and the network was blocked for the whole of that step,
-the stage is a no with the reason `net-blocked`. If it was blocked for a part of
-the step, or there was none, the stage stays undetermined and says so.
+`open`, `blocked` (there is a network, but not for this app) or `none`. If no
+answer of the mediator came in time and the network was reported blocked for the
+whole of that step, the stage is a no with the reason `net-blocked`. That names
+two observations made together; that the one caused the other is not shown. If
+an answer had begun, if the network was blocked for a part of the step, or if
+there was none, the stage stays undetermined and says so. What belongs to a step
+goes by the order of the entries; `stopped` ends none.
 
 A control counts as failed as it should only for the one reason it was made for:
 nothing deposited, a status of 0 and an empty list; no key in the keystore; or
-the network blocked at the sign-in, for a job that did not ask for it.
+no answer at the sign-in while the network was reported blocked, for a job that
+did not ask for it.
 
 A scene that breaks off, such as one without an account, is undetermined with
-its reason, and the next one is played. The account is asked for once more after
-a network error, and the report says so; the job itself never tries again. The
+its reason, and so is one whose log on the device cannot be read whole at its
+end; the next one is played. The account is asked for once more after
+a network error, and the report says so. The worker asks for no second try, but
+WorkManager may start it again by itself, for instance when the network goes away
+during the run. Only the first run is read, and the driver stops watching at the
+end of a run: a result says nothing about what a later run would have done. The
 log is written after every scene and at the end, also after an error or Ctrl+C.
 
 The keystore key asks for no confirmation and works while the device is

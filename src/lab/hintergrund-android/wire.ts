@@ -64,14 +64,16 @@ type Ask = (url: string, init: RequestInit) => Promise<{ answer: Answer, res: Re
 
 /** The one place where an answer counts. `work` makes its requests with `ask` and reads the answers, unpacking
  *  included; what it gives counts only where all of it ended before the deadline by `io.now`, also where the timer is
- *  late. An answer is a success only where HTTP status and body agree on it, and a no only where both say so. */
+ *  late. `Unreached` is said only where no answer of any kind came in the whole of it; one that came, and too late or
+ *  not to its end, is another matter. An answer is a success only where HTTP status and body agree on it, and a no only where both say so. */
 export async function inTime<T>(io: Io, med: Mediator, work: (ask: Ask) => Promise<T>): Promise<T> {
   const until = io.now() + io.deadlineMs, stop = new AbortController(), own = new URL(med.restEndpoint).origin
-  const late = () => new Unreached(`no complete answer within ${io.deadlineMs} ms`)
+  let answered = false
+  const failed = (why: string) => (answered ? new Error(`${why}, though the mediator had begun to answer`) : new Unreached(why)), late = () => failed(`no complete answer within ${io.deadlineMs} ms`)
   const ask: Ask = async (url, init) => {
     if (new URL(url).origin !== own) throw new Error('a request to another host')
     let res: Response, text: string
-    try { res = await io.fetch(io.base + url.slice(own.length), { ...init, signal: stop.signal }); text = await res.text() } catch (e) { throw new Unreached(reason(e)) }
+    try { res = await io.fetch(io.base + url.slice(own.length), { ...init, signal: stop.signal }); answered = true; text = await res.text() } catch (e) { throw failed(reason(e)) }
     let j: { httpCode?: unknown, errorCode?: unknown, errorCodeStr?: unknown, data?: unknown } | null = null
     try { j = JSON.parse(text) } catch { /* unreadable */ }
     if (!j || typeof j !== 'object' || j.httpCode !== res.status) throw new Error(`an unreadable answer (status ${res.status})`)
