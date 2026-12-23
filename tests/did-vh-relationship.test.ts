@@ -1,0 +1,103 @@
+// @ts-nocheck
+// A did:vh for every relationship: what can be fixed now (src/lab/did-vh-relationship/FORM.md).
+// Every observation has three outcomes; each test names the outcome found and, where one exists, a run made
+// wrong on purpose that must end in another outcome.
+import { describe, expect, test } from 'vitest'
+import * as F from '../src/lab/did-vh-relationship/form'
+
+const see = async (f) => { const r = await F.observe(f); return r }
+
+describe('1. the form, without deciding who may write a change', () => {
+  test('after a first entry with one update key and no commitment, every later way to let a change be written is still open: yes. With a commitment in the first entry: no', async () => {
+    expect((await see(() => F.laterWaysStayOpen())).outcome).toBe('yes')
+    const committed = await see(() => F.laterWaysStayOpen({ commit: true }))
+    expect(committed.outcome).toBe('no')
+    expect(committed.why).toMatch(/same key, new document key/)
+  })
+  test('a first entry with a commitment already decides who writes the second: yes', async () => {
+    expect(await see(() => F.commitmentDecides())).toMatchObject({ outcome: 'yes' })
+  })
+  test('two devices with the same update key each write a second entry, and both logs verify as the same identifier: yes. (Made wrong: both write the same entry: no)', async () => {
+    expect((await see(() => F.twoContinuations())).outcome).toBe('yes')
+    expect((await see(() => F.twoContinuations({ sameEntry: true }))).outcome).toBe('no')
+  })
+})
+
+describe('2. what the identifier is bound to', () => {
+  test('the same keys opened in another second are another identifier: yes. (The same second: no)', async () => {
+    expect((await see(() => F.otherSecondOtherDid())).outcome).toBe('yes')
+    expect((await see(() => F.otherSecondOtherDid({ sameSecond: true }))).outcome).toBe('no')
+  })
+  test('the same key and second give the same first entry, byte for byte: yes. (Another key: no)', async () => {
+    expect((await see(() => F.sameSecondSameEntry())).outcome).toBe('yes')
+    expect((await see(() => F.sameSecondSameEntry({ otherKey: true }))).outcome).toBe('no')
+  })
+  test('one log is the same identifier under did:vh, did:scid:vh and did:webvh: no', async () => {
+    expect(await see(() => F.oneLogThreeMethods())).toMatchObject({ outcome: 'no' })
+  })
+})
+
+describe('3. moving an existing relationship', () => {
+  test('a first entry written with the key of the existing did:key anchor shows that this anchor opened the new identifier: yes. (Written with another key: no)', async () => {
+    expect((await see(() => F.oldAnchorOpensNew())).outcome).toBe('yes')
+    expect((await see(() => F.oldAnchorOpensNew({ otherKey: true }))).outcome).toBe('no')
+    expect((await see(() => F.oldAnchorOpensNew({ otherDocumentKey: true }))).outcome).toBe('no')
+  })
+})
+
+describe('3b. the founding second', () => {
+  test('a first entry dated when the relationship arose, long ago, verifies today: yes. (Dated a day ahead: no)', async () => {
+    expect((await see(() => F.pastSecondVerifies())).outcome).toBe('yes')
+    expect((await see(() => F.pastSecondVerifies({ ahead: true }))).outcome).toBe('no')
+  })
+})
+
+describe('3c. what the form does decide', () => {
+  test('after the proposed first entry, a rescue key writes the first change without the key of the first entry: no. (A first entry that committed to the rescue key: yes)', async () => {
+    expect((await see(() => F.firstChangeWithoutFirstKey())).outcome).toBe('no')
+    expect((await see(() => F.firstChangeWithoutFirstKey({ committed: true }))).outcome).toBe('yes')
+  })
+  test('the same instant written as another text is another identifier: yes. (The same text: no)', async () => {
+    expect((await see(() => F.sameInstantOtherTextOtherDid())).outcome).toBe('yes')
+    expect((await see(() => F.sameInstantOtherTextOtherDid({ sameText: true }))).outcome).toBe('no')
+  })
+})
+
+describe('4. what the document can carry, and what a reader needs', () => {
+  test('the document carries the receiving key beside the signing key: undetermined. The format takes it; the exported writers neither write nor continue it', async () => {
+    const r = await see(() => F.documentCarriesReceivingKey())
+    expect(r.outcome).toBe('undetermined')
+    expect(r.why).toMatch(/the format takes it .* does not judge the key .* refuses to change the document key/)
+  })
+  test('the identifier alone lets a reader check a signature: no. The reader needs the first entry', async () => {
+    expect(await see(() => F.identifierAloneGivesKey())).toMatchObject({ outcome: 'no' })
+  })
+})
+
+describe('4b. the card', () => {
+  test('a card that carries only the key, the second and the signature lets the reader write the first entry again and verify it: yes, about 110 characters beside the key instead of 1138. (Another second on the card: no)', async () => {
+    const r = await see(() => F.cardCanStayShort())
+    expect(r).toMatchObject({ outcome: 'yes', numbers: { 'characters of the whole first entry': 1138 } })
+    expect(r.numbers['characters on the card beside the key']).toBeGreaterThan(104); expect(r.numbers['characters on the card beside the key']).toBeLessThan(113)
+    expect((await see(() => F.cardCanStayShort({ otherSecond: true }))).outcome).toBe('no')
+  })
+  test('the same with a signature whose text begins with a zero byte (a vector found in review): yes, 64 bytes', async () => {
+    const r = await see(() => F.cardCanStayShort({}, F.keyOfSeed(new Uint8Array(32).fill(1)), '2025-03-01T09:38:17Z'))
+    expect(r).toMatchObject({ outcome: 'yes', numbers: { 'bytes of the signature': 64 } })
+  })
+})
+
+describe('5. sizes and times', () => {
+  test('one first entry is about 1.1 kB, a later entry of the same order; 300 relationships on both sides stay under 1 MB', async () => {
+    const r = await see(() => F.costs(300))
+    console.log(r.numbers)
+    expect(r.outcome).toBe('yes')
+    expect(r.numbers['bytes, first entry']).toBeGreaterThan(900); expect(r.numbers['bytes, first entry']).toBeLessThan(1400)
+    expect(r.numbers['bytes, each later entry']).toBeLessThan(1600)
+    expect(r.numbers['bytes, 300 relationships, both sides, first entries only']).toBeLessThan(1_000_000)
+  }, 120_000)
+})
+
+test('an observation whose run fails ends as undetermined, with the error, and does not throw', async () => {
+  expect(await F.observe(async () => { throw new Error('broken') })).toEqual({ outcome: 'undetermined', why: 'the run itself failed: broken' })
+})
