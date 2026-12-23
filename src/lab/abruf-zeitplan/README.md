@@ -180,4 +180,6 @@ also the slowest, and after 16 weeks it links all the same.
   accounts per phone help it.
 - One phone per person. A second phone that keeps polling on a day off would hide that day from the counts; not
   studied. Neither is anyone else polling in the phone's place, or opening the app within the day's fixed number.
-- A left-out poll under B and C is taken as made up in the same day.
+- Polls left out of a run are not drawn for B and C: the next run would make them up, so the day's count stays the same
+  unless it was the last run. The delays of B and C are therefore slightly too low: 2 % of polls would come one run
+  later, about half an hour, which is under a minute on average.

@@ -22,7 +22,8 @@ export interface Life {
   /** whole days off: chance that one begins, chance that the next day is off too */
   offStart: number
   offStay: number
-  /** chance that a run leaves one account out (partial abort); a 'fixed' plan makes it up at the next run */
+  /** chance that a run leaves one account out (partial abort). Not drawn for a 'fixed' plan, which would make
+   *  the poll up at the next run: see the limits in the README */
   skip: number
 }
 export const LIFE: Life = { grants: [0.3, 0.5, 0.7, 0.9], opens: [4, 15], night: 0.4, offStart: 0.015, offStay: 0.5, skip: 0.02 }
