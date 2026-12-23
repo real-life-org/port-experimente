@@ -136,6 +136,8 @@ describe('background probe: a scene that breaks off', () => {
     const log = written()
     expect(log.scenes).toEqual(['no-mail', 'background', 'no-key'])
     expect(of('broke')).toEqual([['background', expect.stringContaining('something else')], ['no-key', expect.any(String)]])   // the deposit has no mediator here
+    expect(out.split('>> leave the device alone until asked').length - 1, 'said in every scene, also where the device is unlocked already').toBe(3)
+    expect(out).not.toContain('unlock the device')
     expect(of('watched')).toEqual([['no-mail', undefined]])
     expect(log.device.map((e) => `${e.scene} ${e.kind}`)).toEqual(['no-mail account', 'no-mail scheduled', 'no-mail start', 'no-mail end', 'background account', 'no-key account'])
     expect(log.laptop.filter((e) => e.kind === 'sample' && e.scene === 'no-mail').length).toBeGreaterThan(2)

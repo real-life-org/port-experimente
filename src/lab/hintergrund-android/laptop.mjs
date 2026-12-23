@@ -191,7 +191,8 @@ async function playAll(log, save, mediator, pin) {
   const play = async (scene) => {
     calm(); shell('input keyevent KEYCODE_WAKEUP')
     if (pin && (await sample(scene)).locked) { shell('wm dismiss-keyguard'); await sleep(1500); shell(`input text ${q(pin)}; input keyevent KEYCODE_ENTER`) }
-    if (!await until(scene, (e) => !e.locked, pin ? null : 'unlock the device, then leave it alone until asked', 300_000)) throw new Error('the device stayed locked')
+    if (!await until(scene, (e) => !e.locked, pin ? null : 'unlock the device', 300_000)) throw new Error('the device stayed locked')
+    if (!pin) console.log('  >> leave the device alone until asked')
     shell(`am start -W -n ${PACKAGE}/.MainActivity`)
     const before = readLog().length, own = () => readLog().slice(before).filter((e) => e.scene === scene)
     const account = () => { tell('account', { scene, mediator: mediator.did, base: opt.base }); return own().findLast((e) => e.kind === 'account' || e.kind === 'page') }
