@@ -49,16 +49,21 @@ export function open1 (k: Signer, time = T(0), wrong: { commit?: Signer } = {}):
  *  reader and throws the reader's refusal; only that message counts as `refused`, every other throw is `failed`. */
 type Attempt = { kind: 'accepted', res: any } | { kind: 'refused', reason: string } | { kind: 'failed', why: string }
 const WRITER_REFUSAL = /the written log does not verify: invalid at entry \d+: (.+)$/
-export async function attempt (write: () => Promise<Entry[]>, did?: string, profile = vh): Promise<Attempt> {
+/** The reader reports an exception while it processes an entry (a crypto call that rejects, say) as `invalid`
+ *  with this reason. That is no rule refusing: it is `failed`, on both paths (reading, and a writer's own check). */
+const NOT_A_RULE = /^entry cannot be processed$/
+type Reader = (log: unknown, did?: string, profile?: any) => Promise<any>
+export async function attempt (write: () => Promise<Entry[]>, did?: string, profile = vh, read: Reader = check): Promise<Attempt> {
+  const ruled = (reason: string): Attempt => NOT_A_RULE.test(reason) ? { kind: 'failed', why: 'the reader could not process the entry (no rule refused it): ' + reason } : { kind: 'refused', reason }
   let log: Entry[]
   try { log = await write() } catch (e) {
     const m = WRITER_REFUSAL.exec(e instanceof Error ? e.message : '')
-    return m ? { kind: 'refused', reason: m[1]! } : { kind: 'failed', why: 'could not be written: ' + (e instanceof Error ? e.message : String(e)).slice(0, 120) }
+    return m ? ruled(m[1]!) : { kind: 'failed', why: 'could not be written: ' + (e instanceof Error ? e.message : String(e)).slice(0, 120) }
   }
   let res: any
-  try { res = await check(log, did, profile) } catch (e) { return { kind: 'failed', why: 'the reader threw: ' + (e instanceof Error ? e.message : String(e)).slice(0, 120) } }
+  try { res = await read(log, did, profile) } catch (e) { return { kind: 'failed', why: 'the reader threw: ' + (e instanceof Error ? e.message : String(e)).slice(0, 120) } }
   if (res?.ok === true) return { kind: 'accepted', res }
-  return res?.ok === false && res.kind === 'invalid' && typeof res.reason === 'string' ? { kind: 'refused', reason: res.reason } : { kind: 'failed', why: 'the reader gave no verdict on a rule: ' + JSON.stringify(res).slice(0, 120) }
+  return res?.ok === false && res.kind === 'invalid' && typeof res.reason === 'string' ? ruled(res.reason) : { kind: 'failed', why: 'the reader gave no verdict on a rule: ' + JSON.stringify(res).slice(0, 120) }
 }
 const same = (x: unknown, y: unknown): boolean => JSON.stringify(x) === JSON.stringify(y)
 const didOfLog = (log: Entry[]): string => (log[0] as any).state.id
@@ -254,6 +259,7 @@ export async function costs (relationships = 300, wrong: { oneBad?: boolean } = 
   for (const one of all) if (!(await check(one)).ok) bad++
   const t2 = performance.now()
   if (bad > 0 || new Set(all.map(didOfLog)).size !== relationships) return open(`${bad} of ${relationships} first entries do not verify, or two are the same`)
+  const t2b = performance.now()
   const long = await check(log)
   const t3 = performance.now()
   if (!long.ok || long.versions.length !== 10) return open('the log of 10 entries does not verify as 10 versions')
@@ -263,26 +269,29 @@ export async function costs (relationships = 300, wrong: { oneBad?: boolean } = 
     [`bytes, ${relationships} relationships, both sides, first entries only`]: relationships * 2 * first,
     [`ms to write ${relationships} first entries`]: Math.round(t1 - t0),
     [`ms to verify ${relationships} first entries`]: Math.round(t2 - t1),
-    'ms to verify one log of 10 entries': Math.round((t3 - t2) * 10) / 10,
+    'ms to verify one log of 10 entries': Math.round((t3 - t2b) * 10) / 10,
     'characters of the identifier': didOfLog(g).length,
     'characters of a did:key anchor': anchorOf(a).length,
   })
 }
-/** Can a reader who is given only the identifier (as a card gives an anchor today) check a signature by it? */
+/** Does the reader take the identifier with no entry at all (an empty log), where it takes it with the first
+ *  entry? Only that comparison is run: no signature is checked by the identifier alone here. (That the identifier
+ *  names a hash of the first entry and no key is how the method builds it, not something this run shows.) */
 export async function identifierAloneGivesKey (): Promise<Observed> {
   const g = await open1(key('a'))
   const did = didOfLog(g)
   const alone = await attempt(async () => [], did)
-  const fromEntry = (await check(g, did)).ok === true
-  if (alone.kind === 'accepted') return yes('the identifier alone verifies')
+  const withEntry = await attempt(async () => g, did)
+  if (withEntry.kind !== 'accepted') return open('not even the first entry verifies as this identifier')
+  if (alone.kind === 'accepted') return yes('the reader takes the identifier without an entry')
   if (alone.kind === 'failed') return open(alone.why)
-  return fromEntry ? no('the identifier names a hash of the first entry, not a key: the reader needs the first entry as well') : open('not even the first entry verifies')
+  return no(`the reader takes the identifier with its first entry and refuses it with an empty log: ${alone.reason}`)
 }
 
 /** Must a card carry the whole first entry (about 1.1 kB) for the reader to have it? Tried: the card carries only
  *  what the reader cannot work out, the key, the second and the signature, and the reader writes the first entry
  *  again from them (the form is fixed, so everything else follows). */
-export async function cardCanStayShort (wrong: { otherSecond?: boolean, interrupted?: boolean } = {}, a: Signer = key('a'), second = T(0)): Promise<Observed> {
+export async function cardCanStayShort (wrong: { otherSecond?: boolean, interrupted?: boolean } = {}, a: Signer = key('a'), second = T(0), read: Reader = check): Promise<Observed> {
   const g = await open1(a, second)
   const onCard = { key: multikey(a.publicKey), second, signature: (g[0] as any).proof[0].proofValue as string }
   // the reader: no private key; its "signer" answers the signature from the card
@@ -299,10 +308,10 @@ export async function cardCanStayShort (wrong: { otherSecond?: boolean, interrup
   const extra = onCard.second.length + onCard.signature.length
   if (toJsonl(again) !== toJsonl(g)) return no('the entry the reader writes is another one')
   // the writer checked the entry at the entry's own time; the reader checks it by its own clock, as the identifier the card stands for
-  const read = await attempt(async () => again, didOfLog(g))
-  if (read.kind === 'failed') return open(read.why)
-  if (read.kind === 'refused') return no('the reader writes the same entry and then refuses it: ' + read.reason)
-  return read.res.head.versionNumber === 1 && read.res.head.updateKeys[0] === onCard.key
+  const taken = await attempt(async () => again, didOfLog(g), vh, read)
+  if (taken.kind === 'failed') return open(taken.why)
+  if (taken.kind === 'refused') return no('the reader writes the same entry and then refuses it: ' + taken.reason)
+  return taken.res.head.versionNumber === 1 && taken.res.head.updateKeys[0] === onCard.key
     ? yes('the reader writes the same first entry, byte for byte, and it verifies', { 'bytes of the signature': unbase58(onCard.signature.slice(1)).length, 'characters on the card beside the key': extra, 'characters of the whole first entry': toJsonl(g).length })
     : open('the reader took something else than the first entry of this key')
 }
@@ -310,16 +319,15 @@ export async function cardCanStayShort (wrong: { otherSecond?: boolean, interrup
 // ── 6. The founding second need not be "now" ───────────────────────────
 
 /** A first entry dated at the moment the relationship arose, long ago: does a reader take it today? (Then the
- *  second can be one both sides already know, and need not be the moment of the move, the same for every
- *  relationship of a person.) `wrong.ahead`: dated a day ahead of the reader's clock. */
-export async function pastSecondVerifies (wrong: { ahead?: boolean } = {}): Promise<Observed> {
+ *  second need not be the moment of the move.) `aheadSec`: dated that many seconds ahead of the reader's clock
+ *  instead. The reader's default tolerance is 300 seconds: up to that it takes a time ahead. */
+export async function pastSecondVerifies (wrong: { aheadSec?: number } = {}): Promise<Observed> {
   const a = key('a')
-  const time = wrong.ahead ? '2026-12-24T12:00:00Z' : '2025-03-01T09:30:00Z'
+  const time = wrong.aheadSec === undefined ? '2025-03-01T09:30:00Z' : new Date(NOW.getTime() + wrong.aheadSec * 1000).toISOString().replace('.000Z', 'Z')
   const t = await attempt(() => open1(a, time))
   if (t.kind === 'failed') return open(t.why)
   return t.kind === 'accepted' ? yes(`a first entry dated ${time} verifies on ${NOW.toISOString()}`) : no(`dated ${time}: ${t.reason.slice(0, 120)}`)
 }
-
 /** The same instant written as another text ("+00:00" for "Z"): another identifier? (Then the second is a text
  *  that must be kept exactly, not an instant.) `wrong.sameText`: the same text. */
 export async function sameInstantOtherTextOtherDid (wrong: { sameText?: boolean } = {}): Promise<Observed> {

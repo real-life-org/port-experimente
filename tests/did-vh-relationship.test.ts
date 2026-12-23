@@ -56,9 +56,12 @@ describe('3. moving an existing relationship', () => {
 })
 
 describe('3b. the founding second', () => {
-  test('a first entry dated when the relationship arose, long ago, verifies today: yes. (Dated a day ahead: no)', async () => {
+  test('a first entry dated when the relationship arose, long ago, verifies today: yes. Ahead of the reader\'s clock the reader takes up to 300 seconds: 300 yes, 301 no, a day no', async () => {
     expect((await see(() => F.pastSecondVerifies())).outcome).toBe('yes')
-    expect((await see(() => F.pastSecondVerifies({ ahead: true }))).outcome).toBe('no')
+    expect((await see(() => F.pastSecondVerifies({ aheadSec: 300 }))).outcome).toBe('yes')
+    const r = await see(() => F.pastSecondVerifies({ aheadSec: 301 }))
+    expect(r.outcome).toBe('no'); expect(r.why).toMatch(/future/)
+    expect((await see(() => F.pastSecondVerifies({ aheadSec: 86400 }))).outcome).toBe('no')
   })
 })
 
@@ -90,8 +93,9 @@ describe('4. what the document can carry, and what a reader needs', () => {
     const r3 = await see(() => F.documentCarriesReceivingKey({ interrupted: true }))
     expect(r3.outcome).toBe('undetermined'); expect(r3.why).toMatch(/whether `rotate` continues such a log was not shown/)
   })
-  test('the identifier alone lets a reader check a signature: no. The reader needs the first entry', async () => {
-    expect(await see(() => F.identifierAloneGivesKey())).toMatchObject({ outcome: 'no' })
+  test('the reader takes the identifier with no entry (an empty log), as it takes it with the first entry: no', async () => {
+    const r = await see(() => F.identifierAloneGivesKey())
+    expect(r.outcome).toBe('no'); expect(r.why).toMatch(/refuses it with an empty log: not a log/)
   })
 })
 
@@ -111,6 +115,12 @@ describe('4b. the card', () => {
   test('a reader that is interrupted while writing the entry again: undetermined, not no', async () => {
     const r = await see(() => F.cardCanStayShort({ interrupted: true }))
     expect(r.outcome).toBe('undetermined'); expect(r.why).toMatch(/no rule said why/)
+  })
+  test('a reader that cannot process the entry it wrote again (a crypto call that fails): undetermined, not no', async () => {
+    let n = 0
+    const breaksOnce = async (log, did, profile) => ({ ok: false, kind: 'invalid', at: 0, reason: 'entry cannot be processed' })
+    const r = await see(() => F.cardCanStayShort({}, F.key('a'), '2026-12-23T10:00:00Z', breaksOnce))
+    expect(r.outcome).toBe('undetermined'); expect(r.why).toMatch(/could not process the entry/)
   })
   test('the same with a signature whose text begins with a zero byte (a vector found in review): yes, 64 bytes', async () => {
     const r = await see(() => F.cardCanStayShort({}, F.keyOfSeed(new Uint8Array(32).fill(1)), '2025-03-01T09:38:17Z'))
@@ -138,6 +148,10 @@ test('an attempt ends as accepted, refused (a rule of the reader) or failed; a m
   expect(await F.attempt(async () => [{ ...g[0], versionTime: '2026-12-23T10:00:01Z' }])).toMatchObject({ kind: 'refused' })
   expect(await F.attempt(async () => [{ ...g[0], parameters: { ...g[0].parameters, method: 'did:vh:1.1' } }])).toMatchObject({ kind: 'failed' })
   expect(await F.attempt(async () => { throw new Error('no log') })).toMatchObject({ kind: 'failed' })
+  // the reader reports an exception while processing as invalid "entry cannot be processed": failed on both paths
+  expect(await F.attempt(async () => g, undefined, undefined, async () => ({ ok: false, kind: 'invalid', at: 0, reason: 'entry cannot be processed' }))).toMatchObject({ kind: 'failed' })
+  expect(await F.attempt(async () => { throw new Error('create: the written log does not verify: invalid at entry 1: entry cannot be processed') })).toMatchObject({ kind: 'failed' })
+  expect(await F.attempt(async () => { throw new Error('create: the written log does not verify: invalid at entry 1: signature does not verify') })).toMatchObject({ kind: 'refused', reason: 'signature does not verify' })
 })
 test('an observation whose run fails ends as undetermined, with the error, and does not throw', async () => {
   expect(await F.observe(async () => { throw new Error('broken') })).toEqual({ outcome: 'undetermined', why: 'the run itself failed: broken' })

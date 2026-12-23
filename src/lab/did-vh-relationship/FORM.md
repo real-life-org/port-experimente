@@ -2,7 +2,7 @@
 
 Bench: [`form.ts`](form.ts), run by
 [`tests/did-vh-relationship.test.ts`](../../../tests/did-vh-relationship.test.ts)
-(23 tests), against the did-log of the published library
+(24 tests), against the did-log of the published library
 (`rltp-context` = `@real-life/trust-protocol` 0.51.0), unchanged. No holder
 is run: this bench is about the identifier and its log alone.
 
@@ -23,7 +23,7 @@ wrong on purpose, the test does so and expects another outcome.
 
 A `yes` needs the effect, not only a log the reader takes: where an entry is said to be written, the reader's
 second version must say what was written. A `no` needs a rule of the reader that refuses, with its words. A try
-that does not run (a writer that throws for another reason, a method version the reader does not support) is
+that does not run (a writer that throws for another reason, a method version the reader does not support, an entry the reader reports as one it "cannot process") is
 neither: the observation ends `undetermined`. Timings are reported only for logs that verified.
 
 ## The form tried
@@ -46,9 +46,9 @@ and a document with that one key.
 | The same key and the same text of the second: the same first entry, byte for byte? | **yes** | `sameSecondSameEntry` |
 | Is one log the same identifier under did:vh, did:scid:vh and did:webvh? | **no**: three SCIDs; a log written under one verifies under neither of the others (six directions) | `oneLogThreeMethods` |
 | A first entry written with the key of an existing did:key anchor: does it show that this anchor opened the new identifier? | **yes**: the entry's proof is under that did:key, and the key is its one update key and the document's one key. It does not show that this is the only identifier that anchor opened: the same key with another second opens another | `oldAnchorOpensNew` |
-| A first entry dated long ago: does a reader take it today? | **yes** (a day ahead of the reader's clock: no). The reader checks only that the time is not ahead; it confirms no founding in the past | `pastSecondVerifies` |
+| A first entry dated long ago: does a reader take it today? | **yes**. Ahead of its clock the reader takes up to 300 seconds, its default tolerance, which the bench does not change: 300 seconds ahead yes, 301 no, a day no. The reader checks only that the time is not too far ahead; it confirms no founding in the past | `pastSecondVerifies` |
 | Can the document carry the receiving key (key agreement) beside the signing key? | **undetermined**: the format takes it in a second entry (rule-test writer); the reader does not judge the key (it takes the text `bad` as one); the exported writers cannot write it, and `rotate` refuses to change the document key of such a log | `documentCarriesReceivingKey` |
-| Does the identifier alone let a reader check a signature? | **no**: it names a hash of the first entry; the reader needs that entry | `identifierAloneGivesKey` |
+| Does the reader take the identifier with no entry at all (an empty log), where it takes it with the first entry? | **no**: "not a log". Only this comparison is run; no signature is checked by the identifier alone. (That the identifier names a hash of the first entry and no key is how the method builds it) | `identifierAloneGivesKey` |
 | Does a card with only the key, the second and the signature let the reader write the first entry again and verify it? | **yes**, about 110 characters beside the key instead of 1138 (also for a signature that begins with a zero byte) | `cardCanStayShort` |
 
 ## Numbers
