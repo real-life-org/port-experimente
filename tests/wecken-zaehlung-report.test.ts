@@ -7,7 +7,8 @@ import { HEAD, POLL_ROWS, pollRow, rightsTable, WAKE_ROWS, wakeRow, weeksTable }
 // empty tables for the rest), then `weeks`, `wake0`, `wake1`, ... and `poll0`, `poll1`, ...
 const README = new URL('../src/lab/wecken-zaehlung/README.md', import.meta.url), part = process.env.ZAEHLUNG_REPORT ?? ''
 
-/** The parts write the same file from several processes: one at a time, or a row written by another is lost. */
+/** The parts write the same file from several processes: one at a time, or a row written by another is lost.
+ *  `change` runs under the lock: it only inserts what was computed before. */
 function put (name: string, change: (block: string) => string): void {
   const lock = new URL('../node_modules/.wecken-zaehlung-report.lock', import.meta.url), until = Date.now() + 60_000
   for (;;) {
@@ -40,9 +41,13 @@ test.runIf(part !== '')(`write the result tables: ${part}`, () => {
   const known = ['all', 'frame', 'weeks', ...kinds.flatMap((k) => TABLES[k].names.map((_, i) => `${k}${i}`))]
   if (!known.includes(part)) throw new Error(`unknown part ${part}; known: ${known.join(', ')}`)
   if (all || part === 'frame') {
-    put('rights', () => rightsTable())
+    const made = rightsTable()
+    put('rights', () => made)
     for (const k of kinds) put(k, () => [HEAD, ...TABLES[k].names.map((x) => `| ${x} | not computed |`)].join('\n'))
   }
-  if (all || part === 'weeks') put('weeks', () => weeksTable())
+  if (all || part === 'weeks') {
+    const made = weeksTable()
+    put('weeks', () => made)
+  }
   for (const k of kinds) TABLES[k].names.forEach((_, i) => { if (all || part === `${k}${i}`) row(k, i) })
 }, 14_400_000)
