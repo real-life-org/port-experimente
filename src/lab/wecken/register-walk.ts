@@ -105,13 +105,14 @@ export function held (setup: Setup, s: State, skip: Set<string> = new Set()): st
     if (!s.alive[i]) { out.push(...remains(setup, s, i)); continue }
     for (const g of (setup.ids[i] ?? []).filter((a) => isGuest(setup, a))) say(!inUse(setup, s, g) && !!s.kacc?.[g], 'a guest account stays at the foreign mediator after its last use (L3)', hidden(`x:${g}`), [`x:${g}`])
     const ours = s.gw.filter((h) => h.ctl === 'C' && h.for === i && !h.gone), live = ours.filter((h) => h.allow === M && h.tok === s.tok)
-    const gLimit = ours.some((h) => hidden(`g:${h.h}`)), accounts = setup.ids[i] ?? []
+    // a limit at a handle excuses statements about the identity's waking handle only if it is a handle on the token now
+    const gLimit = ours.some((h) => h.tok === s.tok && hidden(`g:${h.h}`)), accounts = setup.ids[i] ?? []
     // each statement names the targets it is about (Astra 35): the registration and the handles on the current token
     // for the handle that should wake; the handles allowed where they should not be
     const gT = [`r:${i}`, ...ours.filter((h) => h.tok === s.tok).map((h) => `g:${h.h}`)], gOf = (hs: typeof ours): string[] => hs.map((h) => `g:${h.h}`)
     if (!wants(setup, s, i)) {
       for (const a of accounts.filter((b) => !isGuest(setup, b))) say(!!s.med[a], 'wake stays set at the mediator though it is not wanted (D3, L2)', hidden(`m:${a}`), [`m:${a}`])
-      say(ours.some((h) => h.allow), 'a handle stays allowed though waking is not wanted (D3)', gLimit, gOf(ours.filter((h) => h.allow)))
+      for (const h of ours.filter((z) => z.allow)) say(true, 'a handle stays allowed though waking is not wanted (D3)', hidden(`g:${h.h}`), [`g:${h.h}`])
       continue
     }
     if (!live.length && full && !ours.some((h) => h.tok === s.tok)) continue
@@ -120,27 +121,27 @@ export function held (setup: Setup, s: State, skip: Set<string> = new Set()): st
       say(inUse(setup, s, a) && s.med[a] !== live[0]?.h, 'an account in use does not hold its identity\'s handle (E1)', hidden(`m:${a}`) || gLimit, [`m:${a}`, ...gT])
       say(!inUse(setup, s, a) && !!s.med[a], 'an account no longer used still holds a handle (L2)', hidden(`m:${a}`), [`m:${a}`])
     }
-    say(ours.some((h) => h !== live[0] && h.allow), 'a superseded handle stays allowed', gLimit, gOf(ours.filter((h) => h !== live[0] && h.allow)))
+    for (const h of ours.filter((z) => z !== live[0] && z.allow)) say(true, 'a superseded handle stays allowed', hidden(`g:${h.h}`), [`g:${h.h}`])
   }
   return [...new Set(out)]
 }
 
-/** What stays at the services for a deleted identity, once the work has ended (B2). Nothing, if it was deleted with
- *  network and its deregistrations took effect (Z4b). What stays otherwise is named, not counted as kept or broken:
- *  without network, or where a deregistration was lost (network alone guarantees nothing), Z4c, an open promise; where
- *  an order sent before the deletion landed after it, or a gateway restart brought an older state back, N4's limit
- *  (Anton, 20 December 2026). Anything else is broken. */
+/** What stays at the services for a deleted identity, once the work has ended (B2). Judged per target from the history
+ *  of the values the services stored (Astra 37), never from what the installation keeps:
+ *  - N4 (Anton, 20 December 2026): the stored value was emptied by a deregistration's write and then became non-empty
+ *    again by the write of an order sent before the deletion, or by a gateway restart (a rolled back state);
+ *  - Z4c, an open promise: the stored value was never emptied by a deregistration (no network, a deregistration lost, or
+ *    one that wrote nothing, such as one answered "unknown handle");
+ *  - anything else that stays is broken. Each exception covers its own target alone. */
 function remains (setup: Setup, s: State, i: string): string[] {
-  const out: string[] = [], late = (t: string): boolean => !!s.log[t]?.late && !!s.log[t]?.v
+  const out: string[] = []
   const left = [...(setup.ids[i] ?? []).flatMap((a) => isGuest(setup, a) ? (s.kacc?.[a] ? [`x:${a}`] : []) : s.med[a] ? [`m:${a}`] : []),
     ...s.gw.filter((h) => h.ctl === 'C' && h.for === i && !h.gone && h.allow).map((h) => `g:${h.h}`)]
   for (const t of left) {
-    // each exception only for its own cause (Astra 34): N4, an earlier order that landed after the deregistration, or this
-    // handle's list brought back by a gateway restart; Z4c, no network, or this deregistration lost on the way
-    if (late(t) || (t[0] === 'g' && !!s.svc[`back ${t.slice(2)}`])) out.push('open limit (N4): an order sent before the deregistration, or a gateway state rolled back, brings an entry back')
-    // a deregistration that reached a handle the gateway no longer held emptied nothing; a restart that brings the
-    // handle back brings what the deletion could not deregister
-    else if (s.deleted[i] === false || s.svc[`lost ${t}`] || (t[0] === 'g' && s.svc[`missed ${t.slice(2)}`])) out.push('open promise (Z4c): what a deletion could not deregister stays at the services')
+    const p = s.post?.[t]
+    if (p === 'back') out.push('open limit (N4): an order sent before the deregistration, or a gateway state rolled back, brings an entry back')
+    else if (p === undefined) out.push('open promise (Z4c): what a deletion could not deregister stays at the services')
+    else if (p === 'bad') out.push('an entry comes back after its deregistration took effect, by no earlier order and no restart (N4)')
     else out.push('a deregistration sent at the deletion does not take effect (Z4b)')
   }
   return out
@@ -216,8 +217,10 @@ export function lively (setup: Setup, s: State): string[] {
   // for those targets alone: everything else must hold without it (a gateway restart owes it to every gateway target)
   const skip = new Set(Object.keys(a.svc).filter((k) => k.startsWith('owed ')).map((k) => k.slice(5)))
   if (skip.has('restart')) for (const h of a.gw) skip.add(`g:${h.h}`), skip.add(`r:${h.for}`)
+  // a named exception (N4, Z4c, a limit) covers its own target alone and never ends the checks of the others (loop
+  // review on #249): only a problem returns before the owed login
   const rest = held(setup, a, skip)
-  if (rest.length || !skip.size) return rest.length ? rest : held(setup, a)
+  if (rest.some((p) => !p.startsWith('open ')) || !skip.size) return rest.some((p) => !p.startsWith('open ')) ? rest : held(setup, a)
   const b = reliable(open, step(open, a, { login: true }) as State)
   return b ? held(setup, b) : ['the work does not end with services that succeed']
 }

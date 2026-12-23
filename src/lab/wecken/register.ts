@@ -80,6 +80,11 @@ export type State = {
   // B2, present only where the setup asks: the gateway's snapshot on disk, the guest accounts that exist at `K`, the
   // relationships still alive (the world)
   snap?: Record<string, { allow: string, gone?: true }>, kacc?: Record<string, boolean>, rel?: Record<string, boolean>
+  /** The history of stored values at the services, for a deleted identity's targets (for the oracle alone; Astra 37):
+   *  `emptied`, a deregistration's write emptied the stored value; `back`, after that a write of an order sent before
+   *  the deletion, or a gateway restart, made it non-empty again; `bad`, anything else did. `pre`: the orders under way
+   *  at a deletion (sent before it). */
+  post?: Record<string, 'emptied' | 'back' | 'bad'>, pre?: string[]
 }
 export type Event =
   | { forbid: true } | { allow: true } | { rotate: true } | { end: string } | { del: string, net: boolean, keep?: true } | { login: true } | { crash: true } | { post: true }
@@ -225,12 +230,33 @@ const copy = (s: State): State => ({
   known: Object.fromEntries(Object.entries(s.known).map(([t, k]) => [t, { ...k }])), open: [...s.open], ready: [...s.ready], fly: { ...s.fly },
   wait: { ...s.wait }, probe: [...s.probe], log: { ...s.log },
   ...(s.snap ? { snap: { ...s.snap } } : {}), ...(s.kacc ? { kacc: { ...s.kacc } } : {}), ...(s.rel ? { rel: { ...s.rel } } : {}),
+  ...(s.post ? { post: { ...s.post } } : {}), ...(s.pre ? { pre: [...s.pre] } : {}),
 })
+/** The services' record of effective writes (B2, Astra 37): computed from what the services store before and after a
+ *  step, the event, and the order that was written; never from the installation's bookkeeping. */
+const stored = (s: State, t: string): boolean => {
+  const y = t.slice(2)
+  if (t[0] === 'm') return !!s.med[y]
+  if (t[0] === 'x') return !!s.kacc?.[y]
+  const h = s.gw.find((z) => z.h === y); return !!h && !h.gone && !!h.allow
+}
+const orderKey = (x: Order): string => `${x.o}:${x.t}:${x.n ?? ''}`
+function history (setup: Setup, prev: State, s: State, e: Event, wrote: Order | undefined): void {
+  const dead = Object.keys(setup.ids).filter((i) => !s.alive[i])
+  if (!dead.length) return
+  const ts = dead.flatMap((i) => [...(setup.ids[i] ?? []).map((a) => guest(setup, a) ? `x:${a}` : `m:${a}`), ...s.gw.filter((h) => h.ctl === 'C' && h.for === i).map((h) => `g:${h.h}`)])
+  for (const t of ts) {
+    const b = stored(prev, t), a = stored(s, t), by = wrote?.t === t ? wrote : undefined
+    if (b && !a && by?.del) (s.post ??= {})[t] = 'emptied'
+    else if (!b && a && s.post?.[t]) s.post[t] = 'restart' in e || (!!by && !by.del && !!s.pre?.includes(orderKey(by))) ? 'back' : 'bad'
+  }
+}
 const take = <T extends { o: number }>(xs: T[], o: number): T | undefined => { const i = xs.findIndex((x) => x.o === o); return i < 0 ? undefined : xs.splice(i, 1)[0] }
 
 /** The rule: the state after `e`, or null where `e` cannot happen. */
 export function step (setup: Setup, prev: State, e: Event): State | null {
   const s = copy(prev), L = limits(setup), mut = setup.mutate, wake = setup.wake !== false
+  let wrote: Order | undefined
   const count = (c: Record<string, number>, k: keyof Limit): boolean => (c[k] ?? 0) < L[k] && ((c[k] = (c[k] ?? 0) + 1), true)
   if ('forbid' in e || 'allow' in e) {
     if (s.allowed === 'allow' in e || !count(s.world, 'toggles')) return null
@@ -253,6 +279,9 @@ export function step (setup: Setup, prev: State, e: Event): State | null {
     const last = !Object.keys(s.alive).some((j) => j !== i && s.alive[j])
     if (!s.alive[i] || (e.keep && !(e.net && last)) || (mut === 'waitForDelete' && Object.values(s.fly).length > 0) || !count(s.world, 'deletes')) return null
     s.alive[i] = false; s.deleted[i] = e.net
+    // the services' record: the orders for this identity under way now were sent before the deletion
+    const its = new Set(targetsOf(setup, s, i)), under = [...s.net, ...s.back].filter((x) => its.has(x.t)).map(orderKey)
+    if (under.length) s.pre = [...new Set([...(s.pre ?? []), ...under])]
     if (wake) {
       // D7, Z4b: with network, every possible deregistration is sent before the keys go; nothing waits for it
       // the installation's own knowledge decides, never the services' state (Astra 34): a guest account is removed
@@ -317,19 +346,13 @@ export function step (setup: Setup, prev: State, e: Event): State | null {
     if ('land' in e && x.n !== undefined) s.log[x.t] = !w || x.n >= w.top ? { o: x.o, n: x.n, v: x.v, top: x.n, topv: x.v, late: false } : { ...w, o: x.o, n: x.n, v: x.v, late: true, lost: undefined }
     const res = 'busy' in e ? 'busy' : apply(setup, s, x)
     s.back.push({ ...x, res })
-    // the services' record (Astra 36): a deregistration that emptied the list (`dereg`), or one answered "unknown
-    // handle", which emptied nothing (`missed`); a later write to the handle ends both
-    if ('land' in e && x.t[0] === 'g') {
-      const h = x.t.slice(2); delete s.svc[`back ${h}`]; delete s.svc[`dereg ${h}`]; delete s.svc[`missed ${h}`]
-      if (x.del) s.svc[`${res === 'ok' ? 'dereg' : 'missed'} ${h}`] = 1
-    }
+    if ('land' in e) wrote = x
   } else if ('lose' in e) {
     if (!s.net.some((x) => x.o === e.lose) && !s.back.some((x) => x.o === e.lose)) return null
     if (!count(s.svc, 'losses')) return null
     const a = s.back.find((x) => x.o === e.lose), lost = a ?? s.net.find((x) => x.o === e.lose) as Order, w = s.log[lost.t]
     if (a && w?.late && w.o === a.o && w.n === a.n) s.log[a.t] = { ...w, lost: true }   // nobody can know of this write
     s.svc[`owed ${lost.t}`] = 1                              // a failure the installation cannot see end
-    if (!a && lost.del) s.svc[`lost ${lost.t}`] = 1                 // a deregistration sent at a deletion never arrived
     s.net = s.net.filter((x) => x.o !== e.lose); s.back = s.back.filter((x) => x.o !== e.lose)
   } else if ('dup' in e) {
     const a = s.back.find((x) => x.o === e.dup)
@@ -344,10 +367,8 @@ export function step (setup: Setup, prev: State, e: Event): State | null {
     // older state without warning, and what came after it is lost. The installation does not see it (E4).
     if (!count(s.svc, 'restarts')) return null
     for (const h of s.gw) {
-      const k = s.snap?.[h.h], before = h.gone ? '' : h.allow
+      const k = s.snap?.[h.h]
       if (!k || k.gone) h.gone = true; else { h.allow = k.allow; delete h.gone }
-      // the services' record: a list a deregistration had emptied came back (N4); it stands until the next write to it
-      if (!before && !h.gone && h.allow && s.svc[`dereg ${h.h}`]) s.svc[`back ${h.h}`] = 1
     }
     s.svc['owed restart'] = 1
   } else if ('save' in e) {
@@ -393,6 +414,7 @@ export function step (setup: Setup, prev: State, e: Event): State | null {
     if (mut === 'timeoutMeansLost' && x.t[0] === 'g' && x.v) { const i = owner(s, x.t.slice(2)); if (i !== undefined && s.mine[i] === x.t.slice(2)) delete s.mine[i] }
   }
   if (wake) plan(setup, s)
+  history(setup, prev, s, e, wrote)
   return s
 }
 
