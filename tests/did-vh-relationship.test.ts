@@ -79,6 +79,17 @@ describe('4. what the document can carry, and what a reader needs', () => {
     expect(r.outcome).toBe('undetermined')
     expect(r.why).toMatch(/the format takes it .* does not judge the key .* refuses to change the document key/)
   })
+  test('the same when a try does not run: a reader without a verdict, or a writer that is interrupted, is undetermined for that reason, never a refusal', async () => {
+    const noVerdict = async () => ({ kind: 'failed', why: 'the reader gave no verdict on a rule: {"ok":false,"kind":"unsupported"}' })
+    const r1 = await see(() => F.documentCarriesReceivingKey({}, noVerdict))
+    expect(r1.outcome).toBe('undetermined'); expect(r1.why).toMatch(/was not shown: .*unsupported/)
+    let n = 0
+    const secondFails = async (w, did) => ++n === 2 ? noVerdict() : F.attempt(w, did)
+    const r2 = await see(() => F.documentCarriesReceivingKey({}, secondFails))
+    expect(r2.outcome).toBe('undetermined'); expect(r2.why).toMatch(/whether the reader judges the key was not shown/)
+    const r3 = await see(() => F.documentCarriesReceivingKey({ interrupted: true }))
+    expect(r3.outcome).toBe('undetermined'); expect(r3.why).toMatch(/whether `rotate` continues such a log was not shown/)
+  })
   test('the identifier alone lets a reader check a signature: no. The reader needs the first entry', async () => {
     expect(await see(() => F.identifierAloneGivesKey())).toMatchObject({ outcome: 'no' })
   })
@@ -89,12 +100,17 @@ describe('4b. the card', () => {
     const r = await see(() => F.cardCanStayShort())
     expect(r).toMatchObject({ outcome: 'yes', numbers: { 'characters of the whole first entry': 1138 } })
     expect(r.numbers['characters on the card beside the key']).toBeGreaterThan(104); expect(r.numbers['characters on the card beside the key']).toBeLessThan(113)
-    expect((await see(() => F.cardCanStayShort({ otherSecond: true }))).outcome).toBe('no')
+    const other = await see(() => F.cardCanStayShort({ otherSecond: true }))
+    expect(other.outcome).toBe('no'); expect(other.why).toMatch(/signature does not verify/)
   })
   test('a card whose second lies ahead of the reader\'s clock: the reader writes the same entry and refuses it: no', async () => {
     const r = await see(() => F.cardCanStayShort({}, F.key('control'), '2026-12-24T12:00:00Z'))
     expect(r.outcome).toBe('no')
     expect(r.why).toMatch(/refuses it: .*future/)
+  })
+  test('a reader that is interrupted while writing the entry again: undetermined, not no', async () => {
+    const r = await see(() => F.cardCanStayShort({ interrupted: true }))
+    expect(r.outcome).toBe('undetermined'); expect(r.why).toMatch(/no rule said why/)
   })
   test('the same with a signature whose text begins with a zero byte (a vector found in review): yes, 64 bytes', async () => {
     const r = await see(() => F.cardCanStayShort({}, F.keyOfSeed(new Uint8Array(32).fill(1)), '2025-03-01T09:38:17Z'))

@@ -2,7 +2,7 @@
 
 Bench: [`form.ts`](form.ts), run by
 [`tests/did-vh-relationship.test.ts`](../../../tests/did-vh-relationship.test.ts)
-(21 tests), against the did-log of the published library
+(23 tests), against the did-log of the published library
 (`rltp-context` = `@real-life/trust-protocol` 0.51.0), unchanged. No holder
 is run: this bench is about the identifier and its log alone.
 

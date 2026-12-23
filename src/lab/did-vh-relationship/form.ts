@@ -206,17 +206,32 @@ export async function oldAnchorOpensNew (wrong: { otherKey?: boolean, otherDocum
 /** Can the document carry the relationship's receiving key (key agreement) beside the signing key? Three things
  *  are told apart: whether the format takes such a document, whether the reader judges the key in it, and whether
  *  the exported writers write and continue it. */
-export async function documentCarriesReceivingKey (): Promise<Observed> {
+export async function documentCarriesReceivingKey (wrong: { interrupted?: boolean } = {}, read: typeof attempt = attempt): Promise<Observed> {
   const a = key('a')
   const g = await open1(a)
   const did = didOfLog(g)
   const withKa = (mb: string): any => ({ ...docOf(g), verificationMethod: [...docOf(g).verificationMethod, { id: `${did}#key-agreement-1`, type: 'Multikey', controller: did, publicKeyMultibase: mb }], keyAgreement: [`${did}#key-agreement-1`] })
-  const withKey = await append(g, { parameters: {}, state: withKa('z6LSbysY2xFMRpGMhb7tFTLMpeuPRaqaWM1yECx2AtzE3KCc'), signer: a, time: T(5) })
-  const format = await check(withKey, did)
-  if (!format.ok) return no('the format refuses a second verification method: ' + format.reason)
-  const judged = !(await check(await append(g, { parameters: {}, state: withKa('bad'), signer: a, time: T(5) }), did)).ok
-  let change = 'continues it with a new document key'
-  try { await rotate(withKey, { profile: vh, signer: a, next: [], authKey: key('b').publicKey, time: T(9) }) } catch (e) { change = 'refuses to change the document key of it: ' + (e as Error).message.slice(0, 120) }
+  const second = (mb: string): Promise<Entry[]> => append(g, { parameters: {}, state: withKa(mb), signer: a, time: T(5) })
+  const good = await read(() => second('z6LSbysY2xFMRpGMhb7tFTLMpeuPRaqaWM1yECx2AtzE3KCc'), did)
+  if (good.kind === 'failed') return open('whether the format takes a second verification method was not shown: ' + good.why)
+  if (good.kind === 'refused') return no('the format refuses a second verification method: ' + good.reason)
+  if (good.res.head.versionNumber !== 2 || good.res.head.doc.verificationMethod.length !== 2) return open('the reader took a log without the second verification method')
+  const bad = await read(() => second('bad'), did)
+  if (bad.kind === 'failed') return open('whether the reader judges the key was not shown: ' + bad.why)
+  const judged = bad.kind === 'refused'
+  // the exported writer: its own stated refusal counts, any other throw does not
+  let change: string
+  try {
+    if (wrong.interrupted) throw new Error('interrupted')
+    const next = await rotate(good.res.log, { profile: vh, signer: a, next: [], authKey: key('b').publicKey, time: T(9) })
+    const r = await read(async () => next, did)
+    if (r.kind !== 'accepted' || r.res.head.versionNumber !== 3) return open('`rotate` wrote a continuation the reader does not take as version 3')
+    change = 'continues it with a new document key'
+  } catch (e) {
+    const m = /^rotate: (cannot change the authentication key: .+)$/.exec(e instanceof Error ? e.message : '')
+    if (!m) return open('whether `rotate` continues such a log was not shown: ' + (e instanceof Error ? e.message : String(e)).slice(0, 120))
+    change = 'refuses to change the document key of it: ' + m[1]!.slice(0, 120)
+  }
   if (judged && change.startsWith('continues')) return yes('format, reader and exported writer')
   return open(`the format takes it in a second entry (written with the rule-test writer); the reader ${judged ? 'judges' : 'does not judge'} the key (it takes the text "bad" as one: ${!judged}); the exported writers cannot write it, and \`rotate\` ${change}`)
 }
@@ -267,7 +282,7 @@ export async function identifierAloneGivesKey (): Promise<Observed> {
 /** Must a card carry the whole first entry (about 1.1 kB) for the reader to have it? Tried: the card carries only
  *  what the reader cannot work out, the key, the second and the signature, and the reader writes the first entry
  *  again from them (the form is fixed, so everything else follows). */
-export async function cardCanStayShort (wrong: { otherSecond?: boolean } = {}, a: Signer = key('a'), second = T(0)): Promise<Observed> {
+export async function cardCanStayShort (wrong: { otherSecond?: boolean, interrupted?: boolean } = {}, a: Signer = key('a'), second = T(0)): Promise<Observed> {
   const g = await open1(a, second)
   const onCard = { key: multikey(a.publicKey), second, signature: (g[0] as any).proof[0].proofValue as string }
   // the reader: no private key; its "signer" answers the signature from the card
@@ -275,9 +290,12 @@ export async function cardCanStayShort (wrong: { otherSecond?: boolean } = {}, a
   // base58btc: every leading '1' is a leading zero byte (a signature may begin with one)
   const unbase58 = (t: string): Uint8Array => { let n = 0n; for (const ch of t) n = n * 58n + BigInt(B58.indexOf(ch)); const out: number[] = []; while (n > 0n) { out.unshift(Number(n % 256n)); n /= 256n } for (const ch of t) { if (ch !== '1') break; out.unshift(0) } return Uint8Array.from(out) }
   const { rawOfMultikey } = await import('rltp-context/did-log')
-  const reader: Signer = { publicKey: rawOfMultikey(onCard.key) as Uint8Array, sign: async () => unbase58(onCard.signature.slice(1)) }
-  let again: Entry[]
-  try { again = await open1(reader, wrong.otherSecond ? '2026-12-23T10:01:00Z' : onCard.second) } catch (e) { return no('the reader cannot write the entry again: ' + (e as Error).message.slice(0, 100)) }
+  const reader: Signer = { publicKey: rawOfMultikey(onCard.key) as Uint8Array, sign: async () => { if (wrong.interrupted) throw new Error('interrupted'); return unbase58(onCard.signature.slice(1)) } }
+  // writing the entry again: the writer checks it with the reader's rules; only that refusal is a no
+  let again: Entry[] = []
+  const rebuilt = await attempt(async () => { again = await open1(reader, wrong.otherSecond ? '2026-12-23T10:01:00Z' : onCard.second); return [] as Entry[] })
+  if (rebuilt.kind === 'refused' && again.length === 0) return no('the entry the reader writes from the card does not verify: ' + rebuilt.reason.slice(0, 100))
+  if (again.length === 0) return open('the reader could not write the entry again, and no rule said why: ' + (rebuilt.kind === 'failed' ? rebuilt.why : 'no entry'))
   const extra = onCard.second.length + onCard.signature.length
   if (toJsonl(again) !== toJsonl(g)) return no('the entry the reader writes is another one')
   // the writer checked the entry at the entry's own time; the reader checks it by its own clock, as the identifier the card stands for
