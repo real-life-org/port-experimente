@@ -579,13 +579,15 @@ async function both (gap) {
   seen.push(...await carry(P.two, C, o2.outbound))
   expect(refusals(seen)).toEqual([])
   expect([await names(P.one), await names(P.two)]).toEqual([['Bea mutual'], ['Cy mutual']])
+  // the contact ids each acting device has, before it hears of the other
+  const met = { Bea: await ids(P.one), Cy: await ids(P.two) }
   const sends = [await news(P.two, P.one), await news(P.one, P.two), await news(P.three, P.one)]
   expect(sends).toEqual([[], [], []])
   const replay = devices(P.one.r).replay
   expect([replay.length, devices(P.two.r).replay.length, devices(P.three.r).replay.length]).toEqual([33, 33, 33])
   /** by device: what the library made of the entries, counted by the kind of document and the device that wrote it */
   const made = (d) => count(replay.map((e) => `${e.writer} ${e.kind === 'act' ? e.body.act : e.body.type.split('/')[0]}: ${verdicts(d)[e.id]}`).filter((x) => !/: (unique|done|duplicate-known)$/.test(x)))
-  return { P, B, C, replay, made }
+  return { P, B, C, replay, made, met }
 }
 const pairs = async (ds) => { const st = await Promise.all(ds.map((d) => d.e.read())); return [differences(st[0], st[1]).length > 0, differences(st[0], st[2]).length > 0, differences(st[1], st[2]).length > 0] }
 const ids = async (d) => (await d.e.h.contacts()).map((c) => `${c.displayName} ${c.id}`).sort()
@@ -646,7 +648,7 @@ describe('the limit: two devices act before they hear of each other', () => {
 
   for (const [label, gap] of [['minutes', 0], ['a day', 24 * 3600_000]]) {
     test(`tried, ${label} apart, a holder per relation: an empty device that keeps one holder for each friend and applies to each only that friend's entries (and the founding) has both contacts confirmed under the ids the acting devices have, refuses nothing, comes to the same in either order of the two, and both friends take its messages`, async () => {
-      const { P, B, C, replay } = await both(gap)
+      const { P, B, C, replay, met } = await both(gap)
       // which relation an entry belongs to: here by the device that wrote it (each met one friend). With a log per
       // relation that is the log the entry stands in.
       const of = (e) => e.kind === 'act' && e.body.act === 'found' ? 'both' : e.writer === 'dev-1' ? 'Bea' : 'Cy'
@@ -668,16 +670,20 @@ describe('the limit: two devices act before they hear of each other', () => {
         expect(mine.map((e) => verdicts(d)[e.id]).filter((v) => !/^(unique|done|duplicate-known)$/.test(v))).toEqual([])
         // the same holder whichever relation was built first
         expect(differences(await d.e.read(), await y[rel].e.read())).toEqual([])
-        // the contact has the id it has on the acting devices
-        expect((await ids(P.one)).filter((i) => i.startsWith(rel + ' '))).toEqual(await ids(d))
+        // the contact has the id the device that met this friend had before it heard of the other
+        expect(met[rel].length).toBe(1)
+        expect(await ids(d)).toEqual(met[rel])
       }
       for (const [F, rel] of [[B, 'Bea'], [C, 'Cy']]) expect(await reaches(x[rel], F, (await x[rel].e.h.contacts())[0].id)).toEqual(['unique'])
       // wrong on purpose, one holder for both relations, in the order of the log: it refuses receipts, or (a day
       // apart) does not confirm or get a contact; and two of them need not be the same
       const one = await device('dev-4', P.three.r, P.seed, () => clock, P.three.e.lib)
       await applyOpen(one)
-      const refused = replay.map((e) => verdicts(one)[e.id]).filter((v) => !/^(unique|done|duplicate-known)$/.test(v))
-      expect(refused.length).toBeGreaterThan(0)
+      // (every entry was run and has a verdict; among them at least one the library says it refused or failed)
+      const all = replay.map((e) => verdicts(one)[e.id])
+      expect([replay.length, all.filter((v) => typeof v !== 'string' || v === 'skipped').length]).toEqual([33, 0])
+      expect(Object.keys(one.results).length).toBe(33)
+      expect(all.filter((v) => /^(failed |refused: )/.test(v)).length).toBeGreaterThan(0)
     }, 120_000)
   }
 
