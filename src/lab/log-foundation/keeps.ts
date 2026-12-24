@@ -209,8 +209,10 @@ export async function openTuple (d: Device, seed: number, label: string, o: { se
  *  `wrong.toItself`: nor whether the identifier is at that tuple already. `wrong.anyHead`: nor whether the
  *  entry it goes on from is verified.
  *  `o.time`: `'of the log'` writes the entry at the second after the last entry of the log it goes on from, a time
- *  every device reads from that log, in place of the device's own clock. */
-export async function handOver (d: Device, seed: number, entry: string, to: string, wrong: { signNew?: boolean, signAt?: boolean, anyRelationship?: boolean, toItself?: boolean, anyHead?: boolean } = {}, o: { time?: 'of the log' } = {}): Promise<Written> {
+ *  every device reads from that log, in place of the device's own clock. The log written is then read at the
+ *  time the entry will name, as every device will read it; what is not read then is not written.
+ *  `wrong.unchecked`: it is written without that reading. */
+export async function handOver (d: Device, seed: number, entry: string, to: string, wrong: { signNew?: boolean, signAt?: boolean, anyRelationship?: boolean, toItself?: boolean, anyHead?: boolean, unchecked?: boolean } = {}, o: { time?: 'of the log' } = {}): Promise<Written> {
   const kept = devices(d.r).kept.find((e) => e.id === entry && e.kind === 'opened')
   const text = kept === undefined ? undefined : d.r.contents[kept.content[0] as string]
   if (kept === undefined || typeof text !== 'string') return { ok: false, why: 'this device has no own opening under that entry' }
@@ -237,7 +239,12 @@ export async function handOver (d: Device, seed: number, entry: string, to: stri
     return { ok: false, why: m && m[1] !== 'entry cannot be processed' ? 'refused: ' + m[1] : 'not written: ' + (e instanceof Error ? e.message : String(e)).slice(0, 100) }
   }
   const out = toJsonl(log as any)
-  const e = write(d.r, d.key, 'opened', { tuple: to, from, fromFormed: a.formed, on: entry, formed: b.formed, own: b.own, peer: b.peer, when: d.clock() }, [out])
+  const when = d.clock()
+  if (o.time === 'of the log' && !wrong.unchecked) {
+    const again = await read(out, new Date(when))
+    if (again.kind !== 'read') return { ok: false, why: again.kind === 'refused' ? 'refused: ' + again.reason : 'not judged: ' + again.why }
+  }
+  const e = write(d.r, d.key, 'opened', { tuple: to, from, fromFormed: a.formed, on: entry, formed: b.formed, own: b.own, peer: b.peer, when }, [out])
   return inEffect(d, e) ? { ok: true, entry: e.id, did: log[0].state.id, text: out } : { ok: false, why: 'the entry has no effect' }
 }
 
@@ -926,8 +933,9 @@ export async function twoContinuationsStayApart (W: World, wrong: { byDid?: bool
 /** Two devices that have the same carry the same identifier over apart, each writing the entry at the time the
  *  log itself gives (the second after its last entry). Do both write the same entry, byte for byte, so that every
  *  device, a device made anew and the other side hold one line and read no dispute, in either order?
- *  `wrong.ownClock`: each device writes at its own clock. */
-export async function carriedOverApartOneLine (W: World, wrong: { ownClock?: boolean } = {}): Promise<Observed> {
+ *  `wrong.ownClock`: each device writes at its own clock. `wrong.friendBehind`: the other side's clock is ten
+ *  minutes behind, and it reads nothing. */
+export async function carriedOverApartOneLine (W: World, wrong: { ownClock?: boolean, friendBehind?: boolean } = {}): Promise<Observed> {
   const m = await metTwice(W)
   if (typeof m === 'string') return open(m)
   const { P, B, first, second } = m
@@ -947,18 +955,59 @@ export async function carriedOverApartOneLine (W: World, wrong: { ownClock?: boo
   const kept = own.filter((c) => c.entry === a.entry || c.entry === b.entry)
   if (kept.length !== 2 || kept.some((c) => c.then !== 'verified')) return open('not both carryings over are verified: ' + verdictsOf(kept))
   const heads = headsOf(own)[a.did]
-  // the other side: the opening and both texts, in either order
+  // the other side: the opening and both texts, in either order. Every text has to be read; a text it refuses says
+  // nothing of what it would keep
+  const tu = await mirror(B, used)
+  if (tu === undefined) return open('the other side holds no tuple that mirrors the one in use')
+  const mine = await read(a.text, W.now())
+  if (mine.kind !== 'read') return open('the device does not read what it wrote')
+  const at = wrong.friendBehind ? new Date(W.now().getTime() - 600_000) : W.now()
   const friend: Array<Record<string, string[]>> = []
   for (const order of [[w, a, b], [b, a, w]]) {
     const h = new Heard()
-    for (const x of order) h.put(await friendReads(B.e, B.seed, x.text, W.now()), x.text)
+    for (const x of order) {
+      const fr = await friendReads(B.e, B.seed, x.text, at)
+      if (!fr.ok) return open('the other side did not read a text: ' + fr.why)
+      if (x !== w && (fr.versions !== 2 || fr.names !== tu.label || (a.text === b.text && fr.head !== mine.head))) return open('the other side read a carrying over as something else than two entries with the head written, for its tuple in use')
+      h.put(fr, x.text)
+    }
     // (by tuple, whichever was heard of first)
     friend.push({ ...Object.fromEntries(Object.entries(h.view()).sort(([x], [y]) => x < y ? -1 : 1)), 'in dispute': h.disputed() })
   }
   if (!allSame(friend)) return open('what the other side keeps depends on the order')
-  const numbers = { heads: heads?.heads.length ?? 0 }
-  if (a.text !== b.text || heads?.disputed !== false || heads.heads.length !== 1 || friend[0]!['in dispute']!.length !== 0) return no(`the two devices wrote ${a.text === b.text ? 'the same' : 'different'} entries; the devices read ${heads?.heads.length ?? 0} head(s), in dispute ${heads?.disputed ?? false}; the other side reads ${friend[0]!['in dispute']!.length} identifier(s) in dispute`, numbers)
-  return yes('both devices wrote the same entry, byte for byte; every device, a device made anew and the other side hold one line of two entries and read no dispute, in either order', numbers)
+  // the times the two entries of the line name: the second is the second after the first
+  const times = (fromJsonl(a.text) as any[]).map((x) => Date.parse(x.versionTime))
+  const numbers = { heads: heads?.heads.length ?? 0, ms: (times[1] as number) - (times[0] as number) }
+  const line = friend[0]![tu.label] ?? []
+  const wroteSame = a.text === b.text
+  if (!wroteSame || heads?.disputed !== false || heads.heads.length !== 1 || friend[0]!['in dispute']!.length !== 0) return no(`the two devices wrote ${wroteSame ? 'the same' : 'different'} entries; the devices read ${heads?.heads.length ?? 0} head(s), in dispute ${heads?.disputed ?? false}; the other side reads ${friend[0]!['in dispute']!.length} identifier(s) in dispute`, numbers)
+  if (!same(line, [`${mine.did} ${mine.head}`])) return open('the other side does not keep the one line under its tuple in use')
+  if (times.length !== 2 || numbers.ms !== 1000) return no(`the second entry is not written at the second after the first: ${numbers.ms} ms`, numbers)
+  return yes('both devices wrote the same entry, byte for byte, at the second after the opening; every device, a device made anew and the other side hold one line of two entries and read no dispute, in either order', numbers)
+}
+
+/** The time the log gives may lie ahead of the device's own clock (the opening was written by a device whose clock
+ *  was ahead). A device writes a carrying over only if it reads it at the time its entry names. `ahead`: how many
+ *  seconds the opening lies ahead of the device's clock, which stands still. 299: the carrying over lies 300
+ *  ahead and is read. 300: it lies 301 ahead; is it left unwritten, the stock as it was?
+ *  `wrong.unchecked`: the device writes without reading. */
+export async function carriedOverOnlyIfRead (W: World, ahead: number, wrong: { unchecked?: boolean } = {}): Promise<Observed> {
+  const m = await metTwice(W)
+  if (typeof m === 'string') return open(m)
+  const { P, first, second } = m
+  const [aside, used] = first.state === 'set aside' ? [first, second] : [second, first]
+  const T = Math.ceil(P.one.clock() / 1000) * 1000
+  P.one.clock = () => T
+  const w = await openTuple(P.one, P.seed, aside.label, { second: secondOf(T + ahead * 1000) })
+  if (!w.ok) return open('could not open')
+  const opened = (await keptOn(P.one))[aside.label]?.own.find((c) => c.entry === w.entry)?.then
+  if (opened !== 'verified') return open('the opening is not read on the device that wrote it: ' + opened)
+  const before = JSON.stringify(P.one.r)
+  const a = await handOver(P.one, P.seed, w.entry, used.label, wrong, { time: 'of the log' })
+  const numbers = { ahead: ahead + 1 }
+  if (!a.ok) return JSON.stringify(P.one.r) === before ? no(`not written: ${a.why}; the device's stock is as it was`, numbers) : open('not written, and the stock is not as it was')
+  const then = (await keptOn(P.one))[used.label]?.own.find((c) => c.entry === a.entry)?.then
+  return then === 'verified' ? yes('written, and read as verified by the device that wrote it', numbers) : open(`the device wrote an entry it does not read: ${then}`)
 }
 
 // ── 5b. What stood before an entry, not what stands now ──
