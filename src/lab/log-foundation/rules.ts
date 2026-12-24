@@ -116,7 +116,8 @@ interface Admission { id: string, device: string, caps: Cap[] }
  *    `manage` on: an admission by a device gives `write` at most. (Decided 24 Nov: the main device couples and
  *    removes.)
  *  - A device acts only under an admission that stands before the entry. Two admissions of one device of which
- *    neither stands before the other never add up: the device has what both give.
+ *    neither stands before the other never add up: the device has what both give. An admission that has another
+ *    of the same device before it replaces that one.
  *  - An entry of a removed device that comes after the removal has no effect. One written beside the removal
  *    (neither stands before the other) is in effect here and marked: what is to hold for such work is not
  *    decided. One written before the removal (the removal comes after it) is simply in effect.
@@ -132,11 +133,15 @@ export function devices (r: Replica): DevicesView {
   const kept: Entry[] = []
   const settled: Entry[] = []
   const judged: Judged[] = []
+  /** of the admissions of one device, those no later one of them replaces: an admission that has another before it
+   *  stands in its place (so the founder key can give a device `manage`, or take it away); admissions beside each
+   *  other all stand, and the device has what all of them give */
+  const standing = (of: Admission[]): Admission[] => of.filter((a) => !of.some((x) => x !== a && before(r, r.accepted[x.id] as Entry).has(a.id)))
   /** what a key may do at an entry: by the admissions and removals that stand before the entry */
   const capsAt = (key: string, e: Entry): { caps: Cap[], removedBefore: boolean } => {
     if (key === founder) return { caps: ['manage'], removedBefore: false }
     const b = before(r, e)
-    const mine = admissions.filter((a) => a.device === key && b.has(a.id))
+    const mine = standing(admissions.filter((a) => a.device === key && b.has(a.id)))
     const removedBefore = removals.some((x) => x.device === key && b.has(x.id))
     const caps = mine.length ? (['write', 'manage'] as Cap[]).filter((c) => mine.every((a) => a.caps.includes(c))) : []
     return { caps, removedBefore }
@@ -180,8 +185,9 @@ export function devices (r: Replica): DevicesView {
   const view: DevicesView['devices'] = {}
   for (const a of admissions) {
     const all = admissions.filter((x) => x.device === a.device)
+    const now = standing(all)
     put(view, a.device, {
-      caps: (['write', 'manage'] as Cap[]).filter((c) => all.every((x) => x.caps.includes(c))),
+      caps: (['write', 'manage'] as Cap[]).filter((c) => now.every((x) => x.caps.includes(c))),
       removed: removals.some((x) => x.device === a.device),
       disputed: all.some((x) => all.some((y) => x !== y && !before(r, r.accepted[x.id] as Entry).has(y.id) && !before(r, r.accepted[y.id] as Entry).has(x.id))),
     })

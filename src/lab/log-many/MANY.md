@@ -12,7 +12,8 @@ control key changes the keys (`keys {drop, add}`). The control key is held by th
 directory: the device admitted with `manage`). Rights are judged by what stands before an entry.
 
 Files: `side.ts` (the rule set, and what a log shows of the devices), `many.ts` (the person, her logs, the
-removal). Tests: `tests/log-many.test.ts` (17 per way). Keys are names; the bench has no signatures and no
+removal). A removal is an entry in the directory and one step that brings every log the manager knows and holds in
+line with the directory, by what stands in the log (`settle`). Tests: `tests/log-many.test.ts` (17 per way). Keys are names; the bench has no signatures and no
 encryption, and "the directory hands out the shared key" is a setting `epoch` in the directory. Sealing a key to
 a device is a text only who has the device's secret can make again.
 
@@ -76,7 +77,7 @@ Three rules and two ways of a device that are wrong on purpose fail where they s
 
 ## Limits
 
-- Removing the device that manages is not modelled: the control keys would have to move, by the founder.
+- Removing the device that manages, and going on when it is lost: `RECOVER.md`.
 - The other side of a log does not write; a relation has two sides.
 - No signatures, no encryption, no cost in bytes or time. `log-cost` measures an index; this bench counts entries.
 - What holds for work written beside a removal is not decided here, as in `log-foundation`.

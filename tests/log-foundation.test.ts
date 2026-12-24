@@ -337,6 +337,23 @@ describe('the devices of a person', () => {
     expect(devices(A).devices['dev-B']!.disputed).toBe(false)
   })
 
+  test('an admission that has another of the same device before it replaces that one: the founder key gives a device the right to manage and takes it away again; what the device did in between stays', () => {
+    const { A } = three()
+    expect(devices(A).devices['dev-B']!.caps).toEqual(['write'])
+    const before = write(A, 'dev-B', 'admit', { device: 'dev-D', caps: ['write'] })
+    expect(effectOf(A, before).effect).toBe('no effect: its writer may not manage at this place')
+    write(A, 'founder', 'admit', { device: 'dev-B', caps: ['write', 'manage'] })
+    expect(devices(A).devices['dev-B']).toEqual({ caps: ['write', 'manage'], removed: false, disputed: false })
+    const between = write(A, 'dev-B', 'admit', { device: 'dev-E', caps: ['write'] })
+    expect(effectOf(A, between).effect).toBe('in effect')
+    write(A, 'founder', 'admit', { device: 'dev-B', caps: ['write'] })
+    expect(devices(A).devices['dev-B']).toEqual({ caps: ['write'], removed: false, disputed: false })
+    const after = write(A, 'dev-B', 'admit', { device: 'dev-F', caps: ['write'] })
+    expect(effectOf(A, after).effect).toBe('no effect: its writer may not manage at this place')
+    expect(effectOf(A, between).effect).toBe('in effect')
+    expect(effectOf(A, before).effect).toBe('no effect: its writer may not manage at this place')
+  })
+
   test('not regular under the decision of 24 Nov, shown so that it is not mistaken for decided: two managing devices (both admitted by the founder key) remove one another beside one another: both are removed on every replica, no one wins by height or id, and nobody is in reach', () => {
     const g = person()
     const A = replica(g)
