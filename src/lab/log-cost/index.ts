@@ -196,11 +196,16 @@ export function beforeS (sx: Strands, older: string, younger: string): boolean |
 }
 
 export const stepsS = (sx: Strands): number => sx.steps + [...sx.of.values()].reduce((n, ix) => n + ix.steps, 0)
-/** the numbers a log in strands keeps, by what they are: the clocks of the strands' own indexes, what every entry
- *  of a strand had seen of the devices' strand, and what every entry of the devices' strand had seen of the strands */
-export function numbersS (sx: Strands): { clocks: number, seen: number, tips: number, all: number } {
+/** the numbers a log in strands keeps, by whose entries keep them. An entry of a contact's strand keeps its clock
+ *  in its strand's index and what it had seen of the devices' strand; an entry of the devices' strand (the genesis
+ *  is one) keeps its clock in that strand's index and what it had seen of every strand. With each, how many
+ *  entries share them. */
+export function numbersS (sx: Strands): { contacts: number, devices: number, all: number, contactEntries: number, deviceEntries: number } {
+  const dev = sx.of.get(DEVICES) as Index
+  const own = numbers(dev)
   const clocks = [...sx.of.values()].reduce((n, ix) => n + numbers(ix), 0)
   const seen = [...sx.seen.values()].reduce((n, c) => n + c.length, 0)
   const tips = [...sx.tips.values()].reduce((n, m) => n + [...m.values()].reduce((k, c) => k + c.length, 0), 0)
-  return { clocks, seen, tips, all: clocks + seen + tips }
+  const contacts = clocks - own + seen, devices = tips + own
+  return { contacts, devices, all: clocks + seen + tips, contactEntries: sx.where.size - dev.nodes.size, deviceEntries: dev.nodes.size }
 }

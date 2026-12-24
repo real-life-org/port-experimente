@@ -5,7 +5,7 @@ all entries: that is right for showing what holds, and it says nothing of cost. 
 answers cost when the log is long and has many writers, and what an index that is kept while entries come in
 changes. It fixes no format and is no part of a library.
 
-Tests: `tests/log-cost.test.ts` (30). The table below: `MEASURE=1 pnpm vitest run tests/log-cost.test.ts -t "the table"`.
+Tests: `tests/log-cost.test.ts` (31). The table below: `MEASURE=1 pnpm vitest run tests/log-cost.test.ts -t "the table"`.
 
 ## What is here
 
@@ -66,11 +66,15 @@ Both pages check their size and hand out copies of the entries.
 A personal log in strands, 4 devices; two writes in a thousand are entries of the devices' strand, each bound to
 the heads of all strands in as many entries as that takes:
 
+The numbers of the device entries are their own clocks in the devices' strand (the genesis among them) and what
+each had seen of every strand; the numbers of the contact entries are their clocks in their strands and what each
+had seen of the devices' strand.
+
 | entries | of them in the devices' strand | contacts | one index over all: lanes | its clock numbers | index per strand: numbers of the contact entries | numbers of the device entries | build |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 20,041 | 82 | 30 | 130 | 2,517,900 | 157,932 | 9,812 | 76 ms |
-| 20,404 | 445 | 300 | 961 | 16,252,451 | 156,038 | 492,384 | 256 ms |
-| 102,204 | 2,425 | 300 | 974 | 95,024,638 | 802,518 | 2,868,384 | 1,701 ms |
+| 20,041 | 82 | 30 | 130 | 2,517,900 | 157,609 | 10,135 | 104 ms |
+| 20,404 | 445 | 300 | 961 | 16,252,451 | 154,281 | 494,141 | 420 ms |
+| 102,204 | 2,425 | 300 | 974 | 95,024,638 | 792,841 | 2,878,061 | 2,292 ms |
 
 ## What follows
 

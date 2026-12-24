@@ -172,7 +172,7 @@ describe('what it costs, in steps', () => {
     expect(numbers(ix)).toBeLessThanOrEqual(ix.nodes.size * ix.ids.length)
   })
   test('in strands, what an entry of a contact\'s strand keeps does not grow with the contacts', () => {
-    const per = (contacts: number): number => { const n = numbersS(indexedS(inStrands({ devices: 3, contacts, entries: 600, sync: 0.5, device: 0, seed: 5 }))); return (n.clocks + n.seen) / 600 }
+    const per = (contacts: number): number => { const n = numbersS(indexedS(inStrands({ devices: 3, contacts, entries: 600, sync: 0.5, device: 0, seed: 5 }))); return n.contacts / n.contactEntries }
     expect(per(60)).toBeLessThan(per(6) * 1.1)
     // one index over the same log has a lane per device and strand, and every clock is that long
     const s = inStrands({ devices: 3, contacts: 60, entries: 600, sync: 0.5, device: 0, seed: 5 }), ix = indexed(s)
@@ -180,14 +180,31 @@ describe('what it costs, in steps', () => {
     expect(numbers(ix) / 600).toBeGreaterThan(per(60) * 5)
   })
   test('what an entry of the devices\' strand keeps does grow with the contacts: it had seen every strand', () => {
-    const of = (contacts: number): ReturnType<typeof numbersS> & { entries: number } => { const s = inStrands({ devices: 3, contacts, entries: 2000, sync: 0.5, device: 0.01, seed: 5 }); return { ...numbersS(indexedS(s)), entries: s.entries.length } }
+    const of = (contacts: number): ReturnType<typeof numbersS> => numbersS(indexedS(inStrands({ devices: 3, contacts, entries: 2000, sync: 0.5, device: 0.01, seed: 5 })))
     const few = of(10), many = of(100)
-    expect(few.tips).toBeGreaterThan(0)
+    expect(few.devices).toBeGreaterThan(0)
     // ten times the contacts: far more than ten times the numbers (every device entry had seen every strand, and with
     // more strands than an entry names there are more device entries each time)
-    expect(many.tips).toBeGreaterThan(few.tips * 10)
-    // while the contact entries keep what they kept
-    expect((many.clocks + many.seen) / many.entries).toBeLessThan((few.clocks + few.seen) / few.entries * 1.2)
+    expect(many.devices).toBeGreaterThan(few.devices * 10)
+    expect(many.devices / many.deviceEntries).toBeGreaterThan(few.devices / few.deviceEntries * 5)
+    // while a contact entry keeps what it kept
+    expect(many.contacts / many.contactEntries).toBeLessThan(few.contacts / few.contactEntries * 1.2)
+  })
+  test('the numbers are counted to the entries that keep them: a log of device entries alone has none for contacts', () => {
+    const s = inStrands({ devices: 3, contacts: 5, entries: 200, sync: 0.5, device: 1, seed: 5 })
+    const sx = indexedS(s), n = numbersS(sx)
+    expect(s.entries.every((e) => strandOf(e) === DEVICES)).toBe(true)
+    // the genesis is an entry of the devices' strand: its clock is counted, and so is it
+    expect(n.deviceEntries).toBe(s.entries.length + 1)
+    expect(n.contactEntries).toBe(0)
+    expect(n.contacts).toBe(0)
+    expect(n.devices).toBe(n.all)
+    expect(n.devices).toBeGreaterThan(0)
+    // and with both kinds, every number and every entry is counted once
+    const m = inStrands({ devices: 3, contacts: 20, entries: 1000, sync: 0.5, device: 0.01, seed: 5 }), k = numbersS(indexedS(m))
+    expect(k.contacts + k.devices).toBe(k.all)
+    expect(k.contactEntries + k.deviceEntries).toBe(m.entries.length + 1)
+    expect(k.contactEntries).toBe(m.entries.filter((e) => strandOf(e) !== DEVICES).length)
   })
   test('a clock keeps no more than is counted: its buffer is as long as the clock', () => {
     const ix = indexed(mixed(2, 3))
@@ -243,7 +260,7 @@ describe.runIf(process.env.MEASURE === '1')('measured (one run each, this machin
       let sx = strands()
       const t = ms(() => { sx = indexedS(s) })
       const k = numbersS(sx)
-      out.push(`| ${s.entries.length} | ${s.entries.filter((e) => strandOf(e) === DEVICES).length} | ${contacts} | ${ix.ids.length} | ${numbers(ix)} | ${k.clocks + k.seen} | ${k.tips} | ${t.toFixed(0)} ms | ${stepsS(sx)} |`)
+      out.push(`| ${s.entries.length} | ${s.entries.filter((e) => strandOf(e) === DEVICES).length} | ${contacts} | ${ix.ids.length} | ${numbers(ix)} | ${k.contacts} | ${k.devices} | ${t.toFixed(0)} ms | ${stepsS(sx)} |`)
     }
     if (process.env.MEASURE_OUT) writeFileSync(process.env.MEASURE_OUT, out.join('\n') + '\n')
     console.log(out.join('\n'))
