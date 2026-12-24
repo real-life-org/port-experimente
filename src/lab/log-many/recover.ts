@@ -1,12 +1,12 @@
 // The device that manages is lost, or all devices are. What it takes to go on in every log without meeting anyone
 // again, with a secret of recovery that no device holds: the founder key of the directory and the root key of
 // every log are made from it. (many.ts: the person and her logs; side.ts: the rule set of a log.)
-import { copy, take, write, type Entry, type Replica } from '../log-foundation/graph'
+import { copy, write, type Entry, type Replica } from '../log-foundation/graph'
 import { side } from './side'
-import { FOUNDER, SLOTS, deviceKey, directoryOf, epochAt, filler, listedAt, otherSide, sharedKey, slot, type Log, type Person } from './many'
+import { FOUNDER, SLOTS, directoryOf, epochAt, listedAt, otherSide, settle, type Log, type Person } from './many'
 
-/** `found`: the logs the directory lists, which the recovery took over. `missing`: the logs it does not list.
- *  `written`: the entries the recovery cost, by where. */
+/** `found`: the logs the directory of the device lists. `missing`: the logs it does not list. `written`: the
+ *  entries the recovery cost, by where. */
 export interface Recovery { device: string, found: number[], missing: number[], written: { directory: number, logs: number } }
 
 /** what a store holds of the directory: a device's replica as it stands when this is called */
@@ -15,71 +15,40 @@ export const stored = (p: Person, device: string): Replica => copy(p.dir[device]
 /** The person, with her secret, makes `device` the one that manages and removes the devices in `lost`.
  *
  *  `device` is one she has (then it goes on from its own directory) or a new one (then from `directory`, what a
- *  store or another device holds). In the directory, with the founder key: the device is admitted to manage, a
- *  device that managed and stays is admitted anew to write only, each lost device is removed; with a shared key
- *  the new manager says that the keys have moved on. Then every log the directory lists is taken over (`adopt`).
- *  A log the directory does not list is not touched: the device does not know of it. */
+ *  store or another device holds). In the directory, with the founder key: the device is admitted to manage
+ *  unless it does, a device that managed and stays is admitted anew to write only, each lost device is removed;
+ *  with a shared key the new manager says that the keys have moved on. Then every log the directory lists is
+ *  brought in line with it, with the secret (`settle` in many.ts): the control key where another device holds it,
+ *  the keys in use wherever they differ. A log the directory does not list is not touched: the device does not
+ *  know of it.
+ *
+ *  What cannot be done is refused before anything is written. */
 export function recover (p: Person, o: { device: string, lost: string[], directory?: Replica }): Recovery {
   const isNew = !p.devices.includes(o.device)
   if (isNew && o.directory === undefined) throw new Error('a new device needs a directory to start from')
   if (o.device === FOUNDER || o.lost.includes(o.device)) throw new Error('the device that recovers is a device, and not a lost one')
-  const d = isNew ? copy(o.directory as Replica) : p.dir[o.device] as Replica
+  const start = isNew ? o.directory as Replica : p.dir[o.device] as Replica
+  const had = directoryOf(start).devices
+  const stay = new Set([...Object.entries(had).filter(([x, v]) => !v.removed && !o.lost.includes(x)).map(([x]) => x), o.device])
+  if (stay.size > SLOTS) throw new Error(`a change of the keys carries ${SLOTS} sealed texts: no more devices than that`)
+  const d = isNew ? copy(start) : start
   if (isNew) { p.devices.push(o.device); p.dir[o.device] = d }
   const out: Recovery = { device: o.device, found: [], missing: [], written: { directory: 0, logs: 0 } }
-  const managed = Object.entries(directoryOf(d).devices).filter(([x, v]) => !v.removed && v.caps.includes('manage') && x !== o.device && !o.lost.includes(x)).map(([x]) => x).sort()
-  write(d, FOUNDER, 'admit', { device: o.device, caps: ['write', 'manage'] }); out.written.directory++
-  for (const x of managed) { write(d, FOUNDER, 'admit', { device: x, caps: ['write'] }); out.written.directory++ }
-  for (const x of o.lost) { write(d, FOUNDER, 'remove', { device: x }); out.written.directory++ }
+  const mine = had[o.device]
+  if (mine === undefined || mine.removed || !mine.caps.includes('manage')) { write(d, FOUNDER, 'admit', { device: o.device, caps: ['write', 'manage'] }); out.written.directory++ }
+  for (const [x, v] of Object.entries(had).sort()) if (x !== o.device && !v.removed && v.caps.includes('manage') && !o.lost.includes(x)) { write(d, FOUNDER, 'admit', { device: x, caps: ['write'] }); out.written.directory++ }
+  for (const x of o.lost) if (had[x]?.removed !== true) { write(d, FOUNDER, 'remove', { device: x }); out.written.directory++ }
   if (p.way === 'one shared key' && o.lost.length > 0) { write(d, o.device, 'set', { field: 'epoch', value: epochAt(p, o.device) + 1 }); out.written.directory++ }
-  if (Object.keys(directoryOf(d).devices).filter((x) => !(directoryOf(d).devices[x] as { removed: boolean }).removed).length > SLOTS) throw new Error(`a change of the keys carries ${SLOTS} sealed texts: no more devices than that`)
   p.manager = o.device
-  const took = adopt(p)
-  out.written.logs = took.written
-  out.found = took.adopted
-  out.missing = p.logs.map((_, i) => i).filter((i) => !took.adopted.includes(i))
+  out.written.logs = adopt(p).written
+  const listed = listedAt(p, o.device)
+  p.logs.forEach((l, i) => { (listed.has(l.id) ? out.found : out.missing).push(i) })
   return out
 }
 
-/** The manager, with the person's secret, takes over every log its directory lists and whose control key it does
- *  not hold: the root key replaces the control keys by one the manager holds, and that key sets the keys in use
- *  to what the manager's directory says: with a key per device, the keys of the devices that stand; with a
- *  shared key, a new one if the directory has moved on since the key in use, sealed to the devices that stand.
- *  Used by a recovery, and again when a log turns up that the directory did not list then.
- *
- *  The manager takes a log from who has it (here: all that was ever written there). */
-export function adopt (p: Person): { adopted: number[], written: number } {
-  const device = p.manager
-  const view = directoryOf(p.dir[device] as Replica)
-  const stay = Object.entries(view.devices).filter(([, v]) => !v.removed).map(([x]) => x).sort()
-  const listed = listedAt(p, device)
-  const epoch = epochAt(p, device)
-  const out = { adopted: [] as number[], written: 0 }
-  p.logs.forEach((l: Log, i) => {
-    if (!listed.has(l.id) || l.holder === device) return
-    out.adopted.push(i)
-    const at = l.at[device] ?? copy(otherSide(p, i))
-    for (const e of l.sent) take(at, e)
-    l.at[device] = at
-    const now = side(at)
-    const control = `control:${i}:${++l.recovered}:${device}`
-    l.sent.push(write(at, l.root, 'control', { drop: now.control, add: [control] })); out.written++
-    l.control = control
-    l.holder = device
-    let body: { drop: string[], add: string[], sealed?: string[] }
-    if (p.way === 'a key per device') {
-      // (the keys in use become those of the devices that stand, whatever stood there)
-      const theirs = stay.map((x) => deviceKey(i, x))
-      body = { drop: now.keys.filter((k) => !theirs.includes(k)), add: theirs.filter((k) => !now.keys.includes(k)) }
-    } else {
-      const next = sharedKey(i, epoch)
-      body = now.keys.length === 1 && now.keys[0] === next
-        ? { drop: [], add: [] }
-        : { drop: now.keys, add: [next], sealed: [...stay.map((x) => slot(p, x, i, next)), ...Array.from({ length: SLOTS - stay.length }, (_, n) => filler(p, i, next, n))].sort() }
-    }
-    if (body.drop.length + body.add.length > 0) { l.sent.push(write(at, control, 'keys', body)); out.written++ }
-  })
-  return out
-}
+/** The manager, with the person's secret, brings every log its directory lists in line with it: used by a
+ *  recovery, and again when a log turns up that the directory did not list then. */
+export const adopt = (p: Person): { changed: number[], written: number } => settle(p, { secret: true })
 
 /** The lost device, in other hands, changes the keys of a log to one of its own, with a control key it held. It
  *  writes on what it has, whatever that is. */

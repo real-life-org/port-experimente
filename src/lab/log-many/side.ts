@@ -35,7 +35,9 @@ export interface SideView { keys: string[], control: string[], judged: Judged[] 
  *  - A `control` in effect drops and adds control keys. A `keys` counts only if its control key was added before
  *    it and every `control` that drops that key stands after it: beside a change of the control, the change has
  *    it. (A key in other hands writes beside whatever it likes, for as long as it likes.) A control key that was
- *    dropped does not come back. Two `control` beside each other are both in effect. */
+ *    dropped does not come back. Two `control` beside each other are both in effect.
+ *  - No key has two of the three places. A `control` that adds a key the genesis has in use has no effect; a
+ *    `keys` that adds the root key or a key any `control` in effect adds has none, wherever the two stand. */
 export function side (r: Replica, wrong?: Wrong): SideView {
   const root = r.accepted[r.log] as Entry
   if (root.kind !== 'side') throw new Error(`this log begins with "${root.kind}" and is not judged as "side"`)
@@ -47,7 +49,7 @@ export function side (r: Replica, wrong?: Wrong): SideView {
   const judged: Judged[] = []
   // the control keys: who the genesis names, and what the root key made of it. A `control` depends on nothing but
   // its writer and its form, so all of them are read before anything else is judged.
-  const controlForm = (e: Entry): boolean => { const b = e.body; return isObj(b) && names(b.drop) && names(b.add) && !b.add.some((k) => (b.drop as string[]).includes(k) || k === g.root) }
+  const controlForm = (e: Entry): boolean => { const b = e.body; return isObj(b) && names(b.drop) && names(b.add) && !b.add.some((k) => (b.drop as string[]).includes(k) || k === g.root || g.keys.includes(k)) }
   const cAdds: Array<{ id: string, key: string }> = [{ id: r.log, key: g.control }]
   const cDrops: Array<{ id: string, key: string }> = []
   for (const e of Object.values(r.accepted) as Entry[]) {

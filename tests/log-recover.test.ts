@@ -1,8 +1,8 @@
 // The device that manages is lost, or all devices are (src/lab/log-many/recover.ts). Both ways a person's devices
 // may stand in her logs go through the same steps; where they differ, the test says so.
 import { describe, expect, test } from 'vitest'
-import { type Replica } from '../src/lab/log-foundation/graph'
-import { deviceKey, directoryOf, judgedById, keyOf, note, open, otherSide, person, remove, sharedKey, syncDirectory, syncLog, type Log, type Person, type Way } from '../src/lab/log-many/many'
+import { genesis, replica, write, type Replica } from '../src/lab/log-foundation/graph'
+import { deviceKey, directoryOf, judgedById, keyOf, note, open, otherSide, person, remove, settle, sharedKey, syncDirectory, syncLog, type Log, type Person, type Way } from '../src/lab/log-many/many'
 import { adopt, recover, seenBy, seize, seizeControl, stored } from '../src/lab/log-many/recover'
 import { side, type Wrong } from '../src/lab/log-many/side'
 
@@ -89,13 +89,13 @@ describe.each(WAYS)('the device that manages is lost, %s', (way) => {
     expect(side(otherSide(p, i)).control).toEqual([`control:${i}:${M}`])
     // B's directory reaches A: the log is listed now
     expect(syncDirectory(p, B, A)).toBe(true)
-    expect(adopt(p)).toEqual({ adopted: [i], written: 2 })
+    expect(adopt(p)).toEqual({ changed: [i], written: 2 })
     expect(keysOf(p, i)).toEqual(shared ? [sharedKey(i, 2)] : [deviceKey(i, A)])
     expect(effectOf(p, i, hello.id)).toBe('in effect')
     expect(effectOf(p, i, note(p, A, i, 'found it').id)).toBe('in effect')
     syncLog(p, i, A, B)
     expect(effectOf(p, i, note(p, B, i, 'told, and writing on').id)).toBe('no effect: its key was not in use at this place')
-    expect(adopt(p)).toEqual({ adopted: [], written: 0 })
+    expect(adopt(p)).toEqual({ changed: [], written: 0 })
   })
   test('wrong on purpose, no root key: nobody can take over, and the lost device stays in every log', () => {
     const p = person(way, [M, A, B], 2, 'no root key')
@@ -240,6 +240,75 @@ describe.each(WAYS)('all devices are lost, %s', (way) => {
 })
 
 describe.each(WAYS)('around the recovery, %s', (way) => {
+  const shared = way === 'one shared key'
+  const count = (r: Replica): number => Object.keys(r.accepted).length
+  test('a second recovery by the device that manages removes another device in the logs it holds: one entry in each, the control key as it was', () => {
+    const p = person(way, [M, A, B], 3)
+    recover(p, { device: B, lost: [M] })
+    const control = side(otherSide(p, 0)).control
+    const r = recover(p, { device: B, lost: [A] })
+    expect(r.written).toEqual({ directory: shared ? 2 : 1, logs: 3 })
+    expect(r.found).toEqual([0, 1, 2])
+    expect(side(otherSide(p, 0)).control).toEqual(control)
+    syncDirectory(p, B, A)
+    for (const i of [0, 2]) {
+      syncLog(p, i, B, A)
+      expect(keysOf(p, i)).toEqual(shared ? [sharedKey(i, 2)] : [deviceKey(i, B)])
+      expect(effectOf(p, i, note(p, A, i, 'told, and writing on').id)).toBe('no effect: its key was not in use at this place')
+      expect(effectOf(p, i, note(p, B, i, 'alone now').id)).toBe('in effect')
+    }
+  })
+  test('a recovery that changes nothing writes nothing, and finds every listed log', () => {
+    const p = person(way, [M, A, B], 3)
+    recover(p, { device: A, lost: [M] })
+    const sent = p.logs.map((l) => l.sent.length)
+    const dir = count(p.dir[A] as Replica)
+    const r = recover(p, { device: A, lost: [] })
+    expect(r).toEqual({ device: A, found: [0, 1, 2], missing: [], written: { directory: 0, logs: 0 } })
+    expect(p.logs.map((l) => l.sent.length)).toEqual(sent)
+    expect(count(p.dir[A] as Replica)).toBe(dir)
+  })
+  test('a log that is listed late is brought in line by what stands in it, not by how far the directory has moved', () => {
+    const p = person(way, [M, A, B], 1)
+    const i = open(p, B)
+    const first = keysOf(p, i)
+    remove(p, A)
+    // M does not know of the log: nothing there
+    expect(keysOf(p, i)).toEqual(first)
+    syncDirectory(p, B, M)
+    remove(p, B)
+    expect(keysOf(p, i)).toEqual(shared ? [sharedKey(i, 2)] : [deviceKey(i, M)])
+    syncLog(p, i, M, A)
+    syncLog(p, i, M, B)
+    expect(effectOf(p, i, note(p, A, i, 'removed first').id)).toBe('no effect: its key was not in use at this place')
+    expect(effectOf(p, i, note(p, B, i, 'removed second').id)).toBe('no effect: its key was not in use at this place')
+    expect(effectOf(p, i, note(p, M, i, 'alone now').id)).toBe('in effect')
+  })
+  test('the manager brings a late log in line as soon as its directory lists it, without a removal and without the secret', () => {
+    const p = person(way, [M, A, B], 1)
+    const i = open(p, B)
+    remove(p, A)
+    expect(settle(p)).toEqual({ changed: [], written: 0 })
+    syncDirectory(p, B, M)
+    expect(settle(p)).toEqual({ changed: [i], written: 1 })
+    expect(keysOf(p, i)).toEqual(shared ? [sharedKey(i, 1)] : [deviceKey(i, B), deviceKey(i, M)].sort())
+    expect(settle(p)).toEqual({ changed: [], written: 0 })
+  })
+  test('what cannot be done is refused before anything is written: a ninth device', () => {
+    const eight = [M, A, B, 'device D', 'device E', 'device F', 'device G', 'device H']
+    const p = person(way, eight, 2)
+    const dirs = eight.map((d) => count(p.dir[d] as Replica))
+    const sent = p.logs.map((l) => l.sent.length)
+    expect(() => recover(p, { device: N, lost: [], directory: stored(p, A) })).toThrow('no more devices than that')
+    expect(p.devices).toEqual(eight)
+    expect(p.dir[N]).toBe(undefined)
+    expect(p.manager).toBe(M)
+    expect(eight.map((d) => count(p.dir[d] as Replica))).toEqual(dirs)
+    expect(p.logs.map((l) => l.sent.length)).toEqual(sent)
+    // in place of one of the eight it goes through
+    expect(recover(p, { device: N, lost: [M], directory: stored(p, A) }).found).toEqual([0, 1])
+    expect(directoryOf(p.dir[N] as Replica).devices[N]?.caps).toEqual(['write', 'manage'])
+  })
   test('the managing moves to another device while the old one is there: one entry in every log', () => {
     const p = person(way, [M, A, B], 300)
     const old = log(p, 0).control
@@ -280,5 +349,35 @@ describe.each(WAYS)('around the recovery, %s', (way) => {
     recover(p, { device: A, lost: [M] })
     // the step that fails: nothing in common
     expect(seenBy(p, 0).filter((x) => seenBy(p, 1).includes(x))).toEqual([log(p, 0).root])
+  })
+})
+
+describe('no key has two places in a log', () => {
+  const start = (): Replica => replica(genesis('c', 'side', { control: 'c', root: 'r', keys: ['a', 'b'] }))
+  const effect = (r: Replica, id: string): string => side(r).judged.find((j) => j.id === id)?.effect as string
+  test('the root key makes no key in use a control key', () => {
+    const r = start()
+    const up = write(r, 'r', 'control', { drop: [], add: ['a'] })
+    const grab = write(r, 'a', 'keys', { drop: ['b'], add: [] })
+    expect(effect(r, up.id)).toBe('no effect: not the form of its kind')
+    expect(effect(r, grab.id)).toBe('no effect: only the control key changes the keys')
+    expect(side(r)).toMatchObject({ control: ['c'], keys: ['a', 'b'] })
+  })
+  test('a control key makes no control key a key in use, whichever of the two entries comes first', () => {
+    const early = start()
+    const added = write(early, 'r', 'control', { drop: [], add: ['c2'] })
+    const use = write(early, 'c', 'keys', { drop: [], add: ['c2'] })
+    expect(effect(early, added.id)).toBe('in effect')
+    expect(effect(early, use.id)).toBe('no effect: not the form of its kind')
+    const late = start()
+    const first = write(late, 'c', 'keys', { drop: [], add: ['c2'] })
+    expect(effect(late, first.id)).toBe('in effect')
+    write(late, 'r', 'control', { drop: [], add: ['c2'] })
+    expect(effect(late, first.id)).toBe('no effect: not the form of its kind')
+    expect(side(late)).toMatchObject({ control: ['c', 'c2'], keys: ['a', 'b'] })
+    for (const k of ['c', 'r']) { const x = start(); expect(effect(x, write(x, 'c', 'keys', { drop: [], add: [k] }).id)).toBe('no effect: not the form of its kind') }
+  })
+  test('a genesis that names one key in two places is no side', () => {
+    for (const g of [{ control: 'c', root: 'r', keys: ['c'] }, { control: 'c', root: 'r', keys: ['r'] }, { control: 'c', root: 'c', keys: ['a'] }]) expect(() => side(replica(genesis('c', 'side', g)))).toThrow()
   })
 })

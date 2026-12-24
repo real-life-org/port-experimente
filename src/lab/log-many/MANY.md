@@ -12,7 +12,8 @@ control key changes the keys (`keys {drop, add}`). The control key is held by th
 directory: the device admitted with `manage`). Rights are judged by what stands before an entry.
 
 Files: `side.ts` (the rule set, and what a log shows of the devices), `many.ts` (the person, her logs, the
-removal). Tests: `tests/log-many.test.ts` (17 per way). Keys are names; the bench has no signatures and no
+removal). A removal is an entry in the directory and one step that brings every log the manager knows and holds in
+line with the directory, by what stands in the log (`settle`). Tests: `tests/log-many.test.ts` (17 per way). Keys are names; the bench has no signatures and no
 encryption, and "the directory hands out the shared key" is a setting `epoch` in the directory. Sealing a key to
 a device is a text only who has the device's secret can make again.
 

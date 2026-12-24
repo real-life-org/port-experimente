@@ -6,7 +6,7 @@ the others. The measure is that nobody has to be met again.
 
 Files: `recover.ts` (the recovery, and what a lost device in other hands tries), `side.ts` (the rule set, one level
 added), `many.ts` (the person; her directory now lists her logs), `log-foundation/rules.ts` (one rule added).
-Tests: `tests/log-recover.test.ts` (19 per way), one more in `tests/log-foundation.test.ts`.
+Tests: `tests/log-recover.test.ts` (24 per way, 3 on the rule set alone), one more in `tests/log-foundation.test.ts`.
 Keys are names; the bench has no signatures and no encryption.
 
 ## What is added
@@ -19,6 +19,13 @@ Keys are names; the bench has no signatures and no encryption.
   added before it and every change that drops that control key stands after it.
 - **The directory lists the logs.** A device that opens a log writes a setting with the log's genesis. A manager
   acts in the logs its directory lists and whose control key it holds, and in no other.
+- **One step for every change: the manager brings each listed log in line with the directory** (`settle`). It
+  reads what stands in the log (the control keys, the keys in use) and writes what is missing for it to say what
+  the directory says: the keys of the devices that stand, or the one shared key of the directory's epoch. A
+  removal and a recovery are a change of the directory and this step; a recovery does it with the secret, and so
+  also where another device holds the control key. Nothing is worked out from how far the directory has moved.
+- **No key has two of the three places** (root, control, in use): an entry that would give it a second has no
+  effect, whichever of the two entries comes first.
 - **In the directory, an admission that has another of the same device before it replaces that one.** So the
   founder key gives a device that stays the right to manage, and takes it from a device that hands it over.
   Admissions beside each other still never add up.
@@ -32,6 +39,10 @@ the device that manages, keys in use and the devices that write.
 |---|---|---|
 | The managing device is lost; a device that stays takes over | 2 entries in the directory, 2 in every log | 3 in the directory, 2 in every log |
 | It manages by its directory, and removes a device; all has reached all | the removal is in effect, the removed device writes without effect | the same |
+| A second recovery by the same device removes another device | 1 entry in every log, the control key as it was | the same |
+| A recovery that changes nothing | writes nothing, finds every listed log | the same |
+| A log listed late, after the directory has moved on twice | brought in line by what stands in it: one entry, and only the keys that should be are in use | the same |
+| A ninth device | refused before anything is written | the same |
 | A log it did not know of when it took over | out of its hands: a removal writes nothing there. Once its directory lists the log, it takes it over with the secret (2 entries) | the same |
 | After it, a device that stays writes before it has anything of it | in effect | in effect, marked (written with the old key) |
 | It has the log, not the directory, and writes | in effect | in effect: the change carried the new key for it |
