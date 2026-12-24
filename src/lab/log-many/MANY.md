@@ -12,7 +12,7 @@ control key changes the keys (`keys {drop, add}`). The control key is held by th
 directory: the device admitted with `manage`). Rights are judged by what stands before an entry.
 
 Files: `side.ts` (the rule set, and what a log shows of the devices), `many.ts` (the person, her logs, the
-removal). Tests: `tests/log-many.test.ts` (9 per way). Keys are names; the bench has no signatures and no
+removal). Tests: `tests/log-many.test.ts` (10 per way). Keys are names; the bench has no signatures and no
 encryption, and "the directory hands out the shared key" is a setting `epoch` in the directory.
 
 ## What the tests hold
@@ -24,11 +24,12 @@ encryption, and "the directory hands out the shared key" is a setting `epoch` in
 | What it writes after it has the removal | no effect | no effect |
 | It tries to change the keys itself | no effect: it holds no control key | no effect: it holds no control key |
 | The other side, whatever arrives first | the same | the same |
+| Two changes of the keys written beside each other | both in effect: both new keys in use, the old one not | the same |
 | A device that stays has the change in a log, not yet the directory | writes on, in effect | its entry has no effect until the directory reaches it |
 | The log shows more than one device | yes: three keys in use | undetermined, until two devices write at once: then yes (one key beside itself) |
 | What the removal looks like to the other side | a key goes, none comes | a key goes, one comes |
 
-Two rules that are wrong on purpose fail where they should:
+Three rules that are wrong on purpose fail where they should:
 
 - **a key in use changes the keys** (no control key): a removed device that changed the keys beside its removal
   keeps a key of its own in use, and what it writes after the removal is in effect, for good. With a shared key
@@ -36,6 +37,8 @@ Two rules that are wrong on purpose fail where they should:
   Hence the control key.
 - **by arrival** (what arrived earlier counts as before): two replicas of the other side that took the same
   entries in a different sequence judge the entry beside the removal differently.
+- **the first change has it** (of two changes of one key, the one that came first counts): the two replicas take
+  different changes, and what is written with the other new key counts on one and not on the other.
 
 ## What follows
 

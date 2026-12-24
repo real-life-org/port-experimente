@@ -9,7 +9,7 @@ import { closure, order, type Entry, type Replica } from '../log-foundation/grap
 import type { Judged } from '../log-foundation/rules'
 
 /** a rule that is wrong on purpose, to see the bench fail at the step it names */
-export type Wrong = 'a key in use changes the keys' | 'by arrival'
+export type Wrong = 'a key in use changes the keys' | 'by arrival' | 'the first change has it'
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x)
 const names = (x: unknown): x is string[] => Array.isArray(x) && x.every((k) => typeof k === 'string' && k !== '') && new Set(x).size === x.length
@@ -37,7 +37,8 @@ export function side (r: Replica, wrong?: Wrong): SideView {
   // what stands before an entry; the wrong rule takes what arrived earlier instead
   const before = (e: Entry): Set<string> => wrong === 'by arrival' ? new Set(arrived.slice(0, arrived.indexOf(e.id))) : closure(r, e.prev)
   const inUse = (key: string, b: Set<string>): boolean => adds.some((a) => a.key === key && (a.id === r.log || b.has(a.id)) && !drops.some((d) => d.key === key && b.has(d.id) && (a.id === r.log || (wrong === 'by arrival' ? arrived.indexOf(a.id) < arrived.indexOf(d.id) : closure(r, [d.id]).has(a.id)))))
-  const entries = wrong === 'by arrival' ? arrived.map((id) => r.accepted[id] as Entry) : order(r)
+  // (the first change: the one that arrived first)
+  const entries = wrong === 'by arrival' || wrong === 'the first change has it' ? arrived.map((id) => r.accepted[id] as Entry) : order(r)
   for (const e of entries) {
     const say = (effect: Judged['effect'], note?: string): void => { judged.push(note === undefined ? { id: e.id, kind: e.kind, writer: e.writer, effect } : { id: e.id, kind: e.kind, writer: e.writer, effect, note }) }
     if (e.id === r.log) { say('in effect'); continue }
@@ -48,6 +49,7 @@ export function side (r: Replica, wrong?: Wrong): SideView {
       if (!may) { say('no effect: only the control key changes the keys'); continue }
       const body = e.body as { drop: string[], add: string[] }
       if (!isObj(body) || !names(body.drop) || !names(body.add) || body.add.includes(g.control) || body.add.some((k) => body.drop.includes(k))) { say('no effect: not the form of its kind'); continue }
+      if (wrong === 'the first change has it' && body.drop.some((k) => drops.some((d) => d.key === k))) { say('no effect: its key was changed already'); continue }
       for (const key of body.drop) drops.push({ id: e.id, key })
       for (const key of body.add) adds.push({ id: e.id, key })
       say('in effect'); continue

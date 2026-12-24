@@ -1,7 +1,7 @@
 // Removing a device when a person stands in many logs (src/lab/log-many). Both ways her devices may stand there
 // go through the same steps; where they differ, the test says so.
 import { describe, expect, test } from 'vitest'
-import { order } from '../src/lab/log-foundation/graph'
+import { order, write, type Replica } from '../src/lab/log-foundation/graph'
 import { judgedById, keyOf, note, otherSide, person, remove, syncDirectory, syncLog, usurp, type Person, type Way } from '../src/lab/log-many/many'
 import { shows, side, type Wrong } from '../src/lab/log-many/side'
 
@@ -84,6 +84,29 @@ describe.each(WAYS)('a device is removed, %s', (way) => {
     syncDirectory(p, A, B)
     const late = note(p, B, 0, 'the directory came')
     expect(effectOf(p, 0, late.id)).toBe('in effect')
+  })
+  test('two changes of the keys beside each other are both in effect, whatever arrives first', () => {
+    // (written by hand with the control key: two devices that manage, neither having seen the other)
+    const p = person(way, [A, B, C], 1)
+    const l = p.logs[0] as Person['logs'][number]
+    const old = keyOf(p, A, 0)
+    const one = write(l.at[A] as Replica, l.control, 'keys', { drop: [old], add: ['key:0:one'] })
+    const two = write(l.at[B] as Replica, l.control, 'keys', { drop: [old], add: ['key:0:two'] })
+    l.sent.push(one, two)
+    syncLog(p, 0, A, B)
+    const withOne = note(p, A, 0, 'on with one', 'key:0:one'), withTwo = note(p, A, 0, 'on with two', 'key:0:two'), withOld = note(p, A, 0, 'on with the old', old)
+    for (const r of [otherSide(p, 0), otherSide(p, 0, reversed)]) {
+      const j = judgedById(r)
+      expect([j[one.id], j[two.id], j[withOne.id], j[withTwo.id]]).toEqual(['in effect', 'in effect', 'in effect', 'in effect'])
+      expect(j[withOld.id]).toBe('no effect: its key was not in use at this place')
+      expect(side(r).keys.filter((k) => k === old || k.endsWith(':one') || k.endsWith(':two'))).toEqual(['key:0:one', 'key:0:two'])
+    }
+    // wrong on purpose, the first change has it: in one sequence that is one, in the other the other
+    const w: Wrong = 'the first change has it'
+    const first = judgedById(otherSide(p, 0), w), last = judgedById(otherSide(p, 0, reversed), w)
+    expect([first[one.id], first[two.id]]).toEqual(['in effect', 'no effect: its key was changed already'])
+    expect([last[one.id], last[two.id]]).toEqual(['no effect: its key was changed already', 'in effect'])
+    expect(first[withTwo.id]).not.toBe(last[withTwo.id])
   })
   test('what the other side sees of her devices', () => {
     const p = person(way, [A, B, C], 3)
