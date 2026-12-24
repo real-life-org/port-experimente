@@ -9,29 +9,34 @@ import { side, type Wrong } from './side'
 export type Way = 'a key per device' | 'one shared key'
 export const FOUNDER = 'founder'
 
-export interface Log { control: string, at: Record<string, Replica>, other: Replica, sent: Entry[] }
+/** `id`: the log's genesis. `control`: the control key that stands (the manager holds it). `root`: the key above
+ *  it, made from the person's secret of recovery; no device holds it. `recovered`: how often it was used here. */
+export interface Log { id: string, control: string, root: string, recovered: number, at: Record<string, Replica>, other: Replica, sent: Entry[] }
 /** `dir`: every device's replica of the directory. `logs`: per log, every device's replica, the other side's, and
  *  all that was ever written there (to hand it on in any order). `manager`: the device that holds the logs'
- *  control keys. `written`: entries the removal cost, by where. */
-export interface Person { id: number, way: Way, devices: string[], manager: string, dir: Record<string, Replica>, logs: Log[], written: { directory: number, logs: number }, wrong?: Slip }
+ *  control keys. `written`: entries the removal cost, by where. `tag`: what marks the control keys of the manager
+ *  that a recovery made. */
+export interface Person { id: number, way: Way, devices: string[], manager: string, dir: Record<string, Replica>, logs: Log[], written: { directory: number, logs: number }, tag: string, wrong?: Slip }
 /** ways of a device that are wrong on purpose. `no sealed key`: a change of the keys does not carry the new key.
- *  `by the directory`: a device writes with the newest key its directory has, whatever its replica of the log says. */
-export type Slip = 'no sealed key' | 'by the directory'
+ *  `by the directory`: a device writes with the newest key its directory has, whatever its replica of the log says.
+ *  `no root key`: a log's genesis names no key above the control key. `one root key for all logs`: it names the
+ *  same in every log. */
+export type Slip = 'no sealed key' | 'by the directory' | 'no root key' | 'one root key for all logs'
 /** a change of the keys always carries this many sealed texts, however many devices stay */
 export const SLOTS = 8
 
 const controlOf = (i: number): string => `control:${i}`
-const deviceKey = (i: number, device: string): string => `key:${i}:${device}`
-const sharedKey = (i: number, epoch: number): string => `key:${i}:epoch${epoch}`
+export const deviceKey = (i: number, device: string): string => `key:${i}:${device}`
+export const sharedKey = (i: number, epoch: number): string => `key:${i}:epoch${epoch}`
 
 /** how far a device's directory has the shared keys: the setting `epoch` as that replica has it */
-const epochAt = (p: Person, device: string): number => { const s = judgeDevices(p.dir[device] as Replica).settings.epoch; return s === undefined ? 0 : s.value as number }
+export const epochAt = (p: Person, device: string): number => { const s = judgeDevices(p.dir[device] as Replica).settings.epoch; return s === undefined ? 0 : s.value as number }
 /** What stands in for sealing a key to a device: a text only who has the device's secret can make again and so
  *  recognise. The bench has no encryption; the secret is the device's name with a word in front, and it stands in
  *  the directory, which only the person's devices have. A slot is for one person, one log and one key: nothing of
  *  it comes again in another log. */
-const slot = (p: Person, device: string, i: number, key: string): string => contentId(JSON.stringify(['sealed', `secret of ${device} of person ${p.id}`, i, key]))
-const filler = (p: Person, i: number, key: string, n: number): string => contentId(JSON.stringify(['nobody', p.id, i, key, n]))
+export const slot = (p: Person, device: string, i: number, key: string): string => contentId(JSON.stringify(['sealed', `secret of ${device} of person ${p.id}`, i, key]))
+export const filler = (p: Person, i: number, key: string, n: number): string => contentId(JSON.stringify(['nobody', p.id, i, key, n]))
 let persons = 0
 /** the keys a device holds for a log: the first shared key, every one its directory has handed it, and every one a
  *  change in its replica of the log carries sealed to it */
@@ -66,20 +71,36 @@ export function person (way: Way, handed: string[], logs: number, wrong?: Slip):
   if (devices.length < 2) throw new Error('a manager and a device to remove are asked for')
   if (new Set(devices).size !== devices.length) throw new Error('a device is named twice')
   if (devices.includes(FOUNDER)) throw new Error('the founder key is no device')
+  if (devices.length > SLOTS) throw new Error(`a change of the keys carries ${SLOTS} sealed texts: no more devices than that`)
   const g = genesis(FOUNDER, 'person', { founder: FOUNDER })
   const first = replica(g)
   devices.forEach((d, n) => write(first, FOUNDER, 'admit', { device: d, caps: n === 0 ? ['write', 'manage'] : ['write'] }))
-  const dir: Record<string, Replica> = {}
-  for (const d of devices) dir[d] = copy(first)
-  const ls: Log[] = []
-  for (let i = 0; i < logs; i++) {
-    const lg = genesis(controlOf(i), 'side', { control: controlOf(i), keys: way === 'a key per device' ? devices.map((d) => deviceKey(i, d)).sort() : [sharedKey(i, 0)] })
-    const at: Record<string, Replica> = {}
-    for (const d of devices) at[d] = replica(lg)
-    ls.push({ control: controlOf(i), at, other: replica(lg), sent: [] })
-  }
-  if (devices.length > SLOTS) throw new Error(`a change of the keys carries ${SLOTS} sealed texts: no more devices than that`)
-  return { id: ++persons, way, devices, manager: devices[0] as string, dir, logs: ls, written: { directory: 0, logs: 0 }, wrong }
+  const p: Person = { id: ++persons, way, devices, manager: devices[0] as string, dir: {}, logs: [], written: { directory: 0, logs: 0 }, tag: '', wrong }
+  for (const d of devices) p.dir[d] = copy(first)
+  for (let i = 0; i < logs; i++) open(p, p.manager)
+  // (at the start every device has everything)
+  for (const d of devices) p.dir[d] = copy(p.dir[p.manager] as Replica)
+  return p
+}
+
+/** the key above a log's control key: one per log, so that two logs of a person have no key in common */
+export const rootOf = (p: Person, i: number): string => p.wrong === 'one root key for all logs' ? `root:${p.id}` : `root:${p.id}:${i}`
+
+/** A device opens a log: it lists it in its directory (a setting `log:<n>` with the log's genesis) and writes the
+ *  genesis, which names the control key, the root key and the keys in use. It names the first two and holds
+ *  neither. Every device gets a replica of the log; whether a device knows of the log is what its directory says. */
+export function open (p: Person, device: string): number {
+  const i = p.logs.length
+  const known = Object.entries(judgeDevices(p.dir[device] as Replica).devices).filter(([, v]) => !v.removed).map(([d]) => d)
+  // (the control key of a new log is the manager's: after a recovery, the new manager's)
+  const control = controlOf(i) + p.tag
+  const body = { control, keys: p.way === 'a key per device' ? known.map((d) => deviceKey(i, d)).sort() : [sharedKey(i, epochAt(p, device))] }
+  const lg = genesis(control, 'side', p.wrong === 'no root key' ? body : { ...body, root: rootOf(p, i) })
+  write(p.dir[device] as Replica, device, 'set', { field: `log:${i}`, value: lg.id })
+  const at: Record<string, Replica> = {}
+  for (const d of p.devices) at[d] = replica(lg)
+  p.logs.push({ id: lg.id, control, root: rootOf(p, i), recovered: 0, at, other: replica(lg), sent: [] })
+  return i
 }
 
 /** a device writes a note in a log, with the key it has; the entry is kept to be handed on */
@@ -103,6 +124,8 @@ export function remove (p: Person, device: string, wrong?: Wrong): void {
   if (stay.length > SLOTS) throw new Error(`a change of the keys carries ${SLOTS} sealed texts: no more devices than that`)
   if (p.way === 'one shared key') { write(d, p.manager, 'set', { field: 'epoch', value: from + 1 }); p.written.directory++ }
   p.logs.forEach((l, i) => {
+    // (a log the manager does not have: it was not in the directory the manager came back with)
+    if (l.at[p.manager] === undefined) return
     const next = sharedKey(i, from + 1)
     const sealed = [...stay.map((x) => slot(p, x, i, next)), ...Array.from({ length: SLOTS - stay.length }, (_, n) => filler(p, i, next, n))].sort()
     const body = p.way === 'a key per device' ? { drop: [deviceKey(i, device)], add: [] } : p.wrong === 'no sealed key' ? { drop: [sharedKey(i, from)], add: [next] } : { drop: [sharedKey(i, from)], add: [next], sealed }

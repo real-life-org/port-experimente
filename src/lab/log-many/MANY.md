@@ -76,7 +76,7 @@ Three rules and two ways of a device that are wrong on purpose fail where they s
 
 ## Limits
 
-- Removing the device that manages is not modelled: the control keys would have to move, by the founder.
+- Removing the device that manages, and going on when it is lost: `RECOVER.md`.
 - The other side of a log does not write; a relation has two sides.
 - No signatures, no encryption, no cost in bytes or time. `log-cost` measures an index; this bench counts entries.
 - What holds for work written beside a removal is not decided here, as in `log-foundation`.

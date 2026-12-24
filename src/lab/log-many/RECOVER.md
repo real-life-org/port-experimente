@@ -1,0 +1,86 @@
+# A person in many logs: the device that manages is lost
+
+`MANY.md` removes a device with the control key of every log, which the device that manages holds. This bench asks
+what happens when that device is the one that is gone: lost and silent, lost and in other hands, or gone with all
+the others. The measure is that nobody has to be met again.
+
+Files: `recover.ts` (the recovery, and what a lost device in other hands tries), `side.ts` (the rule set, one level
+added), `many.ts` (the person; her directory now lists her logs). Tests: `tests/log-recover.test.ts` (17 per way).
+Keys are names; the bench has no signatures and no encryption.
+
+## What is added
+
+- **A root key in every log.** The genesis of a log names it beside the control key. Only the root key changes the
+  control keys (`control {drop, add}`), and it writes nothing else. It is made from the person's secret of
+  recovery, as the founder key of her directory is, and it is a different one in every log.
+- **No device holds the secret.** It is used when the managing moves, and at no other time.
+- **Beside a change of the control, the change has it.** A change of the keys counts only if its control key was
+  added before it and every change that drops that control key stands after it.
+- **The directory lists the logs.** A device that opens a log writes a setting with the log's genesis. A recovery
+  goes through the logs its directory lists.
+
+The rule set of a log now has the three levels of the devices' rule set: root key and founder key, control key and
+the device that manages, keys in use and the devices that write.
+
+## What the tests hold
+
+| | a key per device | one shared key |
+|---|---|---|
+| The managing device is lost; a device that stays takes over | 2 entries in the directory, 2 in every log | 3 in the directory, 2 in every log |
+| After it, a device that stays writes before it has anything of it | in effect | in effect, marked (written with the old key) |
+| It has the log, not the directory, and writes | in effect | in effect: the change carried the new key for it |
+| The lost device, with all of it, writes | no effect | no effect |
+| The new manager removes a device | as before: 1 entry in every log | the same |
+| The lost device changes the keys beside the recovery, with the control key it held | no effect, whatever arrives first | the same |
+| It changed the keys before the recovery knew of it | stands; the recovery sets the keys in use to the devices that stay | the same |
+| It tries to replace the control key, with the control key it held or a key in use | no effect | the same |
+| All devices are lost; a new device starts from what a store holds of the directory | 4 entries in the directory (three devices), 2 in every log; every log found | 5 and 2 |
+| The store is behind by a log | that log is not found and nothing changes there: the lost devices' keys stay in use | the same |
+| The managing moves while the old device is there | 1 entry in the directory, 1 in every log; the old device writes on and changes no keys | the same |
+| A log opened after the recovery | has a control key of the new manager | the same |
+| Keys the other sides of two of her logs have in common | none | none |
+
+Rules and ways that are wrong on purpose fail where they should:
+
+- **no root key** (the genesis names a control key only): the recovery changes nothing. The lost device keeps its
+  key in use in every log, no device can be removed again, and every relation would have to be made anew.
+- **beside a change of the control counts**: the lost device changes the keys with its old control key after the
+  recovery, on a state without it. Its own key is in use for good, and it can do so again whenever it likes.
+- **one root key for all logs**: the other sides of two of her logs see the same key.
+
+A limit, held as a test: **a device that held the secret is not got rid of.** It replaces the control key beside
+the recovery with the same root key; both changes are in effect, and its keys count.
+
+## What follows
+
+1. **A log needs a key above the control key, and that key must not be on a device.** With the control key only
+   on the managing device, losing that device ends the person's say in every log.
+2. **For the control keys the change has to win over what stands beside it.** A key in other hands writes beside
+   whatever it likes, for as long as it likes: "beside" is what the writer says it had. The cost on the honest
+   side is small: a change of the keys the old manager wrote beside the move is written again by the new one.
+   The same holds for a lost device's own entries beside its removal, with a larger cost; that is not decided
+   here (`MANY.md`, what follows, 3).
+3. **Taking over costs two entries per log, moving the managing one.** With 300 logs: 600 or 300 small entries,
+   written by one device.
+4. **The directory at a store decides what a recovery from nothing finds.** A log that was opened and not yet
+   listed there is lost to the person: she does not know of it. Its other side still has it, with the lost
+   devices' keys in use.
+5. **A device that opens a log names two keys it does not hold**: the control key and the root key. It needs
+   their public halves without the secret, a different pair for every log: a stock in the directory, or a
+   derivation that works on public keys.
+6. **Both ways of standing in a log go through the same steps.** A shared key costs one more entry in the
+   directory.
+
+## Limits
+
+- Two recoveries beside each other (the secret used on two new devices that do not know of each other) are not
+  modelled. By the rule set both control keys would stand.
+- A store that is behind by a removal or by a change of the shared key is not modelled, only one that is behind
+  by a log.
+- The devices' rule set cannot take `manage` from a device without removing it: after the managing has moved,
+  the old device still manages in the directory, and holds no control key in any log.
+- How a device gets a log's entries when all devices are lost (from the other side, from a store) is not
+  modelled: the new device is handed all that was written.
+- The root key of a log is used with the secret at hand. What that asks of the person (words, a second device,
+  a few people who vouch) is not looked at.
+- No signatures, no encryption, no cost in bytes or time.
