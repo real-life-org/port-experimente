@@ -5,21 +5,44 @@ import android.os.Bundle;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import java.text.DateFormat;
+import java.util.Date;
 
-/** The app's screen: what this is, and a button that deletes the key. Everything else is driven from the laptop. */
+/** The app's screen: what this is, and a button that deletes the keys. In the week, opening it takes the messages, as
+ *  opening a messenger does. Everything else is driven from the laptop. */
 public final class MainActivity extends Activity {
+    private static final long COLLECT_MS = 60_000;
+    private static final String WHAT = "Background probe. A test instrument with test accounts, for test devices only.\n\n";
+    private TextView text;
+
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        TextView text = new TextView(this);
-        text.setText("Background probe. A test instrument with a test account, for test devices only.");
+        text = new TextView(this);
+        text.setText(WHAT);
         Button delete = new Button(this);
-        delete.setText("Delete the key");
-        delete.setOnClickListener((v) -> { try { Keys.delete(this); text.setText("The key is deleted."); } catch (Exception e) { text.setText("The key was not deleted."); } });
+        delete.setText("Stop and delete the keys");
+        delete.setOnClickListener((v) -> new Thread(() -> say(attempt() ? "Stopped. The keys are deleted." : "The keys were not deleted.")).start());
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(48, 200, 48, 48);
         box.addView(text);
         box.addView(delete);
         setContentView(box);
+    }
+
+    private boolean attempt() { try { Week.stop(getApplicationContext()); return true; } catch (Exception e) { return false; } }
+    private void say(String s) { runOnUiThread(() -> text.setText(WHAT + s)); }
+
+    @Override protected void onStart() {
+        super.onStart();
+        if (!Week.running(this)) return;
+        say("The week is running. Taking the messages …");
+        new Thread(() -> {
+            Run run = new Run("week");
+            Week.visit(getApplicationContext(), run, new Page[1], true, COLLECT_MS, () -> false);
+            int taken = run.visits().values().stream().mapToInt(Run.Visit::released).sum();
+            say("The week is running.\nOpened at " + DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date()) + ": "
+                + run.visits().size() + " accounts reached, " + taken + " messages taken.\nYou can close the app now.");
+        }).start();
     }
 }

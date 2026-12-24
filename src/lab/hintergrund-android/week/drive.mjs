@@ -1,0 +1,85 @@
+#!/usr/bin/env node
+// Starts the week on a device, fetches the app's log, ends the week, and prints what week/judge.ts reads.
+//
+//   MEDIATOR_DID=did:peer:2… node week/drive.mjs start --base <address for the device> [--sender-base <address for send.mjs>]
+//                                   [--accounts 10] [--hours 168] [--mean 120] [--device <serial>]
+//   node week/drive.mjs pull  <folder>      the log so far; the week goes on
+//   node week/drive.mjs stop  <folder>      the log, then the keys deleted and the app uninstalled
+//   node week/drive.mjs judge <folder>
+//
+// Environment: ADB (default "adb"), RUNS (the folder for the weeks, default runs/).
+import { spawnSync } from 'node:child_process'
+import { randomInt } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { parseArgs } from 'node:util'
+import { mediatorAt } from '../wire.ts'
+import { PACKAGE } from '../sample.ts'
+import { judgeWeek, linesOf, reportOf } from './judge.ts'
+import { planOf } from './plan.ts'
+
+const { values: opt, positionals: [command, folder] } = parseArgs({ allowPositionals: true, options: {
+  base: { type: 'string' }, 'sender-base': { type: 'string' }, accounts: { type: 'string', default: '10' }, hours: { type: 'string', default: '168' }, mean: { type: 'string', default: '120' }, device: { type: 'string' } } })
+const at = (p) => fileURLToPath(new URL(p, import.meta.url)), APK = at('../android/app/build/outputs/apk/debug/app-debug.apk')
+const [BIN, ...PRE] = [...(process.env.ADB ?? 'adb').split(' '), ...(opt.device ? ['-s', opt.device] : [])]
+function adb(...args) {
+  const r = spawnSync(BIN, [...PRE, ...args], { encoding: 'utf8', timeout: 120_000, maxBuffer: 1 << 28 })
+  if (r.error) throw r.error
+  if (r.status !== 0) throw new Error(`adb ${args[0]}: ${(r.stderr || r.stdout).trim().slice(0, 200)}`)
+  return r.stdout
+}
+const q = (s) => `'${String(s).replaceAll("'", "'\\''")}'`
+function tell(action, extras = {}) {
+  const out = adb('shell', `am broadcast --receiver-foreground -n ${PACKAGE}/.Control -a ${action} ${Object.entries(extras).map(([k, v]) => `${typeof v === 'number' ? '--ei' : '--es'} ${k} ${q(v)}`).join(' ')}`)
+  const said = /data="([^"]*)"/.exec(out)?.[1]
+  if (said !== 'ok') throw new Error(`the app did not do "${action}": ${said ?? 'no answer'}`)
+}
+const deviceLog = () => adb('shell', `run-as ${PACKAGE} cat files/log.jsonl`)
+const whole = (file, text) => { writeFileSync(`${file}.part`, text); renameSync(`${file}.part`, file) }
+
+async function start() {
+  const number = (name) => { const n = Number(opt[name]); if (!(n > 0)) throw new Error(`--${name} is no number above 0`); return n }
+  const accounts = number('accounts'), hours = number('hours'), meanMin = number('mean'), mediatorDid = process.env.MEDIATOR_DID ?? ''
+  const med = await mediatorAt({ mediatorDid, base: opt.base ?? '' }, true), senderBase = opt['sender-base'] ?? new URL(med.restEndpoint).origin
+  await mediatorAt({ mediatorDid, base: senderBase }, false)
+  if (!/Success/.test(adb('install', '-r', APK))) throw new Error('the app was not installed')
+  adb('shell', `pm grant ${PACKAGE} android.permission.POST_NOTIFICATIONS`)
+  tell('week', { accounts, mediator: mediatorDid, base: opt.base })
+  // the last week-start in the log is this one; its accounts are the ones made just before it
+  const log = linesOf(deviceLog()).entries, from = log.findLastIndex((e) => e.kind === 'system' && e.scene === 'week'), made = log.slice(from).filter((e) => e.kind === 'made')
+  const dids = Array.from({ length: accounts }, (_, i) => made.find((e) => e.account === i && e.outcome === 'yes')?.did)
+  if (dids.some((d) => !d)) {
+    tell('week-end')
+    throw new Error(`${dids.filter((d) => !d).length} of ${accounts} accounts were not made: ${made.find((e) => e.outcome !== 'yes')?.why ?? 'no reason'}`)
+  }
+  // opened once, as after installing: an app that was never opened gets fewer jobs from the system
+  adb('shell', `am start -W -n ${PACKAGE}/.MainActivity`)
+  const begun = Date.now(), dir = join(process.env.RUNS ?? at('../runs/'), `week-${new Date(begun).toISOString().replace(/[:.]/g, '-')}`)
+  mkdirSync(dir, { recursive: true })
+  const plan = planOf({ from: begun, hours, meanMin, accounts, random: () => randomInt(2 ** 47) / 2 ** 47 })
+  whole(join(dir, 'week.json'), JSON.stringify({ mediatorDid, senderBase, begun, hours, meanMin, accounts: dids, plan }))
+  console.log(`the week has started: ${accounts} accounts, ${plan.length} messages planned over ${hours} h\n${dir}\nnext: node week/send.mjs ${dir}`)
+}
+
+function pull(dir) {
+  const text = deviceLog(), file = join(dir, 'device.jsonl')
+  // the log only grows: a shorter one is not this week's, or not whole
+  if (existsSync(file) && !text.startsWith(readFileSync(file, 'utf8').replace(/[^\n]*$/, ''))) throw new Error('the log on the device does not continue the one fetched before; nothing was overwritten')
+  whole(file, text)
+  console.log(`fetched: ${text.split('\n').length - 1} entries`)
+}
+
+const report = (dir) => {
+  const read = (name) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8') : '')
+  console.log(reportOf(judgeWeek({ week: JSON.parse(read('week.json')), sent: linesOf(read('sent.jsonl')), device: linesOf(read('device.jsonl')) })))
+}
+
+try {
+  if (command === 'start') await start()
+  else if (!folder || !existsSync(join(folder, 'week.json'))) throw new Error('start, or pull, stop or judge with the folder of a week')
+  else if (command === 'pull') { pull(folder); report(folder) }
+  else if (command === 'stop') { tell('week-end'); pull(folder); adb('uninstall', PACKAGE); console.log('the keys are deleted, the app is uninstalled'); report(folder) }
+  else if (command === 'judge') report(folder)
+  else throw new Error('start, pull, stop or judge')
+} catch (e) { console.error(`no result: ${e.message}`); process.exitCode = 2 }

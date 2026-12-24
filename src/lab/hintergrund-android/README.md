@@ -75,7 +75,44 @@ from a fresh sender. Keys, tokens and message texts are never written down.
 The driver deletes the key and uninstalls the app at the end; the app also has
 a button that deletes the key.
 
+## The week
+
+The run above asks whether a look works at all. The week asks how it goes when nobody arranges anything: how often a
+periodic job really looks, how long a message waits until the device tells of it, and what a look costs.
+
+- **The job.** A `PeriodicWorkRequest` every 15 minutes, the shortest Android allows, with `NetworkType.CONNECTED`. It
+  visits 10 accounts (up to 300), in a new order each time, four at once. Each has its own key, DID, sign-in and token; no
+  token is kept. A visit asks for the status only and touches no message.
+- **The notification.** Posted when an account has more waiting than was told before.
+- **Opening the app** takes the messages and releases them, as the recipient. Open it at times fixed beforehand,
+  whether or not it has told of something.
+- **The messages.** `week/send.mjs` puts them into the mailboxes at times drawn before the start, on average one in two
+  hours. What came due while it was not running is written down as missed.
+
+`week/judge.ts` reads the two logs. Each message proven stored is *told* in the background, *opened* (found when the app
+was opened), still *waiting*, or *undetermined*. A visit whose count does not fit the deposits proves nothing. The two
+clocks are set against each other by the second the mediator names in its answers, so a delay is right to about half a
+second. In the shares and percentiles, what was opened first or still waits stays in the denominator; a percentile not
+reached is called that. The ends of the app's process (swiped away, stopped, killed) are read from the system.
+
+```sh
+export MEDIATOR_DID=did:peer:2...
+node src/lab/hintergrund-android/week/drive.mjs start --base <address for the device>   # prints the folder
+node src/lab/hintergrund-android/week/send.mjs  <folder>    # for the whole week, on a machine that stays on
+node src/lab/hintergrund-android/week/drive.mjs pull  <folder>    # a look in between; the week goes on
+node src/lab/hintergrund-android/week/drive.mjs stop  <folder>    # the log, then keys and app are gone
+```
+
+`--accounts`, `--hours` and `--mean` (minutes between two messages) change the plan. Away from the laptop the mediator
+has to be reachable: a test mediator of its own over https, whose DID is a `did:peer:2` that names exactly that address.
+`mediator.web-of-trust.de` is refused by name.
+
+What the operator sees: the accounts of one device sign in within seconds, from one network address, and the WebView may
+send them over one connection. That is the boundary named for the whole approach; the probe does not hide it.
+
 ## Files
+
+- `week/`: `drive.mjs` (start, fetch, stop), `send.mjs`, `plan.ts`, `judge.ts`. `deposit.mjs`: one test message, for both.
 
 - `judge.ts`: the reading of the logs. `sample.ts`: what adb's answers mean.
 - `wire.ts`: sign-in, status, fetch; one place accepts answers, against one

@@ -1,8 +1,9 @@
 // What the probe does towards the mediator, over HTTP, with everything from outside handed in: the same functions run
 // in the WebView (web/main.ts), on the laptop (laptop.mjs, the deposits) and in the tests over a simulated mediator.
 //
-// One identity, one sign-in, one token per account and run; nothing is kept (G1). Only the local test mediator is
-// ever asked: its DID must be a did:peer:2 that names a loopback address, and it is reached at a private address.
+// One identity, one sign-in, one token per account and run; nothing is kept (G1). Only a test mediator is ever asked,
+// and its DID must be a did:peer:2: either the local one, whose DID names a loopback address and which is reached at a
+// private address, or, for a week away from the laptop, one behind https whose DID names the very address given.
 
 import { authenticateToMediator, didKey, jwk, multibase, pack, resolveMediator, unpack } from 'vti-didcomm-013'
 import { ed25519, x25519 } from '@noble/curves/ed25519.js'
@@ -13,7 +14,7 @@ export interface Session { med: Mediator, token: string }
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>
 /** `base`: the address the mediator is reached at; `now`: a clock in ms that does not stop while the device sleeps. */
 export interface Io { mediatorDid: string, base: string, fetch: Fetch, now: () => number, deadlineMs: number }
-export type Step = { outcome: 'yes' | 'no' | 'open', why?: string, code?: 'refused' | 'net' | 'foreign' | 'wrong-crypto', count?: number, ids?: string[] }
+export type Step = { outcome: 'yes' | 'no' | 'open', why?: string, code?: 'refused' | 'net' | 'foreign' | 'wrong-crypto', count?: number, ids?: string[], server?: number }
 
 const STATUS_REQ = 'https://didcomm.org/messagepickup/3.0/status-request', STATUS = 'https://didcomm.org/messagepickup/3.0/status'
 const POLICY = { allowInsecure: true, allowPrivate: true }
@@ -56,11 +57,23 @@ export async function localMediator(did: string): Promise<Mediator> {
   return med
 }
 
+/** The mediator behind `io.base`, and no other: the local one over plain HTTP, or one over https whose DID names exactly
+ *  that address. The one real people use is refused by name; its address must never get into a measurement. */
+export async function mediatorAt(io: { mediatorDid: string, base: string }, device: boolean): Promise<Mediator> {
+  if (!io.base.startsWith('https://')) { assertAddress(io.base, device); return localMediator(io.mediatorDid) }
+  const u = new URL(io.base)
+  if (u.origin !== io.base || u.hostname === 'mediator.web-of-trust.de') throw new Error('not an address of a test mediator')
+  if (!/^did:peer:2\./.test(io.mediatorDid)) throw new Error('the mediator has no did:peer:2')
+  const med = await resolveMediator(io.mediatorDid, {}) as Mediator
+  for (const e of [med.restEndpoint, med.authEndpoint]) if (new URL(e).origin !== io.base) throw new Error('the DID does not name this address')
+  return med
+}
+
 /** Why something went wrong, for a log: no addresses, no text of the other side. */
-const reason = (e: unknown) => String((e as Error)?.message ?? e).replace(/\b(https?|did):\S+/g, '<…>').slice(0, 120)
+export const reason = (e: unknown) => String((e as Error)?.message ?? e).replace(/\b(https?|did):\S+/g, '<…>').slice(0, 120)
 
 type Answer = { data: Record<string, unknown> }
-type Ask = (url: string, init: RequestInit) => Promise<{ answer: Answer, res: Response }>
+export type Ask = (url: string, init: RequestInit) => Promise<{ answer: Answer, res: Response }>
 
 /** The one place where an answer counts. `work` makes its requests with `ask` and reads the answers, unpacking
  *  included; what it gives counts only where all of it ended before the deadline by `io.now`, also where the timer is
@@ -99,20 +112,20 @@ export async function signIn(io: Io, med: Mediator, id: Identity): Promise<Sessi
     return { med, token: a.accessToken }
   })
 }
-export const post = (ask: Ask, s: Session, path: string, type: string, body: BodyInit) => ask(`${s.med.restEndpoint.replace(/\/+$/, '')}${path}`, { method: 'POST', headers: { authorization: `Bearer ${s.token}`, 'content-type': type }, body })
+export const post = (ask: Ask, s: Session, path: string, type: string, body: BodyInit, method = 'POST') => ask(`${s.med.restEndpoint.replace(/\/+$/, '')}${path}`, { method, headers: { authorization: `Bearer ${s.token}`, 'content-type': type }, body })
 
 /** How many messages wait, by a Message Pickup 3.0 `status-request`. */
-async function status(io: Io, s: Session, id: Identity): Promise<Step> {
+export async function status(io: Io, s: Session, id: Identity): Promise<Step> {
   return inTime(io, s.med, async (ask) => {
     const t = Math.floor(Date.now() / 1000), mine = { kid: id.kid, privateJwk: jwk.privateJwk('X25519', id.xSecret, id.xPublic) }, theirs = { kid: s.med.kid, publicJwk: jwk.publicJwk('X25519', s.med.x25519Pub) }
     const message = { id: `urn:uuid:${crypto.randomUUID()}`, typ: 'application/didcomm-plain+json', type: STATUS_REQ, from: id.did, to: [s.med.did], created_time: t, expires_time: t + 300, return_route: 'all', body: {} }
     const { answer } = await post(ask, s, '/inbound', 'application/json', await pack({ message, sender: mine, recipient: theirs }))
     if (typeof answer.data.Ephemeral !== 'string') return { outcome: 'open', why: 'no status in the answer' }
-    const u = await unpack(answer.data.Ephemeral, mine, { publicJwk: theirs.publicJwk }) as { authenticated: boolean, message: { type?: string, thid?: string, body?: { recipient_did?: unknown, message_count?: unknown } } }
+    const u = await unpack(answer.data.Ephemeral, mine, { publicJwk: theirs.publicJwk }) as { authenticated: boolean, message: { type?: string, thid?: string, created_time?: unknown, body?: { recipient_did?: unknown, message_count?: unknown } } }
     if (!u.authenticated || u.message.type !== STATUS || u.message.thid !== message.id) return { outcome: 'open', why: 'no status that answers this request' }
     const { recipient_did: of, message_count: count } = u.message.body ?? {}
     if (of !== id.did) return { outcome: 'no', code: 'foreign', why: 'a status of another account' }
-    return typeof count === 'number' && Number.isSafeInteger(count) && count >= 0 ? { outcome: 'yes', count } : { outcome: 'open', why: 'a status without a count' }
+    return typeof count === 'number' && Number.isSafeInteger(count) && count >= 0 ? { outcome: 'yes', count, ...(typeof u.message.created_time === 'number' ? { server: u.message.created_time } : {}) } : { outcome: 'open', why: 'a status without a count' }
   })
 }
 
@@ -120,7 +133,7 @@ const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16)
 export const sha256 = async (text: string) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))
 
 /** Which messages wait, by `/fetch` with `DoNotDelete`: nothing is collected, and no envelope is opened. */
-async function fetchIds(io: Io, s: Session, id: Identity): Promise<Step> {
+export async function fetchIds(io: Io, s: Session, id: Identity): Promise<Step> {
   return inTime(io, s.med, async (ask) => {
     const { answer } = await post(ask, s, '/fetch', 'application/json', JSON.stringify({ limit: PAGE, delete_policy: 'DoNotDelete' }))
     const { success, get_errors: g, delete_errors: d } = answer.data as { success?: { msg_id?: unknown, to_address?: unknown, msg?: unknown }[], get_errors?: unknown[], delete_errors?: unknown[] }
@@ -147,9 +160,8 @@ async function webCrypto(): Promise<Step> {
 /** The account's first sign-in, which makes it known to the mediator: before that nothing can be deposited for it. */
 export async function register(io: Io, seed: Uint8Array): Promise<{ outcome: 'yes', did: string } | (Step & { outcome: 'open' })> {
   try {
-    assertAddress(io.base, true)
     const id = identityOf(seed)
-    await signIn(io, await localMediator(io.mediatorDid), id)
+    await signIn(io, await mediatorAt(io, true), id)
     return { outcome: 'yes', did: id.did }
   } catch (e) { return { outcome: 'open', why: reason(e), ...(e instanceof Unreached ? { code: 'net' } : {}) } }
 }
@@ -165,7 +177,36 @@ export async function look(io: Io, seed: Uint8Array, note: (kind: string, step: 
   }
   let id!: Identity, s!: Session
   if (!await step('webcrypto', webCrypto)) return
-  if (!await step('signin', async () => { assertAddress(io.base, true); id = identityOf(seed); s = await signIn(io, await localMediator(io.mediatorDid), id); return { outcome: 'yes' } })) return
+  if (!await step('signin', async () => { id = identityOf(seed); s = await signIn(io, await mediatorAt(io, true), id); return { outcome: 'yes' } })) return
   if (!await step('status', () => status(io, s, id))) return
   await step('fetch', () => fetchIds(io, s, id))
+}
+
+/** What one visit to one mailbox gave. `step` is how far it came; `asked` and `answered` bound the count in time
+ *  by the device's wall clock; `server` is the mediator's own clock in between, in whole seconds. */
+export interface Visit { step: 'signin' | 'status' | 'fetch' | 'release' | 'done', outcome: Step['outcome'], why?: string, code?: Step['code'], asked?: number, answered?: number, count?: number, released?: string[], server?: number }
+
+/** One visit of the week: how many messages wait, by the status alone, which touches none of them. With `collect`, as
+ *  when the app is opened, the account then takes its messages and releases them itself. `wall` is the wall clock. */
+export async function visit(io: Io, seed: Uint8Array, collect: boolean, wall: () => number): Promise<Visit> {
+  const v: Visit = { step: 'signin', outcome: 'open' }
+  const failed = (r: Step): Visit => ({ ...v, outcome: r.outcome, ...(r.why ? { why: r.why } : {}), ...(r.code ? { code: r.code } : {}) })
+  try {
+    const id = identityOf(seed), s = await signIn(io, await mediatorAt(io, true), id)
+    v.step = 'status'
+    const asked = wall(), n = await status(io, s, id)
+    if (n.outcome !== 'yes') return failed(n)
+    Object.assign(v, { asked, answered: wall(), count: n.count, ...(n.server === undefined ? {} : { server: n.server }) })
+    if (collect && n.count) {
+      v.step = 'fetch'
+      const f = await fetchIds(io, s, id)
+      if (f.outcome !== 'yes') return failed(f)
+      v.step = 'release'
+      const ids = f.ids!, { answer } = await inTime(io, s.med, (ask) => post(ask, s, '/delete', 'application/json', JSON.stringify({ message_ids: ids }), 'DELETE'))
+      const { success, errors } = answer.data as { success?: unknown[], errors?: unknown[] }
+      v.released = ids.filter((x) => Array.isArray(success) && success.includes(x))
+      if (errors?.length || v.released.length !== ids.length) return failed({ outcome: 'open', why: 'not every message was released' })
+    }
+    return { ...v, step: 'done', outcome: 'yes' }
+  } catch (e) { return failed(e instanceof Refused ? { outcome: 'no', code: 'refused', why: reason(e) } : { outcome: 'open', why: reason(e), ...(e instanceof Unreached ? { code: 'net' } : {}) }) }
 }
