@@ -74,15 +74,33 @@ describe.each(WAYS)('a device is removed, %s', (way) => {
     expect(judgedById(other, 'by arrival')).not.toEqual(judgedById(one, 'by arrival'))
     expect(judgedById(one, 'by arrival')[beside.id]).not.toBe(judgedById(other, 'by arrival')[beside.id])
   })
-  test('a device that stays, right after it saw the change in a log and before it has the directory', () => {
+  test('a device that stays has the change in a log before the directory: with a shared key what it writes then is lost', () => {
     const p = person(way, [A, B, C], 1)
     remove(p, C)
     syncLog(p, 0, A, B)
+    // with a key of its own it writes on; with a shared key it writes with the old one, after the change that dropped it
     const early = note(p, B, 0, 'the log came first')
-    // with a key of its own it writes on; with a shared key it has the old one until the directory reaches it
-    expect(effectOf(p, 0, early.id)).toBe(way === 'a key per device' ? 'in effect' : 'no effect: its key was not in use at this place')
-    syncDirectory(p, A, B)
+    const lost = way === 'a key per device' ? 'in effect' : 'no effect: its key was not in use at this place'
+    expect(effectOf(p, 0, early.id)).toBe(lost)
+    syncDirectory(p, A, B); syncLog(p, 0, A, B)
+    // everything has reached everyone: the early entry is judged as before, for good; only what is written now counts
+    expect(effectOf(p, 0, early.id)).toBe(lost)
+    expect(judgedById(p.logs[0]!.at[A] as Replica)[early.id]).toBe(lost)
     const late = note(p, B, 0, 'the directory came')
+    expect(effectOf(p, 0, late.id)).toBe('in effect')
+  })
+  test('a device that stays has the directory before the change in a log: with a shared key what it writes then is lost', () => {
+    const p = person(way, [A, B, C], 1)
+    remove(p, C)
+    syncDirectory(p, A, B)
+    // with a shared key it writes with the new one, and the change that brings it in does not stand before the entry
+    const early = note(p, B, 0, 'the directory came first')
+    const lost = way === 'a key per device' ? 'in effect' : 'no effect: its key was not in use at this place'
+    expect(effectOf(p, 0, early.id)).toBe(lost)
+    syncLog(p, 0, A, B)
+    expect(effectOf(p, 0, early.id)).toBe(lost)
+    expect(judgedById(p.logs[0]!.at[A] as Replica)[early.id]).toBe(lost)
+    const late = note(p, B, 0, 'the change came')
     expect(effectOf(p, 0, late.id)).toBe('in effect')
   })
   test('two changes of the keys beside each other are both in effect, whatever arrives first', () => {
@@ -101,6 +119,17 @@ describe.each(WAYS)('a device is removed, %s', (way) => {
       expect(j[withOld.id]).toBe('no effect: its key was not in use at this place')
       expect(side(r).keys.filter((k) => k === old || k.endsWith(':one') || k.endsWith(':two'))).toEqual(['key:0:one', 'key:0:two'])
     }
+    // both new keys are in use at once, and the log shows it; a later change that drops both does not take that back
+    const l0 = p.logs[0] as Person['logs'][number]
+    expect(shows(otherSide(p, 0)).keysAtOnce).toBe(way === 'a key per device' ? 4 : 2)
+    syncLog(p, 0, A, B)
+    const sent = l0.sent.length
+    l0.sent.push(write(l0.at[A] as Replica, l0.control, 'keys', { drop: ['key:0:one', 'key:0:two'], add: ['key:0:three'] }))
+    for (const r of [otherSide(p, 0), otherSide(p, 0, reversed)]) {
+      expect(side(r).keys.filter((k) => k.endsWith(':one') || k.endsWith(':two') || k.endsWith(':three'))).toEqual(['key:0:three'])
+      expect(shows(r).keysAtOnce).toBe(way === 'a key per device' ? 4 : 2)
+    }
+    l0.sent.length = sent
     // wrong on purpose, the first change has it: in one sequence that is one, in the other the other
     const w: Wrong = 'the first change has it'
     const first = judgedById(otherSide(p, 0), w), last = judgedById(otherSide(p, 0, reversed), w)
@@ -121,6 +150,13 @@ describe.each(WAYS)('a device is removed, %s', (way) => {
       expect(quiet).toEqual({ keysAtOnce: 1, sameKeyBeside: false, moreThanOneDevice: 'undetermined' })
       // two devices that write at once show as one key writing beside itself
       expect(atOnce).toEqual({ keysAtOnce: 1, sameKeyBeside: true, moreThanOneDevice: 'yes' })
+    }
+    // two devices that write the same from the same state write one entry: nothing shows
+    if (way === 'one shared key') {
+      const q = person(way, [A, B, C], 1)
+      const x = note(q, A, 0, 'ok'), y = note(q, B, 0, 'ok')
+      expect(y.id).toBe(x.id)
+      expect(shows(otherSide(q, 0))).toEqual({ keysAtOnce: 1, sameKeyBeside: false, moreThanOneDevice: 'undetermined' })
     }
     remove(p, C)
     const change = order(otherSide(p, 2)).find((e) => e.kind === 'keys') as { body: { drop: string[], add: string[] } }

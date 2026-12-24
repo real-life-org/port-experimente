@@ -73,19 +73,22 @@ export function side (r: Replica, wrong?: Wrong): SideView {
 
 export type Outcome = 'yes' | 'no' | 'undetermined'
 
-/** What the log shows of the person's devices to who holds it. `keys`: how many keys were ever in use at once (with
- *  a key per device that is the devices). `beside`: whether two entries of one key stand beside each other, which
- *  one device does not write. Whether she has more than one device: `yes` if either shows it; otherwise
- *  `undetermined` (one key and one line may be one device or many that never wrote at once), never `no`. */
+/** What the log shows of the person's devices to who holds it. `keysAtOnce`: the most keys in use at any place of
+ *  the log: by all that stands before an entry, by all up to and with it, and by all the replica has (so two
+ *  changes written beside each other count together, where an entry or the replica has both). With a key per
+ *  device that is the devices. `sameKeyBeside`: whether two entries of one key stand beside each other, which one
+ *  device does not write. Whether she has more than one device: `yes` if either shows it; otherwise `undetermined`
+ *  (one key and one line may be one device or many that never wrote apart), never `no`.
+ *
+ *  Two devices that write the same with the same key from the same state write one and the same entry: nothing
+ *  shows there. */
 export function shows (r: Replica): { keysAtOnce: number, sameKeyBeside: boolean, moreThanOneDevice: Outcome } {
-  const g = (r.accepted[r.log] as Entry).body as { keys: string[] }
-  let keysAtOnce = g.keys.length
-  const v = side(r)
-  const eff = new Set(v.judged.filter((j) => j.effect === 'in effect').map((j) => j.id))
+  const upTo = (ids: Set<string>): number => side({ ...r, accepted: Object.fromEntries([...ids].map((id) => [id, r.accepted[id] as Entry])) }).keys.length
+  let keysAtOnce = upTo(new Set(Object.keys(r.accepted)))
   for (const e of order(r)) {
-    if (e.kind !== 'keys' || !eff.has(e.id)) continue
-    const upTo: Replica = { ...r, accepted: Object.fromEntries([...closure(r, [e.id])].map((id) => [id, r.accepted[id] as Entry])) }
-    keysAtOnce = Math.max(keysAtOnce, side(upTo).keys.length)
+    if (e.id === r.log) { keysAtOnce = Math.max(keysAtOnce, upTo(new Set([e.id]))); continue }
+    // (only a change of the keys moves the number: before it and with it)
+    if (e.kind === 'keys') keysAtOnce = Math.max(keysAtOnce, upTo(closure(r, e.prev)), upTo(closure(r, [e.id])))
   }
   const notes = order(r).filter((e) => e.kind === 'note')
   const anc = new Map(notes.map((e) => [e.id, closure(r, e.prev)]))
