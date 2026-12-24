@@ -123,6 +123,30 @@ for (const lib of [LIBRARY, LIB52]) describe(`library ${lib.version}`, () => {
       const o = await run(() => K.twoContinuationsStayApart(W(), { byLength: true }))
       expect([o.outcome, /do not read two heads in dispute: 2 head\(s\), in dispute false \/ 2 head\(s\), in dispute false \/ 1 head\(s\), in dispute false \/ the other side: true/.test(o.why)]).toEqual(['no', true])
     }, T)
+    test('two devices that have the same carry over apart at the time the log gives: the same entry, byte for byte, 1000 ms after the opening; one line, no dispute, on every device, a device made anew and the other side: yes', async () => {
+      const o = await run(() => K.carriedOverApartOneLine(W()))
+      expect([o.outcome, o.numbers.heads, o.numbers.ms]).toEqual(['yes', 1, 1000])
+    }, T)
+    test('wrong on purpose: each device writes at its own clock; two entries, two heads, a dispute: no', async () => {
+      const o = await run(() => K.carriedOverApartOneLine(W(), { ownClock: true }))
+      expect([o.outcome, o.numbers?.heads, /wrote different entries; the devices read 2 head\(s\), in dispute true; the other side reads 1 identifier\(s\) in dispute/.test(o.why)]).toEqual(['no', 2, true])
+    }, T)
+    test('wrong on purpose: the other side\'s clock is ten minutes behind and it reads nothing; the run says nothing of what it keeps: undetermined', async () => {
+      const o = await run(() => K.carriedOverApartOneLine(W(), { friendBehind: true }))
+      expect([o.outcome, /the other side did not read a text: refused: .*versionTime is in the future/.test(o.why)]).toEqual(['undetermined', true])
+    }, T)
+    test('the opening lies 299 seconds ahead of the device\'s clock: the carrying over lies 300 ahead, is written and read: yes', async () => {
+      const o = await run(() => K.carriedOverOnlyIfRead(W(), 299))
+      expect([o.outcome, o.numbers?.ahead]).toEqual(['yes', 300])
+    }, T)
+    test('the opening lies 300 seconds ahead: the carrying over would lie 301 ahead; it is not written, the stock is as it was: no', async () => {
+      const o = await run(() => K.carriedOverOnlyIfRead(W(), 300))
+      expect([o.outcome, o.numbers?.ahead, /not written: refused: .*versionTime is in the future; the device's stock is as it was/.test(o.why)]).toEqual(['no', 301, true])
+    }, T)
+    test('wrong on purpose: the device writes without reading; it holds an entry it refuses itself: undetermined', async () => {
+      const o = await run(() => K.carriedOverOnlyIfRead(W(), 300, { unchecked: true }))
+      expect([o.outcome, /the device wrote an entry it does not read: refused: .*versionTime is in the future/.test(o.why)]).toEqual(['undetermined', true])
+    }, T)
     test('carried over a second time, from the head of the first, to a third tuple: the key the identifier was opened with writes it; one line of three entries; not written to the tuple it is at: yes', async () => {
       expect((await run(() => K.carriedOverAgain(W()))).outcome).toBe('yes')
     }, T)
