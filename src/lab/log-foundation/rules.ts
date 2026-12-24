@@ -32,17 +32,20 @@ const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object
 /** A time the library takes (its `checkWhen`, 0.51.0): a safe integer, not negative. */
 const isTime = (x: unknown): boolean => Number.isSafeInteger(x) && (x as number) >= 0
 /** The acts of a person the bench replays (encounter.ts), each with the fields it needs and the values it allows. */
+const str = (x: unknown): boolean => typeof x === 'string' && x.length > 0
 function actForm (b: Record<string, unknown>): boolean {
-  const str = (x: unknown): boolean => typeof x === 'string' && x.length > 0
   switch (b.act) {
     case 'found': case 'show': return str(b.name)
     case 'scan': return str(b.name) && isObj(b.card)
     case 'decide': return str(b.prompt) && (b.choice === 'accept' || b.choice === 'decline')
     case 'message': return str(b.contact) && str(b.text)
     case 'depart': return str(b.contact)
+    case 'merge': return Array.isArray(b.contacts) && b.contacts.length >= 2 && b.contacts.every(str)
     default: return false
   }
 }
+const texts = (x: unknown): boolean => Array.isArray(x) && x.every(str) && new Set(x).size === x.length
+const carried = (b: Record<string, unknown>): boolean => (b.from === undefined && b.fromFormed === undefined) || (str(b.from) && str(b.fromFormed))
 function wellFormed (e: Entry): boolean {
   const b = e.body
   switch (e.kind) {
@@ -56,6 +59,17 @@ function wellFormed (e: Entry): boolean {
     // (replaying a person's acts on its devices, log-foundation/ENCOUNTER.md)
     case 'act': return isObj(b) && typeof b.seed === 'string' && isTime(b.when) && actForm(b)
     case 'took': return isObj(b) && typeof b.type === 'string' && isTime(b.when) && e.content.length === 1
+    // (what is kept for a later identifier of a relationship, log-foundation/KEEPS.md: the tuple by its label and
+    // the entry it was formed at, the anchors as they stood, the tuple an identifier is carried over from where
+    // there is one (by its label and the entry it was formed at, both or neither; for the person's own also the
+    // kept entry it goes on from), and the identifier's log as the one content)
+    case 'opened': return isObj(b) && str(b.tuple) && str(b.formed) && str(b.own) && str(b.peer) && carried(b) && (b.from === undefined ? b.on === undefined : str(b.on)) && isTime(b.when) && e.content.length === 1
+    case 'heard': return isObj(b) && str(b.tuple) && str(b.formed) && str(b.peer) && carried(b) && isTime(b.when) && e.content.length === 1
+    // (a decision a device held down about the identifiers of one side of one tuple: the kept entries it had
+    // before it, and either the one it takes, with the identifier and the full head of its log, or that it leaves
+    // the matter open; the earlier decisions it replaces. No content.)
+    case 'settled': return isObj(b) && (b.side === 'own' || b.side === 'peer') && str(b.tuple) && str(b.formed) && texts(b.candidates) && texts(b.replaces) && isTime(b.when) && e.content.length === 0 &&
+      (b.result === 'taken' ? str(b.taken) && str(b.did) && str(b.head) : b.result === 'open' && b.taken === undefined && b.did === undefined && b.head === undefined)
     case 'member.add': return isObj(b) && typeof b.member === 'string'
     default: return true
   }
@@ -79,6 +93,12 @@ export interface DevicesView {
   /** what the person did and took in, to be applied by every device in this order: the entries of kind `act` and
    *  `took` in effect (read by encounter.ts) */
   replay: Entry[]
+  /** what devices held down for a later identifier of a relationship: the entries of kind `opened` (this person's
+   *  own opening for a tuple) and `heard` (the other side's) in effect (read by keeps.ts) */
+  kept: Entry[]
+  /** the decisions devices held down about such identifiers: the entries of kind `settled` in effect (read by
+   *  keeps.ts; this rule set does not read what they say) */
+  settled: Entry[]
   judged: Judged[]
 }
 interface Admission { id: string, device: string, caps: Cap[] }
@@ -87,7 +107,9 @@ interface Admission { id: string, device: string, caps: Cap[] }
  *  {device, caps}, `remove` {device}, `set` {field, value}, `received` (a document a device took in, with what it
  *  decided, and its original as the one content: any device that may write), `acked` (an acknowledgement a device
  *  sent for a document: any device that may write), `act` and `took` (what the person did and took in, for the
- *  other devices to apply: any device that may write), `join`.
+ *  other devices to apply: any device that may write), `opened` and `heard` (an identifier's log for a tuple, the
+ *  person's own or the other side's: any device that may write), `settled` (a decision about such identifiers:
+ *  any device that may write), `join`.
  *
  *  - The founder key is no device. It admits and removes, and does nothing else; it cannot be admitted.
  *  - Who manages: the founder key, and a device the founder key admitted with `manage`. A device cannot pass
@@ -107,6 +129,8 @@ export function devices (r: Replica): DevicesView {
   const received: Entry[] = []
   const acked: Entry[] = []
   const replay: Entry[] = []
+  const kept: Entry[] = []
+  const settled: Entry[] = []
   const judged: Judged[] = []
   /** what a key may do at an entry: by the admissions and removals that stand before the entry */
   const capsAt = (key: string, e: Entry): { caps: Cap[], removedBefore: boolean } => {
@@ -121,10 +145,10 @@ export function devices (r: Replica): DevicesView {
     const say = (effect: Judged['effect']): void => { judged.push({ id: e.id, kind: e.kind, writer: e.writer, effect }) }
     if (e.id === r.log) { say('in effect'); continue }
     if (e.kind === 'join') { say('structure only'); continue }
-    if (!['admit', 'remove', 'set', 'received', 'acked', 'act', 'took'].includes(e.kind)) { say('no effect: a kind this rule set does not know'); continue }
+    if (!['admit', 'remove', 'set', 'received', 'acked', 'act', 'took', 'opened', 'heard', 'settled'].includes(e.kind)) { say('no effect: a kind this rule set does not know'); continue }
     const { caps, removedBefore } = capsAt(e.writer, e)
     if (removedBefore) { say('no effect: its writer was removed before it'); continue }
-    const need: Cap = ['set', 'received', 'acked', 'act', 'took'].includes(e.kind) ? 'write' : 'manage'
+    const need: Cap = ['set', 'received', 'acked', 'act', 'took', 'opened', 'heard', 'settled'].includes(e.kind) ? 'write' : 'manage'
     if (!caps.includes(need)) { say(`no effect: its writer may not ${need} at this place`); continue }
     // what an act says is read only where it has the form of its kind: anything else has no effect, and does not
     // stand in the way of reading the rest of the log
@@ -139,6 +163,8 @@ export function devices (r: Replica): DevicesView {
     if (e.kind === 'received') { received.push(e); say('in effect'); continue }
     if (e.kind === 'acked') { acked.push(e); say('in effect'); continue }
     if (e.kind === 'act' || e.kind === 'took') { replay.push(e); say('in effect'); continue }
+    if (e.kind === 'opened' || e.kind === 'heard') { kept.push(e); say('in effect'); continue }
+    if (e.kind === 'settled') { settled.push(e); say('in effect'); continue }
     const b = e.body as { field: string, value: unknown }
     put(settings, b.field, { value: b.value, by: e.id })
     say('in effect')
@@ -160,7 +186,7 @@ export function devices (r: Replica): DevicesView {
       disputed: all.some((x) => all.some((y) => x !== y && !before(r, r.accepted[x.id] as Entry).has(y.id) && !before(r, r.accepted[y.id] as Entry).has(x.id))),
     })
   }
-  return { devices: view, settings, received, acked, replay, judged }
+  return { devices: view, settings, received, acked, replay, kept, settled, judged }
 }
 
 // ── a group of members ───────────────────────────────────────────────────

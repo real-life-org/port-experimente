@@ -57,13 +57,20 @@ export interface Wrong {
   /** applies every entry of the two kinds, also one the rule set gives no effect (to show that no entry, whatever
    *  it holds, stops the line) */
   anyForm?: boolean
+  /** leaves out the entries this picks: they count as applied and are not run */
+  skip?: (e: Entry) => boolean
 }
 
 /** A real holder of the library over an own, empty store, with the seed of a person. Its entropy can be put under
  *  a seed for the length of one call. `log`: the lineage log of the person's community, this holder's own replica
  *  of it, there once the community is founded. */
-export interface Engine { h: any, store: InMemoryStore, under: <T>(seed: string, run: () => Promise<T>) => Promise<T>, read: () => Promise<any> }
-export async function engine (personSeed: number): Promise<Engine> {
+export interface Engine { h: any, store: InMemoryStore, under: <T>(seed: string, run: () => Promise<T>) => Promise<T>, read: () => Promise<any>, lib: Library }
+/** The library a holder is made of: the published one this bench was written against, or a later version handed
+ *  in (KEEPS.md runs both). */
+export interface Library { version: string, createHolder: any, randomEntropy: any, seedKeys: any, InMemoryStore: any, memoryLog: any }
+export const LIBRARY: Library = { version: '0.51.0', createHolder, randomEntropy, seedKeys, InMemoryStore, memoryLog }
+export async function engine (personSeed: number, lib: Library = LIBRARY): Promise<Engine> {
+  const { createHolder, randomEntropy, seedKeys, InMemoryStore, memoryLog } = lib
   const store = new InMemoryStore()
   const platform = randomEntropy()
   let current: any = platform
@@ -74,7 +81,7 @@ export async function engine (personSeed: number): Promise<Engine> {
   const log = { head: async () => (await real()).head(), at: async (g: number) => (await real()).at(g), append: async (e: any, o: any) => (await real()).append(e, o) }
   const h = await createHolder({ store, keys: seedKeys(new Uint8Array(64).fill(personSeed)), entropy, log } as any, { modules: [], invariants: true } as any)
   const under = async <T>(s: string, run: () => Promise<T>): Promise<T> => { current = streamOf(s); try { return await run() } finally { current = platform } }
-  return { h, store, under, read }
+  return { h, store, under, read, lib }
 }
 
 export type Act =
@@ -84,6 +91,7 @@ export type Act =
   | { act: 'decide', prompt: string, choice: 'accept' | 'decline' }
   | { act: 'message', contact: string, text: string }
   | { act: 'depart', contact: string }
+  | { act: 'merge', contacts: string[] }
 
 /** One device of a person: its key in the person's log, its replica of that log, its own holder, and what is the
  *  device's own: which entries it has applied, what the library returned for each, and what it would have sent
@@ -104,9 +112,11 @@ export interface Device {
    *  again (it does, while no receipt has come), it goes the same way. The device's own, and it must last. */
   mine: Map<string, boolean>
   clock: () => number
+  /** called after every entry the device applied (KEEPS.md: what a device notes of its tuples as the log goes) */
+  seen?: (e: Entry) => Promise<void>
 }
-export async function device (key: string, r: Replica, personSeed: number, clock: () => number): Promise<Device> {
-  return { key, r, e: await engine(personSeed), applied: [], results: {}, withheld: [], sent: [], mine: new Map(), clock }
+export async function device (key: string, r: Replica, personSeed: number, clock: () => number, lib: Library = LIBRARY): Promise<Device> {
+  return { key, r, e: await engine(personSeed, lib), applied: [], results: {}, withheld: [], sent: [], mine: new Map(), clock }
 }
 
 /** Runs one entry on a device's holder: the act or the taking, then what the library issues by itself. */
@@ -128,6 +138,7 @@ async function run (d: Device, e: Entry, wrong: Wrong): Promise<any[]> {
     else if (b.act === 'scan') r = await seeded(b.seed, () => d.e.h.scan(b.card, { ...o, name: b.name }))
     else if (b.act === 'message') r = await seeded(b.seed, () => d.e.h.sendMessage(b.contact, b.text, o))
     else if (b.act === 'depart') r = await seeded(b.seed, () => d.e.h.depart(b.contact, o))
+    else if (b.act === 'merge') r = await seeded(b.seed, () => d.e.h.merge(b.contacts, o))
     // (the request the person answered is named in the entry: no other request stands in for it)
     else r = await seeded(b.seed, () => d.e.h.decide(b.prompt, b.choice, o))
   } catch (err) {
@@ -146,7 +157,7 @@ async function run (d: Device, e: Entry, wrong: Wrong): Promise<any[]> {
 /** A device with an empty holder that applies the whole log in the order of the entries' times (tried for the limit
  *  in ENCOUNTER.md). Nothing goes out. */
 export async function rebuilt (d: Device, personSeed: number): Promise<Device> {
-  const fresh = await device(d.key, d.r, personSeed, d.clock)
+  const fresh = await device(d.key, d.r, personSeed, d.clock, d.e.lib)
   await applyOpen(fresh, {}, true)
   fresh.withheld.push(...fresh.sent.splice(0))
   for (const k of fresh.mine.keys()) fresh.mine.set(k, false)
@@ -166,9 +177,11 @@ export async function applyOpen (d: Device, wrong: Wrong = {}, byTime = false): 
   for (const e of replay) {
     if (d.applied.includes(e.id)) continue
     if (wrong.skipActs && e.kind === 'act' && e.writer !== d.key) { d.applied.push(e.id); continue }
+    if (wrong.skip?.(e)) { d.applied.push(e.id); continue }
     if (e.kind === 'took' && typeof e.content[0] === 'string' && !has(d.r.contents, e.content[0])) { d.waits = e.id; break }
     const sent = await run(d, e, wrong)
     d.applied.push(e.id)
+    await d.seen?.(e)
     for (const o of sent) {
       const name = JSON.stringify(o?.envelope)
       if (!d.mine.has(name)) d.mine.set(name, e.writer === d.key)
