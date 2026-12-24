@@ -1,0 +1,95 @@
+// A person as a writer in a log that is not her directory: the log of a relation, of an app's data, of a group.
+// One rule set for both ways her devices may stand there:
+//   - one key per device (the other side sees the devices), or
+//   - one key the devices share (the other side sees one writer).
+// Either way the log's genesis names a control key and the keys in use, and only the control key changes the keys.
+// Rights are judged by what stands before an entry, as in log-foundation/rules.ts. Keys are names here: the bench
+// has no signatures, the writer of an entry is the key it was written with.
+import { closure, order, type Entry, type Replica } from '../log-foundation/graph'
+import type { Judged } from '../log-foundation/rules'
+
+/** a rule that is wrong on purpose, to see the bench fail at the step it names */
+export type Wrong = 'a key in use changes the keys' | 'by arrival' | 'the first change has it'
+
+const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x)
+const names = (x: unknown): x is string[] => Array.isArray(x) && x.every((k) => typeof k === 'string' && k !== '') && new Set(x).size === x.length
+
+export interface SideView { keys: string[], judged: Judged[] }
+
+/** The rule set. Kinds: `side` (the genesis) {control, keys}, `keys` {drop, add} (only the control key; it is no
+ *  key in use and writes nothing else), `note` (any key in use), `join`.
+ *
+ *  - A key is in use at an entry if it was added before the entry (by the genesis or a `keys` in effect) and no
+ *    `keys` in effect that stands before the entry dropped it after that.
+ *  - An entry written beside a `keys` that drops its key (neither stands before the other) is in effect and
+ *    marked, as in the devices' rule set: what holds for such work is not decided.
+ *  - Two `keys` beside each other are both in effect: what either adds is in use, what either drops is dropped
+ *    for all that comes after it. */
+export function side (r: Replica, wrong?: Wrong): SideView {
+  const root = r.accepted[r.log] as Entry
+  if (root.kind !== 'side') throw new Error(`this log begins with "${root.kind}" and is not judged as "side"`)
+  const g = root.body as { control: string, keys: string[] }
+  if (!isObj(g) || typeof g.control !== 'string' || !names(g.keys) || g.keys.includes(g.control)) throw new Error('a side names a control key and the keys in use, the control key not among them')
+  const adds: Array<{ id: string, key: string }> = g.keys.map((key) => ({ id: r.log, key }))
+  const drops: Array<{ id: string, key: string }> = []
+  const judged: Judged[] = []
+  const arrived = Object.keys(r.accepted)
+  // what stands before an entry; the wrong rule takes what arrived earlier instead
+  const before = (e: Entry): Set<string> => wrong === 'by arrival' ? new Set(arrived.slice(0, arrived.indexOf(e.id))) : closure(r, e.prev)
+  const inUse = (key: string, b: Set<string>): boolean => adds.some((a) => a.key === key && (a.id === r.log || b.has(a.id)) && !drops.some((d) => d.key === key && b.has(d.id) && (a.id === r.log || (wrong === 'by arrival' ? arrived.indexOf(a.id) < arrived.indexOf(d.id) : closure(r, [d.id]).has(a.id)))))
+  // (the first change: the one that arrived first)
+  const entries = wrong === 'by arrival' || wrong === 'the first change has it' ? arrived.map((id) => r.accepted[id] as Entry) : order(r)
+  for (const e of entries) {
+    const say = (effect: Judged['effect'], note?: string): void => { judged.push(note === undefined ? { id: e.id, kind: e.kind, writer: e.writer, effect } : { id: e.id, kind: e.kind, writer: e.writer, effect, note }) }
+    if (e.id === r.log) { say('in effect'); continue }
+    if (e.kind === 'join') { say('structure only'); continue }
+    const b = before(e)
+    if (e.kind === 'keys') {
+      const may = e.writer === g.control || (wrong === 'a key in use changes the keys' && inUse(e.writer, b))
+      if (!may) { say('no effect: only the control key changes the keys'); continue }
+      const body = e.body as { drop: string[], add: string[] }
+      if (!isObj(body) || !names(body.drop) || !names(body.add) || body.add.includes(g.control) || body.add.some((k) => body.drop.includes(k))) { say('no effect: not the form of its kind'); continue }
+      if (wrong === 'the first change has it' && body.drop.some((k) => drops.some((d) => d.key === k))) { say('no effect: its key was changed already'); continue }
+      for (const key of body.drop) drops.push({ id: e.id, key })
+      for (const key of body.add) adds.push({ id: e.id, key })
+      say('in effect'); continue
+    }
+    if (e.kind !== 'note') { say('no effect: a kind this rule set does not know'); continue }
+    if (!inUse(e.writer, b)) { say('no effect: its key was not in use at this place'); continue }
+    say('in effect')
+  }
+  // beside: a drop of the writer's key that neither stands before the entry nor after it
+  if (wrong !== 'by arrival') {
+    for (const j of judged) {
+      if (j.kind !== 'note' || j.effect !== 'in effect') continue
+      const b = closure(r, (r.accepted[j.id] as Entry).prev)
+      if (drops.some((d) => d.key === j.writer && !b.has(d.id) && !closure(r, [d.id]).has(j.id))) j.note = 'beside a change that drops its key'
+    }
+  }
+  const all = new Set(Object.keys(r.accepted))
+  const keys = [...new Set(adds.map((a) => a.key))].filter((k) => inUse(k, all)).sort()
+  return { keys, judged }
+}
+
+export type Outcome = 'yes' | 'no' | 'undetermined'
+
+/** What the log shows of the person's devices to who holds it. `keysAtOnce`: the most keys in use at any place of
+ *  the log: by all that stands before any entry, by all up to and with it, and by all the replica has (so two
+ *  changes written beside each other count together, where an entry or the replica has both). With a key per
+ *  device that is the devices. `sameKeyBeside`: whether two entries of one key stand beside each other, which one
+ *  device does not write. Whether she has more than one device: `yes` if either shows it; otherwise `undetermined`
+ *  (one key and one line may be one device or many that never wrote apart), never `no`.
+ *
+ *  Two devices that write the same with the same key from the same state write one and the same entry: nothing
+ *  shows there. */
+export function shows (r: Replica): { keysAtOnce: number, sameKeyBeside: boolean, moreThanOneDevice: Outcome } {
+  const upTo = (ids: Set<string>): number => side({ ...r, accepted: Object.fromEntries([...ids].map((id) => [id, r.accepted[id] as Entry])) }).keys.length
+  let keysAtOnce = upTo(new Set(Object.keys(r.accepted)))
+  // every entry is a place: all that stands before it, and all up to and with it (a note or a join may be the
+  // first to have two changes before it)
+  for (const e of order(r)) keysAtOnce = Math.max(keysAtOnce, upTo(closure(r, [e.id])), e.prev.length > 1 ? upTo(closure(r, e.prev)) : 0)
+  const notes = order(r).filter((e) => e.kind === 'note')
+  const anc = new Map(notes.map((e) => [e.id, closure(r, e.prev)]))
+  const sameKeyBeside = notes.some((a) => notes.some((c) => a.id < c.id && a.writer === c.writer && !(anc.get(a.id) as Set<string>).has(c.id) && !(anc.get(c.id) as Set<string>).has(a.id)))
+  return { keysAtOnce, sameKeyBeside, moreThanOneDevice: keysAtOnce > 1 || sameKeyBeside ? 'yes' : 'undetermined' }
+}
