@@ -2,7 +2,7 @@
 // may stand in her logs go through the same steps; where they differ, the test says so.
 import { describe, expect, test } from 'vitest'
 import { genesis, replica, write, type Replica } from '../src/lab/log-foundation/graph'
-import { deviceKey, directoryOf, judgedById, keyOf, note, open, otherSide, person, remove, settle, sharedKey, syncDirectory, syncLog, type Log, type Person, type Way } from '../src/lab/log-many/many'
+import { again, deviceKey, directoryOf, judgedById, keyOf, note, open, otherSide, person, remove, settle, sharedKey, syncDirectory, syncLog, type Log, type Person, type Way } from '../src/lab/log-many/many'
 import { adopt, recover, seenBy, seize, seizeControl, stored } from '../src/lab/log-many/recover'
 import { side, type Wrong } from '../src/lab/log-many/side'
 
@@ -33,7 +33,9 @@ describe.each(WAYS)('the device that manages is lost, %s', (way) => {
     recover(p, { device: A, lost: [M] })
     // B has nothing of it yet
     const early = note(p, B, 0, 'not yet told')
-    expect(effectOf(p, 0, early.id)).toBe(shared ? 'in effect (beside a change that drops its key)' : 'in effect')
+    expect(effectOf(p, 0, early.id)).toBe(shared ? 'no effect: beside a change that drops its key' : 'in effect')
+    syncLog(p, 0, A, B)
+    expect(again(p, B, 0).map((e) => effectOf(p, 0, e.id))).toEqual(shared ? ['in effect'] : [])
     // B has the log, not the directory
     syncLog(p, 1, A, B)
     expect(effectOf(p, 1, note(p, B, 1, 'with the log').id)).toBe('in effect')

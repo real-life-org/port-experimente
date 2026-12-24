@@ -9,7 +9,7 @@ import { closure, order, type Entry, type Replica } from '../log-foundation/grap
 import type { Judged } from '../log-foundation/rules'
 
 /** a rule that is wrong on purpose, to see the bench fail at the step it names */
-export type Wrong = 'a key in use changes the keys' | 'by arrival' | 'the first change has it' | 'beside a change of the control counts'
+export type Wrong = 'a key in use changes the keys' | 'by arrival' | 'the first change has it' | 'beside a change of the control counts' | 'beside a change of the keys counts'
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x)
 const names = (x: unknown): x is string[] => Array.isArray(x) && x.every((k) => typeof k === 'string' && k !== '') && new Set(x).size === x.length
@@ -28,8 +28,9 @@ export interface SideView { keys: string[], control: string[], judged: Judged[] 
  *
  *  - A key is in use at an entry if it was added before the entry (by the genesis or a `keys` in effect) and no
  *    `keys` in effect that stands before the entry dropped it after that.
- *  - An entry written beside a `keys` that drops its key (neither stands before the other) is in effect and
- *    marked, as in the devices' rule set: what holds for such work is not decided.
+ *  - An entry written beside a `keys` in effect that drops its key (neither stands before the other) has no
+ *    effect: the change has it (decided 24 Dec 2026). What stood before the change stays. Who wrote it and still
+ *    holds a key in use writes it again.
  *  - Two `keys` beside each other are both in effect: what either adds is in use, what either drops is dropped
  *    for all that comes after it.
  *  - A `control` in effect drops and adds control keys. A `keys` counts only if its control key was added before
@@ -93,7 +94,9 @@ export function side (r: Replica, wrong?: Wrong): SideView {
     for (const j of judged) {
       if (j.kind !== 'note' || j.effect !== 'in effect') continue
       const b = closure(r, (r.accepted[j.id] as Entry).prev)
-      if (drops.some((d) => d.key === j.writer && !b.has(d.id) && !closure(r, [d.id]).has(j.id))) j.note = 'beside a change that drops its key'
+      if (!drops.some((d) => d.key === j.writer && !b.has(d.id) && !closure(r, [d.id]).has(j.id))) continue
+      if (wrong === 'beside a change of the keys counts') j.note = 'beside a change that drops its key'
+      else j.effect = 'no effect: beside a change that drops its key'
     }
   }
   const all = new Set(Object.keys(r.accepted))

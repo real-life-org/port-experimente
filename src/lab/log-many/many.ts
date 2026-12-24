@@ -14,8 +14,9 @@ export const FOUNDER = 'founder'
 export interface Log { id: string, control: string, holder: string, root: string, recovered: number, at: Record<string, Replica>, other: Replica, sent: Entry[] }
 /** `dir`: every device's replica of the directory. `logs`: per log, every device's replica, the other side's, and
  *  all that was ever written there (to hand it on in any order). `manager`: the device that holds the logs'
- *  control keys. `written`: entries the removal cost, by where. */
-export interface Person { id: number, way: Way, devices: string[], manager: string, dir: Record<string, Replica>, logs: Log[], written: { directory: number, logs: number }, wrong?: Slip }
+ *  control keys. `written`: entries the removal cost, by where. `wrote`: what each device keeps of the notes it
+ *  wrote itself (with a shared key the log does not say which device wrote), and the entry it wrote one again as. */
+export interface Person { id: number, way: Way, devices: string[], manager: string, dir: Record<string, Replica>, logs: Log[], written: { directory: number, logs: number }, wrote: Record<string, Array<{ i: number, id: string, text: string, again?: string }>>, wrong?: Slip }
 /** ways of a device that are wrong on purpose. `no sealed key`: a change of the keys does not carry the new key.
  *  `by the directory`: a device writes with the newest key its directory has, whatever its replica of the log says.
  *  `no root key`: a log's genesis names no key above the control key. `one root key for all logs`: it names the
@@ -85,7 +86,7 @@ export function person (way: Way, handed: string[], logs: number, wrong?: Slip):
   const g = genesis(FOUNDER, 'person', { founder: FOUNDER })
   const first = replica(g)
   devices.forEach((d, n) => write(first, FOUNDER, 'admit', { device: d, caps: n === 0 ? ['write', 'manage'] : ['write'] }))
-  const p: Person = { id: ++persons, way, devices, manager: devices[0] as string, dir: {}, logs: [], written: { directory: 0, logs: 0 }, wrong }
+  const p: Person = { id: ++persons, way, devices, manager: devices[0] as string, dir: {}, logs: [], written: { directory: 0, logs: 0 }, wrote: {}, wrong }
   for (const d of devices) p.dir[d] = copy(first)
   // (the directory says the same before each of them: it is read once)
   const at = standing(p, p.manager)
@@ -130,7 +131,27 @@ export function note (p: Person, device: string, i: number, text: string, key = 
   const l = p.logs[i] as Log
   const e = write(l.at[device] as Replica, key, 'note', { text })
   l.sent.push(e)
+  ;(p.wrote[device] ??= []).push({ i, id: e.id, text })
   return e
+}
+
+/** A device writes again what it wrote in a log beside a change that dropped its key: by its own replica such a
+ *  note has no effect, and nobody else can tell whose it was. It does so only if it holds a key in use there now
+ *  (a removed device holds none), and once per note. The new entries, in the order the notes were written. */
+export function again (p: Person, device: string, i: number): Entry[] {
+  const at = (p.logs[i] as Log).at[device] as Replica
+  const view = side(at)
+  const key = keyOf(p, device, i)
+  if (!view.keys.includes(key)) return []
+  const fell = new Set(view.judged.filter((j) => j.effect === 'no effect: beside a change that drops its key').map((j) => j.id))
+  const out: Entry[] = []
+  for (const w of p.wrote[device] ?? []) {
+    if (w.i !== i || w.again !== undefined || !fell.has(w.id)) continue
+    const e = note(p, device, i, w.text, key)
+    w.again = e.id
+    out.push(e)
+  }
+  return out
 }
 
 /** The manager removes a device: one entry in the directory, with a shared key one more that says the keys have

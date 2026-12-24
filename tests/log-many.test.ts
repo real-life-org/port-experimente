@@ -2,7 +2,7 @@
 // go through the same steps; where they differ, the test says so.
 import { describe, expect, test } from 'vitest'
 import { order, take, write, type Replica } from '../src/lab/log-foundation/graph'
-import { FOUNDER, judgedById, keyOf, note, otherSide, person, remove, syncDirectory, syncLog, usurp, SLOTS, type Person, type Way } from '../src/lab/log-many/many'
+import { FOUNDER, again, judgedById, keyOf, note, otherSide, person, remove, syncDirectory, syncLog, usurp, SLOTS, type Person, type Way } from '../src/lab/log-many/many'
 import { shows, side, type Wrong } from '../src/lab/log-many/side'
 
 const WAYS: Way[] = ['a key per device', 'one shared key']
@@ -23,14 +23,59 @@ describe.each(WAYS)('a device is removed, %s', (way) => {
     expect(p.written.directory).toBe(way === 'a key per device' ? 1 : 2)
     for (const i of [0, 150, 299]) expect(side(otherSide(p, i)).keys).toEqual(way === 'a key per device' ? [keyOf(p, A, i), keyOf(p, B, i)].sort() : [keyOf(p, A, i)])
   })
-  test('what the removed device wrote beside the removal is in effect and marked; what it writes after it is not in effect', () => {
+  test('what the removed device wrote before the removal stays; what it wrote beside it has no effect, whatever arrives first; what it writes after it has none', () => {
     const p = person(way, [A, B, C], 3)
+    const before = note(p, C, 1, 'seen by the manager')
+    syncLog(p, 1, C, A)
     const beside = note(p, C, 1, 'not yet told')
     remove(p, C)
-    expect(effectOf(p, 1, beside.id)).toBe('in effect (beside a change that drops its key)')
+    for (const o of [otherSide(p, 1), otherSide(p, 1, reversed)]) {
+      expect(judgedById(o)[before.id]).toBe('in effect')
+      expect(judgedById(o)[beside.id]).toBe('no effect: beside a change that drops its key')
+    }
     syncLog(p, 2, A, C)
     const after = note(p, C, 2, 'told, and writing on')
     expect(effectOf(p, 2, after.id)).toBe('no effect: its key was not in use at this place')
+    // it holds no key in use: it writes nothing again
+    syncLog(p, 1, A, C)
+    expect(again(p, C, 1)).toEqual([])
+  })
+  test('a removed device that never takes the removal writes without effect, as long as it likes', () => {
+    const p = person(way, [A, B, C], 1)
+    remove(p, C)
+    const on = [1, 2, 3, 4, 5].map((n) => note(p, C, 0, `still here ${n}`))
+    for (const o of [otherSide(p, 0), otherSide(p, 0, reversed)]) for (const e of on) expect(judgedById(o)[e.id]).toBe('no effect: beside a change that drops its key')
+  })
+  test('wrong on purpose, beside a change of the keys counts: a removed device that never takes the removal writes on for good', () => {
+    const w: Wrong = 'beside a change of the keys counts'
+    const p = person(way, [A, B, C], 1)
+    remove(p, C)
+    const on = [1, 2, 3, 4, 5].map((n) => note(p, C, 0, `still here ${n}`))
+    // the step that fails: after the removal, what the removed device writes is not in effect
+    for (const e of on) expect(effectOf(p, 0, e.id, w)).toBe('in effect (beside a change that drops its key)')
+  })
+  test('a device that stays and wrote beside the removal: with a key per device its notes count; with a shared key they fall, and it writes them again once it has the change', () => {
+    const p = person(way, [A, B, C], 1)
+    remove(p, C)
+    const early = ['one', 'two', 'three'].map((t) => note(p, B, 0, t))
+    const fell = way === 'one shared key'
+    for (const e of early) expect(effectOf(p, 0, e.id)).toBe(fell ? 'no effect: beside a change that drops its key' : 'in effect')
+    // the other side, while it has the notes and not yet the change, has them in effect: with a shared key it sees them fall
+    const ids = early.map((e) => e.id)
+    expect(Object.values(judgedById(otherSide(p, 0, (sent) => sent.filter((e) => ids.includes(e.id))))).filter((x) => x === 'in effect').length).toBe(4)
+    // before it has the change it does not know, and writes nothing again
+    expect(again(p, B, 0)).toEqual([])
+    syncLog(p, 0, A, B)
+    const anew = again(p, B, 0)
+    expect(anew.length).toBe(fell ? 3 : 0)
+    for (const e of anew) expect(effectOf(p, 0, e.id)).toBe('in effect')
+    expect(again(p, B, 0)).toEqual([])
+    // what the other side has in effect: each note once, in the order written
+    for (const seq of [undefined, reversed]) {
+      const o = otherSide(p, 0, seq)
+      const inEffect = new Set(side(o).judged.filter((j) => j.kind === 'note' && j.effect === 'in effect').map((j) => j.id))
+      expect(order(o).filter((e) => inEffect.has(e.id)).map((e) => (e.body as { text: string }).text)).toEqual(['one', 'two', 'three'])
+    }
   })
   test('the removed device is not served the directory any more', () => {
     const p = person(way, [A, B, C], 1)
@@ -99,18 +144,20 @@ describe.each(WAYS)('a device is removed, %s', (way) => {
     expect(judgedById(p.logs[0]!.at[A] as Replica)[early.id]).toBe(lost)
     expect(effectOf(p, 0, note(p, B, 0, 'the directory came').id)).toBe('in effect')
   })
-  test('a device that stays has the directory before the change in a log: it writes with the key in use in its own replica', () => {
+  test('a device that stays has the directory before the change in a log: it writes with the key in use in its own replica, and with a shared key once more when the change has come', () => {
     const p = person(way, [A, B, C], 1)
     remove(p, C)
     syncDirectory(p, A, B)
     // with a shared key that is the old one: the entry stands beside the change, as any entry written apart does
     const early = note(p, B, 0, 'the directory came first')
-    const beside = way === 'a key per device' ? 'in effect' : 'in effect (beside a change that drops its key)'
+    const beside = way === 'a key per device' ? 'in effect' : 'no effect: beside a change that drops its key'
     expect(effectOf(p, 0, early.id)).toBe(beside)
     syncLog(p, 0, A, B)
     expect(effectOf(p, 0, early.id)).toBe(beside)
     expect(judgedById(p.logs[0]!.at[A] as Replica)[early.id]).toBe(beside)
     expect(effectOf(p, 0, note(p, B, 0, 'the change came').id)).toBe('in effect')
+    // and with a shared key it writes the early one again
+    expect(again(p, B, 0).map((e) => effectOf(p, 0, e.id))).toEqual(way === 'a key per device' ? [] : ['in effect'])
   })
   test('wrong on purpose, the device writes with the newest key of its directory: with a shared key the entry is lost for good', () => {
     const p = person(way, [A, B, C], 1, 'by the directory')

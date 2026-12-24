@@ -44,7 +44,7 @@ the device that manages, keys in use and the devices that write.
 | A log listed late, after the directory has moved on twice | brought in line by what stands in it: one entry, and only the keys that should be are in use | the same |
 | A ninth device | refused before anything is written | the same |
 | A log it did not know of when it took over | out of its hands: a removal writes nothing there. Once its directory lists the log, it takes it over with the secret (2 entries) | the same |
-| After it, a device that stays writes before it has anything of it | in effect | in effect, marked (written with the old key) |
+| After it, a device that stays writes before it has anything of it | in effect | no effect (written with the old key, beside the change); written again once it has the change |
 | It has the log, not the directory, and writes | in effect | in effect: the change carried the new key for it |
 | The lost device, with all of it, writes | no effect | no effect |
 | The new manager removes a device | as before: 1 entry in every log | the same |
@@ -75,8 +75,8 @@ the recovery with the same root key; both changes are in effect, and its keys co
 2. **For the control keys the change has to win over what stands beside it.** A key in other hands writes beside
    whatever it likes, for as long as it likes: "beside" is what the writer says it had. The cost on the honest
    side is small: a change of the keys the old manager wrote beside the move is written again by the new one.
-   The same holds for a lost device's own entries beside its removal, with a larger cost; that is not decided
-   here (`MANY.md`, what follows, 3).
+   The same holds for a lost device's own entries beside its removal, with a larger cost (`MANY.md`, what
+   follows, 3).
 3. **Taking over costs two entries per log, moving the managing one.** With 300 logs: 600 or 300 small entries,
    written by one device.
 4. **The directory at a store decides what a recovery from nothing finds.** A log that was opened and not yet
