@@ -34,7 +34,7 @@ public final class LookWorker extends Worker {
             catch (Exception e) { run.add("key", "no", "not readable: " + e.getClass().getSimpleName()); }
             if (seed == null) end = "no key";
             else {
-                page = new Page(run, "look", seed, getInputData().getString("mediator"), getInputData().getString("base"));
+                page = new Page(run, "look", getInputData().getString("mediator"), getInputData().getString("base"), seed);
                 if (!page.show(getApplicationContext(), PAGE_MS)) end = "the page did not finish within " + PAGE_MS / 1000 + " s";
                 else if (isStopped()) end = "stopped by the system";
                 else if (run.waiting() > 0) post();

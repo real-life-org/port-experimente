@@ -12,7 +12,7 @@ import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
-/** The seed of the test account, closed under a key of the Android keystore that asks for no confirmation and does not
+/** The seeds of the test accounts (one, or the numbered ones of the week), each closed under a key of its own in the Android keystore, which asks for no confirmation and does not
  *  need the device to be unlocked. That is the relaxation under test; a product would not do it by default. */
 final class Keys {
     private static final String ALIAS = "background-probe", SEED = "seed", IV = "iv";
@@ -27,11 +27,15 @@ final class Keys {
     }
     private static SharedPreferences prefs(Context c) { return c.getSharedPreferences("account", Context.MODE_PRIVATE); }
 
-    /** A new account; the one before is gone. */
-    static void create(Context c) throws Exception {
-        delete(c);
+    /** A new account; whatever was there before is gone. */
+    static void create(Context c) throws Exception { delete(c); add(c, ""); }
+
+    /** The accounts of the week, 0 to n - 1; whatever was there before is gone. */
+    static void create(Context c, int n) throws Exception { delete(c); for (int i = 0; i < n; i++) add(c, "-" + i); }
+
+    private static void add(Context c, String slot) throws Exception {
         KeyGenerator g = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
-        g.init(new KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+        g.init(new KeyGenParameterSpec.Builder(ALIAS + slot, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
             .setKeySize(256).setUserAuthenticationRequired(false).setUnlockedDeviceRequired(false).build());
         SecretKey key = g.generateKey();
@@ -41,13 +45,21 @@ final class Keys {
         cipher.init(Cipher.ENCRYPT_MODE, key);
         byte[] closed = cipher.doFinal(seed);
         java.util.Arrays.fill(seed, (byte) 0);
-        if (!prefs(c).edit().putString(SEED, Base64.encodeToString(closed, Base64.NO_WRAP)).putString(IV, Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP)).commit())
+        if (!prefs(c).edit().putString(SEED + slot, Base64.encodeToString(closed, Base64.NO_WRAP)).putString(IV + slot, Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP)).commit())
             throw new IllegalStateException("the account was not stored");
     }
 
-    static byte[] read(Context c) throws Exception {
-        String seed = prefs(c).getString(SEED, null), iv = prefs(c).getString(IV, null);
-        java.security.Key key = store().getKey(ALIAS, null);
+    static byte[] read(Context c) throws Exception { return read(c, ""); }
+
+    static byte[][] read(Context c, int n) throws Exception {
+        byte[][] seeds = new byte[n][];
+        for (int i = 0; i < n; i++) seeds[i] = read(c, "-" + i);
+        return seeds;
+    }
+
+    private static byte[] read(Context c, String slot) throws Exception {
+        String seed = prefs(c).getString(SEED + slot, null), iv = prefs(c).getString(IV + slot, null);
+        java.security.Key key = store().getKey(ALIAS + slot, null);
         if (key == null && seed == null && iv == null) throw new Absent();
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)));
@@ -55,7 +67,8 @@ final class Keys {
     }
 
     static void delete(Context c) throws Exception {
-        store().deleteEntry(ALIAS);
+        KeyStore ks = store();
+        for (String alias : java.util.Collections.list(ks.aliases())) if (alias.startsWith(ALIAS)) ks.deleteEntry(alias);
         if (!prefs(c).edit().clear().commit()) throw new IllegalStateException("the account was not deleted");
     }
 }

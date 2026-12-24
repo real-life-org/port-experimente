@@ -17,6 +17,7 @@ import androidx.webkit.WebViewAssetLoader;
 import java.util.Arrays;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -31,11 +32,13 @@ final class Page {
     private WebView view;
     private String task;
 
-    Page(Run run, String mode, byte[] seed, String mediatorDid, String base) throws JSONException {
+    Page(Run run, String mode, String mediatorDid, String base, byte[]... seeds) throws JSONException {
         this.run = run;
-        task = new JSONObject().put("mode", mode).put("seed", Base64.encodeToString(seed, Base64.NO_WRAP)).put("mediatorDid", mediatorDid)
+        JSONArray all = new JSONArray();
+        for (byte[] seed : seeds) all.put(Base64.encodeToString(seed, Base64.NO_WRAP));
+        task = new JSONObject().put("mode", mode).put("seeds", all).put("mediatorDid", mediatorDid)
             .put("base", base).put("deadlineMs", STEP_MS).toString();
-        Arrays.fill(seed, (byte) 0);
+        for (byte[] seed : seeds) Arrays.fill(seed, (byte) 0);
     }
 
     /** Called off the main thread. True where the page said it is done within the time. */
@@ -43,7 +46,12 @@ final class Page {
         main.post(() -> {
             try { open(context.getApplicationContext()); } catch (RuntimeException e) { fail("no WebView: " + e.getClass().getSimpleName()); }
         });
-        try { return done.await(ms, TimeUnit.MILLISECONDS); } finally { main.post(() -> { if (view != null) view.destroy(); view = null; }); }
+        try { return done.await(ms, TimeUnit.MILLISECONDS); } finally {
+            // gone before this returns: nothing of the page asks the mediator any more
+            CountDownLatch gone = new CountDownLatch(1);
+            main.post(() -> { if (view != null) view.destroy(); view = null; gone.countDown(); });
+            gone.await();
+        }
     }
 
     void stop() { done.countDown(); }

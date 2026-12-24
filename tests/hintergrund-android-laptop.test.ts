@@ -36,9 +36,10 @@ case "$*" in
     case " $NOPAGE " in *" $s "*) o='"outcome":"open","why":"something else"';; esac
     echo "{\\"kind\\":\\"account\\",\\"scene\\":\\"$s\\",$o}" >> log; echo 'Broadcast completed: result=0, data="ok"';;
   *'-a schedule'*) l="$*"; s=\${l#*scene \\'}; s=\${s%%\\'*}; read a z </proc/uptime; for e in "\\"scheduled\\",\\"dueUp\\":\${a%.*}000" '"start","run":"r"' '"end","run":"r"'; do echo "{\\"kind\\":$e,\\"scene\\":\\"$s\\",\\"up\\":1}" >> log; [ -n "$NOEND" ] && break; done; echo 'data="ok"';;
-  *'log.jsonl'*) if [ -n "$GONE" ] && grep -q '"end"' log 2>/dev/null; then n="$(cat reads 2>/dev/null)x"; echo $n > reads; [ \${#n} -gt 2 ] && { [ "$GONE" = part ] && head -n 2 log; exit 0; }; fi; cat log 2>/dev/null;;
+  *'log.jsonl'*) if [ -n "$GONE" ] && grep -q '"end"' log 2>/dev/null; then n="$(cat reads 2>/dev/null)x"; echo $n > reads; [ \${#n} -gt 2 ] && { [ "$GONE" = part ] && head -n 2 log; exit 0; }; fi; cat log 2>/dev/null; case "$*" in *'echo asked'*) echo; echo asked;; esac;;
   *'dumpsys deviceidle'*) if [ -e forced ]; then echo '  mForceIdle=true'; else echo '  mForceIdle=false'; fi;;
-  *'pm list packages'*) pm() { [ "$DEAF" = pm ] && { echo 'Failure calling service package' >&2; return 1; }; [ -e installed ] && echo 'package:${PACKAGE}'; return 0; }; line="$*"; eval "\${line#*shell }";;
+  *get-serialno*) echo "\${SERIAL:-test-1}";;
+  *'pm list packages'*) pm() { [ "$DEAF" = pm ] && grep -q 'install -r' calls && { echo 'Failure calling service package' >&2; return 1; }; [ -e installed ] && echo 'package:${PACKAGE}'; return 0; }; line="$*"; eval "\${line#*shell }";;
   *'getprop ro.hardware'*) echo tensor;;
   *'cat /proc/uptime'*) cat /proc/uptime;;
 esac
@@ -59,7 +60,7 @@ beforeEach(async () => {
 afterEach(() => rmSync(state, { recursive: true, force: true }))
 
 function drive(env: Record<string, string>, at?: (child: ReturnType<typeof spawn>, out: string) => void, scenes = ['background']) {
-  const child = spawn(process.execPath, [LAPTOP, 'run', '--base', `http://${host}:${port}`, ...scenes], { env: { ...process.env, RUNS: join(state, 'runs'), NONET: '', ONCE: '', NOPAGE: '', NOEND: '', GONE: '', PROBE_PIN: '', FAIL: '', DEAF: '', STATE: state, ADB: join(state, 'adb'), MEDIATOR_DID: DID, ...env } })
+  const child = spawn(process.execPath, [LAPTOP, 'run', '--base', `http://${host}:${port}`, ...scenes], { env: { ...process.env, RUNS: join(state, 'runs'), NONET: '', ONCE: '', NOPAGE: '', NOEND: '', GONE: '', PROBE_PIN: '', FAIL: '', DEAF: '', STATE: state, HOME: state, ADB: join(state, 'adb'), MEDIATOR_DID: DID, ...env } })
   let out = ''
   for (const s of [child.stdout, child.stderr]) s.on('data', (d) => { out += d; at?.(child, out) })
   return new Promise<{ code: number | null, out: string }>((r) => child.on('close', (code) => r({ code, out })))
@@ -113,12 +114,12 @@ describe('background probe: the driver leaves the device as it was', () => {
     const { code, out } = await drive({ DEAF: deaf, FAIL: `${cmd} /proc/uptime` })
     expect(out).toMatch(new RegExp(`NOT undone on the device: ${what}\\. Run:\\n.*${line}`))
     expect(out).not.toContain('undone on the device: battery, Doze, app and key')
-    expect(calls().split(ask).length - 1, 'asked again').toBe(3)
+    expect(calls().split('install -r')[1]!.split(ask).length - 1, 'asked again').toBe(3)
     expect(code).toBe(2)
   }, 30_000)
   it('when adb is not there at all', async () => {
     const { code, out } = await drive({ ADB: join(state, 'none') })
-    expect(out).toMatch(/NOT undone on the device: the simulated battery, forced Doze, the probe and its key/)
+    expect(out).toMatch(/no result: .*ENOENT/)   // before anything was changed
     expect([code, await connects()]).toEqual([2, false])
   }, 30_000)
   it('types no PIN into a phone', async () => {
@@ -165,5 +166,77 @@ describe('background probe: a scene that breaks off', () => {
     await drive({}, (child, o) => { if (!sent && o.includes('process ended')) { sent = true; child.kill('SIGKILL') } }, ['no-mail', 'killed'])
     expect(written().laptop.some((e) => e.kind === 'watched' && e.scene === 'no-mail')).toBe(true)
     expect(written().device.length).toBeGreaterThan(3)
+  }, 60_000)
+})
+
+// ── one package on the device, two drivers ──
+const DRIVE = fileURLToPath(new URL('../src/lab/hintergrund-android/week/drive.mjs', import.meta.url))
+/** adb and a device with the app on it, as far as the week needs it. The app keeps its log until it is uninstalled. HANG:
+ *  a week that is started never says so. MEET: "uninstall" waits, so that another driver can come in between. */
+const APP = `#!/bin/sh
+cd "$STATE"; echo "$*" >> calls
+l="$*"; t=\${l#*trial \\'}; t=\${t%%\\'*}; say() { echo "{\\"trial\\":\\"$t\\",\\"up\\":1,\\"boot\\":1,\\"kind\\":$1}" >> log; }
+case "$*" in
+  *get-serialno*) echo test-1;;
+  *'uninstall '*) [ -n "$MEET" ] && sleep 3; rm -f installed log running; echo Success;;
+  *'install '*) touch installed; echo Success;;
+  *'-a week-end'*) if [ -e running ] && [ "$(cat running)" != "$t" ]; then say '"week-not-stopped","why":"another week is running"'; else [ -e running ] && say '"week-stop"'; rm -f running; say '"week-stopped"'; fi; echo 'data="ok"';;
+  *'-a week '*) echo "$t" > running; say '"system","scene":"week"'; [ -n "$HANG" ] || { say '"made","outcome":"yes","account":0,"did":"did:key:'$t'"'; say '"week-start"'; }; echo 'data="ok"';;
+  *'log.jsonl'*) [ -e installed ] || exit 1; cat log 2>/dev/null; case "$*" in *'echo asked'*) echo; echo asked;; esac;;
+  *'pm list packages'*) [ -e installed ] && echo 'package:${PACKAGE}'; echo asked;;
+esac
+exit 0
+`
+describe('background probe: a week is not ended by anything but its own folder', () => {
+  beforeEach(() => { writeFileSync(join(state, 'adb'), APP); rmSync(join(state, 'installed')) })
+  const week = (args: string[], env: Record<string, string> = {}, at?: (child: ReturnType<typeof spawn>, out: string) => void) => {
+    const child = spawn(process.execPath, [DRIVE, ...args], { env: { ...process.env, RUNS: join(state, 'runs'), STATE: state, HOME: state, HANG: '', MEET: '', ADB: join(state, 'adb'), MEDIATOR_DID: DID, ...env } })
+    let out = ''
+    for (const s of [child.stdout, child.stderr]) s.on('data', (d) => { out += d; at?.(child, out) })
+    return new Promise<{ code: number | null, out: string, dir: string }>((r) => child.on('close', (code) => r({ code, out, dir: /^\/.*week-\S+$/m.exec(out)?.[0] ?? '' })))
+  }
+  const start = (env = {}, at?: Parameters<typeof week>[2]) => week(['start', '--base', 'http://10.0.2.2:7037', '--sender-base', 'http://127.0.0.1:7037', '--accounts', '1', '--hours', '1'], env, at)
+  const there = () => existsSync(join(state, 'installed')), running = () => (existsSync(join(state, 'running')) ? readFileSync(join(state, 'running'), 'utf8').trim() : null)
+  const trial = (dir: string) => (JSON.parse(readFileSync(join(dir, 'week.json'), 'utf8')) as { trial: string }).trial
+
+  it('starts and stops, and the other driver and a second start leave a running week alone', async () => {
+    const a = await start()
+    expect(a.out).toContain('the week has started')
+    expect([a.code, running()]).toEqual([0, trial(a.dir)])
+    const before = calls().length
+    for (const other of [await start(), await drive({})]) { expect(other.out).toContain('a week is running on this device'); expect(other.code).toBe(2) }
+    expect(calls().slice(before)).not.toMatch(/install -r|uninstall|week-end|-a delete/)
+    expect(running()).toBe(trial(a.dir))
+    expect((await week(['stop', a.dir])).code).toBe(0)
+    expect([there(), running()]).toEqual([false, null])
+  }, 60_000)
+  it('the folder of an earlier week ends no later one, also where both are in one log', async () => {
+    const a = await start(), log = readFileSync(join(state, 'log'), 'utf8')
+    // A ended with the button in the app; B then started on the same installation
+    writeFileSync(join(state, 'log'), `${log}{"trial":"${trial(a.dir)}","kind":"week-stop","up":1,"boot":1}\n`); rmSync(join(state, 'running'))
+    const b = await start()
+    expect([b.code, running()]).toEqual([0, trial(b.dir)])
+    const wrong = await week(['stop', a.dir])
+    expect([wrong.code, running(), there()]).toEqual([2, trial(b.dir), true])
+    expect(wrong.out).toContain('another week is running')
+    expect((await week(['stop', b.dir])).code).toBe(0)
+  }, 60_000)
+  it('no driver comes in between the end of a week and the removal of the app', async () => {
+    const a = await start()
+    let other: ReturnType<typeof start> | undefined, probe: ReturnType<typeof drive> | undefined
+    const poll = setInterval(() => { if (!other && calls().includes('uninstall')) { other = start(); probe = drive({}) } }, 50)
+    try { expect((await week(['stop', a.dir], { MEET: '1' })).code).toBe(0) } finally { clearInterval(poll) }
+    for (const o of [await other!, await probe!]) { expect(o.out).toContain('the device is in use by another process'); expect(o.code).toBe(2) }
+    expect([there(), running()]).toEqual([false, null])
+  }, 60_000)
+  it('a start that was killed leaves a folder that cleans the device', async () => {
+    const poll: { t?: ReturnType<typeof setInterval> } = {}
+    const a = await start({ HANG: '1' }, (child) => { poll.t ??= setInterval(() => { if (running()) child.kill('SIGKILL') }, 100) })
+    clearInterval(poll.t)
+    expect(running()).toBe(trial(a.dir))
+    expect((await start()).out).toContain('a week is running on this device')
+    expect((await week(['judge', a.dir])).out).toContain('not started to the end')
+    expect((await week(['stop', a.dir])).code).toBe(0)
+    expect([there(), running()]).toEqual([false, null])
   }, 60_000)
 })

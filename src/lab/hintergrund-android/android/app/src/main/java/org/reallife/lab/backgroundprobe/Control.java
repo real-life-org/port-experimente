@@ -15,7 +15,7 @@ import androidx.work.WorkManager;
 import java.util.concurrent.TimeUnit;
 import org.json.JSONObject;
 
-/** The laptop's commands (adb): a new account, a job for later, the key deleted. */
+/** The laptop's commands (adb): a new account, a job for later, the key deleted; the week started and ended. */
 public final class Control extends BroadcastReceiver {
     /** Longer than the page's own deadline (Page.STEP_MS), so that the page can still say why there is no account. */
     private static final long ACCOUNT_MS = 12_000;
@@ -49,7 +49,7 @@ public final class Control extends BroadcastReceiver {
                 run.add("system", new JSONObject().put("system", system()));
                 Keys.create(app);
                 try (Net net = Net.open(app, run)) {
-                    new Page(run, "account", Keys.read(app), in.getStringExtra("mediator"), in.getStringExtra("base")).show(app, ACCOUNT_MS);
+                    new Page(run, "account", in.getStringExtra("mediator"), in.getStringExtra("base"), Keys.read(app)).show(app, ACCOUNT_MS);
                 } finally { run.add("end", "yes", null); }
                 return "ok";   // whether there is an account is in the log
             }
@@ -61,6 +61,16 @@ public final class Control extends BroadcastReceiver {
                 Constraints network = new Constraints.Builder().setRequiredNetworkType("any".equals(in.getStringExtra("network")) ? NetworkType.NOT_REQUIRED : NetworkType.CONNECTED).build();
                 WorkManager.getInstance(app).enqueueUniqueWork("look", ExistingWorkPolicy.REPLACE,
                     new OneTimeWorkRequest.Builder(LookWorker.class).setConstraints(network).setInitialDelay(delay, TimeUnit.MILLISECONDS).setInputData(data).build()).getResult().get();
+                return "ok";
+            }
+            case "week": {
+                // answered at once: the system ends an app whose broadcast takes longer than 10 s. How it went is in the log.
+                JSONObject system = system();
+                new Thread(() -> Week.start(app, in.getStringExtra("trial"), in.getStringExtra("mediator"), in.getStringExtra("base"), in.getIntExtra("accounts", 10), system)).start();
+                return "ok";
+            }
+            case "week-end": {   // it waits for a visit that is under way, so it is answered at once as well
+                new Thread(() -> Week.end(app, String.valueOf(in.getStringExtra("trial")))).start();
                 return "ok";
             }
             case "delete": Keys.delete(app); return "ok";

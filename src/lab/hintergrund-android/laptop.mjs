@@ -17,7 +17,6 @@
 // Exit: 0 every scene came to a yes or a no and every control failed as it should; 1 a control did not; 3 something is
 // undetermined; 2 the whole run broke off, or something on the device could not be undone.
 
-import { randomBytes } from 'node:crypto'
 import { spawn, spawnSync } from 'node:child_process'
 import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { networkInterfaces, tmpdir } from 'node:os'
@@ -25,10 +24,11 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { Worker } from 'node:worker_threads'
-import { pack, packRouted } from 'vti-tsp-10'
 import { SITUATIONS, STAGES, conclude, judgeScene, patienceOf } from './judge.ts'
 import { PACKAGE, readSample, sampler } from './sample.ts'
-import { assertAddress, encryptionKeyOf, identityOf, inTime, localMediator, post, sha256, signIn } from './wire.ts'
+import { holdDevice, noWeek } from './device.mjs'
+import { deposit, freshSender } from './deposit.mjs'
+import { assertAddress, localMediator } from './wire.ts'
 
 const { values: opt, positionals: [command, ...rest] } = parseArgs({ allowPositionals: true, options: { base: { type: 'string' }, device: { type: 'string' } } })
 const at = (p) => fileURLToPath(new URL(p, import.meta.url))
@@ -53,22 +53,6 @@ function tell(action, extras = {}) {
 }
 /** The app's log as it is now. A line that is not whole yet is left for the next time. */
 const deviceLog = () => shell(`run-as ${PACKAGE} cat files/log.jsonl 2>/dev/null`).split('\n').flatMap((l) => { try { return [JSON.parse(l)] } catch { return [] } })
-
-/** A message of a fresh sender into the account's mailbox, in the routed form of TSP. */
-async function deposit(did, scene, up) {
-  const io = { mediatorDid: process.env.MEDIATOR_DID, fetch, now: () => performance.now(), deadlineMs: 10_000 }
-  const med = await localMediator(io.mediatorDid), sender = identityOf(new Uint8Array(randomBytes(32)))
-  io.base = new URL(med.restEndpoint).origin
-  assertAddress(io.base, false)
-  const s = await signIn(io, med, sender)
-  const inner = await pack(new Uint8Array(randomBytes(1100)), sender.did, did, { senderSigningKey: sender.edSecret, receiverEncryptionKey: encryptionKeyOf(did) })
-  const outer = await packRouted(inner.bytes, [did], sender.did, med.did, { senderSigningKey: sender.edSecret, receiverEncryptionKey: med.x25519Pub })
-  const id = await sha256(Buffer.from(inner.bytes).toString('base64url'))
-  const { answer } = await inTime(io, med, (ask) => post(ask, s, '/inbound', 'application/octet-stream', outer.bytes))
-  const m = answer.data.Stored?.messages
-  if (m?.length !== 1 || m[0][0] !== did || m[0][1] !== id || answer.data.Stored.errors?.length) throw new Error('the mediator did not say that the test message is stored')
-  return { kind: 'deposit', scene, up, id }
-}
 
 /** Passes connections to `base` on to the mediator, which listens on the loopback address only. Needed where `base` is
  *  an address of this machine; an emulator reaches the loopback address itself, as 10.0.2.2. */
@@ -117,6 +101,9 @@ function openSampler() {
 async function run(scenes) {
   assertAddress(opt.base ?? '', true)
   const mediator = await localMediator(process.env.MEDIATOR_DID ?? '')
+  // the probe is one package: installing or removing it would end a week
+  holdDevice(adb)
+  noWeek(adb)
   const onSignal = () => { console.log(broken ? 'still undoing what was changed on the device' : 'breaking off; what was changed on the device is undone'); broken ??= 'interrupted' }
   const runs = process.env.RUNS ?? at('runs/'), file = join(runs, `${new Date().toISOString().replace(/[:.]/g, '-')}.json`)
   const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'], log = { scenes, device: [], laptop: [] }
@@ -201,7 +188,10 @@ async function playAll(log, save, mediator, pin) {
     if (made?.code === 'net') { console.log(`  no account: ${made.why}; asking once more`); laptop.push({ kind: 'again', scene, why: made.why }); await sleep(0); made = account() }
     const did = made?.did
     if (!did) throw new Error(`the app made no account: ${made?.why ?? 'no reason'}; is the mediator reachable from the device at ${opt.base}?`)
-    if (scene !== 'no-mail') laptop.push(await deposit(did, scene, (await sample(scene)).up))
+    if (scene !== 'no-mail') {
+      const { up } = await sample(scene)
+      laptop.push({ kind: 'deposit', scene, up, id: (await deposit({ mediatorDid: mediator.did, base: new URL(mediator.restEndpoint).origin }, freshSender(), did)).id })
+    }
     tell('schedule', { scene, delay: DELAY_S, network: scene === 'any-network' ? 'any' : 'connected', mediator: mediator.did, base: opt.base })
     const { dueUp } = own().find((e) => e.kind === 'scheduled')
     await sample(scene)   // one with the app as it was when it scheduled the job
