@@ -1,7 +1,7 @@
 // Removing a device when a person stands in many logs (src/lab/log-many). Both ways her devices may stand there
 // go through the same steps; where they differ, the test says so.
 import { describe, expect, test } from 'vitest'
-import { order, write, type Replica } from '../src/lab/log-foundation/graph'
+import { order, take, write, type Replica } from '../src/lab/log-foundation/graph'
 import { judgedById, keyOf, note, otherSide, person, remove, syncDirectory, syncLog, usurp, type Person, type Way } from '../src/lab/log-many/many'
 import { shows, side, type Wrong } from '../src/lab/log-many/side'
 
@@ -136,6 +136,26 @@ describe.each(WAYS)('a device is removed, %s', (way) => {
     expect([first[one.id], first[two.id]]).toEqual(['in effect', 'no effect: its key was changed already'])
     expect([last[one.id], last[two.id]]).toEqual(['no effect: its key was changed already', 'in effect'])
     expect(first[withTwo.id]).not.toBe(last[withTwo.id])
+  })
+  test('two keys were in use at once where a note has both changes before it, also after one is dropped again', () => {
+    const p = person(way, [A, B, C], 1)
+    const l = p.logs[0] as Person['logs'][number]
+    const base = way === 'a key per device' ? 3 : 1
+    const old = keyOf(p, A, 0)
+    const toOne = write(l.at[A] as Replica, l.control, 'keys', { drop: [old], add: ['key:0:one'] })
+    const toTwo = write(l.at[B] as Replica, l.control, 'keys', { drop: [old], add: ['key:0:two'] })
+    // B drops its new key again, not knowing of the other change
+    const back = write(l.at[B] as Replica, l.control, 'keys', { drop: ['key:0:two'], add: [] })
+    // A has the other change, not yet its dropping, and writes a note with both changes before it
+    expect(take(l.at[A] as Replica, toTwo)).toBe('accepted')
+    const both = write(l.at[A] as Replica, 'key:0:one', 'note', { text: 'both before me' })
+    expect(both.prev).toEqual([toOne.id, toTwo.id].sort())
+    expect(shows(l.at[A] as Replica).keysAtOnce).toBe(base + 1)
+    expect(take(l.at[A] as Replica, back)).toBe('accepted')
+    // now one of them is in use, and the note still shows the place where both were
+    expect(side(l.at[A] as Replica).keys.filter((k) => k.endsWith(':one') || k.endsWith(':two'))).toEqual(['key:0:one'])
+    expect(shows(l.at[A] as Replica).keysAtOnce).toBe(base + 1)
+    expect(shows(l.at[A] as Replica).moreThanOneDevice).toBe('yes')
   })
   test('what the other side sees of her devices', () => {
     const p = person(way, [A, B, C], 3)

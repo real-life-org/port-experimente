@@ -74,7 +74,7 @@ export function side (r: Replica, wrong?: Wrong): SideView {
 export type Outcome = 'yes' | 'no' | 'undetermined'
 
 /** What the log shows of the person's devices to who holds it. `keysAtOnce`: the most keys in use at any place of
- *  the log: by all that stands before an entry, by all up to and with it, and by all the replica has (so two
+ *  the log: by all that stands before any entry, by all up to and with it, and by all the replica has (so two
  *  changes written beside each other count together, where an entry or the replica has both). With a key per
  *  device that is the devices. `sameKeyBeside`: whether two entries of one key stand beside each other, which one
  *  device does not write. Whether she has more than one device: `yes` if either shows it; otherwise `undetermined`
@@ -85,11 +85,9 @@ export type Outcome = 'yes' | 'no' | 'undetermined'
 export function shows (r: Replica): { keysAtOnce: number, sameKeyBeside: boolean, moreThanOneDevice: Outcome } {
   const upTo = (ids: Set<string>): number => side({ ...r, accepted: Object.fromEntries([...ids].map((id) => [id, r.accepted[id] as Entry])) }).keys.length
   let keysAtOnce = upTo(new Set(Object.keys(r.accepted)))
-  for (const e of order(r)) {
-    if (e.id === r.log) { keysAtOnce = Math.max(keysAtOnce, upTo(new Set([e.id]))); continue }
-    // (only a change of the keys moves the number: before it and with it)
-    if (e.kind === 'keys') keysAtOnce = Math.max(keysAtOnce, upTo(closure(r, e.prev)), upTo(closure(r, [e.id])))
-  }
+  // every entry is a place: all that stands before it, and all up to and with it (a note or a join may be the
+  // first to have two changes before it)
+  for (const e of order(r)) keysAtOnce = Math.max(keysAtOnce, upTo(closure(r, [e.id])), e.prev.length > 1 ? upTo(closure(r, e.prev)) : 0)
   const notes = order(r).filter((e) => e.kind === 'note')
   const anc = new Map(notes.map((e) => [e.id, closure(r, e.prev)]))
   const sameKeyBeside = notes.some((a) => notes.some((c) => a.id < c.id && a.writer === c.writer && !(anc.get(a.id) as Set<string>).has(c.id) && !(anc.get(c.id) as Set<string>).has(a.id)))
