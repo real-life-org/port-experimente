@@ -157,6 +157,11 @@ describe('background week: what became of each message', () => {
     expect(w.read().jobs.gaps).toEqual([{ ms: 10 * MIN, night: false }])
     expect(w.read().coveredMs, 'the time across the restart is not counted').toBe(10 * MIN + 2 * 1600)
   })
+  it('a look in the very second of the deposit is no look before it', () => {
+    const w = world()
+    w.store(0, 0, 1); w.reboot(2); w.setMediator(-122_000); w.run(3, { 0: 1 }, { fresh: { 0: 1 } })
+    expect(w.read().messages).toMatchObject([{ outcome: 'undetermined' }])
+  })
   it("where the mediator's clock was set, neither outcome nor delay is given", () => {
     for (const ms of [90_000, -90_000, 3_600_000]) {
       const w = world()
@@ -256,6 +261,14 @@ describe('background week: the figures', () => {
     expect(w.read().cost.rx).toEqual({ sum: 800, back: 1, known: true })
     expect(reportOf(w.read())).toContain('received 0.4 kB')
   })
+  it('reads the largest week there can be: 300 accounts, seven days', () => {
+    const w = world('this', false), accounts = Array.from({ length: 300 }, (_, i) => `this-${i}`), none = Object.fromEntries(accounts.map((_, i) => [i, 0]))
+    for (let i = 2; i < 300; i++) w.device.push({ ...w.device[1]!, account: i, did: accounts[i] })
+    for (let i = 0; i < 672; i++) { if (i === 336) w.reboot(i * 15 - 5); w.run(i * 15, none); if (i % 8 === 0) w.store(i, i % 300, i * 15 + 1) }
+    const r = w.read({ week: { ...w.week, accounts } })
+    expect(r).toMatchObject({ jumps: 0, boots: 2, jobs: { runs: 672, whole: 672 } })
+    expect(r.messages).toHaveLength(84)
+  }, 20_000)
   it('an unreadable line is counted, one cut off at the end is not', () => {
     expect(linesOf('{"kind":"a"}\n{"ki\n{"kind":"b"}\n')).toEqual({ entries: [{ kind: 'a' }, { kind: 'b' }], unreadable: 1 })
     expect(linesOf('{"ki\n{"ki').unreadable).toBe(1)

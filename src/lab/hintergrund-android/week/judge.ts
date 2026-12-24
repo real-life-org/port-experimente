@@ -49,13 +49,18 @@ export function belongs(week: Week, device: Entry[]): void {
 const timed = (v: Entry) => [v.asked, v.answered, v.server].every((x) => typeof x === 'number')
 const ahead = (v: Entry) => ({ low: v.server * 1000 - v.answered, high: (v.server + 1) * 1000 - v.asked })
 
+/** Appends to the list under this key. */
+const file = <K, V>(to: Map<K, V[]>, key: K, value: V) => { const l = to.get(key); if (l) l.push(value); else to.set(key, [value]) }
+/** The first and the last second the mediator named; a week has more answers than a call can take arguments. */
+const firstSecond = (visits: Entry[]) => visits.reduce((m, v) => Math.min(m, v.server), Infinity), lastSecond = (visits: Entry[]) => visits.reduce((m, v) => Math.max(m, v.server), -Infinity)
+
 /** How many answers show that the mediator's clock was set: against the device's counter, each against all others since
  *  the same start of the device; and wherever it went back. */
 function jumpsIn(boots: Entry[][], sent: Entry[]): number {
   const seconds = sent.flatMap((e) => [e.before, e.after]).filter((x) => typeof x === 'number')
   let times = seconds.filter((x, i) => x < seconds[i - 1]!).length
   boots.forEach((visits, i) => {
-    if (i && Math.min(...visits.map((v) => v.server)) < Math.max(...boots[i - 1]!.map((v) => v.server))) times++
+    if (i && firstSecond(visits) < lastSecond(boots[i - 1]!)) times++
     // two clocks may run apart by 200 ppm; the bounds carried on widen by that
     let low = -Infinity, high = Infinity
     for (const v of [...visits].sort((a, b) => a.asked - b.asked)) {
@@ -72,7 +77,7 @@ export function judgeWeek(o: { week: Week, sent: Lines, device: Lines }) {
   if (o.sent.entries.some((e) => e.trial !== o.week.trial)) throw new Error('the log of the sender is not of this week')
   const mine = o.device.entries.filter((e) => e.trial === o.week.trial), first = mine.find((e) => e.kind === 'week-start')!
   const by = new Map<string, Entry[]>()
-  for (const e of mine) if (typeof e.run === 'string' && e.scene === 'week') by.set(e.run, [...(by.get(e.run) ?? []), e])
+  for (const e of mine) if (typeof e.run === 'string' && e.scene === 'week') file(by, e.run, e)
   const runs: Run[] = [...by.values()].flatMap((entries) => {
     const start = entries.find((e) => e.kind === 'start')
     return start ? [{ entries, start, cause: start.cause, end: entries.find((e) => e.kind === 'end')?.why ?? null, stopped: entries.find((e) => e.kind === 'stopped')?.why ?? null,
@@ -80,10 +85,10 @@ export function judgeWeek(o: { week: Week, sent: Lines, device: Lines }) {
   })
 
   const boots = new Map<number, Entry[]>()
-  for (const v of runs.flatMap((r) => r.visits)) if (timed(v)) boots.set(v.boot, [...(boots.get(v.boot) ?? []), v])
+  for (const v of runs.flatMap((r) => r.visits)) if (timed(v)) file(boots, v.boot, v)
   const jumps = jumpsIn([...boots.values()], o.sent.entries)
-  /** Whether a visit since that start of the device lies before this second of the mediator. */
-  const since = new Map([...boots].map(([boot, visits]) => [boot, Math.min(...visits.map((v) => v.server))]))
+  /** The first second the mediator named since each start of the device. Only one before that of a deposit shows a look before it. */
+  const since = new Map([...boots].map(([boot, visits]) => [boot, firstSecond(visits)]))
   // the hour of the day needs the mediator's clock only roughly
   const zones = runs.flatMap((r) => { const v = boots.get(r.start.boot)?.[0]; return v ? [{ at: r.start.up + (ahead(v).low + ahead(v).high) / 2, zoneMin: r.start.env?.zoneMin ?? 0, run: r }] : [] }), hour = new Map(zones.map((z) => [z.run, z]))
   const zone = (at: number) => (zones.filter((z) => z.at <= at).at(-1) ?? zones[0])?.zoneMin ?? 0
@@ -131,7 +136,7 @@ export function judgeWeek(o: { week: Week, sent: Lines, device: Lines }) {
           // not proven among them, only the sure ones are
           const seen = extra || waiting.some((m) => unsure.has(m.id)) ? sure : possible.slice(0, v.count)
           if (run.cause === 'job') for (const m of seen) {
-            if (!(since.get(v.boot)! * 1000 <= m.from)) settle(m, 'undetermined', { why: 'no look since the device started lies before the deposit' })
+            if (!(since.get(v.boot)! * 1000 < m.from)) settle(m, 'undetermined', { why: 'no look since the device started lies before the deposit' })
             // at most: from the first moment it can have been stored to the last at which the notification can have been there
             else if (run.told?.outcome === 'yes' && fresh === v.count) { const most = run.told.up + ahead(v).high - m.from; settle(m, 'told', { delayMs: most, widthMs: Math.min(most, ahead(v).high - ahead(v).low + m.until - m.from) }) }
             else if (run.told && run.told.outcome !== 'yes' && fresh === v.count) m.why = `seen, not told: ${run.told.why}`
