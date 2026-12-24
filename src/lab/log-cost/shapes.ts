@@ -71,6 +71,9 @@ export function oneStrand (o: Mixed): Shape & { joins: number } {
   return { genesis: g, entries, joins }
 }
 
+/** the most devices `inStrands` makes a log for */
+export const DEVICES_MAX = PREV_MAX / 2
+
 export interface Personal {
   devices: number
   contacts: number
@@ -87,6 +90,9 @@ export interface Personal {
  *  heads of that strand and of the devices' strand; an entry of the devices' strand names the heads of all strands,
  *  in as many entries as that takes. */
 export function inStrands (o: Personal): Shape & { binds: number } {
+  // an entry of a strand names the heads of its strand and of the devices' strand, each at most one per device:
+  // with more than half of what an entry may name, an entry could not name them all
+  if (!Number.isInteger(o.devices) || o.devices < 1 || o.devices > DEVICES_MAX) throw new Error(`a log in strands is made for 1 to ${DEVICES_MAX} devices`)
   const rnd = seeded(o.seed)
   const g = genesis('d0', 'person', { founder: 'd0' })
   const all: Seen = new Map([[DEVICES, new Set([g.id])]])

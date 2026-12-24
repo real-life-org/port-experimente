@@ -5,7 +5,7 @@ all entries: that is right for showing what holds, and it says nothing of cost. 
 answers cost when the log is long and has many writers, and what an index that is kept while entries come in
 changes. It fixes no format and is no part of a library.
 
-Tests: `tests/log-cost.test.ts` (26). The table below: `MEASURE=1 pnpm vitest run tests/log-cost.test.ts -t "the table"`.
+Tests: `tests/log-cost.test.ts` (30). The table below: `MEASURE=1 pnpm vitest run tests/log-cost.test.ts -t "the table"`.
 
 ## What is here
 
@@ -33,36 +33,49 @@ Tests: `tests/log-cost.test.ts` (26). The table below: `MEASURE=1 pnpm vitest ru
    "strand before devices".
 5. **Cost in steps** (counted, the same in every run): a new entry costs the same at 400 entries as at 1,600;
    "before" is one step where the foundation looks at every ancestor; a page costs by lanes and page size, not by
-   the length of the log; in strands the numbers kept per entry do not grow with the number of contacts.
+   the length of the log. In strands, what an entry of a contact's strand keeps does not grow with the number of
+   contacts; what an entry of the devices' strand keeps does (it had seen every strand), and a test holds that
+   too.
+6. **The bounds are kept.** A page of no size or of half an entry is refused as the foundation refuses it, and a
+   page is a copy. A log in strands is made for 1 to 16 devices (an entry names the heads of its strand and of the
+   devices' strand, at most one per device each, and 32 in all); beyond that the generator refuses. An entry the
+   index of the strands does not keep is an error in every run, never a smaller index.
 
 ## Measured
 
 One run each, Node 24.21, one laptop, wall time. No signatures, no storage, no network: only the work on the
 graph. Replicas for the foundation's columns are filled without the checks of `take`.
 
+A number is one place of a clock, four bytes; every clock has a buffer exactly as long as itself (a test holds
+that). The megabytes below are these buffers alone: what the entries, maps and lists of the index take beside
+them is not counted.
+
 One strand, every entry names all heads its writer had seen:
 
 | entries | writers | lanes | foundation: heads (once per new entry) | one "before" | one page of 50 | index: build all | per entry | one page of 50 | clock numbers |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1,000 | 5 | 5 | 0.9 ms | 0.5 ms | 3.4 ms | 6 ms | 6.2 µs | 0.96 ms | 4,991 |
-| 10,000 | 5 | 5 | 6.6 ms | 5.2 ms | 25.8 ms | 36 ms | 3.6 µs | 0.30 ms | 49,991 |
-| 100,000 | 5 | 5 | 176.7 ms | 54.0 ms | 284.9 ms | 151 ms | 1.5 µs | 0.23 ms | 499,991 |
-| 10,112 | 500 | 512 | 7.4 ms | 3.2 ms | 20.7 ms | 51 ms | 5.0 µs | 0.76 ms | 4,886,901 |
-| 101,113 | 500 | 638 | 160.8 ms | 64.9 ms | 591.7 ms | 793 ms | 7.8 µs | 1.41 ms | 57,544,525 |
-| 20,232 | 1,500 | 1,540 | 16.4 ms | 5.3 ms | 74.1 ms | 213 ms | 10.5 µs | 2.79 ms | 28,502,550 |
+| 1,000 | 5 | 5 | 0.6 ms | 0.3 ms | 2.6 ms | 3 ms | 3.1 µs | 1.18 ms | 4,991 |
+| 10,000 | 5 | 5 | 8.3 ms | 3.3 ms | 20.1 ms | 18 ms | 1.8 µs | 0.74 ms | 49,991 |
+| 100,000 | 5 | 5 | 105.8 ms | 62.4 ms | 277.8 ms | 138 ms | 1.4 µs | 0.72 ms | 499,991 |
+| 10,112 | 500 | 512 | 6.7 ms | 3.0 ms | 23.2 ms | 46 ms | 4.5 µs | 1.27 ms | 4,886,901 |
+| 101,113 | 500 | 638 | 116.7 ms | 89.2 ms | 499.2 ms | 719 ms | 7.1 µs | 1.90 ms | 57,544,525 |
+| 20,232 | 1,500 | 1,540 | 15.6 ms | 4.9 ms | 73.4 ms | 220 ms | 10.9 µs | 2.63 ms | 28,502,550 |
 
-A personal log in strands, 4 devices; two entries in a thousand are entries of the devices' strand:
+Both pages check their size and hand out copies of the entries.
 
-| entries | contacts | one index over all: lanes | its clock numbers | index per strand: clock numbers | build |
-|---:|---:|---:|---:|---:|---:|
-| 20,041 | 30 | 130 | 2,517,900 | 167,744 | 153 ms |
-| 20,404 | 300 | 961 | 16,252,451 | 648,422 | 361 ms |
-| 102,204 | 300 | 974 | 95,024,638 | 3,670,902 | 2,175 ms |
+A personal log in strands, 4 devices; two writes in a thousand are entries of the devices' strand, each bound to
+the heads of all strands in as many entries as that takes:
+
+| entries | of them in the devices' strand | contacts | one index over all: lanes | its clock numbers | index per strand: numbers of the contact entries | numbers of the device entries | build |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 20,041 | 82 | 30 | 130 | 2,517,900 | 157,932 | 9,812 | 76 ms |
+| 20,404 | 445 | 300 | 961 | 16,252,451 | 156,038 | 492,384 | 256 ms |
+| 102,204 | 2,425 | 300 | 974 | 95,024,638 | 802,518 | 2,868,384 | 1,701 ms |
 
 ## What follows
 
 1. **The foundation as written does not carry a long log.** At 100,000 entries every new entry costs a pass for
-   the heads (about 0.17 s), every "before" a walk over the ancestors, every page of an answer a pass and a sort
+   the heads (about 0.1 s), every "before" a walk over the ancestors, every page of an answer a pass and a sort
    (0.3 to 0.6 s). Catching up 100,000 entries in pages of 50 is 2,000 pages: by these numbers ten to twenty
    minutes of the giver's work (reckoned, not run). None of this is a property of the log; it is how the bench
    asks.
@@ -73,10 +86,13 @@ A personal log in strands, 4 devices; two entries in a thousand are entries of t
    entries already. Clocks kept whole per entry do not carry a group of many hundred members with several devices
    each; that needs clocks kept only at intervals, or only where they change. Not built here.
 4. **For a personal log, strands are not what makes it cheap.** One strand and five writers: 0.5 million numbers
-   at 100,000 entries. The same amount in strands with an index per strand: 3.7 million. Both are small. One index
-   over a log in strands is the costly case (95 million): every device opens a lane in every strand. So strands
-   need their own index and an explicit tie to the devices' strand, and an entry of the devices' strand that is to
-   stand after the strands must name their heads: with 300 contacts that is ten entries each time.
+   at 100,000 entries. The same amount in strands with an index per strand: 0.8 million for the entries of the
+   contacts' strands, about 8 per entry whatever the number of contacts, and 2.9 million for the 2,425 entries of
+   the devices' strand, each of which keeps how far it had seen every one of 300 strands. Both are small (2 MB
+   and 15 MB). One index over a log in strands is the costly case (95 million, 380 MB): every device opens a lane
+   in every strand. So strands need their own index and an explicit tie to the devices' strand; an entry of the
+   devices' strand that is to stand after the strands must name their heads (with 300 contacts and 4 devices,
+   about a dozen entries each time), and what it keeps grows with the contacts.
 5. **A join can break a lane.** 638 lanes for 500 writers: a join names the first 32 heads, and its writer's own
    last entry need not be among them. A join should name its writer's last entry first.
 6. **500 heads at once** take 16 joins before one entry can name what is left.

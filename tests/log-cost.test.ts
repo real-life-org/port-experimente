@@ -5,14 +5,17 @@ import { describe, expect, test } from 'vitest'
 import { writeFileSync } from 'node:fs'
 import { closure, heads, heights, idOf, isAncestor, join, order, replica, take, type Entry, type Replica } from '../src/lab/log-foundation/graph'
 import { page as pageOf } from '../src/lab/log-foundation/exchange'
-import { add, addS, before, beforeS, DEVICES, headsOf, index, numbers, numbersS, page, stepsS, strandOf, strands, type Index, type Wrong } from '../src/lab/log-cost/index'
-import { inStrands, line, oneStrand, seeded, type Shape } from '../src/lab/log-cost/shapes'
+import { add, addS, before, beforeS, DEVICES, headsOf, index, numbers, numbersS, page, stepsS, strandOf, strands, type Index, type Strands, type Wrong } from '../src/lab/log-cost/index'
+import { DEVICES_MAX, inStrands, line, oneStrand, seeded, type Shape } from '../src/lab/log-cost/shapes'
 
 /** what a check found: it holds, it fails (with the first case), or nothing of its kind was there to ask */
 type Found = 'holds' | `fails: ${string}` | 'not asked'
 
 const built = (s: Shape): Replica => { const r = replica(s.genesis); for (const e of s.entries) if (take(r, e) !== 'accepted') throw new Error('a shape with an entry that is not accepted'); return r }
 const indexed = (s: Shape, wrong?: Wrong, entries: Entry[] = [s.genesis, ...s.entries]): Index => { const ix = index(wrong); for (const e of entries) if (!add(ix, e)) throw new Error('an entry before its predecessor'); return ix }
+
+/** a log in strands, indexed: an entry that is not kept is an error, never a smaller index */
+const indexedS = (s: Shape): Strands => { const sx = strands(); for (const e of [s.genesis, ...s.entries]) if (!addS(sx, e)) throw new Error(`an entry the index of the strands did not keep: ${e.id}`); return sx }
 
 /** every pair: the index says "before" exactly where the foundation does */
 function sameBefore (r: Replica, ix: Index): Found {
@@ -108,8 +111,7 @@ describe('a log in strands', () => {
   const shape = (seed: number): ReturnType<typeof inStrands> => inStrands({ devices: 3, contacts: 5, entries: 90, sync: 0.4, device: 0.12, seed })
   /** every pair, by what kind it is; `asked` counts each kind */
   function sameBeforeS (s: Shape, wrongTips = false): { found: Found, asked: Record<string, number> } {
-    const r = built(s), sx = strands()
-    for (const e of [s.genesis, ...s.entries]) if (!addS(sx, e)) throw new Error('an entry before its predecessor')
+    const r = built(s), sx = indexedS(s)
     if (wrongTips) sx.tips.clear()
     const asked = { within: 0, 'strand before devices': 0, 'devices before strand': 0, 'between strands': 0 }
     const all = [s.genesis, ...s.entries]
@@ -139,8 +141,7 @@ describe('a log in strands', () => {
     expect(sameBeforeS(shape(1), true).found).toMatch(/^fails: strand before devices/)
   })
   test('an entry of a strand that names another strand is not kept', () => {
-    const s = shape(2), sx = strands()
-    for (const e of [s.genesis, ...s.entries]) addS(sx, e)
+    const s = shape(2), sx = indexedS(s)
     const a = s.entries.find((e) => strandOf(e) === 'c0') as Entry, b = s.entries.find((e) => strandOf(e) === 'c1') as Entry
     expect(addS(sx, { ...a, id: 'e:made-up', prev: [a.id, b.id].sort() })).toBe(false)
   })
@@ -170,13 +171,42 @@ describe('what it costs, in steps', () => {
     expect(ix.ids.length).toBe(8)
     expect(numbers(ix)).toBeLessThanOrEqual(ix.nodes.size * ix.ids.length)
   })
-  test('in strands a clock is as long as its strand has lanes: the numbers do not grow with the contacts', () => {
-    const per = (contacts: number): number => { const s = inStrands({ devices: 3, contacts, entries: 600, sync: 0.5, device: 0, seed: 5 }), sx = strands(); for (const e of [s.genesis, ...s.entries]) addS(sx, e); return numbersS(sx) / 600 }
+  test('in strands, what an entry of a contact\'s strand keeps does not grow with the contacts', () => {
+    const per = (contacts: number): number => { const n = numbersS(indexedS(inStrands({ devices: 3, contacts, entries: 600, sync: 0.5, device: 0, seed: 5 }))); return (n.clocks + n.seen) / 600 }
     expect(per(60)).toBeLessThan(per(6) * 1.1)
     // one index over the same log has a lane per device and strand, and every clock is that long
     const s = inStrands({ devices: 3, contacts: 60, entries: 600, sync: 0.5, device: 0, seed: 5 }), ix = indexed(s)
     expect(ix.ids.length).toBeGreaterThan(60)
     expect(numbers(ix) / 600).toBeGreaterThan(per(60) * 5)
+  })
+  test('what an entry of the devices\' strand keeps does grow with the contacts: it had seen every strand', () => {
+    const of = (contacts: number): ReturnType<typeof numbersS> & { entries: number } => { const s = inStrands({ devices: 3, contacts, entries: 2000, sync: 0.5, device: 0.01, seed: 5 }); return { ...numbersS(indexedS(s)), entries: s.entries.length } }
+    const few = of(10), many = of(100)
+    expect(few.tips).toBeGreaterThan(0)
+    // ten times the contacts: far more than ten times the numbers (every device entry had seen every strand, and with
+    // more strands than an entry names there are more device entries each time)
+    expect(many.tips).toBeGreaterThan(few.tips * 10)
+    // while the contact entries keep what they kept
+    expect((many.clocks + many.seen) / many.entries).toBeLessThan((few.clocks + few.seen) / few.entries * 1.2)
+  })
+  test('a clock keeps no more than is counted: its buffer is as long as the clock', () => {
+    const ix = indexed(mixed(2, 3))
+    for (const n of ix.nodes.values()) { expect(n.clock.buffer.byteLength).toBe(n.clock.length * 4); expect(n.clock.length).toBeLessThanOrEqual(ix.ids.length); expect(n.clock.length).toBeGreaterThan(n.lane) }
+  })
+  test('a page of no size, or of two and a half entries, is refused like the foundation refuses it; a page handed out is a copy', () => {
+    const s = line(6), r = built(s), ix = indexed(s)
+    for (const limit of [0, 2.5, -1, NaN]) { expect(() => page(ix, { have: [r.log] }, limit)).toThrow(); expect(() => pageOf(r, { have: [r.log] }, limit)).toThrow() }
+    expect(page(ix, { have: [r.log] }, Infinity).entries.length).toBe(6)
+    const p = page(ix, { have: [r.log] }, 2)
+    ;(p.entries[0] as Entry).id = 'e:changed'; (p.entries[0] as Entry).writer = 'someone'
+    expect(samePages(r, ix, 1)).toBe('holds')
+  })
+  test('a log in strands is made for 1 to 16 devices; beyond that it is refused, not made wrong', () => {
+    const o = { contacts: 2, entries: 40, sync: 1, device: 0.5, seed: 1 }
+    for (const devices of [0, 17, 32, 2.5]) expect(() => inStrands({ ...o, devices })).toThrow()
+    expect(DEVICES_MAX).toBe(16)
+    // at the bound every entry is one the foundation accepts, and the index of the strands keeps them all
+    for (const seed of [1, 2, 3]) { const s = inStrands({ ...o, devices: 16, entries: 300, sync: 0.1, seed }); built(s); indexedS(s) }
   })
   test('500 heads at once: 16 joins, and the next entry names the 4 heads that are left', () => {
     const g = line(0).genesis, r = replica(g)
@@ -206,13 +236,14 @@ describe.runIf(process.env.MEASURE === '1')('measured (one run each, this machin
       const tPageIx = ms(() => page(ix, { have: [s.genesis.id] }, 50))
       out.push(`| ${s.entries.length} | ${writers} | ${ix.ids.length} | ${tHeads.toFixed(1)} ms | ${tBefore.toFixed(1)} ms | ${tPage.toFixed(1)} ms | ${tBuild.toFixed(0)} ms | ${(tBuild / s.entries.length * 1000).toFixed(1)} µs | ${tPageIx.toFixed(2)} ms | ${numbers(ix)} |`)
     }
-    out.push('', '| entries | devices | contacts | one index: lanes | clock numbers | strands: clock numbers | build | steps |', '|---:|---:|---:|---:|---:|---:|---:|---:|')
+    out.push('', '| entries | of them in the devices\' strand | contacts | one index: lanes | clock numbers | strands: numbers of the contact entries | numbers of the device entries | build | steps |', '|---:|---:|---:|---:|---:|---:|---:|---:|---:|')
     for (const [n, contacts] of [[20000, 30], [20000, 300], [100000, 300]] as Array<[number, number]>) {
       const s = inStrands({ devices: 4, contacts, entries: n, sync: 0.5, device: 0.002, seed: 1 })
       const ix = indexed(s)
-      const sx = strands()
-      const t = ms(() => { for (const e of [s.genesis, ...s.entries]) addS(sx, e) })
-      out.push(`| ${s.entries.length} | 4 | ${contacts} | ${ix.ids.length} | ${numbers(ix)} | ${numbersS(sx)} | ${t.toFixed(0)} ms | ${stepsS(sx)} |`)
+      let sx = strands()
+      const t = ms(() => { sx = indexedS(s) })
+      const k = numbersS(sx)
+      out.push(`| ${s.entries.length} | ${s.entries.filter((e) => strandOf(e) === DEVICES).length} | ${contacts} | ${ix.ids.length} | ${numbers(ix)} | ${k.clocks + k.seen} | ${k.tips} | ${t.toFixed(0)} ms | ${stepsS(sx)} |`)
     }
     if (process.env.MEASURE_OUT) writeFileSync(process.env.MEASURE_OUT, out.join('\n') + '\n')
     console.log(out.join('\n'))

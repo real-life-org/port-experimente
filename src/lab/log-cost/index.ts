@@ -6,7 +6,7 @@
 // entry before that one", a page of what an asker lacks) and counts the
 // steps it takes. It decides nothing: it sits behind `take`, and is handed
 // entries whose predecessors it already has.
-import { type Entry } from '../log-foundation/graph'
+import { copy, type Entry } from '../log-foundation/graph'
 import { type Ask, type Page } from '../log-foundation/exchange'
 
 /** One entry as the index keeps it. `lane`, `seq`: its place in a chain of entries of one writer, each after the
@@ -39,17 +39,17 @@ export function add (ix: Index, e: Entry, prev: string[] = e.prev, more: Int32Ar
   const before = prev.map((p) => ix.nodes.get(p))
   if (before.some((n) => n === undefined)) return false
   const ns = before as Node[]
-  // one lane more than there are: the entry may open one
-  const clock = furthest(ix, [...ns.map((n) => n.clock), ...more], ix.ids.length + 1)
+  let clock = furthest(ix, [...ns.map((n) => n.clock), ...more], ix.ids.length)
   // a lane of this writer whose last entry is among the ancestors goes on; otherwise the writer wrote beside its
   // own last entry (two devices under one name, or a strand begun anew), and a lane opens
   const mine = ix.open.get(e.writer) ?? []
   ix.steps += mine.length
   let lane = ix.wrong === 'one lane per writer' ? mine[0] : mine.find((l) => at(clock, l) === (ix.ids[l] as string[]).length)
-  if (lane === undefined) { lane = ix.ids.length; ix.ids.push([]); ix.open.set(e.writer, [...mine, lane]) }
+  // (a clock is exactly as long as there are lanes when its entry comes in: nothing is kept beyond what is counted)
+  if (lane === undefined) { lane = ix.ids.length; ix.ids.push([]); ix.open.set(e.writer, [...mine, lane]); const longer = new Int32Array(lane + 1); longer.set(clock); clock = longer; ix.steps += lane + 1 }
   const seq = (ix.ids[lane] as string[]).push(e.id)
   clock[lane] = seq
-  ix.nodes.set(e.id, { e, height: ns.length ? 1 + Math.max(...ns.map((n) => n.height)) : 0, lane, seq, clock: lane === clock.length - 1 ? clock : clock.subarray(0, clock.length - 1) })
+  ix.nodes.set(e.id, { e, height: ns.length ? 1 + Math.max(...ns.map((n) => n.height)) : 0, lane, seq, clock })
   for (const p of prev) ix.heads.delete(p)
   ix.heads.add(e.id)
   ix.steps += 1 + prev.length
@@ -72,6 +72,8 @@ const later = (ah: number, aid: string, bh: number, bid: string): boolean => ah 
  *  the place to go on from is found by halving, and the lanes are then read side by side. (Asking by name, `want`
  *  and `only`, is the repair of the exchange and is not measured here.) */
 export function page (ix: Index, asked: Ask, limit: number): Page {
+  // (the foundation's check of a page's size, before anything is looked at)
+  if (!(limit === Infinity || (Number.isInteger(limit) && limit > 0))) throw new Error('a page has a whole number of entries, at least one')
   const lanes = ix.ids.length
   const known = furthest(ix, asked.have.map((h) => ix.nodes.get(h)).filter((n) => n !== undefined).map((n) => (n as Node).clock), lanes)
   const cur = asked.after === undefined ? undefined : ix.nodes.get(asked.after)
@@ -111,17 +113,19 @@ export function page (ix: Index, asked: Ask, limit: number): Page {
     ix.steps++
     if (lo < ids.length) push({ lane, i: lo, n: ix.nodes.get(ids[lo] as string) as Node })
   }
+  // (copies, as the foundation hands out: what the asker does with a page does not reach the index)
   const entries: Entry[] = []
   while (heap.length && entries.length < limit) {
     const x = pop()
-    entries.push(x.n.e)
+    entries.push(copy(x.n.e))
     const ids = ix.ids[x.lane] as string[]
     if (x.i + 1 < ids.length) push({ lane: x.lane, i: x.i + 1, n: ix.nodes.get(ids[x.i + 1] as string) as Node })
   }
   return heap.length ? { entries, next: (entries.at(-1) as Entry).id, heads: headsOf(ix) } : { entries, heads: headsOf(ix) }
 }
 
-/** the numbers all clocks hold together: what the index costs in memory, four bytes each */
+/** The numbers all clocks hold together, four bytes each: every clock has a buffer of its own, exactly as long as
+ *  the clock. What the entries, the maps and the lists of the index take beside them is not counted. */
 export const numbers = (ix: Index): number => { let n = 0; for (const x of ix.nodes.values()) n += x.clock.length; return n }
 
 // ── a log in strands ─────────────────────────────────────────────────────
@@ -192,4 +196,11 @@ export function beforeS (sx: Strands, older: string, younger: string): boolean |
 }
 
 export const stepsS = (sx: Strands): number => sx.steps + [...sx.of.values()].reduce((n, ix) => n + ix.steps, 0)
-export const numbersS = (sx: Strands): number => [...sx.of.values()].reduce((n, ix) => n + numbers(ix), 0) + [...sx.seen.values()].reduce((n, c) => n + c.length, 0) + [...sx.tips.values()].reduce((n, m) => n + [...m.values()].reduce((k, c) => k + c.length, 0), 0)
+/** the numbers a log in strands keeps, by what they are: the clocks of the strands' own indexes, what every entry
+ *  of a strand had seen of the devices' strand, and what every entry of the devices' strand had seen of the strands */
+export function numbersS (sx: Strands): { clocks: number, seen: number, tips: number, all: number } {
+  const clocks = [...sx.of.values()].reduce((n, ix) => n + numbers(ix), 0)
+  const seen = [...sx.seen.values()].reduce((n, c) => n + c.length, 0)
+  const tips = [...sx.tips.values()].reduce((n, m) => n + [...m.values()].reduce((k, c) => k + c.length, 0), 0)
+  return { clocks, seen, tips, all: clocks + seen + tips }
+}
