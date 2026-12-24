@@ -66,10 +66,13 @@ public final class Control extends BroadcastReceiver {
             case "week": {
                 // answered at once: the system ends an app whose broadcast takes longer than 10 s. How it went is in the log.
                 JSONObject system = system();
-                new Thread(() -> Week.start(app, in.getStringExtra("mediator"), in.getStringExtra("base"), in.getIntExtra("accounts", 10), system)).start();
+                new Thread(() -> Week.start(app, in.getStringExtra("trial"), in.getStringExtra("mediator"), in.getStringExtra("base"), in.getIntExtra("accounts", 10), system)).start();
                 return "ok";
             }
-            case "week-end": Week.stop(app); return "ok";
+            case "week-end": {   // it waits for a visit that is under way, so it is answered at once as well
+                new Thread(() -> Week.end(app, String.valueOf(in.getStringExtra("trial")))).start();
+                return "ok";
+            }
             case "delete": Keys.delete(app); return "ok";
             default: return "unknown command";
         }

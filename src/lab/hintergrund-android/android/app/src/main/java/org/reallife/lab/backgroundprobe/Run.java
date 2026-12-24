@@ -18,6 +18,8 @@ final class Run {
 
     final String id = UUID.randomUUID().toString();
     private final String scene;
+    /** Which week this run belongs to; it stands in every entry. */
+    volatile String trial;
     private boolean ended;
     private int count;
     private final Map<Integer, Visit> visits = new HashMap<>();
@@ -29,7 +31,7 @@ final class Run {
 
     synchronized void add(String kind, JSONObject fields) {
         if (ended) return;
-        try { Probe.log().add(kind, fields.put("run", id).put("scene", scene)); } catch (JSONException e) { throw new IllegalStateException(e); }
+        try { Probe.log().add(kind, fields.put("run", id).put("scene", scene).putOpt("trial", trial)); } catch (JSONException e) { throw new IllegalStateException(e); }
         if (kind.equals("end")) ended = true;
     }
 

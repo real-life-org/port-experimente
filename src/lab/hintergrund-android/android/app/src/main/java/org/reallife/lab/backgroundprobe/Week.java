@@ -20,7 +20,6 @@ import android.os.SystemClock;
 import android.os.health.HealthStats;
 import android.os.health.SystemHealthManager;
 import android.os.health.UidHealthStats;
-import android.provider.Settings;
 import android.service.notification.StatusBarNotification;
 import androidx.work.Constraints;
 import androidx.work.ExistingPeriodicWorkPolicy;
@@ -33,7 +32,7 @@ import java.util.concurrent.TimeUnit;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** The week: a periodic job that visits every account, and the opening of the app, which takes the messages. What it
+/** The week: a periodic job that visits every account, and a button that takes the messages. What it
  *  writes down is read elsewhere (week/judge.ts). The accounts go by their numbers here; to the mediator each one is
  *  alone, with its own key, sign-in and token. */
 final class Week {
@@ -45,49 +44,71 @@ final class Week {
 
     private static SharedPreferences prefs(Context c) { return c.getSharedPreferences("week", Context.MODE_PRIVATE); }
     static boolean running(Context c) { return prefs(c).getInt("accounts", 0) > 0; }
+    private static JSONObject of(String trial) throws JSONException { return new JSONObject().putOpt("trial", trial); }
 
     /** Starts the week. The last entry is "week-start", or "week-failed" with the reason. */
-    static synchronized void start(Context app, String mediator, String base, int accounts, JSONObject system) {
+    static synchronized void start(Context app, String trial, String mediator, String base, int accounts, JSONObject system) {
         String failed;
-        try { failed = make(app, mediator, base, accounts, system); } catch (Exception e) { failed = e.getClass().getSimpleName(); }
-        try { if (failed != null) Probe.log().add("week-failed", new JSONObject().put("why", failed)); } catch (JSONException e) { throw new IllegalStateException(e); }
+        try { failed = make(app, trial, mediator, base, accounts, system); } catch (Exception e) { failed = e.getClass().getSimpleName(); }
+        try { if (failed != null) Probe.log().add("week-failed", of(trial).put("why", failed)); } catch (JSONException e) { throw new IllegalStateException(e); }
     }
 
     /** New accounts, made known to the mediator, and the job every 15 minutes, the shortest the system allows. */
-    private static String make(Context app, String mediator, String base, int accounts, JSONObject system) throws Exception {
+    private static String make(Context app, String trial, String mediator, String base, int accounts, JSONObject system) throws Exception {
+        if (trial == null) return "a week needs a name";
         if (accounts < 1 || accounts > 300) return "between 1 and 300 accounts";
+        if (running(app)) return "another week is running";
         // the system halts an app that is not on the screen, in the middle of making the accounts
         if (Probe.visible == 0) return "the app is not on the screen";
         stop(app);
         Run run = new Run("week");
+        run.trial = trial;
         run.add("system", new JSONObject().put("system", system).put("accounts", accounts));
         try {
             Keys.create(app, accounts);
             new Page(run, "accounts", mediator, base, Keys.read(app, accounts)).show(app, MADE_MS);
         } finally { run.add("end", "yes", null); }
-        if (!prefs(app).edit().putString("mediator", mediator).putString("base", base).putInt("accounts", accounts).commit()) return "the week was not stored";
+        if (!prefs(app).edit().putString("trial", trial).putString("mediator", mediator).putString("base", base).putInt("accounts", accounts)
+            .putLong("exits", System.currentTimeMillis()).commit()) return "the week was not stored";
         PeriodicWorkRequest work = new PeriodicWorkRequest.Builder(WeekWorker.class, EVERY_MIN, TimeUnit.MINUTES)
             .setConstraints(new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build();
         WorkManager.getInstance(app).enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE, work).getResult().get();
-        Probe.log().add("week-start", new JSONObject().put("everyMs", EVERY_MIN * 60_000));
+        Probe.log().add("week-start", of(trial).put("everyMs", EVERY_MIN * 60_000));
         return null;   // which accounts there are is in the log
     }
 
+    /** Ends the week of that name and no other. The last entry is "week-stop", or "week-not-stopped" with the reason. */
+    static synchronized void end(Context app, String trial) {
+        String failed = null;
+        try {
+            String now = prefs(app).getString("trial", null);
+            if (now != null && !now.equals(trial)) failed = "another week is running"; else stop(app);
+        } catch (Exception e) { failed = e.getClass().getSimpleName(); }
+        try { Probe.log().add(failed == null ? "week-stopped" : "week-not-stopped", of(trial).putOpt("why", failed)); } catch (JSONException e) { throw new IllegalStateException(e); }
+    }
+
+    /** Ends whatever week is running. A visit that is under way is waited for, so that what it releases is in the log.
+     *  When this returns, nothing of the week asks, tells or writes any more. */
     static void stop(Context app) throws Exception {
         WorkManager.getInstance(app).cancelUniqueWork(WORK).getResult().get();
-        boolean was = running(app);
+        clear(app);
+    }
+
+    private static synchronized void clear(Context app) throws Exception {
+        String trial = prefs(app).getString("trial", null);
         if (!prefs(app).edit().clear().commit()) throw new IllegalStateException("the week was not deleted");
         Keys.delete(app);
         app.getSystemService(NotificationManager.class).cancel(NOTE);
-        if (was) Probe.log().add("week-stop", new JSONObject());
+        if (trial != null) Probe.log().add("week-stop", of(trial));
     }
 
-    /** One visit to all accounts, one at a time in this process: the job's (`collect` false) or the opening's. */
+    /** One visit to all accounts, one at a time in this process: the job's (`collect` false) or the button's. */
     static synchronized void visit(Context app, Run run, Page[] shown, boolean collect, long ms, java.util.function.BooleanSupplier stopped) {
         String end = "all steps made";
         Net net = null;
         try {
             int n = prefs(app).getInt("accounts", 0);
+            run.trial = prefs(app).getString("trial", null);
             run.add("start", new JSONObject().put("cause", collect ? "opened" : "job").put("accounts", n).put("env", env(app)).put("cost", cost(app)));
             exits(app, run);
             if (n == 0) { end = "no week"; return; }
@@ -100,7 +121,7 @@ final class Week {
             if (stopped.getAsBoolean()) end = "stopped by the system";
             else if (!whole) end = "the page did not finish within " + ms / 1000 + " s";
             // what was seen counts, also where the visit did not come to its end
-            tell(app, run, collect);
+            tell(app, run, collect, n);
         } catch (Exception e) { end = "broke off: " + e.getClass().getSimpleName(); }
         finally {
             if (net != null) net.close();
@@ -109,15 +130,16 @@ final class Week {
         }
     }
 
-    /** Posts a notification if an account has more waiting than was told before. Opening the app takes it away. */
-    private static void tell(Context app, Run run, boolean collect) throws Exception {
+    /** Posts a notification if an account has more waiting than was told before. Taking the messages takes it away; what
+     *  could not be taken is then told again by the next look. */
+    private static void tell(Context app, Run run, boolean collect, int accounts) throws Exception {
         SharedPreferences.Editor told = prefs(app).edit();
         JSONObject fresh = new JSONObject();
-        for (Map.Entry<Integer, Run.Visit> e : run.visits().entrySet()) {
+        if (collect) for (int i = 0; i < accounts; i++) told.putInt("told-" + i, 0);
+        else for (Map.Entry<Integer, Run.Visit> e : run.visits().entrySet()) {
             String key = "told-" + e.getKey();
             int count = e.getValue().count(), before = prefs(app).getInt(key, 0);
-            if (collect) told.putInt(key, 0);
-            else if (count > before) { fresh.put(String.valueOf(e.getKey()), count); told.putInt(key, count); }
+            if (count > before) { fresh.put(String.valueOf(e.getKey()), count); told.putInt(key, count); }
             else if (count < before) told.putInt(key, count);
         }
         NotificationManager nm = app.getSystemService(NotificationManager.class);
@@ -154,7 +176,6 @@ final class Week {
             .put("exempt", c.getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(c.getPackageName()))
             .put("bucket", c.getSystemService(android.app.usage.UsageStatsManager.class).getAppStandbyBucket())
             .put("net", n == null ? "none" : n.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ? "wifi" : n.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ? "mobile" : "other")
-            .put("boot", Settings.Global.getInt(c.getContentResolver(), Settings.Global.BOOT_COUNT, -1))
             .put("zoneMin", TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000);
     }
 

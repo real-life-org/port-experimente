@@ -186,7 +186,7 @@ async function playAll(log, save, mediator, pin) {
     if (!did) throw new Error(`the app made no account: ${made?.why ?? 'no reason'}; is the mediator reachable from the device at ${opt.base}?`)
     if (scene !== 'no-mail') {
       const { up } = await sample(scene)
-      laptop.push({ kind: 'deposit', scene, up, id: await deposit({ mediatorDid: mediator.did, base: new URL(mediator.restEndpoint).origin }, freshSender(), did) })
+      laptop.push({ kind: 'deposit', scene, up, id: (await deposit({ mediatorDid: mediator.did, base: new URL(mediator.restEndpoint).origin }, freshSender(), did)).id })
     }
     tell('schedule', { scene, delay: DELAY_S, network: scene === 'any-network' ? 'any' : 'connected', mediator: mediator.did, base: opt.base })
     const { dueUp } = own().find((e) => e.kind === 'scheduled')

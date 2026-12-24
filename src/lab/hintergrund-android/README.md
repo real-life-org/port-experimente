@@ -84,15 +84,18 @@ periodic job really looks, how long a message waits until the device tells of it
   visits 10 accounts (up to 300), in a new order each time, four at once. Each has its own key, DID, sign-in and token; no
   token is kept. A visit asks for the status only and touches no message.
 - **The notification.** Posted when an account has more waiting than was told before.
-- **Opening the app** takes the messages and releases them, as the recipient. Open it at times fixed beforehand,
-  whether or not it has told of something.
+- **The button "Take the messages"** in the app fetches and releases them, as the recipient. Press it at times fixed
+  beforehand, whether or not the app has told of something. Opening the app alone does nothing: another app could do that.
 - **The messages.** `week/send.mjs` puts them into the mailboxes at times drawn before the start, on average one in two
-  hours. What came due while it was not running is written down as missed.
+  hours. What came due while it was not running is written down as missed. Every attempt is on disk before it is made; one
+  that got no answer counts as not proven and is never made again.
 
 `week/judge.ts` reads the two logs. Each message proven stored is *told* in the background, *opened* (found when the app
-was opened), still *waiting*, or *undetermined*. A visit whose count does not fit the deposits proves nothing. The two
-clocks are set against each other by the second the mediator names in its answers, so a delay is right to about half a
-second. In the shares and percentiles, what was opened first or still waits stays in the denominator; a percentile not
+was opened and the button pressed), still *waiting*, or *undetermined*. A visit whose count does not fit the deposits
+proves nothing. One clock orders everything, the mediator's: it names its second in every visit, and before and after
+every deposit. The device adds the time since it started, which nobody can set. The device's wall clock and the sender's
+are not used. A delay is given as the longest it can have been, two to three seconds above the shortest. If the
+mediator's clock was set during the week, no outcome and no delay is given. In the shares and percentiles, what was opened first or still waits stays in the denominator; a percentile not
 reached is called that. The ends of the app's process (swiped away, stopped, killed) are read from the system.
 
 ```sh
@@ -102,6 +105,10 @@ node src/lab/hintergrund-android/week/send.mjs  <folder>    # for the whole week
 node src/lab/hintergrund-android/week/drive.mjs pull  <folder>    # a look in between; the week goes on
 node src/lab/hintergrund-android/week/drive.mjs stop  <folder>    # the log, then keys and app are gone
 ```
+
+Every week has a name of its own. It stands in `week.json` and in every entry of the app and the sender. `pull`, `stop`
+and `judge` do nothing with a log that holds another week or other accounts, the app ends no week but the one named, and
+no second week starts while one is running. Without the folder, the button "Stop and delete the keys" ends it.
 
 `--accounts`, `--hours` and `--mean` (minutes between two messages) change the plan. Away from the laptop the mediator
 has to be reachable: a test mediator of its own over https, whose DID is a `did:peer:2` that names exactly that address.
@@ -233,7 +240,8 @@ From start to notification a run took 0.6 to 1.3 s.
 
 The same emulator image and mediator, 10 accounts, one message in four minutes on average instead of one in two hours, no
 charging, a PIN. The app was opened at the start and after 35 minutes; after that its process was ended (`am kill`).
-Apart from the openings the device was locked.
+Apart from the openings the device was locked. The app then still took the messages when it was opened, without the button,
+and the clocks were compared in another way.
 
 | | |
 |---|---|
@@ -243,6 +251,9 @@ Apart from the openings the device was locked.
 | looks by the job | 5, each reached all 10 accounts; 17 minutes apart at the median, 23 at most |
 | after the process was ended | the next look came 4 minutes later, in a new process |
 | one look | 1 s at the median; 67 kB received and 85 kB sent on average |
+
+A second trial of 28 minutes the same day, with the app and the reading as they are now: 17 messages, all told in the
+background, 11 within 15 minutes and all within 30 (the longest 17), by two looks 19 minutes apart. No contradiction.
 
 This shows that the parts work together and that the two logs agree. It says nothing about a phone, a night, Doze or
 battery: the emulator never entered Doze, and it gives no figure for the charge used.

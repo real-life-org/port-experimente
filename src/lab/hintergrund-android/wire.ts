@@ -62,7 +62,7 @@ export async function localMediator(did: string): Promise<Mediator> {
 export async function mediatorAt(io: { mediatorDid: string, base: string }, device: boolean): Promise<Mediator> {
   if (!io.base.startsWith('https://')) { assertAddress(io.base, device); return localMediator(io.mediatorDid) }
   const u = new URL(io.base)
-  if (u.origin !== io.base || u.hostname === 'mediator.web-of-trust.de') throw new Error('not an address of a test mediator')
+  if (u.origin !== io.base || u.hostname.replace(/\.+$/, '') === 'mediator.web-of-trust.de') throw new Error('not an address of a test mediator')
   if (!/^did:peer:2\./.test(io.mediatorDid)) throw new Error('the mediator has no did:peer:2')
   const med = await resolveMediator(io.mediatorDid, {}) as Mediator
   for (const e of [med.restEndpoint, med.authEndpoint]) if (new URL(e).origin !== io.base) throw new Error('the DID does not name this address')
@@ -132,13 +132,14 @@ export async function status(io: Io, s: Session, id: Identity): Promise<Step> {
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('')
 export const sha256 = async (text: string) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))
 
-/** Which messages wait, by `/fetch` with `DoNotDelete`: nothing is collected, and no envelope is opened. */
-export async function fetchIds(io: Io, s: Session, id: Identity): Promise<Step> {
+/** Which messages wait, by `/fetch` with `DoNotDelete`: nothing is collected, and no envelope is opened. A full page is
+ *  no whole list, unless the caller takes page after page (`paged`). */
+export async function fetchIds(io: Io, s: Session, id: Identity, paged = false): Promise<Step> {
   return inTime(io, s.med, async (ask) => {
     const { answer } = await post(ask, s, '/fetch', 'application/json', JSON.stringify({ limit: PAGE, delete_policy: 'DoNotDelete' }))
     const { success, get_errors: g, delete_errors: d } = answer.data as { success?: { msg_id?: unknown, to_address?: unknown, msg?: unknown }[], get_errors?: unknown[], delete_errors?: unknown[] }
     if (!Array.isArray(success) || g?.length || d?.length) return { outcome: 'open', why: 'no whole list' }
-    if (success.length >= PAGE) return { outcome: 'open', why: 'a full page: more may wait' }
+    if (success.length >= PAGE && !paged) return { outcome: 'open', why: 'a full page: more may wait' }
     const own = await sha256(id.did), ids: string[] = []
     for (const m of success) {
       if (m?.to_address !== own) return { outcome: 'no', code: 'foreign', why: 'a message of another account' }
@@ -182,30 +183,35 @@ export async function look(io: Io, seed: Uint8Array, note: (kind: string, step: 
   await step('fetch', () => fetchIds(io, s, id))
 }
 
-/** What one visit to one mailbox gave. `step` is how far it came; `asked` and `answered` bound the count in time
- *  by the device's wall clock; `server` is the mediator's own clock in between, in whole seconds. */
+/** What one visit to one mailbox gave. `step` is how far it came. The mediator made the count between
+ *  `asked` and `answered` by `io.now`, and named the second of its own clock in between: `server`. */
 export interface Visit { step: 'signin' | 'status' | 'fetch' | 'release' | 'done', outcome: Step['outcome'], why?: string, code?: Step['code'], asked?: number, answered?: number, count?: number, released?: string[], server?: number }
 
 /** One visit of the week: how many messages wait, by the status alone, which touches none of them. With `collect`, as
- *  when the app is opened, the account then takes its messages and releases them itself. `wall` is the wall clock. */
-export async function visit(io: Io, seed: Uint8Array, collect: boolean, wall: () => number): Promise<Visit> {
+ *  when the person asks for it, the account then takes its messages, page after page, and releases them itself. */
+export async function visit(io: Io, seed: Uint8Array, collect: boolean): Promise<Visit> {
   const v: Visit = { step: 'signin', outcome: 'open' }
   const failed = (r: Step): Visit => ({ ...v, outcome: r.outcome, ...(r.why ? { why: r.why } : {}), ...(r.code ? { code: r.code } : {}) })
   try {
     const id = identityOf(seed), s = await signIn(io, await mediatorAt(io, true), id)
     v.step = 'status'
-    const asked = wall(), n = await status(io, s, id)
+    const asked = io.now(), n = await status(io, s, id)
     if (n.outcome !== 'yes') return failed(n)
-    Object.assign(v, { asked, answered: wall(), count: n.count, ...(n.server === undefined ? {} : { server: n.server }) })
-    if (collect && n.count) {
+    Object.assign(v, { asked, answered: io.now(), count: n.count, ...(n.server === undefined ? {} : { server: n.server }) })
+    for (let more = collect && n.count! > 0; more;) {
       v.step = 'fetch'
-      const f = await fetchIds(io, s, id)
+      const f = await fetchIds(io, s, id, true)
       if (f.outcome !== 'yes') return failed(f)
+      const ids = f.ids!
+      more = ids.length >= PAGE
+      if (!ids.length) break
       v.step = 'release'
-      const ids = f.ids!, { answer } = await inTime(io, s.med, (ask) => post(ask, s, '/delete', 'application/json', JSON.stringify({ message_ids: ids }), 'DELETE'))
+      const { answer } = await inTime(io, s.med, (ask) => post(ask, s, '/delete', 'application/json', JSON.stringify({ message_ids: ids }), 'DELETE'))
       const { success, errors } = answer.data as { success?: unknown[], errors?: unknown[] }
-      v.released = ids.filter((x) => Array.isArray(success) && success.includes(x))
-      if (errors?.length || v.released.length !== ids.length) return failed({ outcome: 'open', why: 'not every message was released' })
+      const gone = ids.filter((x) => Array.isArray(success) && success.includes(x))
+      v.released = [...v.released ?? [], ...gone]
+      // without this a page that cannot be released would be asked for again and again
+      if (errors?.length || gone.length !== ids.length) return failed({ outcome: 'open', why: 'not every message was released' })
     }
     return { ...v, step: 'done', outcome: 'yes' }
   } catch (e) { return failed(e instanceof Refused ? { outcome: 'no', code: 'refused', why: reason(e) } : { outcome: 'open', why: reason(e), ...(e instanceof Unreached ? { code: 'net' } : {}) }) }

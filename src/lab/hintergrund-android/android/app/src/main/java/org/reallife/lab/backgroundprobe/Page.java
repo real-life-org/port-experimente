@@ -46,7 +46,12 @@ final class Page {
         main.post(() -> {
             try { open(context.getApplicationContext()); } catch (RuntimeException e) { fail("no WebView: " + e.getClass().getSimpleName()); }
         });
-        try { return done.await(ms, TimeUnit.MILLISECONDS); } finally { main.post(() -> { if (view != null) view.destroy(); view = null; }); }
+        try { return done.await(ms, TimeUnit.MILLISECONDS); } finally {
+            // gone before this returns: nothing of the page asks the mediator any more
+            CountDownLatch gone = new CountDownLatch(1);
+            main.post(() -> { if (view != null) view.destroy(); view = null; gone.countDown(); });
+            gone.await();
+        }
     }
 
     void stop() { done.countDown(); }

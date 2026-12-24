@@ -42,7 +42,7 @@ async function mediator(mail: string[], o: { alter?: (p: Path, r: Reply) => Repl
       return ['delete', init.method === 'DELETE' ? ok({ success: ids, errors: [] }) : { status: 405, body: 'x' }]
     }
     const to = await sha256(o.of ?? client)
-    return ['fetch', ok({ success: await Promise.all(mail.map(async (msg) => ({ msg, msg_id: await sha256(msg), to_address: to }))), get_errors: [], delete_errors: [] })]
+    return ['fetch', ok({ success: await Promise.all(mail.slice(0, 100).map(async (msg) => ({ msg, msg_id: await sha256(msg), to_address: to }))), get_errors: [], delete_errors: [] })]
   }
   const io: Io = { mediatorDid: did, base: BASE, deadlineMs: 10_000, now: () => clock.ms, fetch: async (url, init) => {
     asked.push(url)
@@ -167,17 +167,34 @@ describe('background probe: what adb said', () => {
 })
 
 describe('background probe: a visit of the week', () => {
-  const go = async (m: Awaited<ReturnType<typeof mediator>>, collect: boolean) => { let t = 0; return visit(m.io, bytes(32), collect, () => ++t) }
+  const go = async (m: Awaited<ReturnType<typeof mediator>>, collect: boolean) => visit(m.io, bytes(32), collect)
   it('counts what waits by the status alone, and leaves it there', async () => {
     const mail = ['one', 'two'], m = await mediator(mail)
-    expect(await go(m, false)).toEqual({ step: 'done', outcome: 'yes', asked: 1, answered: 2, count: 2 })
+    expect(await go(m, false)).toEqual({ step: 'done', outcome: 'yes', asked: 2, answered: 3, count: 2 })
     expect(mail).toHaveLength(2)
     expect(m.asked.some((u) => /\/(fetch|delete)$/.test(u))).toBe(false)
   })
   it('opening the app takes the messages, and names what was released', async () => {
     const mail = ['one', 'two']
-    expect(await go(await mediator(mail), true)).toEqual({ step: 'done', outcome: 'yes', asked: 1, answered: 2, count: 2, released: [await sha256('one'), await sha256('two')] })
+    expect(await go(await mediator(mail), true)).toEqual({ step: 'done', outcome: 'yes', asked: 2, answered: 3, count: 2, released: [await sha256('one'), await sha256('two')] })
     expect(mail).toEqual([])
+  })
+  it('takes a mailbox of more than one page, page after page', async () => {
+    for (const n of [100, 230]) {
+      const mail = Array.from({ length: n }, (_, i) => `m${i}`), all = await Promise.all(mail.map(sha256))
+      expect(await go(await mediator(mail), true)).toMatchObject({ step: 'done', outcome: 'yes', count: n, released: all })
+      expect(mail).toEqual([])
+    }
+  })
+  it('keeps what a page released where the next one fails, and stops where nothing is released', async () => {
+    const mail = Array.from({ length: 230 }, (_, i) => `m${i}`)
+    let pages = 0
+    const m = await mediator(mail, { alter: (p, r) => (p === 'delete' && ++pages > 1 ? { status: 503, body: 'x' } : r) })
+    const v = await go(m, true)
+    expect(v).toMatchObject({ step: 'release', outcome: 'open' }); expect(v.released).toHaveLength(100)
+    const none = await mediator(Array.from({ length: 100 }, (_, i) => `m${i}`), { alter: (p, r) => (p === 'delete' ? { status: 200, body: { httpCode: 200, errorCode: 0, data: { success: [], errors: [] } } } : r) })
+    expect(await go(none, true)).toMatchObject({ step: 'release', outcome: 'open', released: [] })
+    expect(none.asked.filter((u) => u.endsWith('/fetch'))).toHaveLength(1)
   })
   it('names only what the mediator says is released', async () => {
     const m = await mediator(['one', 'two'], { alter: (p, r) => { if (p === 'delete') (r.body as { data: { success: string[] } }).data.success.pop(); return r } })
@@ -185,7 +202,7 @@ describe('background probe: a visit of the week', () => {
   })
   it('a count that was given stays, where taking the messages fails', async () => {
     const m = await mediator(['one'], { alter: (p, r) => (p === 'fetch' ? Promise.reject(new Error('Failed to fetch')) : r) })
-    expect(await go(m, true)).toEqual({ step: 'fetch', outcome: 'open', code: 'net', why: 'Failed to fetch', asked: 1, answered: 2, count: 1 })
+    expect(await go(m, true)).toEqual({ step: 'fetch', outcome: 'open', code: 'net', why: 'Failed to fetch', asked: 2, answered: 3, count: 1 })
   })
 })
 
@@ -201,7 +218,7 @@ describe('background probe: which mediator may be asked', () => {
   })
   it('no other', async () => {
     const real = 'https://mediator.web-of-trust.de'
-    for (const [mediatorDid, base] of [[didAt(real), real], [didAt('https://other.example.org'), TEST], [didAt(TEST, 'https://other.example.org'), TEST], [didAt(TEST), `${TEST}/x`], ['did:web:wake-test.example.org', TEST], [didAt(TEST), 'http://wake-test.example.org'], [didAt(TEST), BASE]] as const)
+    for (const [mediatorDid, base] of [[didAt(real), real], [didAt(`${real}.`), `${real}.`], [didAt('https://MEDIATOR.web-of-trust.de.'), `${real}.`], [didAt('https://other.example.org'), TEST], [didAt(TEST, 'https://other.example.org'), TEST], [didAt(TEST), `${TEST}/x`], ['did:web:wake-test.example.org', TEST], [didAt(TEST), 'http://wake-test.example.org'], [didAt(TEST), BASE]] as const)
       await expect(mediatorAt({ mediatorDid, base }, true), base).rejects.toThrow()
   })
 })

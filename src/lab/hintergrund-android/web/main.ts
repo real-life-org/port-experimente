@@ -25,5 +25,5 @@ void (async () => {
   if (task.mode === 'account') note('account', await register(io, seeds[0]!))
   else if (task.mode === 'look') await look(io, seeds[0]!, note)
   else if (task.mode === 'accounts') await each(async (seed, account) => note('made', { account, ...await register(io, seed) }))
-  else await each(async (seed, account) => note('visit', { account, ...await visit(io, seed, task.mode === 'collect', Date.now) }))
+  else await each(async (seed, account) => note('visit', { account, ...await visit(io, seed, task.mode === 'collect') }))
 })().catch(() => {}).finally(() => Host.done())
