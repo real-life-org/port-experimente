@@ -2,7 +2,7 @@
 // go through the same steps; where they differ, the test says so.
 import { describe, expect, test } from 'vitest'
 import { order, take, write, type Replica } from '../src/lab/log-foundation/graph'
-import { judgedById, keyOf, note, otherSide, person, remove, syncDirectory, syncLog, usurp, SLOTS, type Person, type Way } from '../src/lab/log-many/many'
+import { FOUNDER, judgedById, keyOf, note, otherSide, person, remove, syncDirectory, syncLog, usurp, SLOTS, type Person, type Way } from '../src/lab/log-many/many'
 import { shows, side, type Wrong } from '../src/lab/log-many/side'
 
 const WAYS: Way[] = ['a key per device', 'one shared key']
@@ -143,6 +143,33 @@ describe.each(WAYS)('a device is removed, %s', (way) => {
     syncLog(three, 0, A, B)
     expect(side(otherSide(three, 0)).keys).toEqual([keyOf(three, B, 0)])
     expect(() => person(way, Array.from({ length: SLOTS + 1 }, (_, n) => `device ${n}`), 1)).toThrow(/no more devices/)
+  })
+  test('who gets the new key is read from the directory, not from a list handed in', () => {
+    expect(() => person(way, [A, B, B, C], 1)).toThrow(/twice/)
+    expect(() => person(way, [A, FOUNDER, C], 1)).toThrow(/founder/)
+    // the list handed in is changed afterwards: B stays admitted in the directory and gets the new key all the same
+    const list = [A, B, C]
+    const p = person(way, list, 1)
+    list.splice(1, 1)
+    p.devices.splice(1, 1)
+    remove(p, C)
+    syncLog(p, 0, A, B)
+    expect(effectOf(p, 0, note(p, B, 0, 'still here').id)).toBe('in effect')
+  })
+  test('an entry of kind keys without effect and without form stops nothing: the next note counts', () => {
+    const p = person(way, [A, B, C], 1)
+    const l = p.logs[0] as Person['logs'][number]
+    const odd = write(l.at[A] as Replica, 'unknown', 'keys', null)
+    l.sent.push(odd)
+    expect(effectOf(p, 0, odd.id)).toBe('no effect: only the control key changes the keys')
+    expect(effectOf(p, 0, note(p, A, 0, 'on').id)).toBe('in effect')
+    // nor does a change without effect hand out a key: one of an unknown writer that carries a text for B
+    remove(p, C)
+    syncLog(p, 0, A, B)
+    const key = keyOf(p, B, 0)
+    l.sent.push(write(l.at[B] as Replica, 'unknown', 'keys', { drop: [key], add: ['key:0:from nobody'], sealed: ['whatever'] }))
+    expect(keyOf(p, B, 0)).toBe(key)
+    expect(effectOf(p, 0, note(p, B, 0, 'on').id)).toBe('in effect')
   })
   test('two changes of the keys beside each other are both in effect, whatever arrives first', () => {
     // (written by hand with the control key: two devices that manage, neither having seen the other)

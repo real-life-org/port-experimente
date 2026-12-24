@@ -38,11 +38,13 @@ let persons = 0
 function held (p: Person, device: string, i: number): string[] {
   const keys = new Set<string>()
   for (let e = 0; e <= epochAt(p, device); e++) keys.add(sharedKey(i, e))
-  for (const e of order((p.logs[i] as Log).at[device] as Replica)) {
-    if (e.kind !== 'keys') continue
-    const b = e.body as { add?: unknown, sealed?: unknown }
-    if (!Array.isArray(b.add) || !Array.isArray(b.sealed)) continue
-    for (const key of b.add as string[]) if ((b.sealed as string[]).includes(slot(p, device, i, key))) keys.add(key)
+  // (only a change in effect hands out a key: by the rule set's verdict, which has checked its form)
+  const r = (p.logs[i] as Log).at[device] as Replica
+  const inEffect = new Set(side(r).judged.filter((j) => j.kind === 'keys' && j.effect === 'in effect').map((j) => j.id))
+  for (const e of order(r)) {
+    if (!inEffect.has(e.id)) continue
+    const b = e.body as { add: string[], sealed?: string[] }
+    for (const key of b.add) if (b.sealed?.includes(slot(p, device, i, key)) === true) keys.add(key)
   }
   return [...keys].sort()
 }
@@ -58,8 +60,12 @@ export function keyOf (p: Person, device: string, i: number): string {
 }
 
 /** A person with her devices, the first of them managing, and `logs` logs. Every device has everything. */
-export function person (way: Way, devices: string[], logs: number, wrong?: Slip): Person {
+export function person (way: Way, handed: string[], logs: number, wrong?: Slip): Person {
+  // (the person's own list: what the caller does to its list afterwards reaches nothing here)
+  const devices = [...handed]
   if (devices.length < 2) throw new Error('a manager and a device to remove are asked for')
+  if (new Set(devices).size !== devices.length) throw new Error('a device is named twice')
+  if (devices.includes(FOUNDER)) throw new Error('the founder key is no device')
   const g = genesis(FOUNDER, 'person', { founder: FOUNDER })
   const first = replica(g)
   devices.forEach((d, n) => write(first, FOUNDER, 'admit', { device: d, caps: n === 0 ? ['write', 'manage'] : ['write'] }))
@@ -92,7 +98,9 @@ export function remove (p: Person, device: string, wrong?: Wrong): void {
   const d = p.dir[p.manager] as Replica
   write(d, p.manager, 'remove', { device }); p.written.directory++
   const from = epochAt(p, p.manager)
-  const stay = p.devices.filter((x) => x !== device && judgeDevices(d).devices[x]?.removed !== true)
+  // who stays: the devices the directory has as admitted and not removed, now that the removal stands in it
+  const stay = Object.entries(judgeDevices(d).devices).filter(([x, v]) => !v.removed && x !== device).map(([x]) => x).sort()
+  if (stay.length > SLOTS) throw new Error(`a change of the keys carries ${SLOTS} sealed texts: no more devices than that`)
   if (p.way === 'one shared key') { write(d, p.manager, 'set', { field: 'epoch', value: from + 1 }); p.written.directory++ }
   p.logs.forEach((l, i) => {
     const next = sharedKey(i, from + 1)
