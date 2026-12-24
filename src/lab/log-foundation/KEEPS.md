@@ -1,7 +1,7 @@
 # What the person's log keeps for a later identifier of a relationship
 
 Bench: [`keeps.ts`](keeps.ts), run by
-[`tests/log-keeps.test.ts`](../../../tests/log-keeps.test.ts) (170 tests: 85
+[`tests/log-keeps.test.ts`](../../../tests/log-keeps.test.ts) (174 tests: 87
 for each of two versions of the library). It stands on the replaying of
 [ENCOUNTER.md](ENCOUNTER.md) and on the form of
 [FORM.md](../did-vh-relationship/FORM.md). The holders are those of the
@@ -162,6 +162,8 @@ the same for both versions of the library, except where the table says so.
 | A new identifier opened for the tuple in use instead (wrong on purpose) | no: the friend reads another identifier than it knew |
 | Two devices carry the same identifier over apart, and one of them goes on with a third entry: do every device, a device made anew and the other side keep both logs and read a dispute, in the orders tried (two for a device of the person, three for the other side), also when an old state comes again and after the other side is made again from its texts? | yes: two logs of two and of three entries that part after the first; also read as a dispute from those two alone; one line alone is none |
 | The same with one head kept per identifier, or with only heads of one length counted as a dispute (wrong on purpose) | no: the dispute is not read |
+| Two devices that have the same carry the identifier over apart, each writing the entry at the time the log itself gives (the second after its last entry): do both write the same entry, and do every device, a device made anew and the other side hold one line and read no dispute, in either order? | yes: the same entry, byte for byte; two kept entries in the person's log, one head |
+| The same with each device writing at its own clock (wrong on purpose) | no: two entries, two heads, a dispute |
 | The identifier is carried over a second time, from the head of the first carrying over, to a third tuple of the relationship | yes: the key the identifier was opened with writes it; one line of three entries, one head; carrying over to the tuple it is at is not written |
 | The same written by the key of the tuple the identifier is at (wrong on purpose) | no: `proof is not by an authorized key` |
 | During a second encounter the device holds two tuples in two relationships for a while. The identifier is carried over before the two are united (forced), beside it, and after it. Is only the last verified, on every device and a device made anew, also after the contact is removed? | yes: the first two are refused and stay refused; a device that asks does not go on from one of them, and a log forced to go on from it is refused; the removal changes only what the tuple is now, on every device |
@@ -243,6 +245,11 @@ format.
    its second is given to everyone. Otherwise two devices that open apart
    make two identifiers for one tuple; both are valid, and the other side
    may hold both. Whether there are other ways is not looked at.
+   The same holds for carrying over: written at a time the log itself gives,
+   two devices that have the same write the same entry, and there is no
+   dispute. Two devices that do not have the same (each knows a tuple the
+   other does not) can still write entries that part; that case is not
+   taken away by this.
 4. **Labels of tuples that are set aside or removed stay known, and their
    keys derive.** Carrying an identifier over is written by the key of the
    key that may write the identifier's log, which is the key it was opened
