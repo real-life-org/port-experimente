@@ -110,7 +110,7 @@ A run of all scenes takes about 25 minutes, more where jobs start late. Scenes
 can be named: `background killed locked swiped doze window stopped`, and the
 controls `no-mail`, `no-key` and `any-network`, which are made wrong on purpose
 and must fail at stage 6, 2 and 5. `any-network` can only fail from Android 15
-on. The logs go to `runs/` (not committed); `laptop.mjs judge <file>` reads them
+on, and not always there: see the phone below. The logs go to `runs/` (not committed); `laptop.mjs judge <file>` reads them
 again.
 
 **Reaching the mediator from a phone.** The mediator listens on the laptop's
@@ -194,16 +194,37 @@ From start to notification a run took 0.6 to 1.3 s.
 
 ### Pixel 8 Pro with GrapheneOS, Android 17, 23 December 2026
 
-One run, broken off, with the probe as it was before (no constraint, WorkManager
-2.10.5, no log written). Not a maker's Android: the WebView is Vanadium. From the
-system's log: with the app in the background and with the process ended the job
-reached the mediator, 83 s late in the second case. With the device locked it
-started on time, the system had blocked the app's network, and nothing reached
-the mediator. After that the app, opened again, made no account within 8 s. The
-last could not be brought about on the Android 16 emulator, neither after a
-blocked job nor during one; its cause is open.
+API 37, build 2026121001, WebView `app.vanadium.webview` 159.0.8154.112.0: not a
+maker's Android. Mediator 0.66.0 on a laptop in the same Wi-Fi. Three scenes,
+one run each, the phone on the cable.
 
-Not shown: a complete run on a phone; when a phone enters Doze by itself and how
+| Situation | Result | Job started after its due time |
+|---|---|---|
+| device locked | all seven stages: yes | 23 s |
+| control: locked, network not asked for | did not fail: all seven stages passed | 0.2 s |
+| swiped away from the recent apps | undetermined: the app was swiped away before the job was scheduled, not after | 188 s |
+
+- **The control did not fail, so this run does not show that asking for the
+  network is what makes the difference on this phone.** The job started with the
+  network reported blocked, as on the emulator. 0.4 s later, before the sign-in,
+  the network was reported open, and the look went through. In the earlier run
+  below nothing got through; that it depends on timing is possible, not shown:
+  that run had another version of WorkManager and no log to compare.
+- In the swiped scene the app's entries say that every step was made, but they
+  count for no situation. The phone had locked itself 2 s after the job was due;
+  the job started in the second in which the phone was unlocked again. Whether
+  the one caused the other is open.
+- The account was made at the first try each time; the failure of the earlier
+  run did not come back, and its cause stays open.
+
+An earlier run that day broke off, with the probe as it was before (no
+constraint, WorkManager 2.10.5, no log written). From the system's log: with the
+app in the background and with the process ended the job reached the mediator,
+83 s late in the second case. With the device locked it started on time, the
+system had blocked the app's network, and nothing reached the mediator. After
+that the app, opened again, made no account within 8 s.
+
+Not shown: a run of all scenes on a phone; a phone with a maker's Android; when a phone enters Doze by itself and how
 often it opens a window; a periodic job; more than one account; battery; a
 mediator behind TLS; the time before the first unlock after a restart, when the
 app's files are still closed.
