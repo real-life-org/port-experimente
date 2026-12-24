@@ -2,9 +2,8 @@
 // again, with a secret of recovery that no device holds: the founder key of the directory and the root key of
 // every log are made from it. (many.ts: the person and her logs; side.ts: the rule set of a log.)
 import { copy, take, write, type Entry, type Replica } from '../log-foundation/graph'
-import { devices as judgeDevices } from '../log-foundation/rules'
 import { side } from './side'
-import { FOUNDER, SLOTS, deviceKey, epochAt, filler, otherSide, sharedKey, slot, type Log, type Person } from './many'
+import { FOUNDER, SLOTS, deviceKey, directoryOf, epochAt, filler, otherSide, sharedKey, slot, type Log, type Person } from './many'
 
 /** `found`: the logs the directory lists, which the recovery went through. `missing`: the logs it does not list.
  *  `written`: the entries the recovery cost, by where. */
@@ -34,7 +33,7 @@ export function recover (p: Person, o: { device: string, lost: string[], directo
   for (const x of o.lost) { write(d, FOUNDER, 'remove', { device: x }); out.written.directory++ }
   const from = epochAt(p, o.device)
   if (p.way === 'one shared key' && o.lost.length > 0) { write(d, o.device, 'set', { field: 'epoch', value: from + 1 }); out.written.directory++ }
-  const view = judgeDevices(d)
+  const view = directoryOf(d)
   const stay = Object.entries(view.devices).filter(([, v]) => !v.removed).map(([x]) => x).sort()
   if (stay.length > SLOTS) throw new Error(`a change of the keys carries ${SLOTS} sealed texts: no more devices than that`)
   const listed = new Set(Object.entries(view.settings).filter(([f]) => f.startsWith('log:')).map(([, v]) => v.value as string))
