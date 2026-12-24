@@ -13,7 +13,7 @@ directory: the device admitted with `manage`). Rights are judged by what stands 
 
 Files: `side.ts` (the rule set, and what a log shows of the devices), `many.ts` (the person, her logs, the
 removal). A removal is an entry in the directory and one step that brings every log the manager knows and holds in
-line with the directory, by what stands in the log (`settle`). Tests: `tests/log-many.test.ts` (17 per way). Keys are names; the bench has no signatures and no
+line with the directory, by what stands in the log (`settle`). Tests: `tests/log-many.test.ts` (20 per way). Keys are names; the bench has no signatures and no
 encryption, and "the directory hands out the shared key" is a setting `epoch` in the directory. Sealing a key to
 a device is a text only who has the device's secret can make again.
 
@@ -29,13 +29,15 @@ With a shared key, two things keep a device that stays from losing what it write
 | | a key per device | one shared key |
 |---|---|---|
 | Entries the removal costs | 1 in the directory, 1 in every log | 2 in the directory, 1 in every log |
-| What the removed device wrote beside the removal | in effect, marked | in effect, marked |
+| What the removed device wrote before the removal (the removal has it before it) | in effect | in effect |
+| What it wrote beside the removal, and all it writes without taking the removal | no effect, whatever arrives first | no effect, whatever arrives first |
 | What it writes after it has the removal | no effect | no effect |
 | It tries to change the keys itself | no effect: it holds no control key | no effect: it holds no control key |
 | The other side, whatever arrives first | the same | the same |
 | Two changes of the keys written beside each other | both in effect: both new keys in use, the old one not | the same |
 | A device that stays has the change in a log, not yet the directory, and writes | in effect | in effect: the change carried the new key for it |
-| It has the directory, not yet the change in the log, and writes | in effect | in effect, marked: written with the old key, which is in use in its replica; the entry stands beside the change |
+| It has the directory, not yet the change in the log, and writes | in effect | no effect: written with the old key, beside the change. It writes the note again once the change has come |
+| A device that stays wrote three notes beside the removal | in effect | all three fall; written again, 3 more entries; the other side, if it had them first, sees them fall and come again |
 | What a change of the keys carries | nothing | eight sealed texts, however many devices; none comes again in another log; none opens for the removed device |
 | The log shows more than one device | yes: three keys in use | undetermined, until two devices write different entries beside each other: then yes (one key beside itself). Two that write the same from the same state write one entry, and nothing shows |
 | What the removal looks like to the other side | a key goes, none comes | a key goes, one comes |
@@ -46,6 +48,9 @@ Three rules and two ways of a device that are wrong on purpose fail where they s
   keeps a key of its own in use, and what it writes after the removal is in effect, for good. With a shared key
   this is the rule one would write first: every device holds the same key, so none can be told from another.
   Hence the control key.
+- **beside a change of the keys counts** (the rule of this bench until 24 Dec 2026): a removed device that never
+  takes the removal writes on, and every entry counts, for as long as it likes. "Beside" is what the writer
+  says it had.
 - **by arrival** (what arrived earlier counts as before): two replicas of the other side that took the same
   entries in a different sequence judge the entry beside the removal differently.
 - **the change carries no key** (a device): a device that stays and has the change before the directory writes
@@ -58,21 +63,25 @@ Three rules and two ways of a device that are wrong on purpose fail where they s
 ## What follows
 
 1. **Both ways cost the same number of entries**: one per log. With 300 logs that is 300 entries the managing
-   device writes, each small. Until an entry has reached a log's other side, the removed device's entries there
-   count (marked).
+   device writes, each small. Until such an entry has reached a log's other side, the removed device's
+   entries count there; once it has, only those the removal has before it.
 2. **A shared key needs a second key per log that the plain devices do not hold.** Without it the removed device
    is as good as the others. This is the same split as "the main device couples and removes".
-3. **With a shared key nothing is lost and nobody waits, if the change carries the key and a device writes by
-   its own replica.** Without either, a device that stays loses for good what it writes between the two arrivals
-   (the two ways wrong on purpose). The cost: eight sealed texts in every change of the keys, and a bound of
-   eight devices in this bench. The fixed number is what keeps the other side from counting the devices.
-   What a device writes with the old key before it has the change stands beside the change, marked like the
-   removed device's own work beside its removal: the log does not tell the two apart. A rule by which the
-   change wins over all beside it would take both away, and the device that stays would have to write again.
-4. **A shared key hides the devices until two of them write different entries beside each other.** Then the log
+3. **Beside a change that drops its key an entry has no effect** (decided 24 Dec 2026). That is what makes a
+   removal hold against a device that stays away. The price depends on the way:
+   - with a key per device it falls on the removed device alone; the devices that stay lose nothing;
+   - with a shared key it falls on every device: what a device that stays wrote with the old key before it had
+     the change falls too, because the log does not tell it from the removed device's work. It writes those
+     notes again once it has the change (one entry each), and it must keep what it wrote to be able to. The
+     other side, if it had the notes before the change, sees them fall and come again.
+4. **With a shared key a device goes on at once if the change carries the key and it writes by its own
+   replica.** Without either it loses for good what it writes between the two arrivals (the two ways wrong on
+   purpose). The cost: eight sealed texts in every change of the keys, and a bound of eight devices in this
+   bench. The fixed number is what keeps the other side from counting the devices.
+5. **A shared key hides the devices until two of them write different entries beside each other.** Then the log
    shows one key writing beside itself, which one device does not do. It never shows how many there are, nor
    which one wrote. Two changes of the keys written beside each other show as two keys in use at once.
-5. **Writing beside itself is the normal case with a shared key**, not a fault of the writer. A rule set that
+6. **Writing beside itself is the normal case with a shared key**, not a fault of the writer. A rule set that
    takes it for a fault does not fit.
 
 ## Limits
@@ -80,5 +89,7 @@ Three rules and two ways of a device that are wrong on purpose fail where they s
 - Removing the device that manages, and going on when it is lost: `RECOVER.md`.
 - The other side of a log does not write; a relation has two sides.
 - No signatures, no encryption, no cost in bytes or time. `log-cost` measures an index; this bench counts entries.
-- What holds for work written beside a removal is not decided here, as in `log-foundation`.
+- The devices' rule set of `log-foundation` (the directory) still lets work beside a removal count, marked.
+- What is written again is a note with the same text. Whether the other side can tell it is the same note, and
+  what that means for an answer it gave meanwhile, is not looked at.
 - The sealing is a stand-in: what real sealed texts show by their size or form is not looked at.
