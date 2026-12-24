@@ -114,6 +114,9 @@ arise in the regular course (a device cannot pass the right to manage on).
 - **An encounter with real holders of the library** is its own bench:
   [ENCOUNTER.md](ENCOUNTER.md). The rule set of devices has two kinds for it
   (`act`, `took`).
+- **What is kept for a later identifier of a relationship** is its own
+  bench: [KEEPS.md](KEEPS.md). The rule set of devices has two kinds for it
+  (`opened`, `heard`).
 - **The library.** Nothing here is run against it. The group rule set is a
   stand-in, not the library's group log; the library's own group cases are
   not run on this foundation.

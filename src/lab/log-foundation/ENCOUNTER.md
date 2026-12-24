@@ -17,7 +17,7 @@ independent, and what the devices share is the person's log.
 The bench tries one way to get there by the log alone, **replaying**:
 
 - the person's log carries what the person did (`act`: found, show, scan,
-  decide, message, depart; each with a seed and a time, a decision with the
+  decide, message, depart, merge; each with a seed and a time, a decision with the
   request it answers) and every document
   a device took in (`took`: the envelope is the entry's one content, with
   the time);
