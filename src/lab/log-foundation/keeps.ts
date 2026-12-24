@@ -28,7 +28,7 @@
 //
 // Every observation ends in `yes`, `no` or `undetermined`.
 import { create, fromJsonl, rawOfMultikey, rotate, toJsonl, verify, vh, type Signer } from 'rltp-context/did-log'
-import { closure, copy, genesis, replica, write, type Entry, type Replica } from './graph'
+import { closure, copy, genesis, heads, replica, write, type Entry, type Replica } from './graph'
 import { catchUp, fetchContents } from './exchange'
 import { devices, mayServe, type DevicesView } from './rules'
 import { act, applyOpen, device, engine, short, take, LIBRARY, type Device, type Engine, type Library, type Wrong } from './encounter'
@@ -104,8 +104,9 @@ export function standing (d: Device): Standing {
   const view = devices(d.r)
   const open = view.replay.filter((e) => !d.applied.includes(e.id)).map((e) => e.id)
   const unrun = d.applied.filter((id) => !ran.has(id))
-  // (a content named by an entry without effect is not waited for: a removed device could name one for ever)
-  const named = new Set([...view.replay, ...view.kept].flatMap((e) => e.content))
+  // (every entry in effect, of whatever kind; a content named by an entry without effect is not waited for: a
+  // removed device could name one for ever)
+  const named = new Set(view.judged.filter((j) => j.effect === 'in effect').flatMap((j) => (d.r.accepted[j.id] as Entry).content))
   const held = Object.keys(d.r.held).length, missing = [...named].filter((c) => !Object.hasOwn(d.r.contents, c)).length
   return { ran: ran.size, open, unrun, held, missing, whole: open.length === 0 && unrun.length === 0 && held === 0 && missing === 0 }
 }
@@ -384,12 +385,17 @@ export const allOf = (k: Kept, side: 'own' | 'peer'): Claim[] => Object.values(k
 /** A device holds down a decision about the identifiers of one side of one tuple: it takes the log kept under
  *  one entry (`take`), or leaves the matter open. The entry names every kept entry for that side of the tuple
  *  the device has (its candidates), the identifier and the full head of what it takes, and the earlier decisions
- *  it replaces. The bench writes decisions by hand: no rule chooses. `wrong`: a head, or candidates, that are
+ *  it replaces. It is written only on the log as it stood when the candidates were read. The bench writes
+ *  decisions by hand: no rule chooses. `wrong`: a head, or candidates, that are
  *  not those. */
 export async function settle (d: Device, side: 'own' | 'peer', label: string, o: { take?: string, replaces?: string[], wrong?: { head?: string, candidates?: string[] } } = {}): Promise<Written> {
   const l = held(d, label)
   if (typeof l === 'string') return { ok: false, why: l }
+  // (the entry is written after what was read: if the log moved meanwhile, the candidates are not those the
+  // decision was made on, and nothing is written)
+  const cut = heads(d.r)
   const claims = ((await keptOn(d))[label]?.[side] ?? []).filter((x) => x.formed === l.formed)
+  if (!same(heads(d.r), cut)) return { ok: false, why: 'the log changed while the decision was made: look again' }
   const c = claims.find((x) => x.entry === o.take)
   if (o.take !== undefined && (c === undefined || c.then !== 'verified')) return { ok: false, why: 'this device has no verified entry of that side under that name' }
   const body = { side, tuple: label, formed: l.formed, candidates: o.wrong?.candidates ?? claims.map((x) => x.entry), replaces: o.replaces ?? [], when: d.clock(), ...(c === undefined ? { result: 'open' } : { result: 'taken', taken: c.entry, did: c.did, head: o.wrong?.head ?? c.head }) }
@@ -461,7 +467,7 @@ export async function settledOn (d: Device, wrong: { byDid?: boolean } = {}): Pr
  *  the document names; both must be of one relationship, and every key the log names at any entry must be a
  *  counterpart anchor of a tuple of that relationship. (One holder has no history here: it reads by what it
  *  holds when the text arrives.) */
-export type FriendRead = { ok: true, opened: string, names: string, did: string, head: string, chain: string[], versions: number } | { ok: false, why: string }
+export type FriendRead = { ok: true, opened: string, names: string, did: string, head: string, chain: string[], versions: number, at: number } | { ok: false, why: string }
 export async function friendReads (B: Engine, seedB: number, text: string, now: Date): Promise<FriendRead> {
   const r = await read(text, now)
   if (r.kind !== 'read') return { ok: false, why: r.kind === 'refused' ? 'refused: ' + r.reason : 'not judged: ' + r.why }
@@ -472,20 +478,34 @@ export async function friendReads (B: Engine, seedB: number, text: string, now: 
   if (from.rel !== to.rel) return { ok: false, why: 'refused: the two tuples are not of one relationship' }
   const theirs = new Set(ts.filter((x) => x.rel === to.rel).map((x) => x.peer))
   if (r.named.some((k) => !theirs.has(k))) return { ok: false, why: 'refused: the log names a key that is no counterpart anchor of a tuple of this relationship' }
-  return { ok: true, opened: from.label, names: to.label, did: r.did, head: r.head, chain: r.chain, versions: r.versions }
+  return { ok: true, opened: from.label, names: to.label, did: r.did, head: r.head, chain: r.chain, versions: r.versions, at: now.getTime() }
 }
-/** What the other side keeps: per tuple the document names, every log it read, by its head, with the text. It
- *  can be made again from the texts (a restart). `disputed`: the identifiers of which two kept logs part,
- *  whatever tuple they are kept under. `firstWins` (wrong on purpose): only what came first for a tuple. */
+/** What the other side keeps: per tuple the document names, every log it took, by its head, with the text, the
+ *  tuple it took it for and the time it read it at. A text is checked against the tuples the holder holds when it
+ *  ARRIVES (`friendReads`); what was taken then stays taken, also after the holder let the tuple go. So the list
+ *  is made again (`again`, a restart) from what was kept with each text, not by asking the holder once more: the
+ *  text is read again at the time it was taken, and kept under the tuple it was taken for. `disputed`: the
+ *  identifiers of which two kept logs part, whatever tuple they are kept under. `firstWins` (wrong on purpose):
+ *  only what came first for a tuple. */
 export class Heard {
-  readonly texts: string[] = []
+  readonly taken: Array<{ text: string, names: string, at: number }> = []
   private readonly by = byName<Array<{ did: string, head: string, chain: string[] }>>()
   constructor (private readonly wrong: { firstWins?: boolean } = {}) {}
+  get texts (): string[] { return this.taken.map((x) => x.text) }
   put (r: FriendRead, text: string): void {
     if (!r.ok) return
     const l = (this.by[r.names] ??= [])
     if (l.some((x) => x.head === r.head) || (this.wrong.firstWins && l.length > 0)) return
-    l.push({ did: r.did, head: r.head, chain: r.chain }); this.texts.push(text)
+    l.push({ did: r.did, head: r.head, chain: r.chain }); this.taken.push({ text, names: r.names, at: r.at })
+  }
+  /** the list made again from what was kept */
+  async again (): Promise<Heard> {
+    const h = new Heard(this.wrong)
+    for (const x of this.taken) {
+      const r = await read(x.text, new Date(x.at))
+      if (r.kind === 'read') h.put({ ok: true, opened: '', names: x.names, did: r.did, head: r.head, chain: r.chain, versions: r.versions, at: x.at }, x.text)
+    }
+    return h
   }
   view (): Record<string, string[]> { return Object.fromEntries(Object.entries(this.by).map(([k, v]) => [k, v.map((x) => `${x.did} ${x.head}`).sort()])) }
   disputed (): string[] {
@@ -517,6 +537,9 @@ export async function person (W: World): Promise<Person> {
 export async function anew (W: World, d: Device, seed: number, r: Replica = d.r): Promise<Device> {
   const fresh = track(await device(d.key, copy(r), seed, W.tick, W.lib), seed)
   await applyOpen(fresh)
+  // (what the replaying made is history: held back, and not this device's to send when the holder offers it again)
+  fresh.withheld.push(...fresh.sent.splice(0))
+  for (const k of fresh.mine.keys()) fresh.mine.set(k, false)
   return fresh
 }
 export interface Other { seed: number, e: Engine, name: string }
@@ -881,8 +904,7 @@ export async function twoContinuationsStayApart (W: World, wrong: { byDid?: bool
   for (const order of [[w, a, b, b3], [w, b, b3, a], [b3, a, w, b]]) {
     const h = new Heard()
     for (const x of [...order, w, order[1] as typeof w]) h.put(await friendReads(B.e, B.seed, x.text, W.now()), x.text)
-    const restarted = new Heard()
-    for (const t of h.texts) restarted.put(await friendReads(B.e, B.seed, t, W.now()), t)
+    const restarted = await h.again()
     if (!same([h.view(), h.disputed()], [restarted.view(), restarted.disputed()])) return no('the other side does not come to the same from the texts it kept')
     friend.push({ ...h.view(), 'in dispute': h.disputed() })
   }

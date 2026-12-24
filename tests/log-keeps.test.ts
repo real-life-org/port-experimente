@@ -6,7 +6,7 @@ import * as L52 from 'rltp-recognition'
 import * as T52 from 'rltp-recognition/testing'
 import { create, fromJsonl, rotate, toJsonl, vh } from 'rltp-context/did-log'
 import { catchUp, fetchContents } from '../src/lab/log-foundation/exchange'
-import { copy, take, write } from '../src/lab/log-foundation/graph'
+import { copy, take, takeContent, write } from '../src/lab/log-foundation/graph'
 import { devices, mayServe } from '../src/lab/log-foundation/rules'
 import { act, applyOpen, device, LIBRARY } from '../src/lab/log-foundation/encounter'
 import * as K from '../src/lab/log-foundation/keeps'
@@ -306,6 +306,42 @@ for (const lib of [LIBRARY, LIB52]) describe(`library ${lib.version}`, () => {
       delete r.contents[devices(r).replay.find((e) => e.kind === 'took').content[0]]
       const behind = await K.anew(W, P.three, P.seed, r)
       expect([K.standing(behind).whole, (await K.keptOn(behind))[reserved].now.slice(0, 36)]).toEqual([false, 'not judged: this device is not whole'])
+    }, T)
+
+    test('a device that lacks the content of any entry in effect (here a document taken in, `received`) is not whole and says nothing of what the tuple is now; with the content it does', async () => {
+      const { W, P, t } = await scene()
+      await K.openTuple(P.one, P.seed, t.label)
+      const e = write(P.one.r, 'dev-1', 'received', { doc: 'd', via: { domain: 'x', nonce: 'n' }, tuple: t.label, outcome: 'taken', day: 0 }, ['a document'])
+      expect(devices(P.one.r).judged.find((j) => j.id === e.id).effect).toBe('in effect')
+      expect([K.standing(P.one).whole, (await K.keptOn(P.one))[t.label].now]).toEqual([true, 'in use'])
+      const r = copy(P.one.r)
+      delete r.contents[e.content[0]]
+      const behind = await K.anew(W, P.three, P.seed, r)
+      expect([K.standing(behind).missing, K.standing(behind).whole, (await K.keptOn(behind))[t.label].now.slice(0, 36)]).toEqual([1, false, 'not judged: this device is not whole'])
+      expect(takeContent(behind.r, e.content[0], 'a document')).toBe(true)
+      expect([K.standing(behind).whole, (await K.keptOn(behind))[t.label].now]).toEqual([true, 'in use'])
+    }, T)
+
+    test('what the other side took stays taken after it removed the contact: its list made again from what it kept is the same, and a text that arrives then is refused', async () => {
+      const { W, P, B, t } = await scene()
+      const a = await K.openTuple(P.one, P.seed, t.label), b = await K.openTuple(P.two, P.seed, t.label)
+      const h = new K.Heard()
+      h.put(await K.friendReads(B.e, B.seed, a.text, W.now()), a.text)
+      expect(Object.values(h.view()).map((x) => x.length)).toEqual([1])
+      expect(await B.e.h.depart((await B.e.h.contacts())[0].id, { when: W.tick(), actId: 'depart-' + W.n() })).toMatchObject({ ok: true })
+      const again = await h.again()
+      expect([again.view(), again.texts]).toEqual([h.view(), [a.text]])
+      for (const text of [a.text, b.text]) expect((await K.friendReads(B.e, B.seed, text, W.now())).ok).toBe(false)
+    }, T)
+
+    test('a device made anew sends nothing of what the replaying made: after a new act only what that act made goes out', async () => {
+      const { W, P } = await scene()
+      const fresh = await K.anew(W, P.one, P.seed)
+      const old = new Set(fresh.withheld.map((o) => JSON.stringify(o.envelope)))
+      expect([fresh.sent.length, old.size > 0]).toEqual([0, true])
+      const m = await act(fresh, { act: 'message', contact: (await fresh.e.h.contacts())[0].id, text: 'new' })
+      // (the holder offers earlier envelopes again with the new one: those are not this device's to send)
+      expect([m.result.ok, m.outbound.length, m.outbound.filter((o) => old.has(JSON.stringify(o.envelope))).length]).toEqual([true, 1, 0])
     }, T)
 
     test('an entry under a name every object has (constructor, __proto__) is read like any unknown label, and the entries before and after it are read', async () => {
@@ -640,6 +676,21 @@ for (const lib of [LIBRARY, LIB52]) describe(`library ${lib.version}`, () => {
     }
     const said = async (d, W, name) => { const m = (await K.settledOn(d))[name]; return m === undefined ? undefined : { outcome: m.outcome.replace(/^taken .*/, 'taken'), then: m.decisions.map((x) => x.then).sort(), standing: m.standing.length, otherSide: m.otherSide, now: m.now } }
     const body = (t, more) => ({ side: 'own', tuple: t.label, formed: t.formed, replaces: [], when: WHEN, ...more })
+
+    test('a decision is written only on the log its candidates were read from: an opening that comes in meanwhile makes the device look again; then it holds on a second device', async () => {
+      const { W, P, t, a, name } = await scene()
+      const late = await K.openTuple(P.two, P.seed, t.label)
+      expect(late.ok).toBe(true)
+      const going = K.settle(P.one, 'own', t.label, { take: a.entry })
+      expect(take(P.one.r, P.two.r.accepted[late.entry])).toBe('accepted')        // arrives while the device reads
+      expect(await going).toEqual({ ok: false, why: 'the log changed while the decision was made: look again' })
+      expect((await K.settledOn(P.one))[name]).toBe(undefined)
+      await K.sync(P.one, P.two)
+      const s = await K.settle(P.one, 'own', t.label, { take: a.entry })
+      expect(s.ok).toBe(true)
+      await K.sync(P.two, P.one)
+      expect((await said(P.two, W, name)).then).toEqual(['holds'])
+    }, T)
 
     test('a decision that takes one of two openings holds, names the identifier and the full head, and is read the same on a second device; whether the other side took it is not known', async () => {
       const { W, P, t, a, b, name } = await scene()

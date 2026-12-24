@@ -1,7 +1,7 @@
 # What the person's log keeps for a later identifier of a relationship
 
 Bench: [`keeps.ts`](keeps.ts), run by
-[`tests/log-keeps.test.ts`](../../../tests/log-keeps.test.ts) (162 tests: 81
+[`tests/log-keeps.test.ts`](../../../tests/log-keeps.test.ts) (170 tests: 85
 for each of two versions of the library). It stands on the replaying of
 [ENCOUNTER.md](ENCOUNTER.md) and on the form of
 [FORM.md](../did-vh-relationship/FORM.md). The holders are those of the
@@ -285,7 +285,9 @@ format.
 ## Limits
 
 - **No rule chooses, and nothing is confirmed.** Decisions are written by
-  hand. Which decision should be made, when, and by whom is open. Whether
+  hand, and only on the log as it stood when the device read its
+  candidates: if an entry came in meanwhile, nothing is written and the
+  device looks again. Which decision should be made, when, and by whom is open. Whether
   the other side took an identifier up is never known here: that needs a
   document of the other side that says so for this identifier and this
   head, and none exists.
@@ -323,7 +325,8 @@ format.
   A change of the community anchor (`rotateAnchor`) does not touch the
   anchors of a tuple (looked at, not a run of this bench).
 - **No restart of a real holder.** A device made anew applies the log from
-  the start with an empty holder; the other side's list is made again from
+  the start with an empty holder; what the holder offers to send while it
+  does, and offers again later, is held back as history; the other side's list is made again from
   the texts it kept.
 - **Two devices that act before they hear of each other** do not come to
   the same holder ([ENCOUNTER.md](ENCOUNTER.md), "The limit"). Here one
@@ -334,8 +337,11 @@ format.
   document names the other key. Handing the right to write over is not run here (FORM.md has
   it with the rule-test writer). Nothing says the other side accepts a
   carry-over.
-- The other side is one holder with a list per tuple, read against the
-  tuples it holds when a text arrives. It has no log and no history.
+- The other side is one holder with a list per tuple. A text is read
+  against the tuples it holds when the text arrives; what it took then
+  stays taken, with the tuple it was taken for and the time it was read
+  at, and the list is made again from that, not by asking the holder once
+  more. It has no log and no history beyond that.
 - No carrier and no service: nothing is shown about what an operator sees.
   Kept entries and their contents stay with the admitted devices by the
   gate of the rule set. A carried-over identifier that reached the wrong
