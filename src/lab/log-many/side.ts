@@ -19,6 +19,8 @@ export interface SideView { keys: string[], judged: Judged[] }
 /** The rule set. Kinds: `side` (the genesis) {control, keys}, `keys` {drop, add} (only the control key; it is no
  *  key in use and writes nothing else), `note` (any key in use), `join`.
  *
+ *  A `keys` may carry `sealed`: texts the rule set does not read (the new key, sealed to the devices that stay).
+ *
  *  - A key is in use at an entry if it was added before the entry (by the genesis or a `keys` in effect) and no
  *    `keys` in effect that stands before the entry dropped it after that.
  *  - An entry written beside a `keys` that drops its key (neither stands before the other) is in effect and
@@ -47,8 +49,8 @@ export function side (r: Replica, wrong?: Wrong): SideView {
     if (e.kind === 'keys') {
       const may = e.writer === g.control || (wrong === 'a key in use changes the keys' && inUse(e.writer, b))
       if (!may) { say('no effect: only the control key changes the keys'); continue }
-      const body = e.body as { drop: string[], add: string[] }
-      if (!isObj(body) || !names(body.drop) || !names(body.add) || body.add.includes(g.control) || body.add.some((k) => body.drop.includes(k))) { say('no effect: not the form of its kind'); continue }
+      const body = e.body as { drop: string[], add: string[], sealed?: string[] }
+      if (!isObj(body) || !names(body.drop) || !names(body.add) || (body.sealed !== undefined && !names(body.sealed)) || body.add.includes(g.control) || body.add.some((k) => body.drop.includes(k))) { say('no effect: not the form of its kind'); continue }
       if (wrong === 'the first change has it' && body.drop.some((k) => drops.some((d) => d.key === k))) { say('no effect: its key was changed already'); continue }
       for (const key of body.drop) drops.push({ id: e.id, key })
       for (const key of body.add) adds.push({ id: e.id, key })
