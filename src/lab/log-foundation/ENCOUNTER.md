@@ -135,6 +135,19 @@ same. That removes cause 1 in these runs. Cause 2 stays: it refuses the 6
 receipts of the encounter it applies from another state. And it leans on
 the devices' clocks, which nothing here checks.
 
+**Tried, a holder per relation** (`tried, … apart, a holder per relation: …`): an empty device keeps one
+holder for each friend and applies to each only that friend's entries, and the founding. Which relation an entry
+belongs to is read here from the device that wrote it (each met one friend); with a log per relation it would be
+the log the entry stands in. Minutes apart and a day apart alike: both contacts are confirmed, under the ids the
+acting devices have; nothing is refused, receipts included; the holder of a relation is the same whichever
+relation was built first; both friends take its messages. Both causes fall away, because within one relation the
+entries are one line again: its time does not go back, and every entry is applied from the state the acting
+device had. One holder for both, over the same log, still refuses (the control in the same test).
+
+What this does not show: two devices that act apart **in the same relation** (the limit stands there); anything
+that needs more than one relation at once (recognising a friend met before, merging two contacts); and whether
+the library can keep its state per relation. The bench only runs several holders side by side.
+
 So replaying gives the same holder where the devices apply the same
 entries from the same state at times that do not go back; a history
 without concurrency does that. With two devices acting independently it

@@ -645,6 +645,43 @@ describe('the limit: two devices act before they hear of each other', () => {
   }
 
   for (const [label, gap] of [['minutes', 0], ['a day', 24 * 3600_000]]) {
+    test(`tried, ${label} apart, a holder per relation: an empty device that keeps one holder for each friend and applies to each only that friend's entries (and the founding) has both contacts confirmed under the ids the acting devices have, refuses nothing, comes to the same in either order of the two, and both friends take its messages`, async () => {
+      const { P, B, C, replay } = await both(gap)
+      // which relation an entry belongs to: here by the device that wrote it (each met one friend). With a log per
+      // relation that is the log the entry stands in.
+      const of = (e) => e.kind === 'act' && e.body.act === 'found' ? 'both' : e.writer === 'dev-1' ? 'Bea' : 'Cy'
+      const partitioned = async (order) => {
+        const hs = {}
+        for (const rel of order) {
+          const d = await device('dev-4', P.three.r, P.seed, () => clock, P.three.e.lib)
+          await applyOpen(d, { skip: (e) => of(e) !== 'both' && of(e) !== rel })
+          hs[rel] = d
+        }
+        return hs
+      }
+      const [x, y] = [await partitioned(['Bea', 'Cy']), await partitioned(['Cy', 'Bea'])]
+      for (const rel of ['Bea', 'Cy']) {
+        const d = x[rel]
+        const mine = replay.filter((e) => of(e) === 'both' || of(e) === rel)
+        expect(await names(d)).toEqual([`${rel} mutual`])
+        // nothing of its relation is refused, receipts included
+        expect(mine.map((e) => verdicts(d)[e.id]).filter((v) => !/^(unique|done|duplicate-known)$/.test(v))).toEqual([])
+        // the same holder whichever relation was built first
+        expect(differences(await d.e.read(), await y[rel].e.read())).toEqual([])
+        // the contact has the id it has on the acting devices
+        expect((await ids(P.one)).filter((i) => i.startsWith(rel + ' '))).toEqual(await ids(d))
+      }
+      for (const [F, rel] of [[B, 'Bea'], [C, 'Cy']]) expect(await reaches(x[rel], F, (await x[rel].e.h.contacts())[0].id)).toEqual(['unique'])
+      // wrong on purpose, one holder for both relations, in the order of the log: it refuses receipts, or (a day
+      // apart) does not confirm or get a contact; and two of them need not be the same
+      const one = await device('dev-4', P.three.r, P.seed, () => clock, P.three.e.lib)
+      await applyOpen(one)
+      const refused = replay.map((e) => verdicts(one)[e.id]).filter((v) => !/^(unique|done|duplicate-known)$/.test(v))
+      expect(refused.length).toBeGreaterThan(0)
+    }, 120_000)
+  }
+
+  for (const [label, gap] of [['minutes', 0], ['a day', 24 * 3600_000]]) {
     test(`tried, ${label} apart: an empty holder that applies the whole log in the order of the entries\' times has both contacts confirmed, twice the same; it still refuses receipts, those of the encounter it applies from another state than the acting device had`, async () => {
       const { P, B, C, made } = await both(gap)
       const [a, b] = [await rebuilt(P.two, P.seed), await rebuilt(P.three, P.seed)]
