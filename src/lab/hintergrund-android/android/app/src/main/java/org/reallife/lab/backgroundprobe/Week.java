@@ -37,7 +37,7 @@ import org.json.JSONObject;
  *  writes down is read elsewhere (week/judge.ts). The accounts go by their numbers here; to the mediator each one is
  *  alone, with its own key, sign-in and token. */
 final class Week {
-    private static final long EVERY_MIN = 15, MADE_MS = 25_000, POST_MS = 5_000;
+    private static final long EVERY_MIN = 15, MADE_MS = 120_000, POST_MS = 5_000;
     private static final int NOTE = 2;
     static final String WORK = "week";
 
@@ -46,9 +46,18 @@ final class Week {
     private static SharedPreferences prefs(Context c) { return c.getSharedPreferences("week", Context.MODE_PRIVATE); }
     static boolean running(Context c) { return prefs(c).getInt("accounts", 0) > 0; }
 
+    /** Starts the week. The last entry is "week-start", or "week-failed" with the reason. */
+    static synchronized void start(Context app, String mediator, String base, int accounts, JSONObject system) {
+        String failed;
+        try { failed = make(app, mediator, base, accounts, system); } catch (Exception e) { failed = e.getClass().getSimpleName(); }
+        try { if (failed != null) Probe.log().add("week-failed", new JSONObject().put("why", failed)); } catch (JSONException e) { throw new IllegalStateException(e); }
+    }
+
     /** New accounts, made known to the mediator, and the job every 15 minutes, the shortest the system allows. */
-    static synchronized String start(Context app, String mediator, String base, int accounts, JSONObject system) throws Exception {
+    private static String make(Context app, String mediator, String base, int accounts, JSONObject system) throws Exception {
         if (accounts < 1 || accounts > 300) return "between 1 and 300 accounts";
+        // the system halts an app that is not on the screen, in the middle of making the accounts
+        if (Probe.visible == 0) return "the app is not on the screen";
         stop(app);
         Run run = new Run("week");
         run.add("system", new JSONObject().put("system", system).put("accounts", accounts));
@@ -61,7 +70,7 @@ final class Week {
             .setConstraints(new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build();
         WorkManager.getInstance(app).enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE, work).getResult().get();
         Probe.log().add("week-start", new JSONObject().put("everyMs", EVERY_MIN * 60_000));
-        return "ok";   // which accounts there are is in the log
+        return null;   // which accounts there are is in the log
     }
 
     static void stop(Context app) throws Exception {
@@ -166,7 +175,8 @@ final class Week {
     private static void exits(Context c, Run run) throws JSONException {
         long seen = prefs(c).getLong("exits", 0), last = seen;
         for (ApplicationExitInfo e : c.getSystemService(ActivityManager.class).getHistoricalProcessExitReasons(null, 0, 0)) {
-            if (e.getTimestamp() <= seen) continue;
+            // the WebView's own processes come and go under other names
+            if (e.getTimestamp() <= seen || !c.getPackageName().equals(e.getProcessName())) continue;
             last = Math.max(last, e.getTimestamp());
             run.add("exit", new JSONObject().put("exitAt", e.getTimestamp()).put("reason", e.getReason()).put("description", String.valueOf(e.getDescription())));
         }

@@ -229,6 +229,24 @@ machine, one run of all scenes.
 
 From start to notification a run took 0.6 to 1.3 s.
 
+### The week, a trial of 73 minutes on the emulator, 24 December 2026
+
+The same emulator image and mediator, 10 accounts, one message in four minutes on average instead of one in two hours, no
+charging, a PIN. The app was opened at the start and after 35 minutes; after that its process was ended (`am kill`).
+Apart from the openings the device was locked.
+
+| | |
+|---|---|
+| messages stored | 24 |
+| told in the background | 20, all within 30 minutes; 14 of the 24 within 15 |
+| found when the app was opened | 4 |
+| looks by the job | 5, each reached all 10 accounts; 17 minutes apart at the median, 23 at most |
+| after the process was ended | the next look came 4 minutes later, in a new process |
+| one look | 1 s at the median; 67 kB received and 85 kB sent on average |
+
+This shows that the parts work together and that the two logs agree. It says nothing about a phone, a night, Doze or
+battery: the emulator never entered Doze, and it gives no figure for the charge used.
+
 ### Pixel 8 Pro with GrapheneOS, Android 17, 23 December 2026
 
 API 37, build 2026121001, WebView `app.vanadium.webview` 159.0.8154.112.0: not a
@@ -262,6 +280,6 @@ system had blocked the app's network, and nothing reached the mediator. After
 that the app, opened again, made no account within 8 s.
 
 Not shown: a run of all scenes on a phone; a phone with a maker's Android; when a phone enters Doze by itself and how
-often it opens a window; a periodic job; more than one account; battery; a
+often it opens a window; the week, or more than one account, on a phone; battery; a
 mediator behind TLS; the time before the first unlock after a restart, when the
 app's files are still closed.

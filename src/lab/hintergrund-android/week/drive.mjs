@@ -31,11 +31,13 @@ function adb(...args) {
 }
 const q = (s) => `'${String(s).replaceAll("'", "'\\''")}'`
 function tell(action, extras = {}) {
-  const out = adb('shell', `am broadcast --receiver-foreground -n ${PACKAGE}/.Control -a ${action} ${Object.entries(extras).map(([k, v]) => `${typeof v === 'number' ? '--ei' : '--es'} ${k} ${q(v)}`).join(' ')}`)
+  const out = adb('shell', `am broadcast -n ${PACKAGE}/.Control -a ${action} ${Object.entries(extras).map(([k, v]) => `${typeof v === 'number' ? '--ei' : '--es'} ${k} ${q(v)}`).join(' ')}`)
   const said = /data="([^"]*)"/.exec(out)?.[1]
   if (said !== 'ok') throw new Error(`the app did not do "${action}": ${said ?? 'no answer'}`)
 }
-const deviceLog = () => adb('shell', `run-as ${PACKAGE} cat files/log.jsonl`)
+/** The app's log; none yet is an empty one. */
+const deviceLog = () => adb('shell', `run-as ${PACKAGE} sh -c 'cat files/log.jsonl 2>/dev/null || [ ! -e files/log.jsonl ]'`)
+const open = () => adb('shell', `am start -W -n ${PACKAGE}/.MainActivity`)
 const whole = (file, text) => { writeFileSync(`${file}.part`, text); renameSync(`${file}.part`, file) }
 
 async function start() {
@@ -45,16 +47,27 @@ async function start() {
   await mediatorAt({ mediatorDid, base: senderBase }, false)
   if (!/Success/.test(adb('install', '-r', APK))) throw new Error('the app was not installed')
   adb('shell', `pm grant ${PACKAGE} android.permission.POST_NOTIFICATIONS`)
+  // on the screen, so that the system does not halt the app while it makes the accounts
+  open()
+  const before = linesOf(deviceLog()).entries.length, over = (e) => e.kind === 'week-start' || e.kind === 'week-failed'
   tell('week', { accounts, mediator: mediatorDid, base: opt.base })
-  // the last week-start in the log is this one; its accounts are the ones made just before it
-  const log = linesOf(deviceLog()).entries, from = log.findLastIndex((e) => e.kind === 'system' && e.scene === 'week'), made = log.slice(from).filter((e) => e.kind === 'made')
+  let log = []
+  for (const until = Date.now() + 180_000; !log.slice(before).some(over); log = linesOf(deviceLog()).entries) {
+    if (Date.now() > until) throw new Error('the app wrote neither that the week started nor why not')
+    await new Promise((r) => setTimeout(r, 1000))
+  }
+  const failed = log.slice(before).find((e) => e.kind === 'week-failed')
+  if (failed) throw new Error(`the week did not start: ${failed.why}`)
+  // its accounts are the ones made just before the start
+  const from = log.findLastIndex((e) => e.kind === 'system' && e.scene === 'week'), made = log.slice(from).filter((e) => e.kind === 'made')
   const dids = Array.from({ length: accounts }, (_, i) => made.find((e) => e.account === i && e.outcome === 'yes')?.did)
   if (dids.some((d) => !d)) {
     tell('week-end')
     throw new Error(`${dids.filter((d) => !d).length} of ${accounts} accounts were not made: ${made.find((e) => e.outcome !== 'yes')?.why ?? 'no reason'}`)
   }
   // opened once, as after installing: an app that was never opened gets fewer jobs from the system
-  adb('shell', `am start -W -n ${PACKAGE}/.MainActivity`)
+  adb('shell', 'input keyevent KEYCODE_HOME')
+  open()
   const begun = Date.now(), dir = join(process.env.RUNS ?? at('../runs/'), `week-${new Date(begun).toISOString().replace(/[:.]/g, '-')}`)
   mkdirSync(dir, { recursive: true })
   const plan = planOf({ from: begun, hours, meanMin, accounts, random: () => randomInt(2 ** 47) / 2 ** 47 })

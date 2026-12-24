@@ -24,17 +24,23 @@ public final class MainActivity extends Activity {
         delete.setOnClickListener((v) -> new Thread(() -> say(attempt() ? "Stopped. The keys are deleted." : "The keys were not deleted.")).start());
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(48, 200, 48, 48);
+        box.setFitsSystemWindows(true);
         box.addView(text);
         box.addView(delete);
+        // the system's insets take the place of the box's padding
+        LinearLayout.LayoutParams side = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        side.setMargins(48, 24, 48, 24);
+        text.setLayoutParams(side);
+        delete.setLayoutParams(side);
         setContentView(box);
     }
 
     private boolean attempt() { try { Week.stop(getApplicationContext()); return true; } catch (Exception e) { return false; } }
     private void say(String s) { runOnUiThread(() -> text.setText(WHAT + s)); }
 
-    @Override protected void onStart() {
-        super.onStart();
+    /** Every time the app comes to the front, also right after it was left. */
+    @Override protected void onResume() {
+        super.onResume();
         if (!Week.running(this)) return;
         say("The week is running. Taking the messages …");
         new Thread(() -> {

@@ -63,7 +63,12 @@ public final class Control extends BroadcastReceiver {
                     new OneTimeWorkRequest.Builder(LookWorker.class).setConstraints(network).setInitialDelay(delay, TimeUnit.MILLISECONDS).setInputData(data).build()).getResult().get();
                 return "ok";
             }
-            case "week": return Week.start(app, in.getStringExtra("mediator"), in.getStringExtra("base"), in.getIntExtra("accounts", 10), system());
+            case "week": {
+                // answered at once: the system ends an app whose broadcast takes longer than 10 s. How it went is in the log.
+                JSONObject system = system();
+                new Thread(() -> Week.start(app, in.getStringExtra("mediator"), in.getStringExtra("base"), in.getIntExtra("accounts", 10), system)).start();
+                return "ok";
+            }
             case "week-end": Week.stop(app); return "ok";
             case "delete": Keys.delete(app); return "ok";
             default: return "unknown command";

@@ -105,7 +105,8 @@ export function judgeWeek(o: { week: Week, sent: Lines, device: Lines }) {
     opened: opened.length,
     exits: runs.flatMap((r) => r.entries.filter((e) => e.kind === 'exit').map((e) => ({ at: e.exitAt as number, reason: e.reason as number }))),
     boots: new Set(runs.map((r) => r.start.env?.boot).filter((b) => b !== undefined)).size,
-    cost: { rx: jobs.flatMap((r) => used(r, 'rx')), tx: jobs.flatMap((r) => used(r, 'tx')), cpuMs: jobs.flatMap((r) => used(r, 'cpuMs')), ms: jobs.flatMap((r) => { const e = r.entries.find((x) => x.kind === 'end'); return e ? [e.up - r.start.up] : [] }), cpu: over('cpuMams'), wifi: over('wifiMams'), mobile: over('mobileMams') },
+    // the system counts bytes with a delay of seconds, so they are taken over the whole time and not for one run
+    cost: { rx: over('rx'), tx: over('tx'), cpuMs: jobs.flatMap((r) => used(r, 'cpuMs')), ms: jobs.flatMap((r) => { const e = r.entries.find((x) => x.kind === 'end'); return e ? [e.up - r.start.up] : [] }), cpu: over('cpuMams'), wifi: over('wifiMams'), mobile: over('mobileMams') },
   }
 }
 export type Judged = ReturnType<typeof judgeWeek>
@@ -135,8 +136,8 @@ export function reportOf(r: Judged): string {
   say(`\nLooks by the job: ${r.jobs.runs}. All accounts ${r.jobs.whole}, a part ${r.jobs.part}, none ${r.jobs.none}; stopped by the system ${r.jobs.stopped}, without an end ${r.jobs.unended}.`)
   say(`  from one to the next: by day ${g(false)}; at night ${g(true)}`)
   say(`Opened: ${r.opened}. Device starts seen: ${r.boots}. Ends of the app's process: ${r.exits.length}${r.exits.length ? ` (reasons ${[...new Set(r.exits.map((e) => e.reason))].join(', ')})` : ''}.`)
-  const kb = (v: number[]) => { const p = percentile(v, 0.5); return p === null ? '-' : `${(p / 1000).toFixed(1)} kB` }
-  say(`Cost of one look, median: ${span(percentile(r.cost.ms, 0.5))}, received ${kb(r.cost.rx)}, sent ${kb(r.cost.tx)}, processor time of the app's own process ${percentile(r.cost.cpuMs, 0.5) ?? '-'} ms.`)
+  const all = r.jobs.runs + r.opened, kb = (x: { sum: number, known: boolean }) => (x.known && all > 1 ? `${(x.sum / all / 1000).toFixed(1)} kB` : '-')
+  say(`One look by the job, median: ${span(percentile(r.cost.ms, 0.5))}, processor time of the app's own process ${percentile(r.cost.cpuMs, 0.5) ?? '-'} ms. Looks and openings together, on average: received ${kb(r.cost.rx)}, sent ${kb(r.cost.tx)} each.`)
   // on an emulator, and where the system estimates nothing, the counters stay at 0: that is no measurement of nothing
   const mah = (x: { sum: number, back: number, known: boolean }) => (x.known && x.sum > 0 ? `${(x.sum / 3_600_000).toFixed(2)} mAh${x.back ? ` (set back ${x.back} times)` : ''}` : 'not given')
   say(`Charge used by the app while on battery, as the system estimates it: processor ${mah(r.cost.cpu)}, Wi-Fi ${mah(r.cost.wifi)}, mobile ${mah(r.cost.mobile)}.`)

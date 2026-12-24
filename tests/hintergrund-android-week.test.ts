@@ -148,10 +148,11 @@ describe('background week: the figures', () => {
     expect(reportOf(w.read())).toContain('Looks by the job: 0')
     expect(reportOf(w.read({ device: { entries: [], unreadable: 0 } }))).toContain('nothing can be said about it')
   })
-  it('a counter that was set back during a run gives no figure for it', () => {
+  it('bytes are counted over the whole time, without the step in which a counter was set back', () => {
     const w = world()
     w.run(1, { 0: 0, 1: 0 }, { rx: [100, 400] }); w.run(16, { 0: 0, 1: 0 }, { rx: [900, 50] })
-    expect(w.read().cost.rx).toEqual([300])
+    expect(w.read().cost.rx).toEqual({ sum: 800, back: 1, known: true })
+    expect(reportOf(w.read())).toContain('received 0.4 kB')
   })
   it('an unreadable line is counted, one cut off at the end is not', () => {
     expect(linesOf('{"kind":"a"}\n{"ki\n{"kind":"b"}\n')).toEqual({ entries: [{ kind: 'a' }, { kind: 'b' }], unreadable: 1 })
