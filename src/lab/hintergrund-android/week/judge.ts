@@ -3,15 +3,19 @@
 // still waiting, or can that not be said? A visit that contradicts the deposits proves nothing, and what depends on it
 // is undetermined.
 //
-// One clock orders everything, the mediator's: it names its second in every visit, and before and after every deposit.
-// The device adds the time since it started (`up`), which nobody can set. The clocks that can be set, the device's and
-// the sender's, are not used. The entries are taken in the order in which they were written.
+// The mediator's clock orders deposits and visits: it names its second in every visit, and before and after every
+// deposit. The device adds the time since it started (`up`), which nobody can set. The clocks that can be set, the
+// device's and the sender's, are not used. The entries are taken in the order in which they were written.
+//
+// What is not claimed: that a message was told of, and after how long, unless a visit since the same start of the device
+// lies before the deposit, so that all visits in between show the mediator's clock running evenly; and that a message
+// still waits, where a visit that takes messages did not come to its end.
 
 export interface Entry { kind: string, [k: string]: any }
 export interface Lines { entries: Entry[], unreadable: number }
 export interface Week { trial: string, begun: number, hours: number, accounts: string[], plan: { n: number, at: number, account: number }[] }
 export type Outcome = 'told' | 'opened' | 'waiting' | 'undetermined'
-export interface Message { n: number, account: number, id: string, at: number, night: boolean, outcome: Outcome, why?: string, delayMs?: number }
+export interface Message { n: number, account: number, id: string, at: number, night: boolean, outcome: Outcome, why?: string, delayMs?: number, widthMs?: number }
 
 /** A line that cannot be read is counted. The last one may be cut off while it is written and then is not. */
 export function linesOf(text: string): Lines {
@@ -45,18 +49,21 @@ export function belongs(week: Week, device: Entry[]): void {
 const timed = (v: Entry) => [v.asked, v.answered, v.server].every((x) => typeof x === 'number')
 const ahead = (v: Entry) => ({ low: v.server * 1000 - v.answered, high: (v.server + 1) * 1000 - v.asked })
 
-/** Whether the mediator's clock ran on evenly, against its own earlier answers and against the device's counter. */
-function setBackOrForth(runs: Run[], sent: Entry[]): number {
-  let times = 0
+/** How many answers show that the mediator's clock was set: against the device's counter, each against all others since
+ *  the same start of the device; and wherever it went back. */
+function jumpsIn(boots: Entry[][], sent: Entry[]): number {
   const seconds = sent.flatMap((e) => [e.before, e.after]).filter((x) => typeof x === 'number')
-  for (let i = 1; i < seconds.length; i++) if (seconds[i]! < seconds[i - 1]!) times++
-  const visits = runs.flatMap((r) => r.visits.filter(timed).slice(0, 1))
-  for (let i = 1; i < visits.length; i++) {
-    const a = visits[i - 1]!, b = visits[i]!
-    if (a.boot !== b.boot) { if (b.server < a.server) times++; continue }
-    const x = ahead(a), y = ahead(b), drift = 500 + (b.asked - a.asked) / 5_000   // two clocks may run apart by 200 ppm
-    if (x.low > y.high + drift || y.low > x.high + drift) times++
-  }
+  let times = seconds.filter((x, i) => x < seconds[i - 1]!).length
+  boots.forEach((visits, i) => {
+    if (i && Math.min(...visits.map((v) => v.server)) < Math.max(...boots[i - 1]!.map((v) => v.server))) times++
+    // two clocks may run apart by 200 ppm; the bounds carried on widen by that
+    let low = -Infinity, high = Infinity
+    for (const v of [...visits].sort((a, b) => a.asked - b.asked)) {
+      const x = ahead(v), d = v.asked / 5_000
+      if (x.low - d > high + 500 || x.high + d < low - 500) times++
+      low = Math.max(low, x.low + d); high = Math.min(high, x.high - d)
+    }
+  })
   return times
 }
 
@@ -72,10 +79,17 @@ export function judgeWeek(o: { week: Week, sent: Lines, device: Lines }) {
       told: entries.find((e) => e.kind === 'notified') ?? null, visits: entries.filter((e) => e.kind === 'visit') }] : []
   })
 
-  const jumps = setBackOrForth(runs, o.sent.entries)
-  /** When an entry of the app was written, by the mediator's clock; null where no visit since that start of the device says so. */
-  const when = (e: Entry) => { const v = runs.flatMap((r) => r.visits).find((x) => x.boot === e.boot && timed(x)); return v ? e.up + (ahead(v).low + ahead(v).high) / 2 : null }
-  const zone = (at: number) => { let z = runs[0]?.start.env?.zoneMin ?? 0; for (const r of runs) { const t = when(r.start); if (t !== null && t <= at) z = r.start.env?.zoneMin ?? z } return z }
+  const boots = new Map<number, Entry[]>()
+  for (const v of runs.flatMap((r) => r.visits)) if (timed(v)) boots.set(v.boot, [...(boots.get(v.boot) ?? []), v])
+  const jumps = jumpsIn([...boots.values()], o.sent.entries)
+  /** Whether a visit since that start of the device lies before this second of the mediator. */
+  const since = new Map([...boots].map(([boot, visits]) => [boot, Math.min(...visits.map((v) => v.server))]))
+  // the hour of the day needs the mediator's clock only roughly
+  const zones = runs.flatMap((r) => { const v = boots.get(r.start.boot)?.[0]; return v ? [{ at: r.start.up + (ahead(v).low + ahead(v).high) / 2, zoneMin: r.start.env?.zoneMin ?? 0, run: r }] : [] }), hour = new Map(zones.map((z) => [z.run, z]))
+  const zone = (at: number) => (zones.filter((z) => z.at <= at).at(-1) ?? zones[0])?.zoneMin ?? 0
+
+  /** The last moment, by the mediator's clock, at which this run can have taken a message; open where nothing says so. */
+  const lastOf = (r: Run) => { const v = boots.get(r.start.boot)?.[0], e = r.entries.find((x) => x.kind === 'end'); return v && e ? e.up + ahead(v).high + 5_000 : Infinity }
 
   // each deposit lies between two seconds the mediator named; without a second one its end is open
   let latest = -Infinity
@@ -90,18 +104,24 @@ export function judgeWeek(o: { week: Week, sent: Lines, device: Lines }) {
 
   const contradictions: string[] = []
   o.week.accounts.forEach((_, account) => {
-    const own = stored.filter((m) => m.account === account), gone = new Set<string>(), settled = new Set<string>()
-    const visits = runs.flatMap((run) => run.visits.filter((v) => v.account === account && typeof v.count === 'number').map((v) => ({ run, v })))
+    const own = stored.filter((m) => m.account === account), gone = new Set<string>(), unsure = new Set<string>(), settled = new Set<string>()
+    // a visit that takes messages, and wrote no end or broke off while it released them, may have taken any
+    const visits = runs.flatMap((run) => {
+      const mine = run.visits.filter((v) => v.account === account), taking = run.cause === 'opened' && !mine.length
+      return [...mine.filter((v) => typeof v.count === 'number').map((v) => ({ run, v, open: v.step === 'release' })), ...(taking ? [{ run, v: null, open: true }] : [])]
+    })
     const settle = (m: Message, outcome: Outcome, more: Partial<Message> = {}) => { if (!settled.has(m.id)) { settled.add(m.id); delete m.why; Object.assign(m, { outcome }, more) } }
-    visits.forEach(({ run, v }, i) => {
+    visits.forEach(({ run, v, open }, i) => {
+      const doubt = () => { for (const m of own) if (!gone.has(m.id) && m.from <= lastOf(run)) unsure.add(m.id) }
+      if (!v) return doubt()
       const waiting = own.filter((m) => !gone.has(m.id)), fresh = run.told?.fresh?.[String(account)]
       if (!timed(v)) {
         // which messages it counted cannot be said: any that may have been there by the next visit
-        const next = visits.slice(i + 1).find((x) => timed(x.v)), until = next ? (next.v.server + 1) * 1000 : Infinity
+        const next = visits.slice(i + 1).find((x) => x.v && timed(x.v)), until = next ? (next.v!.server + 1) * 1000 : Infinity
         for (const m of waiting) if (m.from < until) settle(m, 'undetermined', { why: 'the mediator named no time' })
       } else {
         // the count was made at most as long before the named second as the question took
-        const sure = waiting.filter((m) => m.until <= v.server * 1000 - (v.answered - v.asked)), possible = waiting.filter((m) => m.from < (v.server + 1) * 1000)
+        const sure = waiting.filter((m) => !unsure.has(m.id) && m.until <= v.server * 1000 - (v.answered - v.asked)), possible = waiting.filter((m) => m.from < (v.server + 1) * 1000)
         const extra = maybe.filter((m) => m.account === account && m.from < (v.server + 1) * 1000).length   // stored without proof: may count, need not
         if (v.count < sure.length || v.count > possible.length + extra) {
           contradictions.push(`account ${account}: ${v.count} waiting where the deposits say ${sure.length} to ${possible.length + extra}`)
@@ -109,10 +129,11 @@ export function judgeWeek(o: { week: Week, sent: Lines, device: Lines }) {
         } else {
           // where the count is above what is sure, the ones stored first are the ones counted; with a deposit that is
           // not proven among them, only the sure ones are
-          const seen = extra ? sure : possible.slice(0, v.count)
+          const seen = extra || waiting.some((m) => unsure.has(m.id)) ? sure : possible.slice(0, v.count)
           if (run.cause === 'job') for (const m of seen) {
+            if (!(since.get(v.boot)! * 1000 <= m.from)) settle(m, 'undetermined', { why: 'no look since the device started lies before the deposit' })
             // at most: from the first moment it can have been stored to the last at which the notification can have been there
-            if (run.told?.outcome === 'yes' && fresh === v.count) settle(m, 'told', { delayMs: run.told.up + ahead(v).high - m.from })
+            else if (run.told?.outcome === 'yes' && fresh === v.count) { const most = run.told.up + ahead(v).high - m.from; settle(m, 'told', { delayMs: most, widthMs: Math.min(most, ahead(v).high - ahead(v).low + m.until - m.from) }) }
             else if (run.told && run.told.outcome !== 'yes' && fresh === v.count) m.why = `seen, not told: ${run.told.why}`
             else if (run.end === null) m.why = 'seen, and the run ended before it could tell'
             else settle(m, 'undetermined', { why: 'seen, and nothing in the log says that it was told' })
@@ -120,15 +141,17 @@ export function judgeWeek(o: { week: Week, sent: Lines, device: Lines }) {
         }
       }
       for (const id of v.released ?? []) { gone.add(id); const m = own.find((x) => x.id === id); if (m) settle(m, 'opened') }
+      if (open) doubt()
     })
-    for (const m of own) if (!settled.has(m.id)) settle(m, 'waiting', m.why ? { why: m.why } : {})
+    for (const m of own) if (!settled.has(m.id)) { if (unsure.has(m.id)) settle(m, 'undetermined', { why: 'taking the messages broke off: it may be gone' }); else settle(m, 'waiting', m.why ? { why: m.why } : {}) }
   })
   // what was stored before which visit rests on the mediator's clock alone
-  const messages: Message[] = stored.map(({ from: _f, until: _u, ...m }) => { if (!jumps) return m; const { delayMs: _d, ...rest } = m; return { ...rest, outcome: 'undetermined', why: "the mediator's clock was set" } })
+  const messages: Message[] = stored.map(({ from: _f, until: _u, ...m }) => { if (!jumps) return m; const { delayMs: _d, widthMs: _w, ...rest } = m; return { ...rest, outcome: 'undetermined', why: "the mediator's clock was set" } })
 
   const jobs = runs.filter((r) => r.cause === 'job'), opened = runs.filter((r) => r.cause === 'opened'), accounts = o.week.accounts.length
   const reached = (r: Run) => r.visits.filter((v) => v.outcome === 'yes').length
-  const gaps = jumps ? [] : jobs.slice(1).flatMap((r, i) => { const a = when(jobs[i]!.start), b = when(r.start); return a === null || b === null ? [] : [{ ms: b - a, night: isNight(b, r.start.env?.zoneMin ?? 0) }] })
+  // by the device's counter, so only within one start of the device
+  const gaps = jobs.slice(1).flatMap((r, i) => { const a = jobs[i]!.start, b = r.start; return a.boot === b.boot ? [{ ms: b.up - a.up, night: isNight(hour.get(r)?.at ?? NaN, b.env?.zoneMin ?? 0) }] : [] })
   /** From the start of a run to its end, by the app's own counters; a counter that was set back in between gives nothing. */
   const used = (r: Run, k: string) => { const a = r.start.cost?.[k], b = r.entries.find((e) => e.kind === 'cost')?.cost?.[k]; return typeof a === 'number' && typeof b === 'number' && b >= a ? [b - a] : [] }
   /** Over the whole week, from one entry to the next; where the system set the counter back, that interval is missing. */
@@ -138,12 +161,14 @@ export function judgeWeek(o: { week: Week, sent: Lines, device: Lines }) {
     for (let i = 1; i < seen.length; i++) { const step = seen[i]! - seen[i - 1]!; if (step >= 0) sum += step; else back++ }
     return { sum, back, known: seen.length > 1 }
   }
-  const last = when(mine.at(-1)!), begun = when(first), system = mine.find((e) => e.kind === 'system')?.system ?? null
+  let coveredMs = 0
+  for (let i = mine.indexOf(first) + 1; i < mine.length; i++) if (mine[i]!.boot === mine[i - 1]!.boot) coveredMs += mine[i]!.up - mine[i - 1]!.up
+  const system = mine.find((e) => e.kind === 'system')?.system ?? null
   return {
     system, messages, contradictions: [...new Set(contradictions)],
     lost: { device: o.device.unreadable, sender: o.sent.unreadable },
     sender: { planned: o.week.plan.length, stored: stored.length, unproven: maybe.length, missed: o.sent.entries.filter((e) => e.kind === 'missed').length, through: o.sent.entries.some((e) => e.kind === 'through') },
-    jumps, coveredMs: last === null || begun === null || jumps ? null : last - begun,
+    jumps, coveredMs, widthMs: messages.reduce((m, x) => Math.max(m, x.widthMs ?? 0), 0),
     jobs: { runs: jobs.length, whole: jobs.filter((r) => reached(r) === accounts).length, part: jobs.filter((r) => reached(r) > 0 && reached(r) < accounts).length, none: jobs.filter((r) => reached(r) === 0).length,
       stopped: jobs.filter((r) => r.stopped).length, unended: jobs.filter((r) => r.end === null).length, gaps },
     opened: opened.length,
@@ -165,9 +190,9 @@ export const delays = (of: Message[]) => of.filter((m) => m.outcome !== 'undeter
 export function reportOf(r: Judged): string {
   const out: string[] = [], y = r.system, say = (s = '') => out.push(s)
   if (y) say(`On this system only: Android ${y.android} (API ${y.sdk}), ${y.flavor}, ${y.build}, WebView ${y.webview}${y.emulator ? ', an emulator' : ''}`)
-  say(`Covered: ${span(r.coveredMs)}. Sender: ${r.sender.planned} planned, ${r.sender.stored} stored, ${r.sender.unproven} without proof, ${r.sender.missed} missed${r.sender.through ? '' : ', not through yet'}.`)
+  say(`Covered: ${span(r.coveredMs)}, without the time across a restart of the device. Sender: ${r.sender.planned} planned, ${r.sender.stored} stored, ${r.sender.unproven} without proof, ${r.sender.missed} missed${r.sender.through ? '' : ', not through yet'}.`)
   if (r.lost.device || r.lost.sender) say(`NOT WHOLE: ${r.lost.device} lines of the app and ${r.lost.sender} of the sender cannot be read.`)
-  say(r.jumps ? `The mediator's clock was set ${r.jumps} times: what became of the messages and how long it took cannot be said.` : "Times are by the mediator's clock. A delay is given as the longest it can have been, two to three seconds above the shortest.")
+  say(r.jumps ? `The mediator's clock was set during the week (${r.jumps} answers do not fit): what became of the messages and how long it took cannot be said.` : "Times are by the mediator's clock. A delay is given as the longest it can have been" + (r.widthMs ? `; the shortest is up to ${(r.widthMs / 1000).toFixed(1)} s below.` : '.'))
   for (const [title, of] of [['All messages', r.messages], ['Stored at night, 23 to 7', r.messages.filter((m) => m.night)], ['Stored by day', r.messages.filter((m) => !m.night)]] as const) {
     const n = (k: Outcome) => of.filter((m) => m.outcome === k).length, base = of.length - n('undetermined'), d = delays(of)
     say(`\n${title}: ${of.length}. Told in the background ${n('told')}, found when the app was opened ${n('opened')}, still waiting ${n('waiting')}, undetermined ${n('undetermined')}.`)

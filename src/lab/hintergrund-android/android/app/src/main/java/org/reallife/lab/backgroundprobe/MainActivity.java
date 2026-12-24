@@ -38,10 +38,12 @@ public final class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        say(Week.running(this) ? "The week is running. Press the button to take the messages." : "No week is running.");
+        say(Week.running(this) ? "The week is running. Press the button to take the messages." : "Ready.");
     }
 
+    /** Asks only now whether a week is running: it may have started while this screen was already showing. */
     private void collect() {
+        if (!Week.running(this)) { say("No week is running."); return; }
         Run run = new Run("week");
         Week.visit(getApplicationContext(), run, new Page[1], true, COLLECT_MS, () -> false);
         int taken = run.visits().values().stream().mapToInt(Run.Visit::released).sum();
@@ -49,5 +51,5 @@ public final class MainActivity extends Activity {
     }
 
     private boolean attempt() { try { Week.stop(getApplicationContext()); return true; } catch (Exception e) { return false; } }
-    private void say(String s) { runOnUiThread(() -> { text.setText(WHAT + s); take.setEnabled(Week.running(this)); }); }
+    private void say(String s) { runOnUiThread(() -> { text.setText(WHAT + s); take.setEnabled(true); }); }
 }

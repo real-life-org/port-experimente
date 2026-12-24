@@ -6,28 +6,20 @@
 //   node week/send.mjs <folder>        the folder week/drive.mjs start made (week.json)
 //
 // The clock of this machine says only when to send. When a message was stored is said by the mediator's own clock.
-import { closeSync, existsSync, fsyncSync, openSync, readFileSync, unlinkSync, writeFileSync, writeSync } from 'node:fs'
+import { closeSync, existsSync, fsyncSync, openSync, readFileSync, writeSync } from 'node:fs'
 import { join } from 'node:path'
 import { deposit, freshSender } from '../deposit.mjs'
+import { hold } from '../device.mjs'
 import { linesOf } from './judge.ts'
 
 const LATE_MS = 60_000, begun = Date.now()
 const folder = process.argv[2]
 if (!folder) { console.error('send.mjs <folder>'); process.exit(2) }
 const week = JSON.parse(readFileSync(join(folder, 'week.json'), 'utf8')), file = join(folder, 'sent.jsonl')
-if (!week.trial) { console.error('the folder names no week'); process.exit(2) }
+if (!week.trial || !week.accounts) { console.error('the folder holds no week that was started'); process.exit(2) }
 
-// two senders at once would send twice
-const lock = join(folder, 'send.pid')
-const alive = (pid) => { try { process.kill(pid, 0); return true } catch (e) { return e.code === 'EPERM' } }
-if (existsSync(lock)) {
-  const pid = Number(readFileSync(lock, 'utf8'))
-  if (pid > 0 && pid !== process.pid && alive(pid)) { console.error(`a sender is running for this week (process ${pid}); if that is another program, delete ${lock}`); process.exit(2) }
-  unlinkSync(lock)
-}
-writeFileSync(lock, String(process.pid), { flag: 'wx' })
-process.on('exit', () => unlinkSync(lock))
-for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => process.exit(130))
+// two senders at once would send twice; the system lets go of the lock when this process ends, however it ends
+try { hold(join(folder, 'send.lock'), 'this week') } catch (e) { console.error(e.message); process.exit(2) }
 
 const text = existsSync(file) ? readFileSync(file, 'utf8') : '', known = linesOf(text).entries
 if (known.some((e) => e.trial !== week.trial)) { console.error('sent.jsonl is of another week'); process.exit(2) }
@@ -49,7 +41,7 @@ for (const p of week.plan) {
   if (p.at < begun || at > p.at + LATE_MS) { write({ kind: 'missed', n: p.n, at }); continue }
   write({ kind: 'trying', n: p.n, account: p.account, at })
   try {
-    const { id, before, after } = await deposit({ mediatorDid: week.mediatorDid, base: week.senderBase }, senders[p.account], week.accounts[p.account])
+    const { id, before, after } = await deposit({ mediatorDid: week.mediatorDid, base: week.senderBase }, senders[p.account], week.accounts[p.account], true)
     write({ kind: 'stored', n: p.n, account: p.account, id, before, after, at: Date.now() })
   } catch (e) {
     // it may be stored or not: the mediator did not say so

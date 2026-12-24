@@ -1,6 +1,8 @@
 // The background probe's side of the mediator (src/lab/hintergrund-android/wire.ts) over a simulated mediator that
 // speaks the real sign-in and Message Pickup, and what adb's answers are read as (sample.ts).
 import { randomUUID } from 'node:crypto'
+import http from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { didKey, jwk, multibase, pack, unpack } from 'vti-didcomm-013'
 import { ed25519, x25519 } from '@noble/curves/ed25519.js'
 import { describe, expect, it } from 'vitest'
@@ -131,6 +133,16 @@ describe('background probe: looking at the mailbox', () => {
 })
 
 describe('background probe: only the local test mediator', () => {
+  it('follows no redirect: the address that was checked is the one that answers', async () => {
+    let reached = 0
+    const other = http.createServer((_, r) => { reached++; r.end('{}') }), first = http.createServer((_, r) => { r.writeHead(307, { location: `http://127.0.0.1:${(other.address() as AddressInfo).port}/` }); r.end() })
+    await Promise.all([other, first].map((x) => new Promise<void>((ok) => x.listen(0, '127.0.0.1', ok))))
+    try {
+      const { io } = await mediator(['one'])
+      expect(last(await looked({ ...io, fetch: (_url, init) => fetch(`http://127.0.0.1:${(first.address() as AddressInfo).port}/`, init) }))).toMatchObject(['signin', { outcome: 'open' }])
+      expect(reached).toBe(0)
+    } finally { other.close(); first.close() }
+  })
   it('asks no other address', async () => {
     for (const a of ['http://10.0.2.2:7037', 'http://192.168.1.5:7037', 'http://172.16.0.1:8080']) expect(() => assertAddress(a, true)).not.toThrow()
     for (const a of ['https://10.0.2.2:7037', 'http://mediator.example:7037', 'http://8.8.8.8:7037', 'http://172.32.0.1:7037', 'http://192.169.0.1:7037', 'http://10.0.2.2:7037/x', 'http://10.0.2.2@8.8.8.8:80', 'http://010.0.2.2:7037', 'http://10.0.2.999:7037', 'http://127.0.0.1:7037', '']) expect(() => assertAddress(a, true), a).toThrow()

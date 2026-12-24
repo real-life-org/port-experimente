@@ -49,7 +49,10 @@ final class Week {
     /** Starts the week. The last entry is "week-start", or "week-failed" with the reason. */
     static synchronized void start(Context app, String trial, String mediator, String base, int accounts, JSONObject system) {
         String failed;
+        boolean other = running(app);
         try { failed = make(app, trial, mediator, base, accounts, system); } catch (Exception e) { failed = e.getClass().getSimpleName(); }
+        // a start that failed halfway leaves no job and no key
+        if (failed != null && !other) try { stop(app); } catch (Exception e) { failed += ", and it was not cleaned up: " + e.getClass().getSimpleName(); }
         try { if (failed != null) Probe.log().add("week-failed", of(trial).put("why", failed)); } catch (JSONException e) { throw new IllegalStateException(e); }
     }
 

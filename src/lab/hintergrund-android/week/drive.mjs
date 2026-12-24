@@ -14,6 +14,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
+import { holdDevice, installed, noWeek } from '../device.mjs'
 import { mediatorAt } from '../wire.ts'
 import { PACKAGE } from '../sample.ts'
 import { belongs, judgeWeek, linesOf, reportOf } from './judge.ts'
@@ -61,30 +62,31 @@ async function start() {
   const plan = planOf({ from: 0, hours, meanMin, accounts, random: () => randomInt(2 ** 47) / 2 ** 47 })
   const med = await mediatorAt({ mediatorDid, base: opt.base ?? '' }, true), senderBase = opt['sender-base'] ?? new URL(med.restEndpoint).origin
   await mediatorAt({ mediatorDid, base: senderBase }, false)
-  if (adb('shell', `pm list packages ${PACKAGE}`).split(/\s+/).includes(`package:${PACKAGE}`)) {
-    const last = linesOf(deviceLog()).entries.findLast((e) => e.kind === 'week-start' || e.kind === 'week-stop')
-    if (last?.kind === 'week-start') throw new Error('another week is running on this device: end it with "stop" and its folder, or with the button in the app')
-  }
-  if (!/Success/.test(adb('install', '-r', APK))) throw new Error('the app was not installed')
-  adb('shell', `pm grant ${PACKAGE} android.permission.POST_NOTIFICATIONS`)
-  // on the screen, so that the system does not halt the app while it makes the accounts
-  open()
-  tell('week', { trial, accounts, mediator: mediatorDid, base: opt.base })
-  const { log, found } = await written(trial, ['week-start', 'week-failed'])
-  if (found.kind === 'week-failed') throw new Error(`the week did not start: ${found.why}`)
-  const made = log.filter((e) => e.trial === trial && e.kind === 'made')
-  const dids = Array.from({ length: accounts }, (_, i) => made.find((e) => e.account === i && e.outcome === 'yes')?.did)
-  if (dids.some((d) => !d)) {
-    await end(trial)
-    throw new Error(`${dids.filter((d) => !d).length} of ${accounts} accounts were not made: ${made.find((e) => e.outcome !== 'yes')?.why ?? 'no reason'}`)
-  }
-  // opened once, as after installing: an app that was never opened gets fewer jobs from the system
-  adb('shell', 'input keyevent KEYCODE_HOME')
-  open()
-  const begun = Date.now(), dir = join(process.env.RUNS ?? at('../runs/'), `week-${new Date(begun).toISOString().replace(/[:.]/g, '-')}`)
+  holdDevice(adb)
+  noWeek(adb)
+  // the folder first: whatever breaks off from here on, "stop" with it cleans the device
+  const dir = join(process.env.RUNS ?? at('../runs/'), `week-${new Date().toISOString().replace(/[:.]/g, '-')}`)
   mkdirSync(dir, { recursive: true })
-  whole(join(dir, 'week.json'), JSON.stringify({ trial, mediatorDid, senderBase, begun, hours, meanMin, accounts: dids, plan: plan.map((p) => ({ ...p, at: p.at + begun })) }))
-  console.log(`the week has started: ${accounts} accounts, ${plan.length} messages planned over ${hours} h\n${dir}\nnext: node week/send.mjs ${dir}`)
+  whole(join(dir, 'week.json'), JSON.stringify({ trial }))
+  console.log(dir)
+  try {
+    if (!/Success/.test(adb('install', '-r', APK))) throw new Error('the app was not installed')
+    adb('shell', `pm grant ${PACKAGE} android.permission.POST_NOTIFICATIONS`)
+    // on the screen, so that the system does not halt the app while it makes the accounts
+    open()
+    tell('week', { trial, accounts, mediator: mediatorDid, base: opt.base })
+    const { log, found } = await written(trial, ['week-start', 'week-failed'])
+    if (found.kind === 'week-failed') throw new Error(`the week did not start: ${found.why}`)
+    const made = log.filter((e) => e.trial === trial && e.kind === 'made')
+    const dids = Array.from({ length: accounts }, (_, i) => made.find((e) => e.account === i && e.outcome === 'yes')?.did), none = dids.filter((d) => !d).length
+    if (none) throw new Error(`${none} of ${accounts} accounts were not made: ${made.find((e) => e.outcome !== 'yes')?.why ?? 'no reason'}`)
+    // opened once, as after installing: an app that was never opened gets fewer jobs from the system
+    adb('shell', 'input keyevent KEYCODE_HOME')
+    open()
+    const begun = Date.now()
+    whole(join(dir, 'week.json'), JSON.stringify({ trial, mediatorDid, senderBase, begun, hours, meanMin, accounts: dids, plan: plan.map((p) => ({ ...p, at: p.at + begun })) }))
+    console.log(`the week has started: ${accounts} accounts, ${plan.length} messages planned over ${hours} h\nnext: node week/send.mjs ${dir}`)
+  } catch (e) { throw new Error(`${e.message}. The device may be left with half a week; this cleans it: node week/drive.mjs stop ${dir}`) }
 }
 
 const weekOf = (dir) => JSON.parse(readFileSync(join(dir, 'week.json'), 'utf8'))
@@ -99,6 +101,21 @@ function pull(dir) {
   console.log(`fetched: ${text.split('\n').length - 1} entries`)
 }
 
+async function stop(dir) {
+  holdDevice(adb)
+  const { trial, accounts } = weekOf(dir)
+  if (accounts) pull(dir)
+  else if (!installed(adb)) return console.log('the app is not on the device: nothing to clean')
+  else open()   // an app that was never opened may get no command
+  await end(trial)
+  if (accounts) pull(dir)
+  // the app goes as a whole, so only where no other week is on it
+  noWeek(adb)
+  adb('uninstall', PACKAGE)
+  console.log('the keys are deleted, the app is uninstalled')
+  if (accounts) report(dir)
+}
+
 const report = (dir) => {
   const read = (name) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8') : '')
   console.log(reportOf(judgeWeek({ week: weekOf(dir), sent: linesOf(read('sent.jsonl')), device: linesOf(read('device.jsonl')) })))
@@ -107,8 +124,9 @@ const report = (dir) => {
 try {
   if (command === 'start') await start()
   else if (!folder || !existsSync(join(folder, 'week.json'))) throw new Error('start, or pull, stop or judge with the folder of a week')
+  else if (command !== 'stop' && !weekOf(folder).accounts) throw new Error('this week was not started to the end; only "stop" can use its folder')
   else if (command === 'pull') { pull(folder); report(folder) }
-  else if (command === 'stop') { pull(folder); await end(weekOf(folder).trial); pull(folder); adb('uninstall', PACKAGE); console.log('the keys are deleted, the app is uninstalled'); report(folder) }
+  else if (command === 'stop') await stop(folder)
   else if (command === 'judge') report(folder)
   else throw new Error('start, pull, stop or judge')
 } catch (e) { console.error(`no result: ${e.message}`); process.exitCode = 2 }

@@ -92,10 +92,20 @@ periodic job really looks, how long a message waits until the device tells of it
 
 `week/judge.ts` reads the two logs. Each message proven stored is *told* in the background, *opened* (found when the app
 was opened and the button pressed), still *waiting*, or *undetermined*. A visit whose count does not fit the deposits
-proves nothing. One clock orders everything, the mediator's: it names its second in every visit, and before and after
+proves nothing. The mediator's clock orders deposits and visits: it names its second in every visit, and before and after
 every deposit. The device adds the time since it started, which nobody can set. The device's wall clock and the sender's
-are not used. A delay is given as the longest it can have been, two to three seconds above the shortest. If the
-mediator's clock was set during the week, no outcome and no delay is given. In the shares and percentiles, what was opened first or still waits stays in the denominator; a percentile not
+are not used. A delay is given as the longest it can have been; the report says by how much it may have been shorter.
+
+The reading claims little where little is known:
+
+- *Told*, and after how long, is said only if a look since the same start of the phone lies before the deposit. All looks
+  since then must fit the phone's counter; if one shows that the mediator's clock was set, no outcome and no delay is
+  given for the whole week. A step of less than about two seconds can go unnoticed, and so can one that was taken back
+  before the next look.
+- What waited while the phone restarted is undetermined. Gaps between looks are not given across a restart.
+- If taking the messages broke off, or its end is not in the log, what was there and not confirmed is undetermined.
+
+In the shares and percentiles, what was opened first or still waits stays in the denominator; a percentile not
 reached is called that. The ends of the app's process (swiped away, stopped, killed) are read from the system.
 
 ```sh
@@ -108,7 +118,12 @@ node src/lab/hintergrund-android/week/drive.mjs stop  <folder>    # the log, the
 
 Every week has a name of its own. It stands in `week.json` and in every entry of the app and the sender. `pull`, `stop`
 and `judge` do nothing with a log that holds another week or other accounts, the app ends no week but the one named, and
-no second week starts while one is running. Without the folder, the button "Stop and delete the keys" ends it.
+no second week starts while one is running. The folder is made before the device is touched, so `stop` also cleans up after
+a start that broke off. Without the folder, the button "Stop and delete the keys" ends a week.
+
+The app is one package, so one driver at a time uses a device, `laptop.mjs` included, and neither installs nor removes
+the app while a week is running on it. That, and that only one sender runs for a week, rests on locks of the operating
+system (`flock`), which end with the process. They hold on one computer, not between two.
 
 `--accounts`, `--hours` and `--mean` (minutes between two messages) change the plan. Away from the laptop the mediator
 has to be reachable: a test mediator of its own over https, whose DID is a `did:peer:2` that names exactly that address.
@@ -119,6 +134,7 @@ send them over one connection. That is the boundary named for the whole approach
 
 ## Files
 
+- `device.mjs`: one driver at a time, and none while a week is running.
 - `week/`: `drive.mjs` (start, fetch, stop), `send.mjs`, `plan.ts`, `judge.ts`. `deposit.mjs`: one test message, for both.
 
 - `judge.ts`: the reading of the logs. `sample.ts`: what adb's answers mean.

@@ -26,6 +26,7 @@ import { parseArgs } from 'node:util'
 import { Worker } from 'node:worker_threads'
 import { SITUATIONS, STAGES, conclude, judgeScene, patienceOf } from './judge.ts'
 import { PACKAGE, readSample, sampler } from './sample.ts'
+import { holdDevice, noWeek } from './device.mjs'
 import { deposit, freshSender } from './deposit.mjs'
 import { assertAddress, localMediator } from './wire.ts'
 
@@ -100,6 +101,9 @@ function openSampler() {
 async function run(scenes) {
   assertAddress(opt.base ?? '', true)
   const mediator = await localMediator(process.env.MEDIATOR_DID ?? '')
+  // the probe is one package: installing or removing it would end a week
+  holdDevice(adb)
+  noWeek(adb)
   const onSignal = () => { console.log(broken ? 'still undoing what was changed on the device' : 'breaking off; what was changed on the device is undone'); broken ??= 'interrupted' }
   const runs = process.env.RUNS ?? at('runs/'), file = join(runs, `${new Date().toISOString().replace(/[:.]/g, '-')}.json`)
   const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'], log = { scenes, device: [], laptop: [] }

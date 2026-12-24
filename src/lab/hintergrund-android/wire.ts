@@ -75,7 +75,7 @@ export const reason = (e: unknown) => String((e as Error)?.message ?? e).replace
 type Answer = { data: Record<string, unknown> }
 export type Ask = (url: string, init: RequestInit) => Promise<{ answer: Answer, res: Response }>
 
-/** The one place where an answer counts. `work` makes its requests with `ask` and reads the answers, unpacking
+/** The one place where an answer counts. The address that was checked is the one that answers: a redirect is an error. `work` makes its requests with `ask` and reads the answers, unpacking
  *  included; what it gives counts only where all of it ended before the deadline by `io.now`, also where the timer is
  *  late. `Unreached` is said only where no answer of any kind came in the whole of it; one that came, and too late or
  *  not to its end, is another matter. An answer is a success only where HTTP status and body agree on it, and a no only where both say so. */
@@ -86,7 +86,7 @@ export async function inTime<T>(io: Io, med: Mediator, work: (ask: Ask) => Promi
   const ask: Ask = async (url, init) => {
     if (new URL(url).origin !== own) throw new Error('a request to another host')
     let res: Response, text: string
-    try { res = await io.fetch(io.base + url.slice(own.length), { ...init, signal: stop.signal }); answered = true; text = await res.text() } catch (e) { throw failed(reason(e)) }
+    try { res = await io.fetch(io.base + url.slice(own.length), { ...init, signal: stop.signal, redirect: 'error' }); answered = true; text = await res.text() } catch (e) { throw failed(reason(e)) }
     let j: { httpCode?: unknown, errorCode?: unknown, errorCodeStr?: unknown, data?: unknown } | null = null
     try { j = JSON.parse(text) } catch { /* unreadable */ }
     if (!j || typeof j !== 'object' || j.httpCode !== res.status) throw new Error(`an unreadable answer (status ${res.status})`)
