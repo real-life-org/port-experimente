@@ -740,6 +740,33 @@ describe('an entry a device ran comes to count no more: its writer was removed b
     expect(differences(await P.three.e.read(), await P.one.e.read())).toEqual([])
     expect(P.three.restarted).toBe(0)
   }, 180_000)
+  test('the same where the entry is not itself beside a removal: its writer was let in by a device that was removed beside that admission; the device starts over, and nothing goes out again', async () => {
+    const { P, B } = await scanned()
+    await sync(P.two, P.one)
+    const branch = copy(P.two.r)
+    write(P.one.r, 'dev-1', 'admit', { device: 'dev-4', caps: ['write'] })
+    const four = await device('dev-4', copy(P.one.r), P.seed, tick)
+    await applyOpen(four)
+    const back = await B.h.sendMessage((await B.h.contacts())[0].id, 'once', { when: tick(), actId: 'bm' + (++acts) })
+    expect((await take(four, back.outbound[0].envelope, back.outbound[0].type)).disposition).toBe('unique')
+    await sync(P.two, four); await sync(P.one, four)
+    expect([await texts(P.two.e.h), await texts(P.one.e.h)]).toEqual([['once'], ['once']])
+    write(branch, 'founder', 'remove', { device: 'dev-1' })
+    for (const d of [P.two, P.one]) {
+      const sent = d.sent.length
+      catchUp(d.r, branch)
+      expect(await applyOpen(d)).toEqual([])
+      const view = devices(d.r)
+      expect(view.fallen.map((e) => [e.writer, e.kind])).toEqual([['dev-1', 'admit']])
+      expect(view.replay.some((e) => e.writer === 'dev-4')).toBe(false)
+      expect([d.restarted, d.sent.length, await texts(d.e.h)]).toEqual([1, sent, []])
+      const anew = await rebuilt(d, P.seed)
+      expect(differences(await anew.e.read(), await d.e.read())).toEqual([])
+      expect(verdicts(d)).toEqual(verdicts(anew))
+      // the document was taken in by a device that had no right to: it is not in a fallen entry, and nothing is taken again
+      expect((await retake(d)).taken).toBe(0)
+    }
+  }, 180_000)
   test('wrong on purpose, the device keeps the holder it has: it shows what a device made anew from the same log does not', async () => {
     const { P } = await fell()
     await sync(P.one, P.three, 50, { keepFallen: true })

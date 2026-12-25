@@ -187,6 +187,11 @@ before the removal reached them, and a holder takes nothing back.
 - **The friend's document is still in the fallen entry.** A device that
   stands holds down its own `took` for it (`retake`) and has the message
   again; the others take that entry over.
+- **The same where an entry is not itself beside a removal**: its writer
+  was let in by a device that was removed beside that admission. The
+  admission falls, the writer never stood, and what it wrote counts no
+  more. A document that device took in is not in a fallen entry and is not
+  taken again: it is lost to the person unless the friend sends it anew.
 - **A contact the removed device removed is there again** on every device:
   the removal of the contact was that device's act, and counts no more.
 

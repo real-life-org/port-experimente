@@ -177,7 +177,8 @@ export async function rebuilt (d: Device, personSeed: number): Promise<Device> {
  *  the documents that are this device's to send (those that first followed from an entry it wrote itself), also
  *  when the library offers one again later, while another device's entry is applied.
  *
- *  An entry the device ran can come to count no more: its writer was removed beside it. A holder takes nothing
+ *  An entry the device ran can come to count no more: its writer was removed beside it, or was let in by a device
+ *  that was removed beside that admission. A holder takes nothing
  *  back. The device then starts its holder over, empty, and runs the log as it now counts, in order. What that
  *  makes for entries it had run before is history: it goes out to nobody a second time. */
 export async function applyOpen (d: Device, wrong: Wrong = {}, byTime = false): Promise<any[]> {
@@ -185,7 +186,9 @@ export async function applyOpen (d: Device, wrong: Wrong = {}, byTime = false): 
   const view = devices(d.r)
   const replay = wrong.anyForm ? order(d.r).filter((e) => e.kind === 'act' || e.kind === 'took') : view.replay
   const history = new Set<string>()
-  if (!wrong.anyForm && !wrong.keepFallen && view.fallen.some((e) => d.applied.includes(e.id))) {
+  // (asked of the replay itself: an entry also counts no more when the admission of its writer fell)
+  const counts = new Set(replay.map((e) => e.id))
+  if (!wrong.anyForm && !wrong.keepFallen && d.applied.some((id) => !counts.has(id))) {
     for (const id of d.applied) history.add(id)
     d.e = await engine(d.seed, d.e.lib)
     d.applied = []
