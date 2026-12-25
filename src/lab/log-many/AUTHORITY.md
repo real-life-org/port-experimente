@@ -117,7 +117,7 @@ none of the 12 000 entries written again.
 
 ## Falsified
 
-37 changes to `authority.ts`, each turns at least one run red: a change counts though nothing made its writer
+38 changes to `authority.ts`, each turns at least one run red: a change counts though nothing made its writer
 root before it; the digest is not compared; any key writes a committed change; a key that was root comes back;
 the first, the last and the first taken in exchanged; both stand takes one; a change after another is weighed
 like one beside it; the log is read once and not until nothing moves; a place is taken on every branch; a key

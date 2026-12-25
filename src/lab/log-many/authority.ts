@@ -111,7 +111,8 @@ function read (r: Replica, way: Way): Read {
   // no entry closes by itself (`n → x → z → n`, each step on another branch). A change is the last of its line
   // if every change that follows it, however far, is followed by it again: nothing leads on from there. That is
   // a change nothing follows, or a circle nothing leaves; every key of such a circle is root.
-  const name = (c: Change): string => `${c.writer}|${c.body.to}|${leadsTo(c) ?? ''}`
+  // (the name of a change in this graph says exactly what `sameChange` compares, with nothing a key's name could imitate)
+  const name = (c: Change): string => JSON.stringify([c.writer, c.body.to, leadsTo(c) ?? null])
   const onward = new Map<string, Set<string>>()
   for (const c of counted) { const to = onward.get(name(c)) ?? new Set<string>(); for (const e of follows(c)) to.add(name(e)); onward.set(name(c), to) }
   const reach = (from: string): Set<string> => { const seen = new Set<string>(); const todo = [...(onward.get(from) ?? [])]; while (todo.length > 0) { const x = todo.pop() as string; if (seen.has(x)) continue; seen.add(x); todo.push(...(onward.get(x) ?? [])) } return seen }

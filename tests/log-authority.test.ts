@@ -174,6 +174,19 @@ describe('one reading, whatever the shape of the log', () => {
     expect([authority(whole, 'both stand').roots, authority(whole, 'both stand').was]).toEqual([['q'], ['n', 'r', 'x', 'z']])
   })
 
+  test('two different changes are two, whatever the keys are called: `r → p → a|a` on one branch and `r → p|a|a → a → q` on another, both stand. The first branch ends at its own key, which stays root beside `q`, and who holds it is not rid of; the same with names that have no such sign in them', () => {
+    for (const [one, two, end] of [['p', 'p|a|a', 'a|a'], ['p', 'p-a-a', 'a-a']] as const) {
+      const { mine, theirs } = begun()
+      write(mine, 'r', 'root', { to: one }); write(mine, one, 'root', { to: end })
+      write(theirs, 'r', 'root', { to: two }); write(theirs, two, 'root', { to: 'a' }); write(theirs, 'a', 'root', { to: 'q' })
+      meet(mine, theirs)
+      expect(authority(mine, 'both stand').roots, end).toEqual([end, 'q'].sort())
+      const last = copy(mine)
+      expect(rootAt(last, 'both stand', write(last, end, 'control', { drop: [], add: ['c9'] }).id), end).toBe(true)
+      expect(rid([mine, theirs], 'both stand', ['r', end]), end).toBe('no')
+    }
+  })
+
   test('two branches lead to one key (`r → n → z` and, apart, `r → x → z`), both stand: only `z` is root, in whichever order the branches are written and arrive, and what `x` or `n` writes afterwards is not the root\'s', () => {
     for (const swap of [false, true]) {
       const { mine, theirs } = begun()
