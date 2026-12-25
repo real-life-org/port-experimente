@@ -25,11 +25,11 @@ export type Slip = 'no sealed key' | 'by the directory' | 'no root key' | 'one r
 /** Every entry of this bench is written here, in the directory and in a log. Devices that wrote beside each other
  *  leave a head each, and an entry names so many heads and no more: with more, the writer joins them first. A
  *  join says nothing of its own. In a log (`l`) the joins go out with what is sent. */
-export function put (r: Replica, writer: string, kind: string, body: unknown, l?: { sent: Entry[] }): Entry {
+export function put (r: Replica, writer: string, kind: string, body: unknown, l?: { sent: Entry[] }, texts: string[] = []): Entry {
   const joins = join(r, writer)
   if (l !== undefined) l.sent.push(...joins)
   puts += joins.length + 1
-  return write(r, writer, kind, body)
+  return write(r, writer, kind, body, texts)
 }
 let puts = 0
 /** how many entries a step wrote, joins and all: what a step is said to cost is counted here and nowhere else */

@@ -1,0 +1,93 @@
+# Receiving on the log of a relation
+
+Bench: [`relation.ts`](relation.ts), run by
+[`tests/log-relation.test.ts`](../../../tests/log-relation.test.ts) (27 tests).
+It stands on the rule set of a log in which a person is a writer
+([`side.ts`](side.ts), [MANY.md](MANY.md)) and on the person with a directory
+and many logs ([`many.ts`](many.ts)).
+
+## What it is for
+
+[`log-foundation/RECEIVE.md`](../log-foundation/RECEIVE.md) shows receiving
+from a friend on one log of the person, under the rule set of devices. With a
+log per relation the same has to hold on that log: a device is known there by
+its key, it is removed there by a change of the keys, and "beside a change
+that drops its key an entry has no effect" is what lets a decision fall.
+
+This is the first part of one flow per relation. The encounter (the replay of
+the person's acts by real holders, `log-foundation/ENCOUNTER.md`) is not on
+this log yet.
+
+## The world of the bench
+
+- One person with three devices `A` (manages), `B`, `C`, a directory and one
+  or two logs; log 0 is the log of the relation. Run with **a key per
+  device** only. With one shared key the log does not say which device took a
+  document in, so who acknowledges cannot be read from it; that case is not
+  run.
+- The friend and a mediator, as in `receive.ts`: the mediator keeps what the
+  friend sent on a line until a device releases it, and the friend does not
+  send again.
+- No signatures, no sealing, no real envelopes. Time is a day counter.
+
+## What the rule set gained
+
+Three kinds that any key in use writes, judged exactly like a note (`SAYS` in
+`side.ts`): `received` (the document, the line, the tuple, the decision, the
+day; the original is the entry's one content), `acked` and `block`. A kind
+outside that table still has no effect.
+
+A device **stands** in the relation if its own directory has it as a device
+that may write *and* its key is in use by its own replica of the log. Either
+alone is not enough.
+
+## What it shows, and the run that shows it
+
+| What | Run |
+| --- | --- |
+| A device holds its decision down with the original, then releases, then acknowledges on the line the document came on; the other devices take the decision over and owe nothing. It writes in that log alone. | `a device takes a document in …` |
+| Going down before the entry loses nothing; releasing first loses the document. | same |
+| A device that is admitted and not yet let in takes nothing in; let in by a device that stays, it does. | `a device whose key the log does not have` |
+| A removed device that has heard releases nothing and acknowledges nothing: whether its decision fell or stands. A device that stays takes the document (a new decision, or none where one stands). | same, `a removed device whose decision stands` |
+| **Two devices act without asking each other.** Both pick the same document up before either releases: one document shown, released once, and after they have met one of them owes the acknowledgement. If both acknowledge before they meet, the friend gets two. | `two devices act in the same relation …` |
+| One device blocked the friend, the other had not heard: the document one of them showed stays shown, on every device, in any order of arrival. A block and its lifting written beside each other: every device says the same. | same |
+| **A device took a document in beside its removal and released it.** Its decision has no effect. A device that stays and has the original takes the document in anew, by what the log says now, and acknowledges on the line the document came on. Once. | `a device took a document in beside its removal` |
+| What the removed device sent stays out: the friend then has two acknowledgements. | same |
+| The device that stays has the entry and **not the original**: it holds nothing down, shows that something came and cannot say what, and tells the friend nothing. If the original turns up, it takes the document in then. | same |
+| No device that stays has anything of it: the log says nothing, the mediator has let go, the friend is told nothing. | same |
+| A device had shown the document before it heard of the removal: the decision is withdrawn and it decides anew. | same |
+| What the removed device took in *before* its removal stands; a device that stays acknowledges in its place. Its `acked` beside the removal has no effect, and the device that stays acknowledges again. | same |
+| Another device acknowledges after the days of silence and not before; a device without the original owes none. | `who acknowledges, and when another does` |
+
+## Rules made wrong on purpose
+
+Each makes the named run fail.
+
+| Wrong | What breaks |
+| --- | --- |
+| only a note falls beside a change of the keys | eight runs: the removed device's decisions and its block count |
+| released before anything is held down | the document is lost |
+| a device stands by its directory alone | an admitted device goes on; a removed one too |
+| released without asking again whether the device stands | a removed device releases |
+| released without a decision in effect | the same, on a fallen decision |
+| taken anew although a decision stands | a second decision for one document |
+| taken anew without the original | the friend is told of a delivery nobody can read |
+| acknowledged without the original | the same, for a decision taken over |
+| acknowledged on the line of the tuple | the friend stays without a delivery |
+| nobody acknowledges in place of a removed device | the friend stays without a delivery |
+| any block ever written counts | devices keep a block that was lifted |
+| a fallen entry still decides | the withdrawn decision is still shown |
+
+## What it does not show
+
+- **What the friend can tell from two acknowledgements.** They are counted
+  here, nothing more. That needs real envelopes.
+- **A document that is gone.** Where no device that stays has the original,
+  the bench claims no rescue. It does not say what the person is told, nor
+  whether the friend should be asked to send again: there is no such message.
+- **Which of two decisions is shown** is an assumption carried over from
+  `RECEIVE.md`: a document one device showed stays shown. A block beside its
+  lifting is settled by the one order of the log, so it is the same
+  everywhere; which of the two it is has no meaning beyond that.
+- **One shared key**, the encounter on this log, who may send a document, a
+  message already sent whose cause falls: not run here.
