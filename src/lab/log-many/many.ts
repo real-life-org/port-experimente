@@ -8,10 +8,17 @@ import { side, type Wrong } from './side'
 
 export type Way = 'a key per device' | 'one shared key'
 export const FOUNDER = 'founder'
+/** A table by a name somebody chose (a device, a log): an object that has nothing nobody put there, so that a
+ *  device called `constructor` or `__proto__` is a name like any other. Every such table of the bench is one. */
+export const table = <T>(): Record<string, T> => Object.create(null) as Record<string, T>
+/** what a table of another module has under a name, and nothing it only inherits */
+export const under = <T>(o: Record<string, T>, name: string): T | undefined => Object.hasOwn(o, name) ? o[name] : undefined
 
-/** `id`: the log's genesis. `control`: the control key that stands, and `holder` the device that holds it. `root`: the key above
- *  it, made from the person's secret of recovery; no device holds it. `recovered`: how often it was used here. */
-export interface Log { id: string, control: string, holder: string, root: string, recovered: number, at: Record<string, Replica>, other: Replica, sent: Entry[] }
+/** `id`: the log's genesis. `control`: the control key made last, and `holder` the device that holds it. `held`:
+ *  every control key ever made here, with the device that holds it (a device knows its own keys; what stands in
+ *  the log is asked of the log). `root`: the key above them, made from the person's secret of recovery; no device
+ *  holds it. `recovered`: how often it was used here. */
+export interface Log { id: string, control: string, holder: string, held: Record<string, string>, root: string, recovered: number, at: Record<string, Replica>, other: Replica, sent: Entry[] }
 /** `dir`: every device's replica of the directory. `logs`: per log, every device's replica, the other side's, and
  *  all that was ever written there (to hand it on in any order). `manager`: the device that holds the logs'
  *  control keys. `written`: entries the removal cost, by where. `wrote`: what each device keeps of the notes it
@@ -25,11 +32,11 @@ export type Slip = 'no sealed key' | 'by the directory' | 'no root key' | 'one r
 /** Every entry of this bench is written here, in the directory and in a log. Devices that wrote beside each other
  *  leave a head each, and an entry names so many heads and no more: with more, the writer joins them first. A
  *  join says nothing of its own. In a log (`l`) the joins go out with what is sent. */
-export function put (r: Replica, writer: string, kind: string, body: unknown, l?: { sent: Entry[] }): Entry {
+export function put (r: Replica, writer: string, kind: string, body: unknown, l?: { sent: Entry[] }, texts: string[] = []): Entry {
   const joins = join(r, writer)
   if (l !== undefined) l.sent.push(...joins)
   puts += joins.length + 1
-  return write(r, writer, kind, body)
+  return write(r, writer, kind, body, texts)
 }
 let puts = 0
 /** how many entries a step wrote, joins and all: what a step is said to cost is counted here and nowhere else */
@@ -103,7 +110,7 @@ export function person (way: Way, handed: string[], logs: number, wrong?: Slip):
   const g = genesis(FOUNDER, 'person', { founder: FOUNDER })
   const first = replica(g)
   devices.forEach((d, n) => put(first, FOUNDER, 'admit', { device: d, caps: n === 0 ? ['write', 'manage'] : ['write'] }))
-  const p: Person = { id: ++persons, way, devices, manager: devices[0] as string, dir: {}, logs: [], written: { directory: 0, logs: 0 }, wrote: {}, wrong }
+  const p: Person = { id: ++persons, way, devices, manager: devices[0] as string, dir: table(), logs: [], written: { directory: 0, logs: 0 }, wrote: table(), wrong }
   for (const d of devices) p.dir[d] = copy(first)
   // (the directory says the same before each of them: it is read once)
   const at = standing(p, p.manager)
@@ -138,9 +145,9 @@ export function open (p: Person, device: string, by = standing(p, device)): numb
   const body = p.way === 'a key per device' ? { control, keys: known.map((d) => deviceKey(i, d)).sort(), enter: true } : { control, keys: [sharedKey(i, by.epoch)] }
   const lg = genesis(control, 'side', p.wrong === 'no root key' ? body : { ...body, root: rootOf(p, i) })
   put(p.dir[device] as Replica, device, 'set', { field: `log:${i}`, value: lg.id })
-  const at: Record<string, Replica> = {}
+  const at = table<Replica>()
   for (const d of p.devices) at[d] = replica(lg)
-  p.logs.push({ id: lg.id, control, holder: by.manager, root: rootOf(p, i), recovered: 0, at, other: replica(lg), sent: [] })
+  p.logs.push({ id: lg.id, control, holder: by.manager, held: Object.assign(table<string>(), { [control]: by.manager }), root: rootOf(p, i), recovered: 0, at, other: replica(lg), sent: [] })
   return i
 }
 
@@ -238,8 +245,10 @@ export function remove (p: Person, device: string, wrong?: Wrong, logs?: number[
 /** The manager brings every log its directory lists in line with what the directory says, by the log as its own
  *  replica has it, whatever stands there:
  *
- *  - the control key: if another device holds it, the root key replaces the control keys by one the manager holds.
- *    That takes the person's secret (`secret`); without it such a log is out of the manager's hands and is left.
+ *  - the control keys: asked of the log, not of who is said to hold them. If a control key stands there that the
+ *    manager does not hold, the root key drops it, and adds one of the manager's if none of its own stands. That
+ *    takes the person's secret (`secret`); without it a log in which no control key of the manager stands is out
+ *    of its hands and is left. So the step can be taken again: a control key that turns up later is dropped then.
  *  - the keys in use: with a key per device, those of the devices that stand in the directory; with a shared key,
  *    the one of the directory's epoch alone, sealed to the devices that stand, among texts for nobody, always
  *    `SLOTS` in all. One entry, with the control key, and none if the keys are as they should be. With a key per
@@ -258,20 +267,29 @@ export function settle (p: Person, o: { secret?: boolean, wrong?: Wrong, logs?: 
   const out = { changed: [] as number[], written: 0 }
   p.logs.forEach((l, i) => {
     if (!listed.has(l.id) || o.logs?.includes(i) === false) return
-    if (l.holder !== m && o.secret !== true) return
     if (o.own === true && l.at[m] === undefined) return
+    const had = l.at[m] !== undefined
     const at = l.at[m] ?? copy(l.other)
     l.at[m] = at
     if (o.secret === true && o.own !== true) for (const e of l.sent) take(at, e)
     const sent = l.sent.length
     // (under the wrong rule there is no control key to write with: the manager changes the keys with its key in use)
     const mine = keyOf(p, m, i)
-    if (l.holder !== m) {
-      const control = `control:${i}:${++l.recovered}:${m}`
-      l.sent.push(put(at, l.root, 'control', { drop: side(at).control, add: [control] }, l))
-      l.control = control
-      l.holder = m
+    const stand = side(at).control
+    const own = stand.filter((k) => l.held[k] === m)
+    const foreign = stand.filter((k) => l.held[k] !== m)
+    // (a log that is out of the manager's hands is left as it was, also in what the manager has of it)
+    if (own.length === 0 && o.secret !== true) { if (!had) delete l.at[m]; return }
+    if (o.secret === true && (foreign.length > 0 || own.length === 0)) {
+      const add: string[] = []
+      if (own.length === 0) {
+        const control = `control:${i}:${++l.recovered}:${m}`
+        add.push(control); own.push(control)
+        l.held[control] = m; l.control = control; l.holder = m
+      }
+      l.sent.push(put(at, l.root, 'control', { drop: foreign, add }, l))
     }
+    const ctl = own[own.length - 1] as string
     const view = side(at, o.wrong)
     const now = view.keys
     const want = p.way === 'a key per device' ? stay.map((x) => deviceKey(i, x)).sort() : [sharedKey(i, epoch)]
@@ -284,7 +302,7 @@ export function settle (p: Person, o: { secret?: boolean, wrong?: Wrong, logs?: 
       // (sealed texts only where the change carries them: with a key per device there are none to make)
       const bare = p.way === 'a key per device' || p.wrong === 'no sealed key' || add.length === 0
       const body = bare ? { drop, add } : { drop, add, sealed: add.flatMap((key) => [...stay.map((x) => slot(p, x, i, key)), ...Array.from({ length: SLOTS - stay.length }, (_, n) => filler(p, i, key, n))]).sort() }
-      l.sent.push(put(at, o.wrong === 'a key in use changes the keys' ? mine : l.control, 'keys', body, l))
+      l.sent.push(put(at, o.wrong === 'a key in use changes the keys' ? mine : ctl, 'keys', body, l))
     }
     if (l.sent.length > sent) { out.changed.push(i); out.written += l.sent.length - sent }
   })

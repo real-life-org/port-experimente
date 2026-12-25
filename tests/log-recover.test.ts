@@ -284,7 +284,7 @@ describe.each(WAYS)('around the recovery, %s', (way) => {
     const sent = p.logs.map((l) => l.sent.length)
     const dir = count(p.dir[A] as Replica)
     const r = recover(p, { device: A, lost: [] })
-    expect(r).toEqual({ device: A, found: [0, 1, 2], missing: [], written: { directory: 0, logs: 0 } })
+    expect(r).toEqual({ device: A, found: [0, 1, 2], missing: [], unresolved: [], written: { directory: 0, logs: 0 } })
     expect(p.logs.map((l) => l.sent.length)).toEqual(sent)
     expect(count(p.dir[A] as Replica)).toBe(dir)
   })

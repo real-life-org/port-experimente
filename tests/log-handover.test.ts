@@ -2,10 +2,11 @@
 // handover.ts): what arrives, when the new device can write, what the carrier keeps and sees, and what goes wrong
 // with the ways that are wrong on purpose.
 import { describe, expect, test } from 'vitest'
-import type { Replica } from '../src/lab/log-foundation/graph'
-import { adopt, recover } from '../src/lab/log-many/recover'
-import { DAY, DOC, WINDOW, acknowledge, carrier, collect, deposit, gives, more, opens, pair, pass, runs, sizeOf, stands, takeIn, takes, usable, type Carrier, type Handover } from '../src/lab/log-many/handover'
-import { directoryOf, judgedById, note, otherSide, person, put, remove, type Log, type Person } from '../src/lab/log-many/many'
+import { replica, type Replica } from '../src/lab/log-foundation/graph'
+import { side } from '../src/lab/log-many/side'
+import { adopt, recover, stored } from '../src/lab/log-many/recover'
+import { DAY, DOC, WINDOW, acknowledge, carrier, collect, counts, deposit, gives, more, opens, pair, pass, runs, sizeOf, stands, takeIn, takes, usable, type Carrier, type Handover } from '../src/lab/log-many/handover'
+import { directoryOf, judgedById, note, otherSide, person, put, remove, settle, syncDirectory, tell, type Log, type Person } from '../src/lab/log-many/many'
 
 const [PHONE, TABLET, LAPTOP] = ['the phone', 'the tablet', 'the laptop'] as [string, string, string]
 /** a person with so many relations, each with so many entries of so many characters in all, written by the phone */
@@ -20,7 +21,7 @@ const waiting = (c: Carrier, from: string, to: string): number => (c.waiting[pai
 const writes = (p: Person, i: number): string | undefined => { const id = note(p, LAPTOP, i, 'from the new device').id; return judgedById(otherSide(p, i))[id] }
 const all = (h: Handover): boolean[] => h.p.logs.map((_, i) => usable(h, i))
 /** the documents of a handing over that carry the directory, and those that carry logs */
-const ofDirectory = (h: Handover): number => h.docs.filter((d) => d.some((it) => 'dir' in it)).length
+const ofDirectory = (h: Handover): number => h.docs.filter((d) => d.items.some((it) => 'dir' in it.item)).length
 
 describe('the carrier of this bench has the bounds of the mediator that runs', () => {
   test('one sender has at most 100 waiting for one recipient; the next is refused and the sender is not told', () => {
@@ -87,8 +88,8 @@ describe('the phone takes the laptop in, both on', () => {
     const p = withRelations(100, 23_000, 17)
     const c = carrier()
     const h = takeIn(p, LAPTOP, c, { recent: [77, 5] })
-    const firstWith = (i: number): number => h.docs.findIndex((d) => d.some((it) => 'log' in it && it.log === p.logs[i]!.id))
-    const lastWith = (i: number): number => h.docs.reduce((at, d, n) => d.some((it) => 'log' in it && it.log === p.logs[i]!.id) ? n : at, -1)
+    const firstWith = (i: number): number => h.docs.findIndex((d) => d.items.some(({ item: it }) => 'log' in it && it.log === p.logs[i]!.id))
+    const lastWith = (i: number): number => h.docs.reduce((at, d, n) => d.items.some(({ item: it }) => 'log' in it && it.log === p.logs[i]!.id) ? n : at, -1)
     const directory = ofDirectory(h) - 1
     expect(directory).toBe(0)
     expect(lastWith(77)).toBeLessThanOrEqual(directory + 1)
@@ -184,7 +185,7 @@ describe('the handing over breaks off', () => {
     const c = carrier()
     const h = takeIn(p, LAPTOP, c)
     for (let n = 0; n < 5; n++) gives(h)
-    expect([waiting(c, PHONE, LAPTOP), c.refused, h.sent]).toEqual([WINDOW, 0, WINDOW])
+    expect([waiting(c, PHONE, LAPTOP), c.refused, counts(h).out]).toEqual([WINDOW, 0, WINDOW])
     expect(h.docs.length).toBeGreaterThan(100)
     pass(c, 6 * DAY)
     runs(h)
@@ -233,7 +234,7 @@ describe('ways of handing over that are wrong on purpose', () => {
     const c = carrier()
     const h = takeIn(p, LAPTOP, c, { wrong: 'no window' })
     gives(h)
-    expect(h.sent).toBe(h.docs.length)
+    expect(counts(h).out).toBe(h.docs.length)
     expect(c.refused).toBe(h.docs.length - 100)
     // the laptop is back, both are on: nothing more comes
     for (let n = 0; n < 20; n++) { takes(h); gives(h) }
@@ -253,7 +254,7 @@ describe('ways of handing over that are wrong on purpose', () => {
     gives(h)
     expect(h.docs.length - ofDirectory(h)).toBe(300)
     expect([waiting(c, PHONE, LAPTOP), c.refused]).toEqual([100, h.docs.length - 100])
-    expect(h.sent).toBe(h.docs.length)
+    expect(counts(h).out).toBe(h.docs.length)
     takes(h)
     expect(stands(h).usable).toBe(100 - ofDirectory(h))
   })
@@ -273,11 +274,13 @@ describe('ways of handing over that are wrong on purpose', () => {
     const h = takeIn(p, LAPTOP, c, { wrong: 'deposits before the other opened' })
     gives(h)
     opens(c, LAPTOP)
-    expect([takes(h), c.nowhere, h.sent]).toEqual([0, h.docs.length, h.docs.length])
+    expect([takes(h), c.nowhere, counts(h).out]).toEqual([0, h.docs.length, h.docs.length])
     expect(stands(h)).toEqual({ listed: 0, usable: 0 })
   })
 })
 
+/** a replica of a log with nothing but its genesis (`n` is not used: the log as it began) */
+const otherSideAt = (p: Person, i: number, _n: number): Replica => replica((p.logs[i] as Log).other.accepted[(p.logs[i] as Log).id]!)
 /** whether the laptop has an entry of a log */
 const has = (p: Person, i: number, id: string): boolean => (p.logs[i] as Log).at[LAPTOP]?.accepted[id] !== undefined
 
@@ -316,18 +319,38 @@ describe('the new device is removed while it is taken in', () => {
     expect(gives(h)).toBe(0)
     expect(c.seen.filter((s) => s.from === PHONE)).toHaveLength(WINDOW)
   }, 120_000)
-  test('a log whose keys no longer have the device, by the phone\'s replica: its entries are left out, the rest goes on', () => {
+  /** the phone's control key drops the laptop's key in a log, and nothing in the directory says so */
+  const dropIn = (p: Person, i: number): void => { const l = p.logs[i] as Log; l.sent.push(put(l.at[PHONE] as Replica, l.control, 'keys', { drop: [`key:${i}:device:${LAPTOP}`], add: [] }, l)) }
+  test('a log whose keys no longer have the device, by the phone\'s replica: it is left out, the rest goes on; when the keys have it again, all of that log arrives', () => {
     const p = withRelations(3)
     const c = carrier()
     const h = takeIn(p, LAPTOP, c)
     runs(h)
-    const l = p.logs[1] as Log
-    l.sent.push(put(l.at[PHONE] as Replica, l.control, 'keys', { drop: [`key:1:device:${LAPTOP}`], add: [] }, l))
+    dropIn(p, 1)
     const kept = note(p, PHONE, 1, 'not for the laptop')
     const goes = note(p, PHONE, 2, 'for the laptop')
     more(h); runs(h)
-    expect([has(p, 1, kept.id), has(p, 2, goes.id), h.stopped]).toEqual([false, true, false])
+    expect([has(p, 1, kept.id), has(p, 2, goes.id), h.stopped, h.where.has(kept.id)]).toEqual([false, true, false, false])
+    // the directory still has the laptop: the manager brings the log in line again, and writes on
+    settle(p)
+    const later = note(p, PHONE, 1, 'for the laptop again')
+    more(h); runs(h)
+    expect([has(p, 1, kept.id), has(p, 1, later.id), usable(h, 1)]).toEqual([true, true, true])
+    expect(counts(h)).toEqual({ ready: 0, out: 0, confirmed: h.docs.length })
+  })
+  test('the keys of a log drop the device after its entries were packed and before they go out: they are taken out of the document again, and come when the keys have it again', () => {
+    const p = withRelations(3)
+    const c = carrier()
+    const h = takeIn(p, LAPTOP, c)
+    dropIn(p, 1)
+    runs(h)
     expect(h.withheld).toBeGreaterThan(0)
+    expect([usable(h, 0), usable(h, 1), usable(h, 2)]).toEqual([true, false, true])
+    expect((p.logs[1] as Log).at[LAPTOP]).toBeUndefined()
+    settle(p)
+    more(h); runs(h)
+    expect(all(h)).toEqual([true, true, true])
+    expect(Object.keys((p.logs[1] as Log).at[LAPTOP]!.accepted).sort()).toEqual(Object.keys((p.logs[1] as Log).at[PHONE]!.accepted).sort())
   })
 })
 
@@ -352,6 +375,19 @@ describe('a document is counted in the bytes that go out', () => {
       expect(() => takeIn(p, LAPTOP, carrier()), `try ${again}`).toThrow(/does not fit a document/)
       expect([p.devices.includes(LAPTOP), Object.hasOwn(directoryOf(p.dir[PHONE]!).devices, LAPTOP), Object.keys(p.dir[PHONE]!.accepted).length]).toEqual([false, false, before])
     }
+  })
+  test('an entry the taking in itself would write does not fit (a device with a name of 70,000 characters): nobody is taken in, directory and logs are as they were', () => {
+    const p = withRelations(2)
+    const shape = (): unknown => [[...p.devices], Object.keys(p.dir), Object.keys(p.dir[PHONE]!.accepted).length, p.logs.map((l) => [l.sent.length, Object.keys(l.at), Object.keys(l.at[PHONE]!.accepted).length]), { ...p.written }]
+    const before = shape()
+    const c = carrier()
+    expect(() => takeIn(p, 'x'.repeat(70_000), c)).toThrow(/does not fit a document/)
+    expect(shape()).toEqual(before)
+    expect([c.opened.size, c.seen.length]).toEqual([0, 0])
+    // and a device with a name that fits is taken in after that as if nothing had been tried
+    const h = takeIn(p, LAPTOP, c)
+    runs(h)
+    expect(stands(h)).toEqual({ listed: 2, usable: 2 })
   })
   test('such an entry written while the handing over runs: that log stops there for the new device, everything else arrives', () => {
     const p = withRelations(3)
@@ -394,6 +430,78 @@ describe('the time without progress', () => {
     gives(h); gives(h)
     expect([waiting(c, PHONE, LAPTOP), c.refused, h.laid]).toEqual([WINDOW, 0, 0])
   })
+})
+
+describe('every document has its own time', () => {
+  /** the numbers of the documents that wait for the laptop, as the carrier has them */
+  const numbers = (c: Carrier): number[] => (c.waiting[pair(PHONE, LAPTOP)] ?? []).map((d) => (d.body as { n: number }).n)
+  const mixed = (wrong?: 'one clock for the window'): { c: Carrier, h: Handover, first: number } => {
+    const p = withRelations(100, 23_000, 17)
+    const c = carrier()
+    const h = takeIn(p, LAPTOP, c, wrong === undefined ? {} : { wrong })
+    const first = gives(h)
+    pass(c, 6 * DAY)
+    for (let k = 0; k < 200; k++) note(p, PHONE, k % 100, `${k} ${'x'.repeat(40_000)}`)
+    more(h)
+    gives(h)
+    pass(c, 1.5 * DAY)
+    return { c, h, first }
+  }
+  test('some deposited on day 0, more on day 6, nobody collects: on day 7.5 only what ran out is deposited again, nothing twice, nothing refused', () => {
+    const { c, h, first } = mixed()
+    expect(first).toBeLessThan(WINDOW)
+    expect(numbers(c)).toHaveLength(WINDOW - first)
+    expect(gives(h)).toBe(first)
+    expect(numbers(c)).toHaveLength(WINDOW)
+    expect(new Set(numbers(c)).size).toBe(WINDOW)
+    expect([c.refused, counts(h).out]).toEqual([0, WINDOW])
+    // and the laptop, back at last, gets all
+    runs(h)
+    pass(c, 8 * DAY); runs(h)
+    expect(counts(h)).toEqual({ ready: 0, out: 0, confirmed: h.docs.length })
+    expect(c.refused).toBe(0)
+  }, 120_000)
+  test('one document is lost at the carrier, the rest arrives: the laptop says which it has, and only the lost one is deposited again', () => {
+    const p = withRelations(300, 23_000, 17)
+    const c = carrier()
+    const h = takeIn(p, LAPTOP, c)
+    gives(h)
+    c.waiting[pair(PHONE, LAPTOP)] = (c.waiting[pair(PHONE, LAPTOP)] ?? []).slice(1)
+    expect(takes(h)).toBe(WINDOW - 1)
+    gives(h)
+    expect(counts(h).confirmed).toBe(WINDOW - 1)
+    pass(c, 8 * DAY)
+    const before = c.seen.filter((x) => x.from === PHONE).length
+    gives(h)
+    expect(h.docs[0]!.times).toBe(2)
+    expect(h.docs.slice(1, WINDOW).every((d) => d.times === 1)).toBe(true)
+    expect(c.seen.filter((x) => x.from === PHONE).length - before).toBeGreaterThan(0)
+    runs(h)
+    expect(stands(h)).toEqual({ listed: 300, usable: 300 })
+  }, 120_000)
+  test('wrong on purpose, one clock for the window: the later ones are deposited a second time while they still wait, and the carrier refuses', () => {
+    const { c, h } = mixed('one clock for the window')
+    gives(h)
+    expect(new Set(numbers(c)).size).toBeLessThan(numbers(c).length)
+    expect(c.refused).toBeGreaterThan(0)
+  }, 120_000)
+})
+
+describe('what a device is called decides nothing in the handing over', () => {
+  for (const [giver, taker] of [['constructor', '__proto__'], ['toString', 'constructor'], ['__proto__', 'hasOwnProperty']] as Array<[string, string]>) {
+    test(`${giver} takes ${taker} in, is lost, and ${taker} goes on`, () => {
+      const p = person('a key per device', [giver, 'valueOf'], 3)
+      for (let i = 0; i < 3; i++) note(p, giver, i, `a note in ${i}`)
+      const c = carrier()
+      const h = takeIn(p, taker, c)
+      runs(h)
+      expect(stands(h)).toEqual({ listed: 3, usable: 3 })
+      const r = recover(p, { device: taker, lost: [giver], logs: [0, 1, 2] })
+      expect([r.found, r.missing, r.unresolved]).toEqual([[0, 1, 2], [], []])
+      const mine = note(p, taker, 0, 'from the new device')
+      expect(judgedById(otherSide(p, 0))[mine.id]).toBe('in effect')
+    })
+  }
 })
 
 describe('what waits is kept by the pair of sender and recipient', () => {
@@ -454,4 +562,122 @@ describe('the giver is lost: what the new device goes on with', () => {
     expect(judgedById(otherSide(p, 1))[after.id]).toBe('no effect: beside a change that drops its key')
     expect(writes(p, 1)).toBe('in effect')
   })
+})
+
+describe('the giver is lost twice: what a device can say of a log from its own replica', () => {
+  const [M, A, B] = ['M', 'A', 'B'] as [string, string, string]
+  test('its directory knows of a taking over that its replica of the log does not show: the log is unresolved, nothing is written, and it is taken over once the device has it', () => {
+    const p = person('a key per device', [M, A, B], 1)
+    recover(p, { device: A, lost: [M] })
+    syncDirectory(p, A, B)
+    const sent = p.logs[0]!.sent.length
+    const r = recover(p, { device: B, lost: [A], logs: [0] })
+    expect([r.found, r.unresolved, r.missing, p.logs[0]!.sent.length]).toEqual([[], [0], [], sent])
+    expect(side(otherSide(p, 0)).control).toEqual([`control:0:1:${A}`])
+    // the log reaches B (from the other side, or from A's device in whatever hands): B takes it over
+    tell(p, 0, A, B)
+    expect(adopt(p).changed).toEqual([0])
+    expect(side(otherSide(p, 0)).control).toEqual([`control:0:2:${B}`])
+    // taken again, the step finds nothing to do
+    expect(adopt(p)).toEqual({ changed: [], written: 0 })
+  })
+  test('its replica shows the taking over: the log is found, and only its own control key stands afterwards', () => {
+    const p = person('a key per device', [M, A, B], 1)
+    recover(p, { device: A, lost: [M] })
+    syncDirectory(p, A, B); tell(p, 0, A, B)
+    const r = recover(p, { device: B, lost: [A], logs: [0] })
+    expect([r.found, r.unresolved]).toEqual([[0], []])
+    expect(side(otherSide(p, 0)).control).toEqual([`control:0:2:${B}`])
+  })
+  test('a control key that turns up after a log was brought in line is dropped at the next step (wrong on purpose before: by who is said to hold it)', () => {
+    const p = person('a key per device', [M, A, B], 1)
+    const stale = stored(p, B)
+    recover(p, { device: A, lost: [M] })
+    // B never heard of A's taking over, in the directory or in the log, and takes over from what a store held
+    const l = p.logs[0] as Log
+    const r = recover(p, { device: 'N', lost: [M, A, B], directory: stale, logs: [] })
+    expect(r.missing).toEqual([0])
+    l.at.N = otherSideAt(p, 0, 1)
+    const again = recover(p, { device: 'N', lost: [], logs: [0] })
+    expect(again.found).toEqual([0])
+    // by all that was written, two control keys stand now: A's and N's
+    expect(side(otherSide(p, 0)).control).toHaveLength(2)
+    expect(adopt(p).changed).toEqual([0])
+    expect(side(otherSide(p, 0)).control).toEqual([l.control])
+    expect(l.held[l.control]).toBe('N')
+  })
+})
+
+describe('the steps of the stream in any order', () => {
+  /** a generator of numbers that gives the same for the same seed */
+  const dice = (seed: number) => (): number => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
+  /** what holds after every step, whatever came before */
+  const holds = (h: Handover, c: Carrier, at: string): void => {
+    const q = c.waiting[pair(PHONE, LAPTOP)] ?? []
+    const ns = q.map((d) => (d.body as { n: number }).n)
+    expect([q.length <= WINDOW, c.refused, c.nowhere, new Set(ns).size === ns.length], at).toEqual([true, 0, 0, true])
+    expect(Math.max(0, ...q.map((d) => sizeOf(d.body))), at).toBeLessThanOrEqual(DOC)
+    expect(counts(h).out, at).toBeLessThanOrEqual(WINDOW)
+    // an entry is in the document that is said to have it, and in no other
+    const seen = new Map<string, number>()
+    h.docs.forEach((d, n) => { for (const it of d.items) { expect(seen.has(it.id), at).toBe(false); seen.set(it.id, n) } })
+    expect([...seen].sort(), at).toEqual([...h.where].sort())
+    // what waits at the carrier is out or confirmed, never ready (the giver does not hold as gone what is there)
+    for (const n of ns) expect((h.docs[n] as { state: string }).state, at).not.toBe('ready')
+  }
+  const rich: Array<{ docs: number, peak: number, laid: number, withheld: number }> = []
+  for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+    test(`seed ${seed}: turns, pauses, notes, a log closed and opened again, in an order drawn by lot`, () => {
+      const next = dice(seed)
+      const p = withRelations(12, 60_000, 6)
+      const c = carrier()
+      const h = takeIn(p, LAPTOP, c)
+      const closed = new Set<number>()
+      for (let step = 0; step < 120; step++) {
+        const x = next()
+        const i = Math.floor(next() * p.logs.length)
+        if (x < 0.30) gives(h)
+        else if (x < 0.38) takes(h)
+        else if (x < 0.52) pass(c, Math.floor(next() * 6 * DAY))
+        else if (x < 0.85) { for (let k = 0; k < 8; k++) note(p, PHONE, (i + k) % p.logs.length, `${step}.${k} ${'y'.repeat(20_000 + Math.floor(next() * 35_000))}`); more(h) }
+        else if (x < 0.92 && !closed.has(i)) { const l = p.logs[i] as Log; l.sent.push(put(l.at[PHONE] as Replica, l.control, 'keys', { drop: [`key:${i}:device:${LAPTOP}`], add: [] }, l)); closed.add(i) }
+        else { settle(p); closed.clear(); more(h) }
+        holds(h, c, `seed ${seed}, step ${step}`)
+      }
+      // to the end: every log opened again, both on, and as much time as it takes
+      settle(p); more(h)
+      for (let round = 0; round < 12 && counts(h).confirmed < h.docs.length; round++) { runs(h); holds(h, c, `seed ${seed}, round ${round}`); pass(c, 8 * DAY) }
+      expect(counts(h)).toEqual({ ready: 0, out: 0, confirmed: h.docs.length })
+      expect(h.stuck).toEqual({})
+      p.logs.forEach((l, i) => expect(Object.keys(l.at[LAPTOP]!.accepted).sort(), `log ${i}`).toEqual(Object.keys(l.at[PHONE]!.accepted).sort()))
+      expect(Object.keys(p.dir[LAPTOP]!.accepted).sort()).toEqual(Object.keys(p.dir[PHONE]!.accepted).sort())
+      expect(stands(h)).toEqual({ listed: 12, usable: 12 })
+      // (the run was one that fills the window and lets documents run out: else it would hold for little)
+      rich.push({ docs: h.docs.length, peak: c.peak, laid: h.laid, withheld: h.withheld })
+    }, 120_000)
+  }
+  test('the runs were such that the window was full, documents ran out and entries were taken out again, in most of them', () => {
+    expect(rich).toHaveLength(8)
+    expect(rich.filter((r) => r.peak === WINDOW).length).toBeGreaterThanOrEqual(5)
+    expect(rich.filter((r) => r.laid > 0).length).toBeGreaterThanOrEqual(5)
+    expect(rich.filter((r) => r.withheld > 0).length).toBeGreaterThanOrEqual(3)
+  })
+  test('seed 9, with the new device removed on the way: nothing is deposited after the removal, whatever follows', () => {
+    const next = dice(9)
+    const p = withRelations(12, 60_000, 6)
+    const c = carrier()
+    const h = takeIn(p, LAPTOP, c)
+    let after: number | undefined
+    for (let step = 0; step < 120; step++) {
+      const x = next()
+      if (step === 40) { remove(p, LAPTOP); after = c.seen.filter((s) => s.from === PHONE).length }
+      if (x < 0.3) gives(h)
+      else if (x < 0.5) takes(h)
+      else if (x < 0.65) pass(c, Math.floor(next() * 4 * DAY))
+      else { for (let k = 0; k < 8; k++) note(p, PHONE, Math.floor(next() * 12), `${step}.${k} ${'y'.repeat(20_000 + Math.floor(next() * 35_000))}`); more(h) }
+      holds(h, c, `step ${step}`)
+      if (after !== undefined) expect(c.seen.filter((s) => s.from === PHONE).length, `step ${step}`).toBe(after)
+    }
+    expect(h.stopped).toBe(true)
+  }, 120_000)
 })

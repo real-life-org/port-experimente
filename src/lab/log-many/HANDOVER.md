@@ -1,6 +1,6 @@
 # A device takes another in, through a carrier that keeps little
 
-`handover.ts`, `tests/log-handover.test.ts` (34). The device that manages lets a new device in and hands it the
+`handover.ts`, `tests/log-handover.test.ts` (52). The device that manages lets a new device in and hands it the
 directory and every log, through a carrier with the bounds of the mediator that runs
 (`web-of-trust/deploy/mediator/README.md`): 100 documents waiting from one sender for one recipient, 7 days, gone
 once acknowledged, at most 100 named by one acknowledgement, nothing kept for an address that was never opened.
@@ -52,19 +52,50 @@ four rows.)
 - **In a missing log the lost device still writes with effect.** Nothing was written there. If the log turns up
   and is taken over (`adopt`), what the new device has of it when it writes the change stays, also what the lost
   device wrote in other hands; only what comes beside the change has no effect.
-- **The new device is removed while it is taken in**: at every turn, before it deposits anything, a first time
-  or laid out again, the giver asks whether it still hands on to the taker (`serves`). Once its directory has the
-  removal it deposits nothing more. Where only a log's keys no longer have the taker, that log's entries are
-  left out. **What already waits at the carrier still reaches the removed device**, at most the window of 80
-  documents: the giver cannot take it back.
-- **Sizes are bytes as they go out** (the JSON text in UTF-8, of the whole document). An entry that does not
-  fit a document alone cannot go out: asked before anybody is taken in, and then nobody is. Written while the
-  handing over runs, it stops that one log there for the new device (`stuck`); everything else goes on.
-- **The time without progress** runs from when the first unconfirmed document goes out, so a pause before a
-  turn lays nothing out twice.
-- **What waits is kept by the pair** of sender and recipient, whatever the two are called.
+- **What a device has of a log says nothing of what has not reached it.** One thing it checks against its
+  directory: a named log that shows fewer changes of the control keys than the directory shows takings over by
+  other devices is `unresolved`. An earlier manager's control key may stand there that the device cannot name;
+  it writes nothing and does not call the log found. Once it has the log from who has more, it takes it over.
+- **The manager's step reads the control keys from the log**, not from who is said to hold them: a control key
+  it does not hold is dropped with the root key, whenever it turns up. The step can be taken again and then
+  finds nothing to do.
 - **What the one who runs the carrier sees**: documents of one size between two addresses, and their number.
   The number says how much, not how many relations: 100 relations and 50 of twice the size give the same.
+
+## The states of the stream
+
+An **entry** the giver has is in no document, or in exactly one. A **document** is `ready`, `out` or `confirmed`,
+and has the time it was last deposited. Nothing else is kept: there is no count of what was sent and no clock
+for the window. Every step is worked out first and taken over as a whole; a step that cannot be taken changes
+nothing.
+
+| What | When | Becomes |
+| --- | --- | --- |
+| entry, in no document | packing (`takeIn`, `more`); it fits a document, and its log's keys have the taker | in a new document at the end, `ready` |
+| entry, in no document | it does not fit a document alone | stays; `stuck` names it; nothing after it in that log is packed |
+| entry, in no document | its log's keys do not have the taker | stays, until they do |
+| entry, in a document | the document is about to go out and its log's keys no longer have the taker | in no document (`withheld`) |
+| document, `ready` | giver's turn; the directory has the taker; fewer than 80 are `out`; lowest number first | `out`, at now |
+| document, `ready` | giver's turn; the directory does not have the taker | stays (`stopped`); nothing is deposited |
+| document, `out` | the taker's word names it (`upTo`, `also`) | `confirmed` |
+| document, `out` | out for longer than the carrier keeps a document (its own time) | `ready` |
+| document, `confirmed` | anything | `confirmed` |
+| taking in | any entry, those it would write included, fits no document (tried on a copy) | nobody is taken in; nothing is written |
+
+What holds after every step, in any order of steps (`the steps of the stream in any order`: eight runs drawn by
+lot with turns, pauses, notes, a log closed and opened again, and one with the new device removed on the way):
+
+- at most 80 documents wait at the carrier, none twice, none refused, none larger than a document may be;
+- an entry is in the document that is said to have it and in no other;
+- what waits at the carrier is not `ready`;
+- after a removal the giver deposits nothing;
+- with both on and time enough, the new device has every entry the giver has, and can write in every log.
+
+- **The new device is removed while it is taken in**: once the giver's directory has the removal it deposits
+  nothing more. **What already waits at the carrier still reaches the removed device**, at most the window of
+  80 documents: the giver cannot take it back.
+- **Sizes are bytes as they go out** (the JSON text in UTF-8, of the whole document).
+- **What waits is kept by the pair** of sender and recipient, whatever the two are called.
 
 ## Ways that are wrong on purpose
 
@@ -75,6 +106,7 @@ four rows.)
 | Lets in after handing over | every relation is there and none can be used until the last documents |
 | Deposits before the other opened | nothing is kept, and the giver holds it as deposited |
 | Hands on after a removal | a note written after the removal reaches the removed device |
+| One clock for the window | documents deposited later are deposited a second time while they still wait, and the carrier refuses |
 
 ## Limits
 

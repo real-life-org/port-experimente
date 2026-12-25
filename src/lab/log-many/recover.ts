@@ -1,15 +1,22 @@
 // The device that manages is lost, or all devices are. What it takes to go on in every log without meeting anyone
 // again, with a secret of recovery that no device holds: the founder key of the directory and the root key of
 // every log are made from it. (many.ts: the person and her logs; side.ts: the rule set of a log.)
-import { copy, type Entry, type Replica } from '../log-foundation/graph'
+import { copy, order, type Entry, type Replica } from '../log-foundation/graph'
 import { side } from './side'
-import { FOUNDER, counted, directoryOf, epochAt, listedAt, otherSide, put, room, settle, type Log, type Person } from './many'
+import { FOUNDER, under, counted, directoryOf, epochAt, listedAt, otherSide, put, room, settle, type Log, type Person } from './many'
 
 /** `found`: the logs the recovery brought in line. `missing`: the logs it did not: those the directory of the
  *  device does not list, and with `logs` those not named there or that the device has no replica of. In a
  *  missing log nothing was written: **the lost devices still write there with effect**, until the log is taken
- *  over (`adopt`). `written`: the entries the recovery cost, by where. */
-export interface Recovery { device: string, found: number[], missing: number[], written: { directory: number, logs: number } }
+ *  over (`adopt`). `unresolved`: named logs the device has, and in which it wrote nothing either, because its
+ *  directory knows of a taking over that its replica of the log does not show. `written`: the entries the recovery cost, by where. */
+export interface Recovery { device: string, found: number[], missing: number[], unresolved: number[], written: { directory: number, logs: number } }
+
+/** How often the directory says that another device took managing over with the secret: the founder key admitted
+ *  a device to manage, after the first time. (What `device` itself took over it knows without the log.) */
+const takeovers = (d: Replica, device: string): number => order(d).filter((e) => e.kind === 'admit' && e.writer === FOUNDER && Array.isArray((e.body as { caps?: unknown }).caps) && (e.body as { caps: string[] }).caps.includes('manage')).slice(1).filter((e) => (e.body as { device: string }).device !== device).length
+/** how often a replica of a log shows the root key changing the control keys, with effect */
+const controlChanges = (r: Replica): number => side(r).judged.filter((j) => j.kind === 'control' && j.effect === 'in effect').length
 
 /** what a store holds of the directory: a device's replica as it stands when this is called */
 export const stored = (p: Person, device: string): Replica => copy(p.dir[device] as Replica)
@@ -28,6 +35,12 @@ export const stored = (p: Person, device: string): Replica => copy(p.dir[device]
  *  it stands, and takes nothing in from elsewhere: what a lost device wrote and never handed on is not there.
  *  Without `logs` all that was ever written in a log is handed to the device first (somebody has it).
  *
+ *  What a device has of a log says nothing of what was written there and has not reached it. One thing it can
+ *  check against its directory: every earlier taking over wrote a change of the control keys in each log it
+ *  brought in line. A named log that shows fewer such changes than the directory shows takings over is
+ *  `unresolved`: a control key of an earlier manager may stand there that the device cannot name, and it writes
+ *  nothing. Such a log is taken over later (`adopt`), once the device has it from who has more.
+ *
  *  What cannot be done is refused before anything is written. */
 export function recover (p: Person, o: { device: string, lost: string[], directory?: Replica, logs?: number[] }): Recovery {
   const isNew = !p.devices.includes(o.device)
@@ -39,17 +52,22 @@ export function recover (p: Person, o: { device: string, lost: string[], directo
   room(p.way, stay.size)
   const d = isNew ? copy(start) : start
   if (isNew) { p.devices.push(o.device); p.dir[o.device] = d }
-  const out: Recovery = { device: o.device, found: [], missing: [], written: { directory: 0, logs: 0 } }
-  const mine = had[o.device]
+  const out: Recovery = { device: o.device, found: [], missing: [], unresolved: [], written: { directory: 0, logs: 0 } }
+  const before = takeovers(start, o.device)
+  const mine = under(had, o.device)
   if (mine === undefined || mine.removed || !mine.caps.includes('manage')) out.written.directory += counted(() => put(d, FOUNDER, 'admit', { device: o.device, caps: ['write', 'manage'] }))
   for (const [x, v] of Object.entries(had).sort()) if (x !== o.device && !v.removed && v.caps.includes('manage') && !o.lost.includes(x)) out.written.directory += counted(() => put(d, FOUNDER, 'admit', { device: x, caps: ['write'] }))
-  for (const x of o.lost) if (had[x]?.removed !== true) out.written.directory += counted(() => put(d, FOUNDER, 'remove', { device: x }))
+  for (const x of o.lost) if (under(had, x)?.removed !== true) out.written.directory += counted(() => put(d, FOUNDER, 'remove', { device: x }))
   if (p.way === 'one shared key' && o.lost.length > 0) out.written.directory += counted(() => put(d, o.device, 'set', { field: 'epoch', value: epochAt(p, o.device) + 1 }))
   p.manager = o.device
-  const has = (i: number): boolean => o.logs === undefined || (o.logs.includes(i) && (p.logs[i] as Log).at[o.device] !== undefined)
-  out.written.logs = settle(p, o.logs === undefined ? { secret: true } : { secret: true, own: true, logs: o.logs }).written
   const listed = listedAt(p, o.device)
-  p.logs.forEach((l, i) => { (listed.has(l.id) && has(i) ? out.found : out.missing).push(i) })
+  p.logs.forEach((l, i) => {
+    const r = l.at[o.device]
+    if (!listed.has(l.id) || (o.logs !== undefined && (!o.logs.includes(i) || r === undefined))) out.missing.push(i)
+    else if (o.logs !== undefined && controlChanges(r as Replica) < before) out.unresolved.push(i)
+    else out.found.push(i)
+  })
+  out.written.logs = settle(p, o.logs === undefined ? { secret: true } : { secret: true, own: true, logs: out.found }).written
   return out
 }
 
