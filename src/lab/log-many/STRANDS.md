@@ -1,6 +1,6 @@
 # What orders the entries of different logs
 
-Bench: `strands.ts`, tests `tests/log-strands.test.ts` (11 tests). Real holders of the published library
+Bench: `strands.ts`, tests `tests/log-strands.test.ts` (13 tests). Real holders of the published library
 (`@real-life/trust-protocol` 0.51.0), unchanged, driven through the routine of `log-foundation/encounter.ts`.
 
 ## The question
@@ -20,7 +20,8 @@ nothing happens at the same time.
 
 The person founds (personal log), meets Bea (log `bea`), meets Cy (log `cy`), and talks with both in turns: a
 message out and one back, twice each. Every act and every document taken in is an entry in the log of its
-relation, with the device's time and a fresh seed. A second device with an empty holder gets the logs whole and
+relation, with the device's time. An act carries a fresh seed in its entry; a document taken in carries none, the
+routine of the foundation derives its seed from the entry's id. A second device with an empty holder gets the logs whole and
 applies them. Compared: the whole stored state of the two holders, what each entry came to, and what the holder
 shows for each contact.
 
@@ -51,12 +52,16 @@ because the logs no longer hold the order in which it acted.
 The acting device's clock is set back between the two encounters. Its own holder goes on (the library raises the
 time). A second device that sorts by the entries' time puts Cy's entries before Bea's later ones:
 
-| Clock set back by | By the time of the entries | By the count of the device |
-|---|---|---|
-| five minutes | **differs**: receipts of Cy refused | same |
-| two hours | **differs**: the scan is refused (`stale-issuance`), the second device has no contact Cy | same |
+| The clock | By the time of the entries | By the time, the count between equal times | By the count of the device |
+|---|---|---|---|
+| goes on (the run above) | same | same | same |
+| set back five minutes | **differs**: receipts of Cy refused | **differs**, the same way | same |
+| set back two hours | **differs**: the scan is refused (`stale-issuance`), the second device has no contact Cy | **differs**, the same way | same |
+| stands: every entry carries the same time (all clocks, the friends' too) | **differs** (in the holder's record of acts; both contacts confirmed) | same | same |
 
 The count is a number the device raises with every entry it writes, over all its logs, and puts into the entry.
+Entries with the same time are applied log after log: the time says nothing about them. A count that only decides
+between equal times mends that case and no other.
 
 ## A holder for each relation
 
@@ -77,8 +82,10 @@ entries stand in the log of the relation).
 With one log for each relation, something has to hold the order across logs, or the state has to be kept apart
 by relation. Three ways, none chosen here:
 
-1. **The entries' time.** Works while the clock never goes back. Fails without any fault of the user when it
-   does.
+1. **The entries' time.** Shown to work only where every entry has a later time than the one written before it.
+   Fails without any fault of the user when the clock goes back, and when two entries carry the same time (a
+   device writes several entries within a millisecond). The count as a rule between equal times mends the second
+   and not the first.
 2. **A count of the writing device in every entry.** Holds for one acting device, clock or not. The count in a
    log of a relation tells whoever reads that log how many entries the device wrote elsewhere in between. In logs
    only the person's own devices read, nobody else learns it. In a log others read it would say how active the
@@ -88,8 +95,11 @@ by relation. Three ways, none chosen here:
 
 ## Not shown
 
-- Two devices of the person acting apart. The limit of `ENCOUNTER.md` stands: a count of one device does not
-  order the entries of two.
+- Two devices of the person acting apart: not run, so not determined here. Each device has its own count; two
+  counts are two lines, and nothing in them orders an entry of one device against an entry of the other. The
+  limit of `ENCOUNTER.md` stands for every way named above.
+- An explicit sequence names every log the device has exactly once; `replay` refuses any other before it applies
+  anything.
 - Whether the library can keep its state by relation. The bench runs several holders side by side.
 - Recognising a friend met before, with a holder for each relation.
 - An act in the personal log after a holder of a relation began (the bench refuses it as not tried).
@@ -101,5 +111,6 @@ by relation. Three ways, none chosen here:
 ## Counter-checks
 
 Each of these, put into `strands.ts` by hand, turns tests red: one log after the other silently sorted by time
-(2), the count read as time (2), the time read as count (2), one holder behind the holders of the relations (2).
+(2), the count read as time (3), the time read as count (3), the count between equal times left out (1), the
+check of the sequence's names left out (1), one holder behind the holders of the relations (2).
 A holder without the founding is a switch of the bench with its own test.

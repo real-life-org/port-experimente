@@ -9,7 +9,8 @@ const LOG = process.env.STRANDS_LOG
 const out = (...a) => { if (LOG) appendFileSync(LOG, a.map((x) => typeof x === 'string' ? x : JSON.stringify(x)).join(' ') + '\n') }
 
 let clock = Date.parse('2026-10-15T09:00:00Z')
-const tick = () => (clock += 10_000)
+let stands = false
+const tick = () => (stands ? clock : (clock += 10_000))
 let seeds = 120
 let acts = 0
 async function friend (name) {
@@ -71,20 +72,24 @@ const cameTo = (dv, results, name) => Object.values(dv.logs[name].accepted).filt
 const shown = async (h) => Object.fromEntries((await h.contacts()).map((c) => [c.displayName, c.verification]))
 
 /** One holder: founds, meets Bea, meets Cy, talks with both. `apart`: all of Bea before anything of Cy. `back`:
- *  the device's clock is set back by that much after Bea was met. */
-async function story ({ apart = false, back = 0 } = {}) {
+ *  the device's clock is set back by that much after Bea was met. `still`: all clocks stand. */
+async function story ({ apart = false, back = 0, still = false } = {}) {
   const seed = ++seeds
   let off = 0
   const now = () => tick() - off
   const one = await device('dev-1', seed, now)
   const P = whole(one)
   const Bea = await friend('Bea'), Cy = await friend('Cy')
+  // (`still`: from here on every clock stands, the device's and the friends': every entry carries the same time)
+  stands = still
+  try {
   await P.act(PERSONAL, { act: 'found', name: 'Al' })
   await scans(P, 'bea', Bea)
   if (apart) { await talks(P, 'bea', Bea); await talks(P, 'bea', Bea) }
   off = back
   await scans(P, 'cy', Cy)
   for (let n = 0; n < 2; n++) { if (!apart) await talks(P, 'bea', Bea); await talks(P, 'cy', Cy) }
+  } finally { stands = false }
   // (the run is the one meant only if the acting device itself came out right)
   expect(await shown(one.d.e.h)).toEqual({ Bea: 'mutual', Cy: 'mutual' })
   expect(Object.values(one.d.results).map(answer).filter((x) => x.startsWith('refused') || x === 'failed')).toEqual([])
@@ -103,12 +108,12 @@ async function second (s, sequence, has) {
   return { two, ...o }
 }
 const receipts = (turned) => turned.length > 0 && turned.every((x) => /^took delivery-ack\/0\.1: (unique|duplicate-known) -> failed$/.test(x))
-const BY_TIME = 'by the time of the entries', BY_COUNT = 'by the count of the device'
+const BY_TIME = 'by the time of the entries', BY_COUNT = 'by the count of the device', BY_BOTH = 'by the time, and by the count where the time is the same'
 
 describe('one holder, a log for each relation, one acting device, nothing at the same time', () => {
-  test('the relations interleave in time; a second device applies all entries by their time, or by the count the acting device gave them: the same holder', async () => {
+  test('the relations interleave in time; a second device applies all entries by their time, by the count the acting device gave them, or by both: the same holder', async () => {
     const s = await story()
-    for (const seq of [BY_TIME, BY_COUNT]) {
+    for (const seq of [BY_TIME, BY_COUNT, BY_BOTH]) {
       const r = await second(s, seq)
       expect([seq, r.outcome, r.parts]).toEqual([seq, 'same', []])
       expect(await talks(whole(r.two), 'cy', s.Cy)).toBe('unique')
@@ -150,6 +155,9 @@ describe('one holder, a log for each relation, one acting device, nothing at the
     expect(byTime.outcome).toBe('differs')
     expect(byTime.shown).toEqual({ Bea: 'mutual', Cy: 'mutual' })
     expect(receipts(byTime.cy)).toBe(true)
+    // (the count only decides between entries of the same time: it does not help here)
+    const byBoth = await second(s, BY_BOTH)
+    expect([byBoth.outcome, receipts(byBoth.cy)]).toEqual(['differs', true])
     const byCount = await second(s, BY_COUNT)
     expect([byCount.outcome, byCount.parts]).toEqual(['same', []])
   }, 120_000)
@@ -160,8 +168,36 @@ describe('one holder, a log for each relation, one acting device, nothing at the
     expect(byTime.outcome).toBe('differs')
     expect(byTime.shown).toEqual({ Bea: 'mutual' })
     expect(byTime.cy[0]).toBe('act scan: done -> refused stale-issuance')
+    const byBoth = await second(s, BY_BOTH)
+    expect([byBoth.outcome, byBoth.shown]).toEqual(['differs', { Bea: 'mutual' }])
     const byCount = await second(s, BY_COUNT)
     expect([byCount.outcome, byCount.parts]).toEqual(['same', []])
+  }, 120_000)
+
+  test('all clocks stand, every entry carries the same time: by the time of the entries another holder (both contacts confirmed); by the count of the device, and by the time with the count between equal times, the same', async () => {
+    const s = await story({ still: true })
+    const byTime = await second(s, BY_TIME)
+    expect(byTime.outcome).toBe('differs')
+    expect(byTime.shown).toEqual({ Bea: 'mutual', Cy: 'mutual' })
+    expect(byTime.parts).toEqual(['acts'])
+    const byBoth = await second(s, BY_BOTH)
+    expect([byBoth.outcome, byBoth.parts]).toEqual(['same', []])
+    const byCount = await second(s, BY_COUNT)
+    expect([byCount.outcome, byCount.parts]).toEqual(['same', []])
+  }, 120_000)
+
+  test('an explicit sequence names every log the device has exactly once: a name twice, a name missing and a name it has not are refused before anything is applied', async () => {
+    const s = await story()
+    for (const seq of [[PERSONAL, 'bea', 'bea'], [PERSONAL, 'bea'], [PERSONAL, 'bea', 'cy', 'cy'], [PERSONAL, 'bea', 'dee']]) {
+      const two = await device('dev-2', s.seed, () => tick())
+      await expect(replay(two, s.one, seq)).rejects.toThrow('names every log the device has once')
+      expect(two.applied).toEqual([])
+    }
+    // (a device that got only some of the logs names those)
+    const two = await device('dev-2', s.seed, () => tick())
+    await replay(two, s.one, [PERSONAL, 'bea'], [PERSONAL, 'bea'])
+    expect(two.applied.length).toBeGreaterThan(0)
+    await expect(replay(await device('dev-3', s.seed, () => tick()), s.one, [PERSONAL, 'bea', 'cy'], [PERSONAL, 'bea'])).rejects.toThrow('names every log the device has once')
   }, 120_000)
 
   test('a second device that has not got one of the logs: not determined, whatever the order', async () => {

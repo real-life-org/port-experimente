@@ -50,8 +50,9 @@ export async function took (dev: Device, name: string, envelope: any, type: stri
 }
 
 /** how a device that has the logs applies them: one log after the other in the order given, all entries by the
- *  time they carry, or all entries by the count the writing device gave them */
-export type Sequence = string[] | 'by the time of the entries' | 'by the count of the device'
+ *  time they carry, all entries by the count the writing device gave them, or by the time with the count deciding
+ *  between entries of the same time */
+export type Sequence = string[] | 'by the time of the entries' | 'by the count of the device' | 'by the time, and by the count where the time is the same'
 
 /** A device with an empty holder gets logs of another, whole (all of them, or those named in `has`), and applies
  *  them. Nothing goes out. */
@@ -63,9 +64,15 @@ export async function replay (to: Device, from: Device, sequence: Sequence, has:
     for (const [c, text] of Object.entries(r.contents)) takeContent(mine, c, text)
   }
   const all = Object.entries(to.logs).flatMap(([name, r]) => order(r).filter((e) => e.prev.length > 0).map((e) => ({ name, e })))
+  // (an explicit sequence names each log the device has exactly once; checked on the names, not on a count of entries)
+  if (Array.isArray(sequence)) {
+    const names = Object.keys(to.logs)
+    if (new Set(sequence).size !== sequence.length || sequence.length !== names.length || names.some((n) => !sequence.includes(n))) throw new Error('the sequence names every log the device has once')
+  }
+  // (entries with the same time keep the order they have here: log after log)
   const by = (field: 'when' | 'nth') => [...all].sort((x, y) => (x.e.body as any)[field] - (y.e.body as any)[field])
-  const line = sequence === 'by the time of the entries' ? by('when') : sequence === 'by the count of the device' ? by('nth') : sequence.flatMap((name) => all.filter((x) => x.name === name))
-  if (line.length !== all.length) throw new Error('the sequence names every log the device has once')
+  const both = (): typeof all => [...all].sort((x, y) => ((x.e.body as any).when - (y.e.body as any).when) || ((x.e.body as any).nth - (y.e.body as any).nth))
+  const line = sequence === 'by the time, and by the count where the time is the same' ? both() : sequence === 'by the time of the entries' ? by('when') : sequence === 'by the count of the device' ? by('nth') : sequence.flatMap((name) => all.filter((x) => x.name === name))
   for (const { name, e } of line) if (!to.applied.includes(e.id)) await apply(to, name, e, false)
 }
 
