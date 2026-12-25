@@ -1,7 +1,7 @@
 # Receiving on the log of a relation
 
 Bench: [`relation.ts`](relation.ts), run by
-[`tests/log-relation.test.ts`](../../../tests/log-relation.test.ts) (52 tests).
+[`tests/log-relation.test.ts`](../../../tests/log-relation.test.ts) (64 tests).
 It stands on the rule set of a log in which a person is a writer
 ([`side.ts`](side.ts), [MANY.md](MANY.md)) and on the person with a directory
 and many logs ([`many.ts`](many.ts)).
@@ -32,10 +32,12 @@ this log yet.
 
 ## What the rule set gained
 
-Four kinds that any key in use writes, judged exactly like a note (`SAYS` in
+Five kinds that any key in use writes, judged exactly like a note (`SAYS` in
 `side.ts`): `received` (the document, the line, the tuple, the decision, the
-day; the original is the entry's one content), `acked`, `block` and `line`
-(the other party may send on this line, for this tuple; or no longer). A kind
+day; the original is the entry's one content), `acked`, `block`, `line`
+(the other party may send on this line, for this tuple; or no longer) and
+`sent` (what the person wrote to the other party; the text is the entry's
+one content). A kind
 outside that table still has no effect.
 
 A device **stands** in the relation if its own directory has it as a device
@@ -109,6 +111,29 @@ Whether a device can vouch for a line by itself is given to the bench
 says so. In the library that would be what the device's own holder has of
 the tuple. The bench does not derive it.
 
+## What the person wrote, and the device that wrote it is removed
+
+A device holds a message down first and sends it then. The other party
+takes a message once, by its id. The log does not say whether a message
+went out: only the device that sent it knows.
+
+| What it shows | The run |
+| --- | --- |
+| Held down, then out; the other devices show it with its text. | `a device holds the message down, then it goes out` |
+| A device goes down between the two: nothing went out. Back up it sends under the same id, once. | `a device goes down after its entry and before sending` |
+| A device that no longer knows whether its message went out sends it again: the other party has it once. | `a device that no longer knows` |
+| While the device that wrote a message stands, no other device sends it. | `while the device that wrote a message stands` |
+| What a device wrote **before** its removal stays. Since the log does not say whether it went out, a device that stays sends it in place, once, under the same id. | `what a device wrote before its removal stays` |
+| Written **beside** the removal: the entry has no effect, and a message that went out cannot be called back. The device that stays shows it as open (`may have gone out`), the same whether it went out or not, and sends nothing by itself. | `written beside the removal` |
+| The person sends such a message again on a device that stays: held down under that device's key, with the same id. The other party has it once, whether it had it before or not. | `the person sends it again on a device that stays` |
+| The device that stays has the entry and not the text: it shows that something was written, cannot say what, and cannot send it again until it has the text. | `the device that stays has the entry and not the text` |
+| A device that does not stand writes nothing and sends nothing; an entry that is not the form of a sent message has no effect. | `a device that does not stand writes nothing` |
+
+So after a removal the person's devices and the other party can differ in
+one way only, and it shows: a message written beside the removal may be
+with the other party and is not among what the person sent, until the
+person sends it again. An answer to it comes in like any document.
+
 ## Rules made wrong on purpose
 
 Each makes the named run fail.
@@ -138,6 +163,11 @@ Each makes the named run fail.
 | a line beside the removal stays | three runs: the removed device's line counts |
 | said anew with the fallen entry's tuple | the removed device chooses the tuple |
 | a new decision does not ask the log for its line | two runs: taken anew without a line, or for the fallen entry's tuple |
+| sent before it is held down | the device goes down in between: the other party has a message no log knows |
+| a fallen message is sent on its word | what the removed device wrote and never sent goes out after its removal, without the person |
+| a new id when sent again | the other party has the message twice |
+| nobody sends in place of a removed device | a message the log shows as sent never arrives |
+| any device sends any message; a removed device still sends; the other party takes every arrival | three, one and three runs |
 | acknowledged only while the line is open | the friend who sent on an open line stays without a delivery |
 
 ## What it does not show
@@ -158,6 +188,14 @@ Each makes the named run fail.
 - **Which key may say a line.** Any key in use, like every other kind here.
   Whether saying a line should need more (the device that took part in the
   encounter) is not asked.
-- **One shared key**, the encounter on this log, a message already sent
-  whose cause falls: not run here. What orders the entries of different logs
+- **Whether the person should be asked** before a message written beside
+  a removal is sent again, or shown it at all: the bench shows it as open
+  and leaves the sending to the person. What the app shows is not decided
+  here.
+- **How often a message arrives.** Every device that stays sends once in
+  place of a removed one; the other party takes it once. No entry says "went
+  out", so the arrivals are not bounded by the log, only by the devices.
+- **A device removed because it was taken.** What it wrote before the
+  removal counts, as everything before a removal does.
+- **One shared key**, the encounter on this log: not run here. What orders the entries of different logs
   is in [STRANDS.md](STRANDS.md).

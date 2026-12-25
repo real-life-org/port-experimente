@@ -4,7 +4,7 @@ import { lineKey, lineOfTuple, SILENCE, type Via } from '../src/lab/log-foundati
 import { admit, bring, deviceKey, directoryOf, judgedById, note, otherSide, person, put, remove, syncDirectory, tell, type Person } from '../src/lab/log-many/many'
 import { recover, stored } from '../src/lab/log-many/recover'
 import { open } from '../src/lab/log-many/many'
-import { acknowledge, block, closes, friendSends, learns, level, linesAnew, linesShown, opens, owedAcks, pickUp, relation, release, shows, stands, takeAnew, tupleOf as tuples, world, type World } from '../src/lab/log-many/relation'
+import { acknowledge, block, closes, friendSends, learns, level, linesAnew, linesShown, opens, owedAcks, pickUp, relation, release, resumes, sendsAgain, shows, stands, takeAnew, tupleOf as tuples, world, writes, wrote, type World } from '../src/lab/log-many/relation'
 import { order, type Replica } from '../src/lab/log-foundation/graph'
 
 const VIA: Via = { domain: 'line.example', nonce: 'n-1' }
@@ -700,5 +700,139 @@ describe('on which line the other party may send, and for which tuple, is what t
     const j = judgedById(r)
     for (const e of bad) expect(j[e.id]).toBe('no effect: not the form of its kind')
     expect(Object.keys(relation(r).lines)).toEqual([lineKey(VIA)])
+  })
+})
+
+describe('what the person wrote to the other party, and the device that wrote it is removed', () => {
+  const B = deviceKey(0, 'B'), C = deviceKey(0, 'C')
+  it('a device holds the message down, then it goes out; the other devices show it with its text', () => {
+    const { w } = start()
+    const m = writes(w, 'B', 'hi', TUPLE)
+    expect(m.outcome).toBe('sent')
+    expect(w.got[m.msg]).toEqual({ text: 'hi', arrived: 1 })
+    level(w, 'A', 'B')
+    expect(wrote(w, 'A')).toEqual({ sent: [{ msg: m.msg, text: 'hi', by: [B] }], open: [] })
+    expect(resumes(w, 'B')).toEqual([])
+  })
+  it('a device goes down after its entry and before sending: nothing went out; back up it sends under the same id, once; no other device sends it', () => {
+    const { w } = start()
+    const m = writes(w, 'B', 'hi', TUPLE, { stop: 'after the entry' })
+    expect(m.outcome).toBe('down')
+    expect(w.got[m.msg]).toBeUndefined()
+    level(w, 'A', 'B')
+    expect(resumes(w, 'A')).toEqual([])
+    expect(resumes(w, 'B')).toEqual([m.msg])
+    expect(resumes(w, 'B')).toEqual([])
+    expect(w.got[m.msg]).toEqual({ text: 'hi', arrived: 1 })
+  })
+  it('a device that no longer knows whether its message went out sends it again under the same id: the other party has it once', () => {
+    const { w } = start()
+    const m = writes(w, 'B', 'hi', TUPLE)
+    w.out.B = []
+    expect(resumes(w, 'B')).toEqual([m.msg])
+    expect(w.got[m.msg]).toEqual({ text: 'hi', arrived: 2 })
+    expect(Object.keys(w.got)).toEqual([m.msg])
+  })
+  it('run wrong on purpose, sent before it is held down: the device goes down in between and the other party has a message no log knows', () => {
+    const { w } = start()
+    const m = writes(w, 'B', 'hi', TUPLE, { stop: 'after sending', wrong: { sendsFirst: true } })
+    expect(w.got[m.msg]).toEqual({ text: 'hi', arrived: 1 })
+    expect(wrote(w, 'B')).toEqual({ sent: [], open: [] })
+    expect(resumes(w, 'B')).toEqual([])
+  })
+  it('what a device wrote before its removal stays. The log does not say whether it went out: a device that stays sends it in place, once, under the same id, and the other party has it once', () => {
+    for (const wentOut of [true, false]) {
+      const { w } = start()
+      const m = writes(w, 'C', 'hi', TUPLE, wentOut ? {} : { stop: 'after the entry' })
+      level(w, 'C', 'A')
+      removeC(w)
+      expect(wrote(w, 'B')).toEqual({ sent: [{ msg: m.msg, text: 'hi', by: [C] }], open: [] })
+      expect(resumes(w, 'B')).toEqual([m.msg])
+      expect(resumes(w, 'B')).toEqual([])
+      expect(w.got[m.msg]).toEqual({ text: 'hi', arrived: wentOut ? 2 : 1 })
+      expect(Object.keys(w.got)).toEqual([m.msg])
+      // (run wrong on purpose, nobody sends in place: a message the person wrote and the log shows as sent never arrives)
+      if (!wentOut) { const x = start().w; const n = writes(x, 'C', 'hi', TUPLE, { stop: 'after the entry' }); level(x, 'C', 'A'); removeC(x); expect(resumes(x, 'B', { nobodySendsInPlace: true })).toEqual([]); expect(x.got[n.msg]).toBeUndefined() }
+    }
+  })
+  it('while the device that wrote a message stands, no other device sends it', () => {
+    const { w } = start()
+    writes(w, 'C', 'hi', TUPLE, { stop: 'after the entry' })
+    level(w, 'C', 'B')
+    expect(resumes(w, 'B')).toEqual([])
+    expect(w.got).toEqual({})
+  })
+
+  /** C writes beside its removal (and the message goes out, or C goes down before); B gets what C wrote */
+  const beside = (wentOut: boolean, originals = true): { w: World, msg: string } => {
+    const { w } = start()
+    const m = writes(w, 'C', 'hi', TUPLE, wentOut ? {} : { stop: 'after the entry' })
+    removeC(w)
+    level(w, 'C', 'B', { open: true, originals })
+    return { w, msg: m.msg }
+  }
+  it('written beside the removal: the entry has no effect, and the message cannot be called back. The device that stays shows it as open, the same whether it went out or not, and sends nothing by itself', () => {
+    const went = beside(true), stayed = beside(false)
+    expect(went.w.got[went.msg]).toEqual({ text: 'hi', arrived: 1 })
+    expect(stayed.w.got[stayed.msg]).toBeUndefined()
+    for (const { w, msg } of [went, stayed]) {
+      expect(wrote(w, 'B')).toEqual({ sent: [], open: [{ msg, text: 'hi', state: 'may have gone out' }] })
+      expect(resumes(w, 'B')).toEqual([])
+      expect(resumes(w, 'A')).toEqual([])
+    }
+    expect(went.w.got[went.msg]!.arrived).toBe(1)
+    expect(stayed.w.got[stayed.msg]).toBeUndefined()
+  })
+  it('run wrong on purpose, a fallen message is sent on its word: what the removed device wrote and never sent goes out after its removal, without the person', () => {
+    const { w, msg } = beside(false)
+    expect(resumes(w, 'B', { takesAFallenMessageOnItsWord: true })).toEqual([msg])
+    expect(w.got[msg]).toEqual({ text: 'hi', arrived: 1 })
+  })
+  it('the person sends it again on a device that stays: held down under that device\'s key with the same id; the other party has it once, whether it had it before or not', () => {
+    for (const wentOut of [true, false]) {
+      const { w, msg } = beside(wentOut)
+      expect(sendsAgain(w, 'B', msg)).toBe('sent again')
+      expect(w.got[msg]).toEqual({ text: 'hi', arrived: wentOut ? 2 : 1 })
+      expect(Object.keys(w.got)).toEqual([msg])
+      expect(wrote(w, 'B')).toEqual({ sent: [{ msg, text: 'hi', by: [B] }], open: [] })
+      expect(sendsAgain(w, 'B', msg)).toBe('not open')
+      level(w, 'A', 'B')
+      expect(wrote(w, 'A')).toEqual(wrote(w, 'B'))
+      expect(sendsAgain(w, 'A', msg)).toBe('not open')
+    }
+  })
+  it('run wrong on purpose, a new id when sent again: the other party has the message twice', () => {
+    const { w, msg } = beside(true)
+    expect(sendsAgain(w, 'B', msg, { aNewIdWhenSentAgain: true })).toBe('sent again')
+    expect(Object.keys(w.got)).toHaveLength(2)
+  })
+  it('the device that stays has the entry and not the text: it shows that something was written and cannot say what, and cannot send it again; with the text it can', () => {
+    const { w, msg } = beside(true, false)
+    expect(wrote(w, 'B')).toEqual({ sent: [], open: [{ msg, text: null, state: 'no text here' }] })
+    expect(sendsAgain(w, 'B', msg)).toBe('no text here')
+    level(w, 'C', 'B', { open: true })
+    expect(sendsAgain(w, 'B', msg)).toBe('sent again')
+  })
+  it('a device that does not stand writes nothing, sends nothing and sends nothing again; an entry that is not the form of a sent message has no effect', () => {
+    const { p, w } = start()
+    const m = writes(w, 'C', 'early', TUPLE, { stop: 'after the entry' })
+    level(w, 'C', 'A')
+    removeC(w); tell(p, 0, 'A', 'C')
+    expect(writes(w, 'C', 'hi', TUPLE).outcome).toBe('no standing')
+    expect(resumes(w, 'C')).toEqual([])
+    expect(sendsAgain(w, 'C', m.msg)).toBe('no standing')
+    expect(w.got).toEqual({})
+    level(w, 'A', 'B')
+    const l = p.logs[0]!
+    const r = at(w, 'B')
+    const bad = [
+      put(r, B, 'sent', { msg: 'o:9', tuple: TUPLE }, l),
+      put(r, B, 'sent', { msg: '', tuple: TUPLE }, l, ['t']),
+      put(r, B, 'sent', { msg: 'o:9' }, l, ['t']),
+      put(r, B, 'sent', { msg: 'o:9', tuple: TUPLE }, l, ['t', 'u']),
+    ]
+    const j = judgedById(r)
+    for (const e of bad) expect(j[e.id]).toBe('no effect: not the form of its kind')
+    expect(wrote(w, 'B').sent.map((x) => x.msg)).toEqual([m.msg])
   })
 })
