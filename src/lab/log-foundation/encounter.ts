@@ -128,7 +128,7 @@ export async function device (key: string, r: Replica, personSeed: number, clock
 }
 
 /** Runs one entry on a device's holder: the act or the taking, then what the library issues by itself. */
-async function run (d: Device, e: Entry, wrong: Wrong): Promise<any[]> {
+export async function run (d: Device, e: Entry, wrong: Wrong): Promise<any[]> {
   // (read so that no body, whatever it is, makes this routine itself throw)
   const b = (typeof e.body === 'object' && e.body !== null ? e.body : {}) as any
   const when = wrong.ownTime ? d.clock() : b.when
