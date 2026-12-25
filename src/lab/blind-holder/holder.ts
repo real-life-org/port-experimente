@@ -44,10 +44,12 @@ export interface HolderRules {
   readonly share: boolean
   /** an entry is deleted only by who can show its own cap */
   readonly cap: boolean
+  /** a change of the lock builds on the lock that stands: one that was used before is not taken again */
+  readonly state: boolean
   /** how many entries that limit is */
   readonly limit: number
 }
-export const HOLDER_RULES: HolderRules = { key: true, share: true, cap: true, limit: SHARE }
+export const HOLDER_RULES: HolderRules = { key: true, share: true, cap: true, state: true, limit: SHARE }
 
 interface Place { auth: Auth; readonly entries: Entry[]; readonly used: Map<string, number> }
 
@@ -101,7 +103,7 @@ export class Holder {
     if (at === undefined) return 'no-place'
     const now = at.auth
     if (now.kind === 'fixed' || to.kind !== now.kind) return 'refused-state'
-    if (from !== stateOf(now)) return 'refused-state'
+    if (this.#rules.state && from !== stateOf(now)) return 'refused-state'
     const good = new Set(by.filter(s => signed(s.sig, changeInput(place, from, to), s.pub)).map(s => s.pub))
     if (now.kind === 'turning') {
       if (!good.has(now.turn)) return 'refused-key'

@@ -14,13 +14,14 @@ Code: `holder.ts` (what the holder checks), `group.ts` (the members' side),
 ## The holder
 
 It keeps sealed entries at places. For each place it knows public keys and
-nothing else. Three rules, each with a run that takes it out and fails:
+nothing else. Four rules, each with a run that takes it out and fails:
 
 | Rule | Without it |
 |---|---|
 | A write is signed by a key of the place | a stranger who knows the place writes |
 | The limit counts per key, not per place | one member fills the place for all |
 | An entry is deleted only by who shows the cap whose hash came with it | a member deletes what others wrote |
+| A change of the lock builds on the lock that stands | with `keeper`, a change that was used before is shown again and brings an old lock back |
 
 One assumption, with no run without it: opening a place costs a ticket. It is
 meant to bound what a stranger can open.

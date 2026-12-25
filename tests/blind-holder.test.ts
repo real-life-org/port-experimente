@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { HOSTILE, alone, comesBack, counts, gone, linked, mutual, orders, removal, stale, stranger, type Seen, type Setup } from '../src/lab/blind-holder/cases'
+import { HOSTILE, alone, comesBack, counts, gone, linked, mutual, orders, removal, replayed, stale, stranger, type Seen, type Setup } from '../src/lab/blind-holder/cases'
 import { PADDED, WAYS, type Way } from '../src/lab/blind-holder/group'
 
 // HOLDER.md, table "Results": the one place where what a way holds is written down.
@@ -68,6 +68,10 @@ describe('without the rule', () => {
   test('a write is signed by a key of the place', () => { expect(Object.values(stranger(W, { holder: { key: false } }))).toEqual(['no']) }, LONG)
   test('the limit counts per key', () => { expect(removal(W, 'fills the place', { holder: { share: false } })[ON]).toBe('no') }, LONG)
   test('deleting needs the cap of the entry', () => { expect(removal(W, 'deletes', { holder: { cap: false } })[KEPT]).toBe('no') }, LONG)
+  test('a change builds on the lock that stands', () => {
+    expect(Object.values(replayed())).toEqual(['yes', 'yes'])
+    expect(Object.values(replayed({ holder: { state: false } }))).toEqual(['yes', 'no'])
+  }, LONG)
   test('posts leave room for the removal', () => {
     expect(removal(W, 'nothing', {}, 4)[ON]).toBe('yes')
     expect(removal(W, 'nothing', { group: { room: false } }, 4)[ON]).toBe('no')
