@@ -1,9 +1,9 @@
 // The device that manages is lost, or all devices are. What it takes to go on in every log without meeting anyone
 // again, with a secret of recovery that no device holds: the founder key of the directory and the root key of
 // every log are made from it. (many.ts: the person and her logs; side.ts: the rule set of a log.)
-import { copy, write, type Entry, type Replica } from '../log-foundation/graph'
+import { copy, type Entry, type Replica } from '../log-foundation/graph'
 import { side } from './side'
-import { FOUNDER, directoryOf, epochAt, listedAt, otherSide, room, settle, type Log, type Person } from './many'
+import { FOUNDER, directoryOf, epochAt, listedAt, otherSide, put, room, settle, type Log, type Person } from './many'
 
 /** `found`: the logs the directory of the device lists. `missing`: the logs it does not list. `written`: the
  *  entries the recovery cost, by where. */
@@ -35,10 +35,10 @@ export function recover (p: Person, o: { device: string, lost: string[], directo
   if (isNew) { p.devices.push(o.device); p.dir[o.device] = d }
   const out: Recovery = { device: o.device, found: [], missing: [], written: { directory: 0, logs: 0 } }
   const mine = had[o.device]
-  if (mine === undefined || mine.removed || !mine.caps.includes('manage')) { write(d, FOUNDER, 'admit', { device: o.device, caps: ['write', 'manage'] }); out.written.directory++ }
-  for (const [x, v] of Object.entries(had).sort()) if (x !== o.device && !v.removed && v.caps.includes('manage') && !o.lost.includes(x)) { write(d, FOUNDER, 'admit', { device: x, caps: ['write'] }); out.written.directory++ }
-  for (const x of o.lost) if (had[x]?.removed !== true) { write(d, FOUNDER, 'remove', { device: x }); out.written.directory++ }
-  if (p.way === 'one shared key' && o.lost.length > 0) { write(d, o.device, 'set', { field: 'epoch', value: epochAt(p, o.device) + 1 }); out.written.directory++ }
+  if (mine === undefined || mine.removed || !mine.caps.includes('manage')) { put(d, FOUNDER, 'admit', { device: o.device, caps: ['write', 'manage'] }); out.written.directory++ }
+  for (const [x, v] of Object.entries(had).sort()) if (x !== o.device && !v.removed && v.caps.includes('manage') && !o.lost.includes(x)) { put(d, FOUNDER, 'admit', { device: x, caps: ['write'] }); out.written.directory++ }
+  for (const x of o.lost) if (had[x]?.removed !== true) { put(d, FOUNDER, 'remove', { device: x }); out.written.directory++ }
+  if (p.way === 'one shared key' && o.lost.length > 0) { put(d, o.device, 'set', { field: 'epoch', value: epochAt(p, o.device) + 1 }); out.written.directory++ }
   p.manager = o.device
   out.written.logs = adopt(p).written
   const listed = listedAt(p, o.device)
@@ -56,7 +56,7 @@ export function seize (p: Person, device: string, i: number, control: string): {
   const l = p.logs[i] as Log
   const at = l.at[device] as Replica
   const own = `key:${i}:own:${device}`
-  const change = write(at, control, 'keys', { drop: side(at).keys, add: [own] })
+  const change = put(at, control, 'keys', { drop: side(at).keys, add: [own] }, l)
   l.sent.push(change)
   return { change, own }
 }
@@ -67,7 +67,7 @@ export function seizeControl (p: Person, device: string, i: number, withKey?: st
   const l = p.logs[i] as Log
   const at = l.at[device] as Replica
   const own = `control:${i}:own:${device}`
-  const change = write(at, withKey ?? l.root, 'control', { drop: side(at).control, add: [own] })
+  const change = put(at, withKey ?? l.root, 'control', { drop: side(at).control, add: [own] }, l)
   l.sent.push(change)
   return { change, own }
 }

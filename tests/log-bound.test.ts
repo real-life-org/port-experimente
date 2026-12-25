@@ -3,10 +3,10 @@
 // change carries a fixed number of sealed texts, and that number is the bound.
 import { describe, expect, test } from 'vitest'
 import type { Replica } from '../src/lab/log-foundation/graph'
-import { order } from '../src/lab/log-foundation/graph'
+import { PREV_MAX, heads, order } from '../src/lab/log-foundation/graph'
 import { recover, stored } from '../src/lab/log-many/recover'
 import { side } from '../src/lab/log-many/side'
-import { SLOTS, admit, bring, judgedById, keyOf, note, otherSide, person, remove, settle, syncDirectory, syncLog, type Person } from '../src/lab/log-many/many'
+import { SLOTS, admit, directoryOf, bring, judgedById, keyOf, note, open, otherSide, person, remove, settle, syncDirectory, syncLog, type Person } from '../src/lab/log-many/many'
 
 const names = (n: number): string[] => Array.from({ length: n }, (_, k) => `device ${String(k).padStart(2, '0')}`)
 /** (the note is written before the other side is asked: an argument, not an index of what is read) */
@@ -82,6 +82,59 @@ describe('a key per device: no bound on the devices', () => {
   })
 })
 
+describe('a key per device: more heads than an entry may name', () => {
+  const way = 'a key per device' as const
+  /** every device writes a note before it has heard of the others, and the manager takes them all in */
+  const beside = (n: number): Person => {
+    const p = person(way, names(n), 1)
+    for (const d of p.devices) note(p, d, 0, `mine, ${d}`)
+    for (const d of p.devices) if (d !== p.manager) syncLog(p, 0, p.manager, d)
+    return p
+  }
+  const headsAt = (p: Person, d: string): number => heads(p.logs[0]!.at[d] as Replica).length
+  test.each([PREV_MAX, PREV_MAX + 1, 40])('%i devices wrote beside each other: the next note of the manager is written and in effect, and what joins the heads goes out with it', (n) => {
+    const p = beside(n)
+    expect(headsAt(p, p.manager)).toBe(n)
+    const sent = p.logs[0]!.sent.length
+    expect(effect(p, 0, note(p, p.manager, 0, 'after all of them').id)).toBe('in effect')
+    expect(p.logs[0]!.sent.length - sent).toBe(n > PREV_MAX ? 2 : 1)
+    expect(headsAt(p, p.manager)).toBe(1)
+  })
+  test.each([PREV_MAX + 1, 40])('%i devices wrote beside each other, and one is removed: the removal is in the directory and in the log, with one entry more for the join', (n) => {
+    const p = beside(n)
+    const gone = p.devices[1] as string
+    remove(p, gone)
+    expect(p.written).toEqual({ directory: 1, logs: 2 })
+    expect(side(otherSide(p, 0)).keys).toHaveLength(n - 1)
+    expect(effect(p, 0, note(p, gone, 0, 'still here').id)).not.toBe('in effect')
+    expect(effect(p, 0, note(p, p.manager, 0, 'on').id)).toBe('in effect')
+  })
+  test('with as many heads as an entry may name, a removal costs what it costs without them: one entry in the log', () => {
+    const p = beside(PREV_MAX)
+    remove(p, p.devices[1] as string)
+    expect(p.written).toEqual({ directory: 1, logs: 1 })
+  })
+  test('a recovery over a log with more heads than an entry may name goes through', () => {
+    const p = beside(PREV_MAX + 2)
+    const [M, B] = [p.manager, p.devices[1] as string]
+    syncDirectory(p, M, B)
+    const r = recover(p, { device: 'the new one', lost: [M], directory: stored(p, B) })
+    expect(r.found).toEqual([0])
+    expect(side(otherSide(p, 0)).keys).toContain(keyOf(p, 'the new one', 0))
+    expect(effect(p, 0, note(p, M, 0, 'lost').id)).not.toBe('in effect')
+  })
+  test('the directory too: more devices than an entry may name list a log each before they hear of each other, and the manager goes on', () => {
+    const p = person(way, names(PREV_MAX + 3), 0)
+    const M = p.manager
+    for (const d of p.devices) if (d !== M) open(p, d)
+    for (const d of p.devices) if (d !== M) syncDirectory(p, M, d)
+    expect(heads(p.dir[M] as Replica).length).toBeGreaterThan(PREV_MAX)
+    admit(p, 'one more')
+    remove(p, p.devices[1] as string)
+    expect(heads(p.dir[M] as Replica)).toHaveLength(1)
+  })
+})
+
 describe('one shared key: the sealed texts of a change are the bound', () => {
   const way = 'one shared key' as const
   test('no more devices than a change carries sealed texts: refused from the start, when one is admitted, and before anything is written', () => {
@@ -93,6 +146,17 @@ describe('one shared key: the sealed texts of a change are the bound', () => {
     remove(p, p.devices[SLOTS - 1] as string)
     admit(p, 'a ninth')
     remove(p, 'a ninth')
+  })
+  test('the bound is asked of what the acting device knows: an admission and a recovery beside each other bring nine together, and then nothing is brought in line', () => {
+    const [M, N] = ['device M', 'device N']
+    const p = person(way, [M, ...names(SLOTS - 2)], 1)
+    const kept = stored(p, p.devices[1] as string)
+    admit(p, 'the eighth')
+    // the recovery starts from a directory that does not have the admission: seven and itself
+    recover(p, { device: N, lost: [], directory: kept })
+    syncDirectory(p, M, N); syncDirectory(p, M, N)
+    expect(Object.values(directoryOf(p.dir[N] as Replica).devices).filter((v) => !v.removed)).toHaveLength(SLOTS + 1)
+    expect(() => settle(p)).toThrow('no more devices than that')
   })
   test('a change carries that many sealed texts with two devices and with eight: its size says nothing of their number', () => {
     const sealed = (n: number): number => { const p = person(way, names(n), 1); remove(p, p.devices[n - 1] as string); return (order(otherSide(p, 0)).find((e) => e.kind === 'keys') as { body: { sealed: string[] } }).body.sealed.length }
