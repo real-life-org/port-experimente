@@ -25,6 +25,12 @@ export const SAYS: Record<string, (b: unknown, e: Entry) => boolean> = {
   acked: (b, e) => isObj(b) && typeof b.doc === 'string' && e.content.length === 0,
   block: (b, e) => isObj(b) && typeof b.on === 'boolean' && e.content.length === 0,
   sent: (b, e) => isObj(b) && typeof b.msg === 'string' && b.msg !== '' && typeof b.tuple === 'string' && b.tuple !== '' && e.content.length === 1,
+  // the history of a tuple (tuples.ts): it came to be, with both anchors as formed; what a device's holder holds
+  // it as; the person removed the contact; the tuples of another log of hers belong to this relationship from here
+  formed: (b, e) => isObj(b) && typeof b.tuple === 'string' && b.tuple !== '' && typeof b.own === 'string' && b.own !== '' && typeof b.other === 'string' && b.other !== '' && e.content.length === 0,
+  state: (b, e) => isObj(b) && typeof b.tuple === 'string' && b.tuple !== '' && (b.to === 'in use' || b.to === 'set aside') && e.content.length === 0,
+  removed: (b, e) => isObj(b) && Object.keys(b).length === 0 && e.content.length === 0,
+  joined: (b, e) => isObj(b) && typeof b.log === 'string' && b.log !== '' && e.log !== b.log && names(b.heads) && b.heads.length > 0 && e.content.length === 0,
   line: (b, e) => isObj(b) && isObj(b.via) && typeof b.via.domain === 'string' && typeof b.via.nonce === 'string' && typeof b.tuple === 'string' && b.tuple !== '' && typeof b.open === 'boolean' && e.content.length === 0,
 }
 const says = (kind: string): boolean => Object.hasOwn(SAYS, kind)
@@ -42,6 +48,7 @@ export interface SideView { keys: string[], control: string[], judged: Judged[],
  *  held down as sent), `block` {on} (the person blocks the other party, or no longer), `line` {via, tuple, open} (the other party may
  *  send on this line, for this tuple; or no longer), `sent` {msg, tuple} (what the person wrote to the other
  *  party, with the text as its one content).
+ *  And four for the history of a tuple, read in tuples.ts: `formed`, `state`, `removed`, `joined`.
  *
  *  Three levels, as in the devices' rule set: the root key stands where the founder key stands there, a control
  *  key where the device that manages stands, the keys in use where the devices that write stand.

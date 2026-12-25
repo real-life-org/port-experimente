@@ -1,0 +1,212 @@
+// The history of a tuple as entries in the log of its relation (src/lab/log-many/TUPLES.md).
+import { describe, expect, test } from 'vitest'
+import { copy, genesis, heads, order, replica, take, write, type Replica } from '../src/lab/log-foundation/graph'
+import { side } from '../src/lab/log-many/side'
+import { ofOne, relationship, relationships, tuples } from '../src/lab/log-many/tuples'
+
+/** the log of a relation: two devices, a key each */
+const log = (name: string): Replica => replica(genesis('c', 'side', { control: 'c', root: `r-${name}`, keys: ['d1', 'd2'], enter: true }))
+const hand = (to: Replica, from: Replica): void => { for (const e of order(from)) take(to, e) }
+const meet = (x: Replica, y: Replica): void => { hand(x, y); hand(y, x) }
+const formed = (r: Replica, device: string, tuple: string, other = `their-${tuple}`): string => write(r, device, 'formed', { tuple, own: `my-${tuple}`, other }).id
+const says = (r: Replica, device: string, tuple: string, to: 'in use' | 'set aside'): string => write(r, device, 'state', { tuple, to }).id
+const state = (r: Replica, o = {}): Record<string, string> => Object.fromEntries(tuples(r, o).map((t) => [t.label, t.state]))
+const effect = (r: Replica, id: string): string | undefined => side(r).judged.find((j) => j.id === id)?.effect
+
+describe('the history of a tuple in one log', () => {
+  test('a tuple is formed and later set aside: the log has the entry it was formed at, both anchors as formed and every statement of its state with its entry. Read by what stood before an entry it is what it was then; read against now it is what it is now, at every entry', () => {
+    const r = log('a')
+    const f = formed(r, 'd1', 't1')
+    const note = write(r, 'd1', 'note', { text: 'while in use' }).id
+    const aside = says(r, 'd2', 't1', 'set aside')
+    const later = write(r, 'd1', 'note', { text: 'afterwards' }).id
+    expect(tuples(r)).toEqual([{ log: r.log, label: 't1', formed: [f], anchors: { own: 'my-t1', other: 'their-t1' }, said: [{ entry: f, to: 'in use' }, { entry: aside, to: 'set aside' }], removedBy: [], state: 'set aside' }])
+    expect([f, note, aside, later].map((at) => state(r, { at }))).toEqual([{}, { t1: 'in use' }, { t1: 'in use' }, { t1: 'set aside' }])
+    expect([note, later].map((at) => state(r, { at, wrong: 'read against now' }))).toEqual([{ t1: 'set aside' }, { t1: 'set aside' }])
+  })
+
+  test('two devices come to the same tuple apart and each writes that it was formed: one tuple, two entries, the anchors as both say. Where the two do not say the same anchors, the anchors are contested and no entry is taken for the other', () => {
+    const one = log('a'); const two = copy(one)
+    const f1 = formed(one, 'd1', 't1'), f2 = formed(two, 'd2', 't1')
+    meet(one, two)
+    for (const r of [one, two]) expect(tuples(r).map((t) => [t.label, [...t.formed].sort(), t.anchors, t.state])).toEqual([['t1', [f1, f2].sort(), { own: 'my-t1', other: 'their-t1' }, 'in use']])
+    const x = log('b'); const y = copy(x)
+    formed(x, 'd1', 't1'); formed(y, 'd2', 't1', 'another')
+    meet(x, y)
+    for (const r of [x, y]) expect(tuples(r).map((t) => [t.label, t.formed.length, t.anchors])).toEqual([['t1', 2, 'contested']])
+  })
+
+  test('two devices each meet the contact again, apart: two more tuples, both kept, each with its own history. Where the devices\' holders held the first tuple differently, its state is undetermined on every device, and stays so until a device that has both statements says it; the last statement in the order of the log would name one of the two, and no device said that knowing the other', () => {
+    const one = log('a'); formed(one, 'd1', 't1')
+    const two = copy(one)
+    formed(one, 'd1', 't2'); says(one, 'd1', 't1', 'set aside')
+    formed(two, 'd2', 't3'); says(two, 'd2', 't3', 'set aside'); says(two, 'd2', 't1', 'in use')
+    meet(one, two)
+    for (const r of [one, two]) {
+      expect(state(r)).toEqual({ t1: 'undetermined', t2: 'in use', t3: 'set aside' })
+      expect(['in use', 'set aside']).toContain(state(r, { wrong: 'the last statement in the order has it' }).t1)
+    }
+    says(one, 'd1', 't1', 'set aside'); hand(two, one)
+    for (const r of [one, two]) expect(state(r)).toEqual({ t1: 'set aside', t2: 'in use', t3: 'set aside' })
+  })
+
+  test('a state for a tuple that nobody formed before it says nothing: the entry is kept and the tuple is read without it', () => {
+    const one = log('a'); const two = copy(one)
+    formed(one, 'd1', 't9')
+    const early = says(two, 'd2', 't9', 'set aside')
+    meet(one, two)
+    expect(effect(one, early)).toBe('in effect')
+    expect(state(one)).toEqual({ t9: 'in use' })
+    expect(tuples(one)[0]!.said.length).toBe(1)
+    expect(state(one, { wrong: 'a state for a tuple nobody formed counts' })).toEqual({ t9: 'undetermined' })
+  })
+
+  test('the person removes the contact: every tuple formed before the removal is removed, and its label, its anchors and its history stay in the log. Before the removal it reads as it was. A tuple formed after the removal is in use', () => {
+    const r = log('a')
+    const f1 = formed(r, 'd1', 't1'); formed(r, 'd1', 't2'); says(r, 'd1', 't1', 'set aside')
+    const then = write(r, 'd2', 'note', { text: 'before' }).id
+    const gone = write(r, 'd2', 'removed', {}).id
+    expect(state(r)).toEqual({ t1: 'removed', t2: 'removed' })
+    expect(tuples(r).map((t) => [t.label, t.anchors, t.said.length, t.removedBy])).toEqual([['t1', { own: 'my-t1', other: 'their-t1' }, 2, [gone]], ['t2', { own: 'my-t2', other: 'their-t2' }, 1, [gone]]])
+    expect(tuples(r)[0]!.formed).toEqual([f1])
+    expect(state(r, { at: then })).toEqual({ t1: 'set aside', t2: 'in use' })
+    formed(r, 'd1', 't4')
+    expect(state(r)).toEqual({ t1: 'removed', t2: 'removed', t4: 'in use' })
+  })
+
+  test('one device removes the contact and another meets the contact again, neither knowing of the other: two readings, and the log holds what either needs. The tuple stands (a meeting took place), or the removal has it. A tuple that one device formed before the removal and another beside it follows the same reading', () => {
+    const one = log('a'); formed(one, 'd1', 't1')
+    const two = copy(one)
+    write(one, 'd1', 'removed', {})
+    formed(two, 'd2', 't2'); formed(two, 'd2', 't1')
+    meet(one, two)
+    for (const r of [one, two]) {
+      expect(state(r)).toEqual({ t1: 'in use', t2: 'in use' })
+      expect(state(r, { beside: 'the tuple stands' })).toEqual({ t1: 'in use', t2: 'in use' })
+      expect(state(r, { beside: 'the removal has it' })).toEqual({ t1: 'removed', t2: 'removed' })
+    }
+  })
+})
+
+describe('entries that have not the form of their kind', () => {
+  test('a tuple without both anchors, a state that is neither in use nor set aside, a joining of a log to itself or without heads: each is kept and says nothing', () => {
+    const r = log('a'); const other = log('b')
+    formed(r, 'd1', 't1')
+    const bad = [
+      write(r, 'd1', 'formed', { tuple: 't2', own: 'my-t2' }).id,
+      write(r, 'd1', 'formed', { tuple: 't3', own: '', other: 'x' }).id,
+      write(r, 'd1', 'state', { tuple: 't1', to: 'removed' }).id,
+      write(r, 'd1', 'removed', { tuple: 't1' }).id,
+      write(r, 'd1', 'joined', { log: r.log, heads: [r.log] }).id,
+      write(r, 'd1', 'joined', { log: other.log, heads: [] }).id,
+    ]
+    expect(bad.map((id) => effect(r, id))).toEqual(bad.map(() => 'no effect: not the form of its kind'))
+    expect(state(r)).toEqual({ t1: 'in use' })
+    expect(relationship({ [r.log]: r }, r.log)).toMatchObject({ logs: [r.log], whole: true })
+  })
+})
+
+describe('two contacts are one person: the tuples of two logs', () => {
+  /** two logs with a tuple each, as two devices hold them */
+  function two (): { a: Replica, b: Replica, a2: Replica, b2: Replica } {
+    const a = log('a'), b = log('b')
+    formed(a, 'd1', 'ta'); formed(b, 'd1', 'tb')
+    return { a, b, a2: copy(a), b2: copy(b) }
+  }
+  const labels = (logs: Record<string, Replica>, home: string, o = {}): string[] => relationship(logs, home, o).tuples.map((t) => `${t.label} ${t.state}`).sort()
+
+  test('a device writes in one log that the tuples of the other belong to this relationship, up to the heads it names: from that entry on both tuples are tuples of one relationship, before it they were not. Whether an identifier may go from one to the other is read at the entry that would carry it; read against now, a carrying written too early turns good', () => {
+    const { a, b } = two()
+    const early = write(a, 'd1', 'note', { text: 'too early' }).id
+    const join = write(a, 'd1', 'joined', { log: b.log, heads: heads(b) }).id
+    const late = write(a, 'd1', 'note', { text: 'in time' }).id
+    const logs = { [a.log]: a, [b.log]: b }
+    expect(effect(a, join)).toBe('in effect')
+    expect(labels(logs, a.log)).toEqual(['ta in use', 'tb in use'])
+    expect(relationship(logs, a.log)).toMatchObject({ logs: [a.log, b.log], whole: true, missing: [] })
+    expect(labels(logs, a.log, { at: early })).toEqual(['ta in use'])
+    const ta = { log: a.log, label: 'ta' }, tb = { log: b.log, label: 'tb' }
+    expect([early, join, late].map((at) => ofOne(logs, a.log, at, ta, tb))).toEqual(['no', 'no', 'yes'])
+    expect(ofOne(logs, a.log, early, ta, tb, { wrong: 'read against now' })).toBe('yes')
+    // (the other log, read alone, knows nothing of it)
+    expect(labels(logs, b.log)).toEqual(['tb in use'])
+  })
+
+  test('a device that has not the other log, or has it not up to the heads named, says so: the relationship is not whole, and whether the two tuples are of one relationship is undetermined, not no', () => {
+    const { a, b, b2 } = two()
+    formed(b, 'd1', 'tb2')
+    write(a, 'd1', 'joined', { log: b.log, heads: heads(b) })
+    const late = write(a, 'd1', 'note', { text: 'later' }).id
+    const ta = { log: a.log, label: 'ta' }, tb = { log: b.log, label: 'tb' }
+    for (const logs of [{ [a.log]: a }, { [a.log]: a, [b.log]: b2 }]) {
+      expect(relationship(logs, a.log)).toMatchObject({ whole: false, missing: [b.log] })
+      expect(ofOne(logs, a.log, late, ta, tb)).toBe('undetermined')
+      expect(relationships(logs).find((x) => x.logs.includes(a.log))?.whole).toBe(false)
+    }
+    hand(b2, b)
+    expect(ofOne({ [a.log]: a, [b.log]: b2 }, a.log, late, ta, tb)).toBe('yes')
+  })
+
+  test('what is written in the other log beyond the heads named is not brought in: a tuple another device formed there, not knowing, is no tuple of the relationship until an entry names heads that have it. The step is taken again whenever more has arrived', () => {
+    const { a, b, b2 } = two()
+    write(a, 'd1', 'joined', { log: b.log, heads: heads(b) })
+    formed(b2, 'd2', 'tb2'); hand(b, b2)
+    const logs = { [a.log]: a, [b.log]: b }
+    expect(labels(logs, a.log)).toEqual(['ta in use', 'tb in use'])
+    expect(labels(logs, a.log, { wrong: 'what is beyond the heads is carried' })).toEqual(['ta in use', 'tb in use', 'tb2 in use'])
+    write(a, 'd1', 'joined', { log: b.log, heads: heads(b) })
+    expect(labels(logs, a.log)).toEqual(['ta in use', 'tb in use', 'tb2 in use'])
+  })
+
+  test('two devices join the two logs apart, each the other way: one relationship on both devices once they have met, with both tuples from either log, and the same log to go on in. A third log joined to one of them by another device is of the same relationship', () => {
+    const { a, b, a2, b2 } = two()
+    write(a, 'd1', 'joined', { log: b.log, heads: heads(b) })
+    write(b2, 'd2', 'joined', { log: a2.log, heads: heads(a2) })
+    expect(relationships({ [a.log]: a, [b.log]: b })).toEqual([{ home: a.log, logs: [a.log, b.log].sort(), whole: true }])
+    expect(relationships({ [a.log]: a2, [b.log]: b2 })).toEqual([{ home: b.log, logs: [a.log, b.log].sort(), whole: true }])
+    meet(a, a2); meet(b, b2)
+    const first = [a.log, b.log].sort()[0]!
+    for (const logs of [{ [a.log]: a, [b.log]: b }, { [a.log]: a2, [b.log]: b2 }]) {
+      expect(relationships(logs)).toEqual([{ home: first, logs: [a.log, b.log].sort(), whole: true }])
+      for (const home of [a.log, b.log]) expect(labels(logs, home)).toEqual(['ta in use', 'tb in use'])
+    }
+    const c = log('c'); formed(c, 'd2', 'tc')
+    write(c, 'd2', 'joined', { log: b.log, heads: heads(b) })
+    const all = { [a.log]: a, [b.log]: b, [c.log]: c }
+    // (it goes on in the log no other names)
+    expect(relationships(all)).toEqual([{ home: c.log, logs: [a.log, b.log, c.log].sort(), whole: true }])
+    expect(labels(all, c.log)).toEqual(['ta in use', 'tb in use', 'tc in use'])
+    // (and a log nobody joined is a relationship of its own)
+    const d = log('d'); formed(d, 'd1', 'td')
+    expect(relationships({ ...all, [d.log]: d }).map((x) => x.logs.length).sort()).toEqual([1, 3])
+  })
+
+  test('removing after joining: a removal in the log that brought the other in reaches the tuples of both. A removal written in the other log before the heads named reaches that log\'s tuples only', () => {
+    const { a, b } = two()
+    write(a, 'd1', 'joined', { log: b.log, heads: heads(b) })
+    const between = write(a, 'd1', 'note', { text: 'joined, not removed' }).id
+    write(a, 'd1', 'removed', {})
+    const after = write(a, 'd1', 'note', { text: 'removed' }).id
+    const logs = { [a.log]: a, [b.log]: b }
+    expect(labels(logs, a.log)).toEqual(['ta removed', 'tb removed'])
+    // (no identifier goes to a tuple of a contact that was removed, or from one)
+    expect([between, after].map((at) => ofOne(logs, a.log, at, { log: a.log, label: 'ta' }, { log: b.log, label: 'tb' }))).toEqual(['yes', 'no'])
+    expect(labels(logs, a.log, { wrong: 'a removal reaches only its own log' })).toEqual(['ta removed', 'tb in use'])
+    const y = two()
+    write(y.b, 'd1', 'removed', {})
+    write(y.a, 'd1', 'joined', { log: y.b.log, heads: heads(y.b) })
+    expect(labels({ [y.a.log]: y.a, [y.b.log]: y.b }, y.a.log)).toEqual(['ta in use', 'tb removed'])
+  })
+
+  test('named as a limit: one device removes a contact and another joins that contact to a second one, neither knowing of the other. The joining names heads that have not the removal, so the tuple reads as in use in the joined relationship, on every device, until an entry names heads that have the removal; then that tuple is removed and the other stays', () => {
+    const { a, b, b2 } = two()
+    write(b2, 'd2', 'removed', {})
+    write(a, 'd1', 'joined', { log: b.log, heads: heads(b) })
+    hand(b, b2)
+    const logs = { [a.log]: a, [b.log]: b }
+    expect(labels(logs, a.log)).toEqual(['ta in use', 'tb in use'])
+    expect(labels(logs, b.log)).toEqual(['tb removed'])
+    write(a, 'd1', 'joined', { log: b.log, heads: heads(b) })
+    expect(labels(logs, a.log)).toEqual(['ta in use', 'tb removed'])
+  })
+})
