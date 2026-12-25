@@ -120,6 +120,9 @@ export interface Device {
    *  again (it does, while no receipt has come), it goes the same way. The device's own, and it must last. */
   mine: Map<string, boolean>
   clock: () => number
+  /** the device starts its holder over also where an entry that came later stands before one it has run, so that
+   *  its holder is always the log run in its order (tried in ENCOUNTER.md, "Two devices act apart") */
+  inOrder?: boolean
   /** called after every entry the device applied (KEEPS.md: what a device notes of its tuples as the log goes) */
   seen?: (e: Entry) => Promise<void>
 }
@@ -188,7 +191,12 @@ export async function applyOpen (d: Device, wrong: Wrong = {}, byTime = false): 
   const history = new Set<string>()
   // (asked of the replay itself: an entry also counts no more when the admission of its writer fell)
   const counts = new Set(replay.map((e) => e.id))
-  if (!wrong.anyForm && !wrong.keepFallen && d.applied.some((id) => !counts.has(id))) {
+  // (tried for two devices that act apart, ENCOUNTER.md: an entry that counts and was not run stands before one
+  // that was run; the device then starts over too, and runs the log in its order)
+  const ran = new Set(d.applied)
+  const last = replay.reduce((at, e, i) => (ran.has(e.id) ? i : at), -1)
+  const behind = d.inOrder === true && replay.some((e, i) => i < last && !ran.has(e.id))
+  if (!wrong.anyForm && !wrong.keepFallen && (d.applied.some((id) => !counts.has(id)) || behind)) {
     for (const id of d.applied) history.add(id)
     d.e = await engine(d.seed, d.e.lib)
     d.applied = []
