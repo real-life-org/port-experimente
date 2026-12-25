@@ -261,13 +261,39 @@ export async function take (d: Device, envelope: any, type: string): Promise<{ d
   return { disposition: d.applied.includes(e.id) ? verdicts(d)[e.id] as string : `waiting for ${d.waits}`, outbound }
 }
 
+/** The person gives up a document on this device: the content of an entry of kind `took` is not here and is not
+ *  expected any more (the only copy went with a device). The device holds that down (`gone`), and the entry then
+ *  counts for no device: the line goes on behind it. Not where the device has the content, and not for anything
+ *  but a document that counts. The document itself is not shut out: where it comes again, `take` and `retake`
+ *  take it in as a new entry, at the end of the line. */
+export async function giveUp (d: Device, entry: string): Promise<{ result: 'given up' | 'the content is here' | 'no document that counts' | `no effect: ${string}`, outbound: any[] }> {
+  const e = devices(d.r).replay.find((x) => x.id === entry && x.kind === 'took')
+  if (e === undefined) return { result: 'no document that counts', outbound: [] }
+  if (has(d.r.contents, e.content[0] as string)) return { result: 'the content is here', outbound: [] }
+  const body = { entry, when: d.clock() }
+  const no = withoutEffect(d, 'gone', body, [])
+  if (no !== undefined) return { result: no as `no effect: ${string}`, outbound: [] }
+  write(d.r, d.key, 'gone', body)
+  return { result: 'given up', outbound: await applyOpen(d) }
+}
+
+/** What the device can tell the person about documents that were given up and have not come again: the entry, the
+ *  kind of document and the time it was taken in. The entry does not say from whom. */
+export function lost (d: Device): Array<{ entry: string, type: string, when: number }> {
+  const view = devices(d.r)
+  return view.given.filter((e) => !view.replay.some((x) => x.kind === 'took' && x.content[0] === e.content[0]))
+    .map((e) => ({ entry: e.id, type: (e.body as { type: string }).type, when: (e.body as { when: number }).when }))
+}
+
 /** A device takes in again what fallen entries carry: a `took` written beside the removal of its writer counts no
- *  more, and the document it carries is still the friend's. For each such entry whose content the device has and
+ *  more, and the document it carries is still the friend's. The same for a `took` that was given up, where its
+ *  content has come after all. For each such entry whose content the device has and
  *  that no entry in effect carries, the device holds down its own `took` and applies it. Returns how many. */
 export async function retake (d: Device): Promise<{ taken: number, outbound: any[] }> {
   let taken = 0
   const outbound: any[] = []
-  for (const e of devices(d.r).fallen) {
+  const view = devices(d.r)
+  for (const e of [...view.fallen, ...view.given]) {
     const name = e.content[0]
     if (e.kind !== 'took' || typeof name !== 'string' || !has(d.r.contents, name)) continue
     if (devices(d.r).replay.some((x) => x.kind === 'took' && x.content[0] === name)) continue

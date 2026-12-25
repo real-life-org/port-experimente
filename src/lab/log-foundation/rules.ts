@@ -59,6 +59,8 @@ function wellFormed (e: Entry): boolean {
     // (replaying a person's acts on its devices, log-foundation/ENCOUNTER.md)
     case 'act': return isObj(b) && typeof b.seed === 'string' && isTime(b.when) && actForm(b)
     case 'took': return isObj(b) && typeof b.type === 'string' && isTime(b.when) && e.content.length === 1
+    // (a device gives up a document whose content is gone: it names the entry, and has no content of its own)
+    case 'gone': return isObj(b) && str(b.entry) && isTime(b.when) && e.content.length === 0
     // (what is kept for a later identifier of a relationship, log-foundation/KEEPS.md: the tuple by its label and
     // the entry it was formed at, the anchors as they stood, the tuple an identifier is carried over from where
     // there is one (by its label and the entry it was formed at, both or neither; for the person's own also the
@@ -93,6 +95,9 @@ export interface DevicesView {
   /** what the person did and took in, to be applied by every device in this order: the entries of kind `act` and
    *  `took` in effect (read by encounter.ts) */
   replay: Entry[]
+  /** the entries of kind `took` a device gave up (`gone`), in the one order: they are applied by nobody. What they
+   *  say of the document (its kind, the time, the name of its content) is still there to read. */
+  given: Entry[]
   /** what devices held down for a later identifier of a relationship: the entries of kind `opened` (this person's
    *  own opening for a tuple) and `heard` (the other side's) in effect (read by keeps.ts) */
   kept: Entry[]
@@ -110,7 +115,8 @@ interface Admission { id: string, device: string, caps: Cap[], by: string }
  *  {device, caps}, `remove` {device}, `set` {field, value}, `received` (a document a device took in, with what it
  *  decided, and its original as the one content: any device that may write), `acked` (an acknowledgement a device
  *  sent for a document: any device that may write), `act` and `took` (what the person did and took in, for the
- *  other devices to apply: any device that may write), `opened` and `heard` (an identifier's log for a tuple, the
+ *  other devices to apply: any device that may write), `gone` {entry} (a device gives up a document taken in whose
+ *  content is gone: any device that may write), `opened` and `heard` (an identifier's log for a tuple, the
  *  person's own or the other side's: any device that may write), `settled` (a decision about such identifiers:
  *  any device that may write), `join`.
  *
@@ -148,6 +154,7 @@ function read (r: Replica, known: Removal[] | null): { view: DevicesView, remova
   const received: Entry[] = []
   const acked: Entry[] = []
   const replay: Entry[] = []
+  const gone = new Set<string>()
   const kept: Entry[] = []
   const settled: Entry[] = []
   const fallen: Entry[] = []
@@ -175,7 +182,7 @@ function read (r: Replica, known: Removal[] | null): { view: DevicesView, remova
     const say = (effect: Judged['effect']): void => { judged.push({ id: e.id, kind: e.kind, writer: e.writer, effect }) }
     if (e.id === r.log) { say('in effect'); continue }
     if (e.kind === 'join') { say('structure only'); continue }
-    if (!['admit', 'remove', 'set', 'received', 'acked', 'act', 'took', 'opened', 'heard', 'settled'].includes(e.kind)) { say('no effect: a kind this rule set does not know'); continue }
+    if (!['admit', 'remove', 'set', 'received', 'acked', 'act', 'took', 'gone', 'opened', 'heard', 'settled'].includes(e.kind)) { say('no effect: a kind this rule set does not know'); continue }
     const { caps, removedBefore } = capsAt(e.writer, e)
     if (removedBefore) { say('no effect: its writer was removed before it'); continue }
     // Beside the removal of its writer (neither stands before the other): the removal has it. A removal itself
@@ -187,7 +194,7 @@ function read (r: Replica, known: Removal[] | null): { view: DevicesView, remova
       fallen.push(e); say('no effect: written beside the removal of its writer')
       return true
     }
-    const need: Cap = ['set', 'received', 'acked', 'act', 'took', 'opened', 'heard', 'settled'].includes(e.kind) ? 'write' : 'manage'
+    const need: Cap = ['set', 'received', 'acked', 'act', 'took', 'gone', 'opened', 'heard', 'settled'].includes(e.kind) ? 'write' : 'manage'
     if (!caps.includes(need)) { say(`no effect: its writer may not ${need} at this place`); continue }
     // what an act says is read only where it has the form of its kind: anything else has no effect, and does not
     // stand in the way of reading the rest of the log
@@ -208,6 +215,12 @@ function read (r: Replica, known: Removal[] | null): { view: DevicesView, remova
     if (e.kind === 'received') { received.push(e); say('in effect'); continue }
     if (e.kind === 'acked') { acked.push(e); say('in effect'); continue }
     if (e.kind === 'act' || e.kind === 'took') { replay.push(e); say('in effect'); continue }
+    if (e.kind === 'gone') {
+      // (it speaks of a document a device took in, and of one its writer had seen: the entry stands before it)
+      const named = (e.body as { entry: string }).entry
+      if (r.accepted[named]?.kind !== 'took' || !before(r, e).has(named)) { say('no effect: names no document taken in before it'); continue }
+      gone.add(named); say('in effect'); continue
+    }
     if (e.kind === 'opened' || e.kind === 'heard') { kept.push(e); say('in effect'); continue }
     if (e.kind === 'settled') { settled.push(e); say('in effect'); continue }
     const b = e.body as { field: string, value: unknown }
@@ -222,6 +235,13 @@ function read (r: Replica, known: Removal[] | null): { view: DevicesView, remova
     const b = before(r, e)
     if (removals.some((x) => x.device === e.writer && x.id !== e.id && !b.has(x.id) && !before(r, r.accepted[x.id] as Entry).has(e.id))) j.note = 'written beside the removal of its writer'
   }
+  // A document given up is applied by nobody: it leaves the line, wherever the giving up stands in the one order.
+  const given = replay.filter((e) => gone.has(e.id))
+  for (const e of given) {
+    replay.splice(replay.indexOf(e), 1)
+    const j = judged.find((x) => x.id === e.id) as Judged
+    j.effect = 'no effect: given up, its content is gone'
+  }
   const view: DevicesView['devices'] = {}
   for (const a of admissions) {
     const all = admissions.filter((x) => x.device === a.device)
@@ -231,7 +251,7 @@ function read (r: Replica, known: Removal[] | null): { view: DevicesView, remova
       disputed: all.some((x) => all.some((y) => x !== y && !before(r, r.accepted[x.id] as Entry).has(y.id) && !before(r, r.accepted[y.id] as Entry).has(x.id))),
     })
   }
-  return { view: { devices: view, settings, received, acked, replay, kept, settled, fallen, judged }, removals }
+  return { view: { devices: view, settings, received, acked, replay, given, kept, settled, fallen, judged }, removals }
 }
 
 // ── a group of members ───────────────────────────────────────────────────

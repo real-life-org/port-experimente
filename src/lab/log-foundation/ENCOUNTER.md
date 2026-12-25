@@ -171,7 +171,59 @@ holder by one rebuilt in time order after each exchange is not run here.
   purpose: nothing is applied before a document that precedes it. So the
   bench presupposes that a copy of every content stays within reach of
   every device. Until then the device waits, also for the person's own
-  acts on it.
+  acts on it. What ends the waiting when the copy is gone for good is in
+  "A content that is gone for good" below.
+
+## A content that is gone for good
+
+The only copy of a document can go with a device: the device took it in,
+its entry reached the others, the content did not, and the device is lost.
+The rule tried here (`tests/log-gone.test.ts`; an assumption of the bench,
+not decided): a device that may write gives the entry up. It holds down
+an entry of kind `gone` that names the `took`, with a time and no content.
+The `took` then counts for no device: it leaves the line (the rule set
+lists it under `given`), and what stands behind it runs. A giving up is an
+entry like any other: one written beside the removal of its writer falls.
+The document is not shut out. Where its content comes after all, a device
+takes it in again as a new entry at the end of the line, the same way as
+for an entry that fell (`retake`).
+
+Who gives up, and when, is not settled here. In the bench it is the person
+on a device (`giveUp`); whether a device may do it by itself is open.
+
+| Run | Outcome |
+|---|---|
+| The only copy went with a lost device; a device that stays gives the entry up. | The line goes on on every device that stays, what the person did meanwhile runs, the devices hold the same state, no holder starts over. Each device can say that a document was lost, of which kind and when taken in. It cannot say from whom: the entry does not name the sender. |
+| Giving up without ground. | Refused on the device where it has the content, where the entry is no document that counts, where the device was removed. In the log, a `gone` that names an act, names an entry its writer had not seen, carries a content, has no time, or comes from a key that may not write has no effect; the line still waits. |
+| The same envelope comes again from the carrier. | Taken in as a new entry at the end; every device shows the message at the place its own time gives it; nothing is told as lost. |
+| The device with the copy was only away. | It had run the document. It sees the giving up, starts its holder over without the entry, and takes the document in again at the end. All three devices then hold the same state and show the message. A giving up that was wrong costs one start over on the device that had the copy. |
+| A giving up beside the removal of its writer. | It falls; the document counts again and the line waits again, until a device that stays gives it up. |
+| Does the document come again by itself? | Undetermined from the person's side: it hangs on the receipt. Where the lost device had not acknowledged the document, the friend's holder offers it again and a device that stays takes it in. Where the receipt went out, the friend's holder offers nothing more. |
+
+Limits, each run:
+
+- **Nothing tells the friend.** Where the lost device had acknowledged the
+  document, the friend's holder has a receipt for a document none of the
+  person's devices has. The bench has no document that takes a receipt
+  back, and none that asks for a document again.
+- **The log does not see that a document came again in a new envelope.**
+  The friend's holder seals a document anew when it offers it again, so
+  the content has another name. The message is shown, and the log still
+  tells the old entry as lost. (An entry of kind `took` names the kind of
+  document and the time, not the document. Whether an entry that names the
+  document, as on the log of a relation in `log-many/RELATION.md`, closes
+  this is not run here.)
+- **With concurrency the order can differ** (`named as a limit, with
+  concurrency: …`). A device that stays went on behind a giving up; the
+  giving up then falls, and the content comes after all. That device runs
+  the document behind what it did meanwhile, a device that runs the same
+  log from the start runs it before, and the two holder states differ. The
+  messages shown are the same. This is the limit named above for every
+  entry that arrives beside others; the giving up adds one more way into
+  it and no way out.
+- **A replica that lacks a given-up content is still not whole** by the
+  foundation's measure (`whole`): it goes on asking for the content, which
+  is what brings it in when a copy turns up.
 
 ## An entry a device ran counts no more
 
