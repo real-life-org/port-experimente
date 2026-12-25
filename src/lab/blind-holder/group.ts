@@ -24,13 +24,13 @@ type Body =
 // Sealed with a key both ends have. To a member: a key only that member (and, in the bench, the sealer) has; it stands in
 // for sealing to a public key.
 let counter = 0
-function seal (k: string, value: unknown): string {
+export function seal (k: string, value: unknown): string {
   const iv = Buffer.from(hash('iv', String(++counter)), 'hex').subarray(0, 12)
   const c = createCipheriv('aes-256-gcm', Buffer.from(k, 'hex'), iv)
   const body = Buffer.concat([c.update(JSON.stringify(value), 'utf8'), c.final()])
   return Buffer.concat([iv, c.getAuthTag(), body]).toString('hex')
 }
-function unseal (k: string, sealed: string): unknown {
+export function unseal (k: string, sealed: string): unknown {
   try {
     const b = Buffer.from(sealed, 'hex')
     const d = createDecipheriv('aes-256-gcm', Buffer.from(k, 'hex'), b.subarray(0, 12))

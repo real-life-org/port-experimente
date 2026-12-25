@@ -2,7 +2,7 @@
 // their requests. An observation has three outcomes; over the orders, one "no"
 // makes it a no, and one undetermined without a no leaves it undetermined.
 import { Group, type GroupRules, type Member, type Step, type Way } from './group'
-import { Holder, SHARE, hash, key, writeInput, type HolderRules } from './holder'
+import { Holder, SHARE, changeInput, hash, key, stateOf, writeInput, type Auth, type HolderRules } from './holder'
 
 export type Seen = 'yes' | 'no' | 'undetermined'
 export interface Setup { readonly holder?: Partial<HolderRules>; readonly group?: Partial<GroupRules> }
@@ -49,6 +49,24 @@ export function stranger (way: Way, setup: Setup = {}): Record<string, Seen> {
   const k = key(hash('stranger'))
   const answer = holders[0]!.write(place, { id: 'x', sealed: '00', cap: '' }, { pub: k.pub, sig: k.sign(writeInput(place, 'x')) })
   return { 'a stranger who knows the place is refused': when(answer !== 'stored') }
+}
+
+/** A keeper changes the lock twice. Then somebody shows the holder the first change again, as it was signed: the key
+ *  that signs is the same, and the lock it names is one a removed member can open. */
+export function replayed (setup: Setup = {}): Record<string, Seen> {
+  const holder = new Holder(setup.holder)
+  const turn = key(hash('the keeper'))
+  const locks = ['first', 'second', 'third'].map((n): Auth => ({ kind: 'turning', pub: key(hash('lock', n)).pub, turn: turn.pub }))
+  const place = hash('a place')
+  holder.issue('t')
+  holder.open(place, locks[0]!, 't')
+  const change = (n: number): string => {
+    const from = stateOf(locks[n - 1]!)
+    return holder.change(place, from, locks[n]!, [{ pub: turn.pub, sig: turn.sign(changeInput(place, from, locks[n]!)) }])
+  }
+  const went = change(1) === 'stored' && change(2) === 'stored'
+  change(1)
+  return { 'the two changes are taken': when(went), 'the lock of the second change stands': when(stateOf(holder.read(place)!.auth) === stateOf(locks[2]!)) }
 }
 
 export type Hostile = 'nothing' | 'fills the place' | 'changes the lock' | 'deletes'

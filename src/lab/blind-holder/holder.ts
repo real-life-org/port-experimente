@@ -34,7 +34,7 @@ export interface Signature { readonly pub: string; readonly sig: string }
 export interface Entry { readonly id: string; readonly sealed: string; readonly cap: string }
 export type Answer = 'stored' | 'refused-key' | 'refused-full' | 'refused-state' | 'refused-ticket' | 'no-place'
 
-/** Entries one key may leave at one place. */
+/** Entries one key may leave at one place, where the holder names no other limit. */
 export const SHARE = 4
 
 export interface HolderRules {
@@ -44,8 +44,12 @@ export interface HolderRules {
   readonly share: boolean
   /** an entry is deleted only by who can show its own cap */
   readonly cap: boolean
+  /** a change of the lock builds on the lock that stands: one that was used before is not taken again */
+  readonly state: boolean
+  /** how many entries that limit is */
+  readonly limit: number
 }
-export const HOLDER_RULES: HolderRules = { key: true, share: true, cap: true }
+export const HOLDER_RULES: HolderRules = { key: true, share: true, cap: true, state: true, limit: SHARE }
 
 interface Place { auth: Auth; readonly entries: Entry[]; readonly used: Map<string, number> }
 
@@ -85,7 +89,7 @@ export class Holder {
     if (at.entries.some(e => e.id === entry.id)) return 'stored'
     const account = this.#rules.share ? by.pub : 'all'
     const used = at.used.get(account) ?? 0
-    if (used >= SHARE) return 'refused-full'
+    if (used >= this.#rules.limit) return 'refused-full'
     at.used.set(account, used + 1)
     at.entries.push(entry)
     return 'stored'
@@ -99,7 +103,7 @@ export class Holder {
     if (at === undefined) return 'no-place'
     const now = at.auth
     if (now.kind === 'fixed' || to.kind !== now.kind) return 'refused-state'
-    if (from !== stateOf(now)) return 'refused-state'
+    if (this.#rules.state && from !== stateOf(now)) return 'refused-state'
     const good = new Set(by.filter(s => signed(s.sig, changeInput(place, from, to), s.pub)).map(s => s.pub))
     if (now.kind === 'turning') {
       if (!good.has(now.turn)) return 'refused-key'
@@ -122,6 +126,9 @@ export class Holder {
     at.entries.splice(i, 1)
     return 'stored'
   }
+
+  /** The place has run out, and the holder has thrown it away. */
+  expire (place: string): void { this.#places.delete(place) }
 
   /** Reading needs the place's name and no key: what is read is sealed. */
   read (place: string): { readonly auth: Auth; readonly entries: readonly Entry[] } | undefined {
