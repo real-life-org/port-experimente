@@ -314,9 +314,11 @@ describe.each(WAYS)('around the recovery, %s', (way) => {
     expect(keysOf(p, i)).toEqual(shared ? [sharedKey(i, 1)] : [deviceKey(i, B), deviceKey(i, M)].sort())
     expect(settle(p)).toEqual({ changed: [], written: 0 })
   })
-  test('what cannot be done is refused before anything is written: a ninth device', () => {
+  test('what cannot be done is refused before anything is written: a ninth device, with a shared key', () => {
     const eight = [M, A, B, 'device D', 'device E', 'device F', 'device G', 'device H']
     const p = person(way, eight, 2)
+    // (with a key per device nothing bounds the number: tests/log-bound.test.ts)
+    if (!shared) { expect(recover(p, { device: N, lost: [], directory: stored(p, A) }).found).toEqual([0, 1]); return }
     const dirs = eight.map((d) => count(p.dir[d] as Replica))
     const sent = p.logs.map((l) => l.sent.length)
     expect(() => recover(p, { device: N, lost: [], directory: stored(p, A) })).toThrow('no more devices than that')

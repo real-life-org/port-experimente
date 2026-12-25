@@ -42,7 +42,7 @@ the device that manages, keys in use and the devices that write.
 | A second recovery by the same device removes another device | 1 entry in every log, the control key as it was | the same |
 | A recovery that changes nothing | writes nothing, finds every listed log | the same |
 | A log listed late, after the directory has moved on twice | brought in line by what stands in it: one entry, and only the keys that should be are in use | the same |
-| A ninth device | refused before anything is written | the same |
+| A ninth device | recovers as any other: nothing bounds the number (`tests/log-bound.test.ts`) | refused before anything is written |
 | A log it did not know of when it took over | out of its hands: a removal writes nothing there. Once its directory lists the log, it takes it over with the secret (2 entries) | the same |
 | After it, a device that stays writes before it has anything of it | in effect | no effect (written with the old key, beside the change); written again once it has the change |
 | It has the log, not the directory, and writes | in effect | in effect: the change carried the new key for it |

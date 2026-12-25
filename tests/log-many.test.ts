@@ -189,7 +189,6 @@ describe.each(WAYS)('a device is removed, %s', (way) => {
     // and a device that stays holds the new one from the change alone
     syncLog(three, 0, A, B)
     expect(side(otherSide(three, 0)).keys).toEqual([keyOf(three, B, 0)])
-    expect(() => person(way, Array.from({ length: SLOTS + 1 }, (_, n) => `device ${n}`), 1)).toThrow(/no more devices/)
   })
   test('who gets the new key is read from the directory, not from a list handed in', () => {
     expect(() => person(way, [A, B, B, C], 1)).toThrow(/twice/)

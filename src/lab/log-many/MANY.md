@@ -110,8 +110,28 @@ device that is behind, and writes with effect).
 
 Not looked at: a log the manager's directory does not list when it removes a device (it drops nothing there;
 `RECOVER.md`, limits); how a device's key in a log is tied to its admission in the directory (keys are names
-here: `key:<log>:device:<device>`, `deviceKey`); the bound of eight devices, which this bench still has for both ways (a ninth is refused before anything is
-written).
+here: `key:<log>:device:<device>`, `deviceKey`); the bound of eight devices with a shared key (a ninth is refused before anything is written).
+
+## How many devices
+
+`tests/log-bound.test.ts` (23). With a key per device nothing bounds the number of devices: a change of the keys
+carries no sealed text. Shown with up to forty: every device writes in every log; to admit a device or to remove
+one costs one entry in the directory and one in every log, of the same size with three devices and with forty; a
+device admitted as the twelfth is brought in by the others where the manager did not get to; a recovery takes
+every log over.
+
+An entry names at most 32 predecessors. Devices that wrote beside each other leave a head each, and with more
+than 32 heads the next writer joins them first (`put`, the one place this bench writes; a join says nothing of its
+own and goes out with what is sent). So with more than 32 devices that wrote beside each other, the next entry in
+that log, or in the directory, costs one entry more for every 31 heads past 32. Shown with 33 and 40 for a note,
+a removal and a recovery, and in the directory. What a step is said to cost is counted where it is
+written, joins and all (`counted`): with 32, 33 and 64 heads the number said is the number the directory or the
+log grew by.
+
+With a shared key a change carries eight sealed texts whatever the number of devices, and a ninth device is
+refused before anything is written. The bound is asked of the devices the acting device's directory has: an
+admission and a recovery that do not know of each other can bring nine together, and then the manager brings no
+log in line until one is removed. Which of the two gives way is not modelled.
 
 ## What a device hands on of such a log
 

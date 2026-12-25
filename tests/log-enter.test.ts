@@ -141,17 +141,3 @@ describe('a device comes to write in a log, one shared key', () => {
     expect(bring(q, 'epoch0')).toBe(0)
   })
 })
-
-describe('the bound of this bench', () => {
-  test.each(['a key per device', 'one shared key'] as const)('a ninth device is refused before anything is written, and there is room again once a device is removed, %s', (way) => {
-    const eight = ['d1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8']
-    const p = person(way, eight, 1)
-    const before = { entries: Object.keys(p.dir.d1!.accepted).length, devices: [...p.devices], written: { ...p.written } }
-    expect(() => admit(p, 'd9')).toThrow('no more devices than that')
-    expect({ entries: Object.keys(p.dir.d1!.accepted).length, devices: p.devices, written: p.written }).toEqual(before)
-    remove(p, 'd8')
-    admit(p, 'd9')
-    expect(settle(p).written).toBe(way === 'a key per device' ? 1 : 0)
-    remove(p, 'd9')
-  })
-})
