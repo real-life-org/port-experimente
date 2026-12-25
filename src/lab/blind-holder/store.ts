@@ -24,8 +24,10 @@ export interface StoreRules {
   /** what the entries of a log name as their contents (the original of a document, the text of a message) is
    *  saved with them */
   readonly contents: boolean
+  /** and before the entries that name them */
+  readonly contentFirst: boolean
 }
-export const STORE_RULES: StoreRules = { move: true, pointer: true, carry: true, readFirst: true, logFirst: true, contents: true }
+export const STORE_RULES: StoreRules = { move: true, pointer: true, carry: true, readFirst: true, logFirst: true, contents: true, contentFirst: true }
 
 interface Epoch { readonly secret: string; readonly place: string; readonly shares: readonly string[] }
 /** A message is told by its id, not by what it says: "ok" said twice is two messages. `n`: its place among them. */
@@ -135,7 +137,8 @@ export class Store {
     // (contents stand before every entry, the device's own and what it carries over from the old place alike: no
     // entry is at the holder without what it names)
     const [contents, dir, logs] = [once.filter(a => a.item.t === 'content'), once.filter(a => a.item.t === 'dir'), once.filter(a => a.item.t !== 'dir' && a.item.t !== 'content')]
-    return this.rules.logFirst ? [...contents, ...logs, ...dir] : [...contents, ...dir, ...logs]
+    const entries = this.rules.logFirst ? [...logs, ...dir] : [...dir, ...logs]
+    return this.rules.contentFirst ? [...contents, ...entries] : [...entries, ...contents]
   }
 
   /** After a removal: a new place whose keys the removed device does not have, and the way to it left at the old one. */

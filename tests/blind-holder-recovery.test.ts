@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { behind, brokenOff, cost, holders, listedOnly, managerMoved, ranOut, removedDevice, twoPhones, untouched, type Behind } from '../src/lab/blind-holder/recovery-cases'
+import { behind, brokenOff, contentsBrokenOff, cost, holders, listedOnly, managerMoved, ranOut, removedDevice, removedWithContent, twoPhones, untouched, type Behind } from '../src/lab/blind-holder/recovery-cases'
 import type { Seen } from '../src/lab/blind-holder/cases'
 import { linkedByTime, type When } from '../src/lab/blind-holder/timing'
 import type { Way } from '../src/lab/log-many/many'
@@ -84,6 +84,34 @@ test('300 logs come back, and what that is in size', () => {
   // a removal writes all of it once more
   expect(c.carried).toBeGreaterThan(c.stored * 0.95)
 }, LONG)
+
+test('300 logs whose texts are contents of the logs come back', () => {
+  const c = cost('a key per device', 300, 5_000, 'contents')
+  expect(c.lacking).toBe(0)
+  expect(c.found).toBe(300)
+  // all the text is there, and more than with the texts beside the logs: every text has its entries
+  expect(c.stored).toBeGreaterThan(cost('a key per device', 300, 5_000).stored)
+  expect(c.carried).toBeGreaterThan(c.stored * 0.95)
+}, LONG)
+
+describe('contents of the logs', () => {
+  const [TOGETHER, TOLD, ALL] = ['no entry is found without what it names', 'the phone counts what is missing rightly', 'unbroken, all is found']
+  test('the saving breaks off anywhere', () => {
+    const c = contentsBrokenOff()
+    expect(c.named).toBeGreaterThan(0)
+    expect(c.seen).toEqual({ [TOGETHER!]: 'yes', [TOLD!]: 'yes', [ALL!]: 'yes' })
+  }, LONG)
+  test('entries before what they name: broken off, an entry stands without it', () => {
+    expect(contentsBrokenOff({ contentFirst: false }).seen).toEqual({ [TOGETHER!]: 'no', [TOLD!]: 'yes', [ALL!]: 'yes' })
+  }, LONG)
+  const [ENTRY, CONTENT, TELLS, SHOWS, SENDS] = ['the entry is found', 'its content is found', 'the phone can tell that a content is missing', 'the new phone shows the text', 'it sends the message under its id']
+  test('a content only the removed device had, which then deletes it', () => {
+    expect(removedWithContent()).toEqual({ [ENTRY!]: 'yes', [CONTENT!]: 'yes', [TELLS!]: 'no', [SHOWS!]: 'yes', [SENDS!]: 'yes' })
+  }, LONG)
+  test('without reading the old place first it is lost, and the entry is not', () => {
+    expect(removedWithContent({ readFirst: false })).toEqual({ [ENTRY!]: 'yes', [CONTENT!]: 'no', [TELLS!]: 'yes', [SHOWS!]: 'no', [SENDS!]: 'no' })
+  }, LONG)
+})
 
 describe('one operator for mailboxes and stores: does time connect an address with a store?', () => {
   const right = (at: When, perDay: number, days: number): number => linkedByTime(at, { persons: 100, relations: 30, days, perDay, seed: 's' }).right
