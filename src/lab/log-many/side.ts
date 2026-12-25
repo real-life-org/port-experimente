@@ -14,6 +14,18 @@ export type Wrong = 'a key in use changes the keys' | 'by arrival' | 'the first 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x)
 /** a note says a text, and may name the note it is written for */
 const noteForm = (x: unknown): x is { text: string, again?: string } => isObj(x) && typeof x.text === 'string' && (x.again === undefined || (typeof x.again === 'string' && x.again !== ''))
+/** what a device held down of a document it took in: the document, the line it came on (both parts), the tuple
+ *  it was addressed to, what the device decided and on what day. The original is the entry's one content. */
+const receivedForm = (b: unknown, e: Entry): boolean => isObj(b) && typeof b.doc === 'string' && isObj(b.via) && typeof b.via.domain === 'string' && typeof b.via.nonce === 'string' && typeof b.tuple === 'string' && (b.outcome === 'taken' || b.outcome === 'hidden: blocked') && Number.isInteger(b.day) && e.content.length === 1
+/** The kinds any key in use writes, each with its form. One rule for all of them: the key was in use at the
+ *  entry's place, and beside a change that drops the key the entry has no effect. */
+export const SAYS: Record<string, (b: unknown, e: Entry) => boolean> = {
+  note: (b) => noteForm(b),
+  received: receivedForm,
+  acked: (b, e) => isObj(b) && typeof b.doc === 'string' && e.content.length === 0,
+  block: (b, e) => isObj(b) && typeof b.on === 'boolean' && e.content.length === 0,
+}
+const says = (kind: string): boolean => Object.hasOwn(SAYS, kind)
 const names = (x: unknown): x is string[] => Array.isArray(x) && x.every((k) => typeof k === 'string' && k !== '') && new Set(x).size === x.length
 
 /** `keys`: the keys in use by all the replica has. `control`: the control keys that stand, by the same.
@@ -22,7 +34,10 @@ export interface SideView { keys: string[], control: string[], judged: Judged[],
 
 /** The rule set. Kinds: `side` (the genesis) {control, keys, root?, enter?}, `keys` {drop, add} (only a control key; it is
  *  no key in use and writes nothing else), `control` {drop, add} (only the root key, which writes nothing else),
- *  `note` {text, again?} (any key in use), `enter` {add} (any key in use), `join`.
+ *  `note` {text, again?} (any key in use), `enter` {add} (any key in use), `join`. Three more kinds any key in
+ *  use writes, under the rule of a note (`SAYS`): `received` (a document a device took in from the other party
+ *  of a relation, with what it decided and the original as its one content), `acked` {doc} (an acknowledgement
+ *  held down as sent), `block` {on} (the person blocks the other party, or no longer).
  *
  *  Three levels, as in the devices' rule set: the root key stands where the founder key stands there, a control
  *  key where the device that manages stands, the keys in use where the devices that write stand.
@@ -113,16 +128,16 @@ export function side (r: Replica, wrong?: Wrong): SideView {
       if (beside) say('in effect', 'beside a change that drops its key'); else say('in effect')
       continue
     }
-    if (e.kind !== 'note') { say('no effect: a kind this rule set does not know'); continue }
+    if (!says(e.kind)) { say('no effect: a kind this rule set does not know'); continue }
     if (!inUse(e.writer, b)) { say('no effect: its key was not in use at this place'); continue }
-    if (!noteForm(e.body)) { say('no effect: not the form of its kind'); continue }
+    if (!(SAYS[e.kind] as (b: unknown, e: Entry) => boolean)(e.body, e)) { say('no effect: not the form of its kind'); continue }
     say('in effect')
    }
   }
   // beside: a drop of the writer's key that neither stands before the entry nor after it
   if (wrong !== 'by arrival') {
     for (const j of judged) {
-      if (j.kind !== 'note' || j.effect !== 'in effect') continue
+      if (!says(j.kind) || j.effect !== 'in effect') continue
       const b = closure(r, (r.accepted[j.id] as Entry).prev)
       if (!drops.some((d) => d.key === j.writer && !b.has(d.id) && !closure(r, [d.id]).has(j.id))) continue
       if (wrong === 'beside a change of the keys counts') j.note = 'beside a change that drops its key'
@@ -139,7 +154,7 @@ export type Outcome = 'yes' | 'no' | 'undetermined'
 
 /** a rule of reading that is wrong on purpose */
 export type WrongRead = 'again on its word'
-const FELL = 'no effect: beside a change that drops its key'
+export const FELL = 'no effect: beside a change that drops its key'
 
 /** What who holds the log reads: the notes in effect, in the order of the log. `as` is the note a line stands for:
  *  the entry itself, or the note it names with `again`, and so on back to the first. An entry stands for the note
@@ -198,7 +213,7 @@ export function shows (r: Replica): { keysAtOnce: number, sameKeyBeside: boolean
   // every entry is a place: all that stands before it, and all up to and with it (a note or a join may be the
   // first to have two changes before it)
   for (const e of order(r)) keysAtOnce = Math.max(keysAtOnce, upTo(closure(r, [e.id])), e.prev.length > 1 ? upTo(closure(r, e.prev)) : 0)
-  const notes = order(r).filter((e) => e.kind === 'note')
+  const notes = order(r).filter((e) => says(e.kind))
   const anc = new Map(notes.map((e) => [e.id, closure(r, e.prev)]))
   const sameKeyBeside = notes.some((a) => notes.some((c) => a.id < c.id && a.writer === c.writer && !(anc.get(a.id) as Set<string>).has(c.id) && !(anc.get(c.id) as Set<string>).has(a.id)))
   return { keysAtOnce, sameKeyBeside, moreThanOneDevice: keysAtOnce > 1 || sameKeyBeside ? 'yes' : 'undetermined' }

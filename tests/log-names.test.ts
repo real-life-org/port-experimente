@@ -14,7 +14,9 @@ const LIKE_KEYS: Names[] = [
   ['epoch0', 'epoch1', 'epoch2', 'epoch3', 'epoch4'],
   ['epoch:0', 'epoch:1', 'epoch:2', 'epoch:3', 'epoch:4'],
   ['device:epoch:0', 'own:epoch:1', 'key:0:epoch:0', 'key:0:epoch:1', 'key:1:device:epoch:0'],
-  ['control:0:epoch0', 'root:1:0', 'key:0:own:epoch0', '0', 'device:device:0']
+  ['control:0:epoch0', 'root:1:0', 'key:0:own:epoch0', '0', 'device:device:0'],
+  // names every object has something under: a table by device name must not find what nobody put there
+  ['constructor', '__proto__', 'toString', 'hasOwnProperty', 'valueOf']
 ]
 
 /** every operation once: admit, bring, settle, note, remove, a log opened beside a removal and kept, the exchange
