@@ -21,7 +21,7 @@ export interface Person { id: number, way: Way, devices: string[], manager: stri
  *  `by the directory`: a device writes with the newest key its directory has, whatever its replica of the log says.
  *  `no root key`: a log's genesis names no key above the control key. `one root key for all logs`: it names the
  *  same in every log. */
-export type Slip = 'no sealed key' | 'by the directory' | 'no root key' | 'one root key for all logs'
+export type Slip = 'no sealed key' | 'by the directory' | 'no root key' | 'one root key for all logs' | 'drops only keys in use'
 /** a change of the keys always carries this many sealed texts, however many devices stay */
 export const SLOTS = 8
 
@@ -126,6 +126,40 @@ export function open (p: Person, device: string, by = standing(p, device)): numb
   return i
 }
 
+/** The device that manages admits a device to write: one entry in the directory. The device starts with the
+ *  genesis of the directory and of every log and takes the rest from a device that has it. It writes in a log
+ *  once its key is in use there: by the manager's `settle`, or by a device that stays (`bring`). */
+export function admit (p: Person, device: string): void {
+  if (device === FOUNDER || p.devices.includes(device)) throw new Error('a device is admitted once, and the founder key is no device')
+  const d = p.dir[p.manager] as Replica
+  write(d, p.manager, 'admit', { device, caps: ['write'] }); p.written.directory++
+  p.devices.push(device)
+  p.dir[device] = replica(d.accepted[d.log] as Entry)
+  for (const l of p.logs) l.at[device] = replica(l.other.accepted[l.id] as Entry)
+}
+
+/** A device that stays lets in, in every log its directory lists and where its own key is in use, the devices its
+ *  directory has as standing and the log has not: one `enter` per log, with its own key. It does not let in a
+ *  key the log has dropped. With a shared key no device has a key of its own in use, and nothing is written. The
+ *  number of entries written. */
+export function bring (p: Person, by: string): number {
+  const stand = standing(p, by).devices
+  const listed = listedAt(p, by)
+  let written = 0
+  p.logs.forEach((l, i) => {
+    if (!listed.has(l.id)) return
+    const at = l.at[by] as Replica
+    const view = side(at)
+    const mine = deviceKey(i, by)
+    if (!view.keys.includes(mine)) return
+    const add = stand.map((x) => deviceKey(i, x)).filter((k) => !view.keys.includes(k) && !view.dropped.includes(k)).sort()
+    if (add.length === 0) return
+    l.sent.push(write(at, mine, 'enter', { add }))
+    written++
+  })
+  return written
+}
+
 /** a device writes a note in a log, with the key it has; the entry is kept to be handed on. `again`: the note that
  *  fell and that this one is written for (`lines` in side.ts says when that holds). */
 export function note (p: Person, device: string, i: number, text: string, key = keyOf(p, device, i), again?: string): Entry {
@@ -175,19 +209,21 @@ export function remove (p: Person, device: string, wrong?: Wrong): void {
  *    That takes the person's secret (`secret`); without it such a log is out of the manager's hands and is left.
  *  - the keys in use: with a key per device, those of the devices that stand in the directory; with a shared key,
  *    the one of the directory's epoch alone, sealed to the devices that stand, among texts for nobody, always
- *    `SLOTS` in all. One entry, with the control key, and none if the keys are as they should be.
+ *    `SLOTS` in all. One entry, with the control key, and none if the keys are as they should be. With a key per
+ *    device the key of a removed device is dropped also where it is not in use (once).
  *
  *  A log the directory does not list is not touched. With the secret the manager first takes a log from who has
  *  it (here: all that was ever written there). `changed`: the logs it wrote in. */
-export function settle (p: Person, o: { secret?: boolean, wrong?: Wrong } = {}): { changed: number[], written: number } {
+export function settle (p: Person, o: { secret?: boolean, wrong?: Wrong, logs?: number[] } = {}): { changed: number[], written: number } {
   const m = p.manager
   const stay = Object.entries(directoryOf(p.dir[m] as Replica).devices).filter(([, v]) => !v.removed).map(([x]) => x).sort()
+  const gone = Object.entries(directoryOf(p.dir[m] as Replica).devices).filter(([, v]) => v.removed).map(([x]) => x).sort()
   if (stay.length > SLOTS) throw new Error(`a change of the keys carries ${SLOTS} sealed texts: no more devices than that`)
   const listed = listedAt(p, m)
   const epoch = epochAt(p, m)
   const out = { changed: [] as number[], written: 0 }
   p.logs.forEach((l, i) => {
-    if (!listed.has(l.id)) return
+    if (!listed.has(l.id) || o.logs?.includes(i) === false) return
     if (l.holder !== m && o.secret !== true) return
     const at = l.at[m] ?? copy(l.other)
     l.at[m] = at
@@ -201,9 +237,13 @@ export function settle (p: Person, o: { secret?: boolean, wrong?: Wrong } = {}):
       l.control = control
       l.holder = m
     }
-    const now = side(at, o.wrong).keys
+    const view = side(at, o.wrong)
+    const now = view.keys
     const want = p.way === 'a key per device' ? stay.map((x) => deviceKey(i, x)).sort() : [sharedKey(i, epoch)]
-    const drop = now.filter((k) => !want.includes(k))
+    // (the key of a removed device is dropped also where it is not in use, once: a device that does not know of
+    // the removal may let it in)
+    const never = p.way === 'a key per device' && p.wrong !== 'drops only keys in use' ? gone.map((x) => deviceKey(i, x)).filter((k) => !now.includes(k) && !view.dropped.includes(k)) : []
+    const drop = [...now.filter((k) => !want.includes(k)), ...never]
     const add = want.filter((k) => !now.includes(k))
     if (drop.length + add.length > 0) {
       const sealed = add.flatMap((key) => [...stay.map((x) => slot(p, x, i, key)), ...Array.from({ length: SLOTS - stay.length }, (_, n) => filler(p, i, key, n))]).sort()

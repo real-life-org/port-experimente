@@ -84,6 +84,33 @@ Three rules and two ways of a device that are wrong on purpose fail where they s
 6. **Writing beside itself is the normal case with a shared key**, not a fault of the writer. A rule set that
    takes it for a fault does not fit.
 
+## A device comes to write in a log without the device that manages
+
+`tests/log-enter.test.ts` (7), with a key per device: the way of a log only her own devices read. The manager
+admits a device with one entry in the directory and brings it in with one entry in every log (`settle`). If only
+it could do that, a device already admitted would wait for it in every log the manager has not reached: it broke
+off, or another device opened the log without knowing of the admission. So:
+
+- **A key in use lets keys in** (`enter {add}`), and drops nothing. A device that stays and has the directory
+  brings in whom the directory admits (`bring`), one entry per log. A device does not let itself in: it has no
+  key in use to write with. It takes the log from some device anyway, and that device lets it in.
+- **Beside a change that drops its writer's key the entry lets nobody in**, like any entry. A removed device
+  lets nobody in, after its removal or beside it.
+- **A key that was dropped does not come back this way.** The removal drops the key of the removed device in
+  every listed log, also where it is not in use (once). A device that does not know of the removal and lets the
+  removed device in changes nothing, whether its entry stands beside the drop or after it.
+- **A key a device let in before its removal** goes with the removal if no device stands for it in the
+  directory: `settle` reads the keys in use and drops what the directory does not say.
+- The control key still is the only one that drops.
+
+Wrong on purpose, each failing at its step: **only the control key lets a device in** (the device waits for
+the manager, for good if it is gone); **the removal drops only keys in use** (the removed device is let in by a
+device that is behind, and writes with effect).
+
+Not looked at: a log the manager's directory does not list when it removes a device (it drops nothing there;
+`RECOVER.md`, limits); how a device's key in a log is tied to its admission in the directory (keys are names
+here: `key:<log>:<device>`); the bound of eight devices, which this bench still has for both ways.
+
 ## A note written again is the same note
 
 `tests/log-again.test.ts` (17). The entry a device writes again names the note it is written for (`again`), and

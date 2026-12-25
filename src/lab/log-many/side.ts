@@ -9,19 +9,20 @@ import { closure, order, type Entry, type Replica } from '../log-foundation/grap
 import type { Judged } from '../log-foundation/rules'
 
 /** a rule that is wrong on purpose, to see the bench fail at the step it names */
-export type Wrong = 'a key in use changes the keys' | 'by arrival' | 'the first change has it' | 'beside a change of the control counts' | 'beside a change of the keys counts'
+export type Wrong = 'a key in use changes the keys' | 'by arrival' | 'the first change has it' | 'beside a change of the control counts' | 'beside a change of the keys counts' | 'only the control key lets a device in'
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x)
 /** a note says a text, and may name the note it is written for */
 const noteForm = (x: unknown): x is { text: string, again?: string } => isObj(x) && typeof x.text === 'string' && (x.again === undefined || (typeof x.again === 'string' && x.again !== ''))
 const names = (x: unknown): x is string[] => Array.isArray(x) && x.every((k) => typeof k === 'string' && k !== '') && new Set(x).size === x.length
 
-/** `keys`: the keys in use by all the replica has. `control`: the control keys that stand, by the same. */
-export interface SideView { keys: string[], control: string[], judged: Judged[] }
+/** `keys`: the keys in use by all the replica has. `control`: the control keys that stand, by the same.
+ *  `dropped`: every key a change of the keys in effect dropped. */
+export interface SideView { keys: string[], control: string[], judged: Judged[], dropped: string[] }
 
 /** The rule set. Kinds: `side` (the genesis) {control, keys, root?}, `keys` {drop, add} (only a control key; it is
  *  no key in use and writes nothing else), `control` {drop, add} (only the root key, which writes nothing else),
- *  `note` {text, again?} (any key in use), `join`.
+ *  `note` {text, again?} (any key in use), `enter` {add} (any key in use), `join`.
  *
  *  Three levels, as in the devices' rule set: the root key stands where the founder key stands there, a control
  *  key where the device that manages stands, the keys in use where the devices that write stand.
@@ -33,6 +34,10 @@ export interface SideView { keys: string[], control: string[], judged: Judged[] 
  *  - An entry written beside a `keys` in effect that drops its key (neither stands before the other) has no
  *    effect: the change has it (decided 24 Dec 2026). What stood before the change stays. Who wrote it and still
  *    holds a key in use writes it again, naming it (`again`); `lines` reads the two as one note.
+ *  - A key in use lets other keys in (`enter` {add}): so a device that stays brings a device in that the
+ *    directory admits, in a log the device that manages has not reached. It drops nothing. Written beside a
+ *    change that drops its writer's key it has no effect, like any entry. A key that a change of the keys dropped
+ *    is not let in again, unless that change stands after the `enter` (then it is in use up to the change).
  *  - Two `keys` beside each other are both in effect: what either adds is in use, what either drops is dropped
  *    for all that comes after it.
  *  - A `control` in effect drops and adds control keys. A `keys` counts only if its control key was added before
@@ -47,9 +52,9 @@ export function side (r: Replica, wrong?: Wrong): SideView {
   const g = root.body as { control: string, keys: string[], root?: string }
   if (!isObj(g) || typeof g.control !== 'string' || !names(g.keys) || g.keys.includes(g.control)) throw new Error('a side names a control key and the keys in use, the control key not among them')
   if (g.root !== undefined && (typeof g.root !== 'string' || g.root === '' || g.root === g.control || g.keys.includes(g.root))) throw new Error('the root key of a side is a key of its own')
-  const adds: Array<{ id: string, key: string }> = g.keys.map((key) => ({ id: r.log, key }))
-  const drops: Array<{ id: string, key: string }> = []
-  const judged: Judged[] = []
+  let adds: Array<{ id: string, key: string }> = g.keys.map((key) => ({ id: r.log, key }))
+  let drops: Array<{ id: string, key: string }> = []
+  let judged: Judged[] = []
   // the control keys: who the genesis names, and what the root key made of it. A `control` depends on nothing but
   // its writer and its form, so all of them are read before anything else is judged.
   const controlForm = (e: Entry): boolean => { const b = e.body; return isObj(b) && names(b.drop) && names(b.add) && !b.add.some((k) => (b.drop as string[]).includes(k) || k === g.root || g.keys.includes(k)) }
@@ -71,7 +76,12 @@ export function side (r: Replica, wrong?: Wrong): SideView {
   const inUse = (key: string, b: Set<string>): boolean => adds.some((a) => a.key === key && (a.id === r.log || b.has(a.id)) && !drops.some((d) => d.key === key && b.has(d.id) && (a.id === r.log || (wrong === 'by arrival' ? arrived.indexOf(a.id) < arrived.indexOf(d.id) : closure(r, [d.id]).has(a.id)))))
   // (the first change: the one that arrived first)
   const entries = wrong === 'by arrival' || wrong === 'the first change has it' ? arrived.map((id) => r.accepted[id] as Entry) : order(r)
-  for (const e of entries) {
+  // Read twice: a `keys` depends on its control key and its form alone, so the first reading has every drop;
+  // the second judges with them what a key in use lets in (a drop beside such an entry is known only then).
+  let every: Array<{ id: string, key: string }> = []
+  for (const reading of [1, 2]) {
+   if (reading === 2) { every = drops; adds = g.keys.map((key) => ({ id: r.log, key })); drops = []; judged = [] }
+   for (const e of entries) {
     const say = (effect: Judged['effect'], note?: string): void => { judged.push(note === undefined ? { id: e.id, kind: e.kind, writer: e.writer, effect } : { id: e.id, kind: e.kind, writer: e.writer, effect, note }) }
     if (e.id === r.log) { say('in effect'); continue }
     if (e.kind === 'join') { say('structure only'); continue }
@@ -87,10 +97,24 @@ export function side (r: Replica, wrong?: Wrong): SideView {
       for (const key of body.add) adds.push({ id: e.id, key })
       say('in effect'); continue
     }
+    if (e.kind === 'enter') {
+      if (wrong === 'only the control key lets a device in') { say('no effect: only the control key changes the keys'); continue }
+      if (!inUse(e.writer, b)) { say('no effect: its key was not in use at this place'); continue }
+      const body = e.body
+      if (!isObj(body) || Object.keys(body).length !== 1 || !names(body.add) || body.add.length === 0 || body.add.some((k) => k === g.root || cAdds.some((a) => a.key === k))) { say('no effect: not the form of its kind'); continue }
+      // (the change has it: beside a drop of its writer's key the entry lets nobody in)
+      const beside = every.some((d) => d.key === e.writer && !b.has(d.id) && !closure(r, [d.id]).has(e.id))
+      if (beside && wrong !== 'beside a change of the keys counts') { say('no effect: beside a change that drops its key'); continue }
+      // (a key that was dropped does not come back this way: only a drop that has the entry before it leaves it)
+      for (const key of body.add) if (!every.some((d) => d.key === key && !closure(r, [d.id]).has(e.id))) adds.push({ id: e.id, key })
+      if (beside) say('in effect', 'beside a change that drops its key'); else say('in effect')
+      continue
+    }
     if (e.kind !== 'note') { say('no effect: a kind this rule set does not know'); continue }
     if (!inUse(e.writer, b)) { say('no effect: its key was not in use at this place'); continue }
     if (!noteForm(e.body)) { say('no effect: not the form of its kind'); continue }
     say('in effect')
+   }
   }
   // beside: a drop of the writer's key that neither stands before the entry nor after it
   if (wrong !== 'by arrival') {
@@ -105,7 +129,7 @@ export function side (r: Replica, wrong?: Wrong): SideView {
   const all = new Set(Object.keys(r.accepted))
   const keys = [...new Set(adds.map((a) => a.key))].filter((k) => inUse(k, all)).sort()
   const control = [...new Set(cAdds.map((a) => a.key))].filter((k) => !cDrops.some((d) => d.key === k)).sort()
-  return { keys, control, judged }
+  return { keys, control, judged, dropped: [...new Set(drops.map((d) => d.key))].sort() }
 }
 
 export type Outcome = 'yes' | 'no' | 'undetermined'
