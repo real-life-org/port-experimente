@@ -1,7 +1,7 @@
 # Receiving on the log of a relation
 
 Bench: [`relation.ts`](relation.ts), run by
-[`tests/log-relation.test.ts`](../../../tests/log-relation.test.ts) (34 tests).
+[`tests/log-relation.test.ts`](../../../tests/log-relation.test.ts) (46 tests).
 It stands on the rule set of a log in which a person is a writer
 ([`side.ts`](side.ts), [MANY.md](MANY.md)) and on the person with a directory
 and many logs ([`many.ts`](many.ts)).
@@ -32,9 +32,10 @@ this log yet.
 
 ## What the rule set gained
 
-Three kinds that any key in use writes, judged exactly like a note (`SAYS` in
+Four kinds that any key in use writes, judged exactly like a note (`SAYS` in
 `side.ts`): `received` (the document, the line, the tuple, the decision, the
-day; the original is the entry's one content), `acked` and `block`. A kind
+day; the original is the entry's one content), `acked`, `block` and `line`
+(the other party may send on this line, for this tuple; or no longer). A kind
 outside that table still has no effect.
 
 A device **stands** in the relation if its own directory has it as a device
@@ -67,6 +68,29 @@ also if it is called `constructor` or `__proto__`.
 | A recovered device without the log takes nothing in; the document waits for one that stands. | `a device that has nothing of the log` |
 | Another device acknowledges after the days of silence and not before; a device without the original owes none. | `who acknowledges, and when another does` |
 
+## On which line the other party may send is what the log says
+
+Before, the caller of the bench told a device which tuple a line belonged
+to. Now a `line` entry says it, and a device takes a document in only on a
+line its own replica has, open, and records the tuple the log names.
+
+| What it shows | The run |
+| --- | --- |
+| A line the log does not have: the device takes nothing in, owes nothing, tells the friend nothing; the document waits. Once a device says the line, it is taken in for the tuple the log names. | `a line the log does not have` |
+| A device that has not got the line entry yet takes nothing in; it does once it has it. | `a device that has not got the line yet` |
+| A closed line takes nothing more in, on every device that has heard. What was decided before stays. Any device that stands opens it again. | `a closed line` |
+| Two devices give one line to two tuples without asking each other: the first in the one order of the log holds, on every device; the other entry says nothing. A device does not write an entry that would move a line. | `two devices give one line to two tuples` |
+| A line a device said before its removal stays. | `a line a device said before its removal stays` |
+| A line a device said **beside** its removal has no effect, like every entry there. A device that stays does not take it on the removed device's word: a document on it is not taken in and waits. | `a line a device said beside its removal has no effect` |
+| A device that stays and can vouch for that line by itself says it anew under its own key, for the tuple it knows and not the one the fallen entry names. | `a device that stays and can vouch for the line` |
+| A device took a document in on a line before it heard that the line fell: its decision stays, the document is shown and acknowledged on that line. Nothing more is taken in there. | `a device took a document in on a line before it heard` |
+| A device that does not stand says no line; an entry that is not the form of a line has no effect. | `a device that does not stand says no line` |
+
+Whether a device can vouch for a line by itself is given to the bench
+(`learns`): the device that said a line can, and for the others the test
+says so. In the library that would be what the device's own holder has of
+the tuple. The bench does not derive it.
+
 ## Rules made wrong on purpose
 
 Each makes the named run fail.
@@ -88,6 +112,12 @@ Each makes the named run fail.
 | a table by device name is a plain object | a device called `constructor` cannot take in; six runs |
 | a device without a replica of the log is asked for its keys | the recovered device throws instead of standing back |
 | a second fallen entry overwrites what the call said | "taken anew" is reported as "decided" |
+| the tuple comes from the caller | a document on a line the log does not have is taken in |
+| a later entry moves a line | two documents on one line stand in the log for two tuples |
+| a fallen line is taken on its word | the device that stays takes in what comes on a line only the removed device named |
+| a closed line still takes in; closing says nothing | the document on the closed line is taken in |
+| a line beside the removal stays | three runs: the removed device's line counts |
+| said anew with the fallen entry's tuple | the removed device chooses the tuple |
 
 ## What it does not show
 
@@ -100,5 +130,13 @@ Each makes the named run fail.
   `RECEIVE.md`: a document one device showed stays shown. A block beside its
   lifting is settled by the one order of the log, so it is the same
   everywhere; which of the two it is has no meaning beyond that.
-- **One shared key**, the encounter on this log, who may send a document, a
-  message already sent whose cause falls: not run here.
+- **A document that waits on a line nobody takes on.** The mediator keeps it
+  for its seven days and then lets go; the friend is told nothing. The bench
+  does not say what the person is shown beyond "a line fell, not known here".
+- **How a device comes to vouch for a line by itself.** Given to the bench.
+- **Which key may say a line.** Any key in use, like every other kind here.
+  Whether saying a line should need more (the device that took part in the
+  encounter) is not asked.
+- **One shared key**, the encounter on this log, a message already sent
+  whose cause falls: not run here. What orders the entries of different logs
+  is in [STRANDS.md](STRANDS.md).

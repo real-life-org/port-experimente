@@ -4,12 +4,14 @@ import { lineKey, lineOfTuple, SILENCE, type Via } from '../src/lab/log-foundati
 import { admit, bring, deviceKey, directoryOf, judgedById, note, otherSide, person, put, remove, syncDirectory, tell, type Person } from '../src/lab/log-many/many'
 import { recover, stored } from '../src/lab/log-many/recover'
 import { open } from '../src/lab/log-many/many'
-import { acknowledge, block, friendSends, level, owedAcks, pickUp, relation, release, shows, stands, takeAnew, world, type World } from '../src/lab/log-many/relation'
+import { acknowledge, block, closes, friendSends, learns, level, linesAnew, linesShown, opens, owedAcks, pickUp, relation, release, shows, stands, takeAnew, world, type World } from '../src/lab/log-many/relation'
 import { order, type Replica } from '../src/lab/log-foundation/graph'
 
 const VIA: Via = { domain: 'line.example', nonce: 'n-1' }
 const TUPLE = 't-1'
-const start = (logs = 1): { p: Person, w: World } => { const p = person('a key per device', ['A', 'B', 'C'], logs); return { p, w: world(p, 0) } }
+/** the line the friend sends on is in the log before anything comes: the manager said so, every device has it */
+const lined = (w: World, devices: string[]): World => { expect(opens(w, devices[0]!, TUPLE, VIA)).toBe('said'); for (const d of devices.slice(1)) level(w, devices[0]!, d); return w }
+const start = (logs = 1): { p: Person, w: World } => { const p = person('a key per device', ['A', 'B', 'C'], logs); return { p, w: lined(world(p, 0), ['A', 'B', 'C']) } }
 const at = (w: World, d: string): Replica => w.p.logs[w.i]!.at[d] as Replica
 const waits = (w: World): number => (w.waiting[lineKey(VIA)] ?? []).length
 /** the manager removes C and B hears of it, in the directory and in the log */
@@ -20,7 +22,7 @@ describe('a device takes a document in on the log of the relation', () => {
   it('holds its decision down with the original, releases, acknowledges on the line; the others take it over', () => {
     const { w } = start()
     const doc = friendSends(w, 'hello', VIA)
-    expect(pickUp(w, 'B', VIA, TUPLE)).toBe('held down')
+    expect(pickUp(w, 'B', VIA)).toBe('held down')
     expect(waits(w)).toBe(1)
     expect(release(w, 'B')).toBe(1)
     expect(waits(w)).toBe(0)
@@ -35,27 +37,27 @@ describe('a device takes a document in on the log of the relation', () => {
     const { p, w } = start(2)
     const before = entries(p)
     friendSends(w, 'hello', VIA)
-    pickUp(w, 'B', VIA, TUPLE); release(w, 'B'); acknowledge(w, 'B')
+    pickUp(w, 'B', VIA); release(w, 'B'); acknowledge(w, 'B')
     expect(entries(p)).toEqual([before[0]! + 2, before[1], before[2]])
   })
   it('a device that goes down before its entry has released nothing; released first, the document is lost', () => {
     const right = start().w
     friendSends(right, 'hello', VIA)
-    expect(pickUp(right, 'B', VIA, TUPLE, { stop: 'before the entry' })).toBe('down')
+    expect(pickUp(right, 'B', VIA, { stop: 'before the entry' })).toBe('down')
     expect(waits(right)).toBe(1)
-    expect(pickUp(right, 'A', VIA, TUPLE)).toBe('held down')
+    expect(pickUp(right, 'A', VIA)).toBe('held down')
     const wrong = start().w
     friendSends(wrong, 'hello', VIA)
-    pickUp(wrong, 'B', VIA, TUPLE, { stop: 'before the entry', wrong: { releaseFirst: true } })
+    pickUp(wrong, 'B', VIA, { stop: 'before the entry', wrong: { releaseFirst: true } })
     expect(waits(wrong)).toBe(0)
-    expect(pickUp(wrong, 'A', VIA, TUPLE)).toBe('nothing waits')
+    expect(pickUp(wrong, 'A', VIA)).toBe('nothing waits')
   })
   it('a device that goes down after its entry picks up again without a second entry and then releases', () => {
     const { w } = start()
     friendSends(w, 'hello', VIA)
-    expect(pickUp(w, 'B', VIA, TUPLE, { stop: 'after the entry' })).toBe('down')
+    expect(pickUp(w, 'B', VIA, { stop: 'after the entry' })).toBe('down')
     expect(release(w, 'B')).toBe(0)
-    expect(pickUp(w, 'B', VIA, TUPLE)).toBe('known')
+    expect(pickUp(w, 'B', VIA)).toBe('known')
     expect(relation(at(w, 'B')).received).toHaveLength(1)
     expect(release(w, 'B')).toBe(1)
   })
@@ -71,19 +73,19 @@ describe('a device whose key the log does not have', () => {
     syncDirectory(p, 'A', 'D'); level(w, 'A', 'D')
     friendSends(w, 'hello', VIA)
     expect(stands(w, 'D')).toBe(false)
-    expect(pickUp(w, 'D', VIA, TUPLE)).toBe('no standing')
+    expect(pickUp(w, 'D', VIA)).toBe('no standing')
     // (asked a second time where it counts: by the directory alone the device would go on, and the entry is not written)
-    expect(pickUp(w, 'D', VIA, TUPLE, { wrong: { byTheDirectoryAlone: true } })).toBe('not held: the entry would have no effect')
+    expect(pickUp(w, 'D', VIA, { wrong: { byTheDirectoryAlone: true } })).toBe('not held: the entry would have no effect')
     expect(relation(at(w, 'D')).received).toEqual([])
     expect(waits(w)).toBe(1)
     syncDirectory(p, 'A', 'B'); bring(p, 'B'); level(w, 'B', 'D')
-    expect(pickUp(w, 'D', VIA, TUPLE)).toBe('held down')
+    expect(pickUp(w, 'D', VIA)).toBe('held down')
     expect(release(w, 'D')).toBe(1)
   })
   it('removed and it has heard, by the log: releases nothing of what it picked up; a device that stands takes the document', () => {
     const { p, w } = start()
     const doc = friendSends(w, 'hello', VIA)
-    expect(pickUp(w, 'C', VIA, TUPLE)).toBe('held down')
+    expect(pickUp(w, 'C', VIA)).toBe('held down')
     removeC(w)
     tell(p, 0, 'A', 'C')
     expect(stands(w, 'C')).toBe(false)
@@ -95,7 +97,7 @@ describe('a device whose key the log does not have', () => {
     expect(release(w, 'C')).toBe(0)
     expect(acknowledge(w, 'C')).toEqual([])
     expect(waits(w)).toBe(1)
-    expect(pickUp(w, 'B', VIA, TUPLE)).toBe('held down')
+    expect(pickUp(w, 'B', VIA)).toBe('held down')
     expect(release(w, 'B')).toBe(1)
     acknowledge(w, 'B')
     expect(w.friend[doc.id]!.acks).toEqual([{ via: VIA, from: 'B' }])
@@ -106,14 +108,14 @@ describe('a removed device whose decision stands', () => {
   it('took the document in before its removal and has heard since: it releases nothing; a device that stays releases, without a second decision', () => {
     const { p, w } = start()
     friendSends(w, 'hello', VIA)
-    pickUp(w, 'C', VIA, TUPLE)
+    pickUp(w, 'C', VIA)
     level(w, 'C', 'A')
     removeC(w)
     tell(p, 0, 'A', 'C')
     expect(relation(at(w, 'C')).received).toHaveLength(1)
     expect(release(w, 'C')).toBe(0)
     expect(waits(w)).toBe(1)
-    expect(pickUp(w, 'B', VIA, TUPLE)).toBe('known')
+    expect(pickUp(w, 'B', VIA)).toBe('known')
     expect(relation(at(w, 'B')).received).toHaveLength(1)
     expect(release(w, 'B')).toBe(1)
   })
@@ -123,8 +125,8 @@ describe('two devices act in the same relation without asking each other', () =>
   it('both pick the same document up before either releases: one document, released once, one device owes the acknowledgement', () => {
     const { w } = start()
     const doc = friendSends(w, 'hello', VIA)
-    expect(pickUp(w, 'A', VIA, TUPLE)).toBe('held down')
-    expect(pickUp(w, 'B', VIA, TUPLE)).toBe('held down')
+    expect(pickUp(w, 'A', VIA)).toBe('held down')
+    expect(pickUp(w, 'B', VIA)).toBe('held down')
     expect(release(w, 'A') + release(w, 'B')).toBe(1)
     level(w, 'A', 'B')
     expect(shows(w, 'A')).toEqual(shows(w, 'B'))
@@ -136,14 +138,14 @@ describe('two devices act in the same relation without asking each other', () =>
     // (wrong on purpose: whoever has the decision acknowledges)
     const y = start().w
     friendSends(y, 'hello', VIA)
-    pickUp(y, 'A', VIA, TUPLE); level(y, 'A', 'B')
+    pickUp(y, 'A', VIA); level(y, 'A', 'B')
     expect(owedAcks(y, 'B')).toEqual([])
     expect(owedAcks(y, 'B', { anyoneAcks: true })).toHaveLength(1)
   })
   it('each acknowledges before they have heard of each other: the friend gets two acknowledgements (what the friend can tell from that is not shown here)', () => {
     const { w } = start()
     const doc = friendSends(w, 'hello', VIA)
-    pickUp(w, 'A', VIA, TUPLE); pickUp(w, 'B', VIA, TUPLE)
+    pickUp(w, 'A', VIA); pickUp(w, 'B', VIA)
     acknowledge(w, 'A'); acknowledge(w, 'B')
     expect(w.friend[doc.id]!.acks).toHaveLength(2)
     level(w, 'A', 'B')
@@ -154,7 +156,7 @@ describe('two devices act in the same relation without asking each other', () =>
     const { p, w } = start()
     const doc = friendSends(w, 'hello', VIA)
     block(w, 'A', true)
-    pickUp(w, 'A', VIA, TUPLE); pickUp(w, 'B', VIA, TUPLE)
+    pickUp(w, 'A', VIA); pickUp(w, 'B', VIA)
     expect(shows(w, 'A').docs[0]!.shown).toBe(false)
     expect(shows(w, 'B').docs[0]!.shown).toBe(true)
     level(w, 'A', 'B')
@@ -182,7 +184,7 @@ describe('two devices act in the same relation without asking each other', () =>
     const { w } = start()
     block(w, 'A', true); level(w, 'A', 'B')
     const doc = friendSends(w, 'hello', VIA)
-    pickUp(w, 'B', VIA, TUPLE); level(w, 'A', 'B')
+    pickUp(w, 'B', VIA); level(w, 'A', 'B')
     expect(shows(w, 'A').docs).toEqual([expect.objectContaining({ doc: doc.id, shown: false, text: 'hello' })])
     block(w, 'A', false)
     expect(shows(w, 'A').docs[0]!.shown).toBe(false)
@@ -194,7 +196,7 @@ describe('a device took a document in beside its removal', () => {
   const flow = (acks: boolean, originals: boolean): { w: World, doc: string } => {
     const { w } = start()
     const doc = friendSends(w, 'hello', VIA)
-    pickUp(w, 'C', VIA, TUPLE); release(w, 'C')
+    pickUp(w, 'C', VIA); release(w, 'C')
     if (acks) acknowledge(w, 'C')
     removeC(w)
     level(w, 'C', 'B', { open: true, originals })
@@ -255,7 +257,7 @@ describe('a device took a document in beside its removal', () => {
   it('no device that stays has anything of it: the log says nothing, the document is gone, the friend is told nothing', () => {
     const { w } = start()
     const doc = friendSends(w, 'hello', VIA)
-    pickUp(w, 'C', VIA, TUPLE); release(w, 'C')
+    pickUp(w, 'C', VIA); release(w, 'C')
     removeC(w)
     expect(shows(w, 'B')).toEqual({ docs: [], open: [] })
     expect(takeAnew(w, 'B')).toEqual({})
@@ -265,7 +267,7 @@ describe('a device took a document in beside its removal', () => {
   it('a device had shown the document before it heard of the removal: the decision is withdrawn, and it takes the document in anew', () => {
     const { w } = start()
     const doc = friendSends(w, 'hello', VIA)
-    pickUp(w, 'C', VIA, TUPLE); release(w, 'C')
+    pickUp(w, 'C', VIA); release(w, 'C')
     level(w, 'C', 'B')
     expect(shows(w, 'B').docs).toEqual([expect.objectContaining({ doc: doc.id, decidedBy: [deviceKey(0, 'C')] })])
     removeC(w)
@@ -282,7 +284,7 @@ describe('a device took a document in beside its removal', () => {
   it('what the device took in before its removal stands; a device that stays acknowledges in its place', () => {
     const { w } = start()
     const doc = friendSends(w, 'hello', VIA)
-    pickUp(w, 'C', VIA, TUPLE); release(w, 'C')
+    pickUp(w, 'C', VIA); release(w, 'C')
     level(w, 'C', 'A'); level(w, 'A', 'B')
     expect(owedAcks(w, 'B')).toEqual([])
     removeC(w)
@@ -296,7 +298,7 @@ describe('a device took a document in beside its removal', () => {
   it('its "acknowledged" beside the removal has no effect either: the device that stays acknowledges again', () => {
     const { w } = start()
     const doc = friendSends(w, 'hello', VIA)
-    pickUp(w, 'C', VIA, TUPLE); release(w, 'C')
+    pickUp(w, 'C', VIA); release(w, 'C')
     level(w, 'C', 'A'); level(w, 'A', 'B')
     acknowledge(w, 'C')
     removeC(w)
@@ -311,7 +313,7 @@ describe('who acknowledges, and when another does', () => {
   it('a device that took in and then is silent: another acknowledges in its place after the days of silence, not before', () => {
     const { w } = start()
     const doc = friendSends(w, 'hello', VIA)
-    pickUp(w, 'B', VIA, TUPLE); release(w, 'B'); level(w, 'A', 'B')
+    pickUp(w, 'B', VIA); release(w, 'B'); level(w, 'A', 'B')
     w.day += SILENCE
     expect(owedAcks(w, 'A')).toEqual([])
     w.day += 1
@@ -322,7 +324,7 @@ describe('who acknowledges, and when another does', () => {
   it('a device that goes down between sending and holding down sends again: the friend gets two from one device', () => {
     const { w } = start()
     const doc = friendSends(w, 'hello', VIA)
-    pickUp(w, 'B', VIA, TUPLE)
+    pickUp(w, 'B', VIA)
     acknowledge(w, 'B', { stop: 'after sending' }); acknowledge(w, 'B')
     expect(w.friend[doc.id]!.acks).toEqual([{ via: VIA, from: 'B' }, { via: VIA, from: 'B' }])
     expect(acknowledge(w, 'B')).toEqual([])
@@ -330,7 +332,7 @@ describe('who acknowledges, and when another does', () => {
   it('a device with the decision and not the original owes no acknowledgement and shows that something came', () => {
     const { w } = start()
     const doc = friendSends(w, 'hello', VIA)
-    pickUp(w, 'B', VIA, TUPLE); release(w, 'B')
+    pickUp(w, 'B', VIA); release(w, 'B')
     level(w, 'A', 'B', { originals: false })
     w.day += SILENCE + 1
     expect(owedAcks(w, 'A')).toEqual([])
@@ -355,7 +357,7 @@ describe('the rule set of the log', () => {
     expect(j[stranger.id]).toBe('no effect: its key was not in use at this place')
     expect(j[other.id]).toBe('no effect: a kind this rule set does not know')
     expect(relation(r)).toMatchObject({ received: [], acked: [], fallen: [], blocked: false })
-    expect(order(r).length).toBe(8)
+    expect(order(r).length).toBe(9)
   })
   it('a block written beside the removal of its device has no effect; a note beside it falls as before', () => {
     const { p, w } = start()
@@ -375,18 +377,18 @@ describe('what a device is called decides nothing', () => {
   for (const name of ['B', 'constructor', '__proto__', 'toString', 'hasOwnProperty']) {
     it(`a device called ${name} takes in, goes down, picks up again, releases and acknowledges`, () => {
       const p = person('a key per device', ['A', name, 'C'], 1)
-      const w = world(p, 0)
+      const w = lined(world(p, 0), ['A', name, 'C'])
       const doc = friendSends(w, 'hello', VIA)
       expect(stands(w, name)).toBe(true)
-      expect(pickUp(w, name, VIA, TUPLE, { stop: 'after the entry' })).toBe('down')
-      expect(pickUp(w, name, VIA, TUPLE)).toBe('known')
+      expect(pickUp(w, name, VIA, { stop: 'after the entry' })).toBe('down')
+      expect(pickUp(w, name, VIA)).toBe('known')
       expect(release(w, name)).toBe(1)
       expect(acknowledge(w, name)).toEqual([{ doc: doc.id, via: VIA }])
       level(w, 'A', name)
       expect(shows(w, 'A').docs).toEqual([{ doc: doc.id, text: 'hello', shown: true, decidedBy: [deviceKey(0, name)] }])
       // and removed beside a second document, a device that stays takes that one in anew
       const two = friendSends(w, 'again', VIA)
-      pickUp(w, name, VIA, TUPLE); release(w, name)
+      pickUp(w, name, VIA); release(w, name)
       remove(p, name); syncDirectory(p, 'A', 'C'); level(w, 'A', 'C'); level(w, name, 'C', { open: true })
       expect(takeAnew(w, 'C')).toEqual({ [two.id]: 'taken anew' })
       expect(Object.keys(takeAnew(w, 'C'))).toEqual([two.id])
@@ -404,13 +406,14 @@ describe('a device that has nothing of the log', () => {
     const w = world(p, i)
     friendSends(w, 'hello', VIA)
     expect(stands(w, 'D')).toBe(false)
-    expect(pickUp(w, 'D', VIA, TUPLE)).toBe('no standing')
-    expect(pickUp(w, 'D', VIA, TUPLE, { wrong: { byTheDirectoryAlone: true } })).toBe('no standing')
+    expect(pickUp(w, 'D', VIA)).toBe('no standing')
+    expect(pickUp(w, 'D', VIA, { wrong: { byTheDirectoryAlone: true } })).toBe('no standing')
     expect(release(w, 'D')).toBe(0)
     expect(takeAnew(w, 'D')).toEqual({})
     expect(owedAcks(w, 'D')).toEqual([])
     expect(waits(w)).toBe(1)
-    expect(pickUp(w, 'C', VIA, TUPLE)).toBe('held down')
+    expect(opens(w, 'C', TUPLE, VIA)).toBe('said')
+    expect(pickUp(w, 'C', VIA)).toBe('held down')
   })
 })
 
@@ -418,7 +421,7 @@ describe('two fallen entries name one document', () => {
   it('two devices took it in and both were removed beside that: the device that stays takes it anew once and says so; asked again, it is decided', () => {
     const { p, w } = start()
     const doc = friendSends(w, 'hello', VIA)
-    pickUp(w, 'B', VIA, TUPLE); pickUp(w, 'C', VIA, TUPLE); release(w, 'C')
+    pickUp(w, 'B', VIA); pickUp(w, 'C', VIA); release(w, 'C')
     remove(p, 'B'); remove(p, 'C')
     level(w, 'B', 'A', { open: true }); level(w, 'C', 'A', { open: true })
     expect(relation(at(w, 'A')).fallen).toHaveLength(2)
@@ -427,5 +430,174 @@ describe('two fallen entries name one document', () => {
     expect(takeAnew(w, 'A')).toEqual({ [doc.id]: 'decided' })
     expect(relation(at(w, 'A')).received).toHaveLength(1)
     expect(acknowledge(w, 'A')).toEqual([{ doc: doc.id, via: VIA }])
+  })
+})
+
+describe('on which line the other party may send, and for which tuple, is what the log says', () => {
+  const VIA2: Via = { domain: 'line.example', nonce: 'n-2' }
+  const bare = (): World => world(person('a key per device', ['A', 'B', 'C'], 1), 0)
+  const waitsOn = (w: World, via: Via): number => (w.waiting[lineKey(via)] ?? []).length
+  const tupleOf = (w: World, d: string, doc: string): string | undefined => (relation(at(w, d)).received.find((e) => (e.body as { doc: string }).doc === doc)?.body as { tuple: string } | undefined)?.tuple
+
+  it('a line the log does not have: nothing is taken in, nothing owed, the friend is told nothing, the document waits; once a device says the line, the document is taken in for the tuple the log names', () => {
+    const w = bare()
+    const doc = friendSends(w, 'hello', VIA)
+    expect(pickUp(w, 'B', VIA)).toBe('no line')
+    expect(relation(at(w, 'B')).received).toEqual([])
+    expect(release(w, 'B')).toBe(0)
+    expect(acknowledge(w, 'B')).toEqual([])
+    expect(w.friend[doc.id]!.status).toBe('accepted')
+    expect(waits(w)).toBe(1)
+    expect(opens(w, 'B', TUPLE, VIA)).toBe('said')
+    expect(linesShown(w, 'B')).toEqual([{ via: VIA, tuple: TUPLE, state: 'open' }])
+    expect(pickUp(w, 'B', VIA)).toBe('held down')
+    expect(tupleOf(w, 'B', doc.id)).toBe(TUPLE)
+    expect(release(w, 'B')).toBe(1)
+    expect(acknowledge(w, 'B')).toEqual([{ doc: doc.id, via: VIA }])
+    expect(w.friend[doc.id]!.status).toBe('delivered')
+  })
+  it('run wrong on purpose, the tuple comes from the caller: a document on a line the log does not have is taken in', () => {
+    const w = bare()
+    friendSends(w, 'hello', VIA)
+    expect(pickUp(w, 'B', VIA, { wrong: { tupleFromCaller: 't-9' } })).toBe('held down')
+  })
+  it('a device that has not got the line yet takes nothing in; the document waits and it takes it in once it has the entry', () => {
+    const w = bare()
+    expect(opens(w, 'A', TUPLE, VIA)).toBe('said')
+    const doc = friendSends(w, 'hello', VIA)
+    expect(pickUp(w, 'B', VIA)).toBe('no line')
+    expect(waits(w)).toBe(1)
+    level(w, 'A', 'B')
+    expect(pickUp(w, 'B', VIA)).toBe('held down')
+    expect(tupleOf(w, 'B', doc.id)).toBe(TUPLE)
+  })
+  it('a closed line: nothing more is taken in on it, on any device that has heard; what was decided before stays; opened again by another device, the waiting document is taken in', () => {
+    const { w } = start()
+    const first = friendSends(w, 'one', VIA)
+    pickUp(w, 'B', VIA); release(w, 'B')
+    expect(closes(w, 'A', VIA)).toBe('said')
+    level(w, 'A', 'B')
+    friendSends(w, 'two', VIA)
+    expect(pickUp(w, 'B', VIA)).toBe('line closed')
+    expect(pickUp(w, 'A', VIA)).toBe('line closed')
+    expect(waits(w)).toBe(1)
+    expect(shows(w, 'B').docs.map((d) => d.doc)).toEqual([first.id])
+    expect(linesShown(w, 'B')).toEqual([{ via: VIA, tuple: TUPLE, state: 'closed' }])
+    expect(opens(w, 'B', TUPLE, VIA)).toBe('said')
+    expect(pickUp(w, 'B', VIA)).toBe('held down')
+    expect(closes(w, 'B', VIA2)).toBe('no line')
+  })
+  it('two devices give one line to two tuples without asking each other: every device then has the line for the same tuple, the other entry says nothing, and a later try to move the line is not written', () => {
+    const w = bare()
+    expect(opens(w, 'A', 't-1', VIA)).toBe('said')
+    expect(opens(w, 'B', 't-2', VIA)).toBe('said')
+    level(w, 'A', 'B'); level(w, 'A', 'C'); level(w, 'B', 'C')
+    const [a, b, c] = ['A', 'B', 'C'].map((d) => relation(at(w, d)))
+    expect(a!.lines).toEqual(b!.lines)
+    expect(a!.lines).toEqual(c!.lines)
+    expect(a!.contested).toHaveLength(1)
+    const tuple = a!.lines[lineKey(VIA)]!.tuple
+    const before = order(at(w, 'C')).length
+    expect(opens(w, 'C', tuple === 't-1' ? 't-2' : 't-1', VIA)).toBe('not said: the line is for another tuple')
+    expect(order(at(w, 'C')).length).toBe(before)
+    const doc = friendSends(w, 'hello', VIA)
+    expect(pickUp(w, 'C', VIA)).toBe('held down')
+    expect(tupleOf(w, 'C', doc.id)).toBe(tuple)
+  })
+  it('run wrong on purpose, a later entry moves a line: two documents on one line stand in the log for two tuples', () => {
+    const tuples = (read?: 'a later entry moves a line'): Array<string | undefined> => {
+      const w = bare()
+      opens(w, 'A', 't-1', VIA)
+      const one = friendSends(w, 'one', VIA)
+      pickUp(w, 'A', VIA, { wrong: { read } }); release(w, 'A', { read })
+      // (a second entry for the same line with another tuple, as a device with other code writes it)
+      const l = w.p.logs[0]!
+      l.sent.push(put(at(w, 'A'), deviceKey(0, 'A'), 'line', { via: VIA, tuple: 't-2', open: true }, l))
+      const two = friendSends(w, 'two', VIA)
+      pickUp(w, 'A', VIA, { wrong: { read } })
+      return [tupleOf(w, 'A', one.id), tupleOf(w, 'A', two.id)]
+    }
+    expect(tuples()).toEqual(['t-1', 't-1'])
+    expect(tuples('a later entry moves a line')).toEqual(['t-1', 't-2'])
+  })
+  it('a line a device said before its removal stays', () => {
+    const w = bare()
+    expect(opens(w, 'C', 't-2', VIA2)).toBe('said')
+    level(w, 'C', 'A')
+    removeC(w)
+    friendSends(w, 'hello', VIA2)
+    expect(linesShown(w, 'B')).toEqual([{ via: VIA2, tuple: 't-2', state: 'open' }])
+    expect(pickUp(w, 'B', VIA2)).toBe('held down')
+  })
+
+  /** C says a line beside its removal; B gets what C wrote */
+  const beside = (): World => {
+    const w = bare()
+    expect(opens(w, 'C', 't-2', VIA2)).toBe('said')
+    removeC(w)
+    level(w, 'C', 'B', { open: true })
+    return w
+  }
+  it('a line a device said beside its removal has no effect. A device that stays and cannot vouch for it does not take it on: a document on it is not taken in and waits', () => {
+    const w = beside()
+    expect(relation(at(w, 'B')).lines).toEqual({})
+    expect(linesAnew(w, 'B')).toEqual({ [lineKey(VIA2)]: 'not known here' })
+    expect(linesShown(w, 'B')).toEqual([{ via: VIA2, tuple: 't-2', state: 'fell: not known here' }])
+    const doc = friendSends(w, 'hello', VIA2)
+    expect(pickUp(w, 'B', VIA2)).toBe('no line')
+    expect(waitsOn(w, VIA2)).toBe(1)
+    expect(w.friend[doc.id]!.status).toBe('accepted')
+    expect(relation(at(w, 'B')).received).toEqual([])
+  })
+  it('run wrong on purpose, a fallen line is taken on its word: the device that stays takes in what comes on a line only the removed device named', () => {
+    const w = beside()
+    friendSends(w, 'hello', VIA2)
+    expect(pickUp(w, 'B', VIA2, { wrong: { adoptsFallenLine: true } })).toBe('held down')
+  })
+  it('a device that stays and can vouch for the line by itself says it anew under its own key, for the tuple it knows and not the one the fallen entry names; the document is taken in and acknowledged', () => {
+    const w = beside()
+    learns(w, 'B', 't-7', VIA2)
+    expect(linesShown(w, 'B')).toEqual([{ via: VIA2, tuple: 't-7', state: 'fell: to say anew' }])
+    const doc = friendSends(w, 'hello', VIA2)
+    expect(pickUp(w, 'B', VIA2)).toBe('held down')
+    expect(relation(at(w, 'B')).lines[lineKey(VIA2)]).toEqual({ via: VIA2, tuple: 't-7', open: true, by: deviceKey(0, 'B') })
+    expect(tupleOf(w, 'B', doc.id)).toBe('t-7')
+    expect(linesAnew(w, 'B')).toEqual({})
+    release(w, 'B')
+    expect(acknowledge(w, 'B')).toEqual([{ doc: doc.id, via: VIA2 }])
+    expect(w.friend[doc.id]!.status).toBe('delivered')
+  })
+  it('a device took a document in on a line before it heard that the line fell: its decision stays, it is shown, and it acknowledges on that line; nothing more is taken in there', () => {
+    const w = bare()
+    expect(opens(w, 'C', 't-2', VIA2)).toBe('said')
+    level(w, 'C', 'B')
+    const doc = friendSends(w, 'one', VIA2)
+    expect(pickUp(w, 'B', VIA2)).toBe('held down')
+    // (the manager removes C without having C's line; B hears of it)
+    remove(w.p, 'C'); syncDirectory(w.p, 'A', 'B'); level(w, 'A', 'B')
+    expect(relation(at(w, 'B')).lines).toEqual({})
+    expect(release(w, 'B')).toBe(1)
+    expect(shows(w, 'B').docs.map((d) => [d.doc, d.shown])).toEqual([[doc.id, true]])
+    expect(acknowledge(w, 'B')).toEqual([{ doc: doc.id, via: VIA2 }])
+    expect(w.friend[doc.id]!.status).toBe('delivered')
+    friendSends(w, 'two', VIA2)
+    expect(pickUp(w, 'B', VIA2)).toBe('no line')
+  })
+  it('a device that does not stand says no line; an entry that is not the form of a line has no effect', () => {
+    const { p, w } = start()
+    removeC(w); tell(p, 0, 'A', 'C')
+    expect(opens(w, 'C', 't-2', VIA2)).toBe('no standing')
+    expect(closes(w, 'C', VIA)).toBe('no standing')
+    const l = p.logs[0]!
+    const r = at(w, 'B')
+    const bad = [
+      put(r, deviceKey(0, 'B'), 'line', { via: VIA2, tuple: '', open: true }, l),
+      put(r, deviceKey(0, 'B'), 'line', { via: { domain: 'x' }, tuple: 't-2', open: true }, l),
+      put(r, deviceKey(0, 'B'), 'line', { via: VIA2, tuple: 't-2' }, l),
+      put(r, deviceKey(0, 'B'), 'line', { via: VIA2, tuple: 't-2', open: true }, l, ['text']),
+    ]
+    const j = judgedById(r)
+    for (const e of bad) expect(j[e.id]).toBe('no effect: not the form of its kind')
+    expect(Object.keys(relation(r).lines)).toEqual([lineKey(VIA)])
   })
 })
