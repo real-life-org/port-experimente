@@ -2,7 +2,7 @@
 // without the device that manages (src/lab/log-many). With a key per device: the way of logs only her own devices read.
 import { describe, expect, test } from 'vitest'
 import { write, type Entry, type Replica } from '../src/lab/log-foundation/graph'
-import { admit, bring, deviceKey, judgedById, keyOf, note, open, otherSide, person, remove, settle, syncDirectory, syncLog, type Person } from '../src/lab/log-many/many'
+import { admit, bring, deviceKey, judgedById, keyOf, note, open, otherSide, person, remove, settle, syncDirectory, syncLog, tell, type Person } from '../src/lab/log-many/many'
 import { side, type Wrong } from '../src/lab/log-many/side'
 
 const [A, B, C, D] = ['device A', 'device B', 'device C', 'device D'] as [string, string, string, string]
@@ -61,7 +61,7 @@ describe('a device comes to write in a log, a key per device', () => {
     expect(both(p, 0, beside.id)).toEqual(Array(2).fill('no effect: beside a change that drops its key'))
     expect(both(p, 0, with1.id)).toEqual([NOT, NOT])
     // after: it has its removal
-    level(p, A, B); syncLog(p, 1, B, C)
+    level(p, A, B); tell(p, 1, B, C)
     const after = write(p.logs[1]!.at[C] as Replica, keyOf(p, C, 1), 'enter', { add: ['key:1:hidden'] })
     p.logs[1]!.sent.push(after)
     expect(effectOf(p, 1, after.id)).toBe(NOT)

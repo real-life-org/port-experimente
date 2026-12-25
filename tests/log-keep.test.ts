@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'vitest'
 import type { Replica } from '../src/lab/log-foundation/graph'
 import { recover } from '../src/lab/log-many/recover'
-import { again, judgedById, keep, listedAt, note, open, otherSide, person, remove, settle, syncDirectory, syncLog, type Person, type Way } from '../src/lab/log-many/many'
+import { again, judgedById, keep, listedAt, note, open, otherSide, person, remove, settle, syncDirectory, syncLog, tell, type Person, type Way } from '../src/lab/log-many/many'
 
 const WAYS: Way[] = ['a key per device', 'one shared key']
 const [A, B, C] = ['device A', 'device B', 'device C'] as [string, string, string]
@@ -46,7 +46,7 @@ describe.each(WAYS)('a log opened beside the removal of its opener, %s', (way) =
     expect(settle(p)).toEqual({ changed: [], written: 0 })
     // what the opener wrote stands beside the change, like all it wrote beside its removal
     expect(both(p, i, hello)).toEqual([FELL, FELL])
-    syncLog(p, i, A, C)
+    tell(p, i, A, C)
     expect(both(p, i, note(p, C, i, 'told, and writing on').id)).toEqual([NOT, NOT])
     // the device that stays: with a key of its own nothing of its work falls; with a shared key it writes it again
     expect(both(p, i, mine)).toEqual(shared ? [FELL, FELL] : ['in effect', 'in effect'])
@@ -65,7 +65,7 @@ describe.each(WAYS)('a log opened beside the removal of its opener, %s', (way) =
     expect(both(p, i, mine)).toEqual(['in effect', 'in effect'])
     // the removed device does not have the change: beside it; then it has it
     expect(both(p, i, note(p, C, i, 'not yet told').id)).toEqual([FELL, FELL])
-    syncLog(p, i, A, C)
+    tell(p, i, A, C)
     expect(both(p, i, note(p, C, i, 'told').id)).toEqual([NOT, NOT])
     syncLog(p, i, A, B)
     expect(again(p, B, i)).toEqual([])

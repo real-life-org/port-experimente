@@ -2,7 +2,7 @@
 // go through the same steps; where they differ, the test says so.
 import { describe, expect, test } from 'vitest'
 import { order, take, write, type Replica } from '../src/lab/log-foundation/graph'
-import { FOUNDER, again, judgedById, keyOf, note, otherSide, person, remove, syncDirectory, syncLog, usurp, SLOTS, type Person, type Way } from '../src/lab/log-many/many'
+import { FOUNDER, again, judgedById, keyOf, note, otherSide, person, remove, syncDirectory, syncLog, tell, usurp, SLOTS, type Person, type Way } from '../src/lab/log-many/many'
 import { shows, side, type Wrong } from '../src/lab/log-many/side'
 
 const WAYS: Way[] = ['a key per device', 'one shared key']
@@ -33,11 +33,11 @@ describe.each(WAYS)('a device is removed, %s', (way) => {
       expect(judgedById(o)[before.id]).toBe('in effect')
       expect(judgedById(o)[beside.id]).toBe('no effect: beside a change that drops its key')
     }
-    syncLog(p, 2, A, C)
+    tell(p, 2, A, C)
     const after = note(p, C, 2, 'told, and writing on')
     expect(effectOf(p, 2, after.id)).toBe('no effect: its key was not in use at this place')
     // it holds no key in use: it writes nothing again
-    syncLog(p, 1, A, C)
+    tell(p, 1, A, C)
     expect(again(p, C, 1)).toEqual([])
   })
   test('a removed device that never takes the removal writes without effect, as long as it likes', () => {
@@ -89,7 +89,7 @@ describe.each(WAYS)('a device is removed, %s', (way) => {
     const p = person(way, [A, B, C], 1)
     const grab = usurp(p, C, 0)
     remove(p, C)
-    syncLog(p, 0, A, C)
+    tell(p, 0, A, C)
     const later = note(p, C, 0, 'with a key of my own', `key:0:own:${C}`)
     expect(effectOf(p, 0, grab.id)).toBe('no effect: only the control key changes the keys')
     expect(effectOf(p, 0, later.id)).toBe('no effect: its key was not in use at this place')
@@ -99,7 +99,7 @@ describe.each(WAYS)('a device is removed, %s', (way) => {
     const p = person(way, [A, B, C], 1)
     const grab = usurp(p, C, 0)
     remove(p, C, w)
-    syncLog(p, 0, A, C)
+    tell(p, 0, A, C)
     const later = note(p, C, 0, 'with a key of my own', `key:0:own:${C}`)
     expect(effectOf(p, 0, grab.id, w)).toBe('in effect')
     // the step that fails: after the removal, what the removed device writes is not in effect
@@ -183,7 +183,7 @@ describe.each(WAYS)('a device is removed, %s', (way) => {
     expect(new Set(all).size).toBe(all.length)
     // the removed device has the change and holds no key that is in use: it writes with the old one
     const old = keyOf(three, C, 0)
-    syncLog(three, 0, A, C)
+    tell(three, 0, A, C)
     expect(keyOf(three, C, 0)).toBe(old)
     expect(side(otherSide(three, 0)).keys).not.toContain(old)
     // and a device that stays holds the new one from the change alone
@@ -226,7 +226,8 @@ describe.each(WAYS)('a device is removed, %s', (way) => {
     const one = write(l.at[A] as Replica, l.control, 'keys', { drop: [old], add: ['key:0:one'] })
     const two = write(l.at[B] as Replica, l.control, 'keys', { drop: [old], add: ['key:0:two'] })
     l.sent.push(one, two)
-    syncLog(p, 0, A, B)
+    // (with a key per device the two changes drop A's own key: past the gate, to see the rule alone)
+    syncLog(p, 0, A, B, { open: true })
     const withOne = note(p, A, 0, 'on with one', 'key:0:one'), withTwo = note(p, A, 0, 'on with two', 'key:0:two'), withOld = note(p, A, 0, 'on with the old', old)
     for (const r of [otherSide(p, 0), otherSide(p, 0, reversed)]) {
       const j = judgedById(r)

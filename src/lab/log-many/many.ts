@@ -291,12 +291,27 @@ export function syncDirectory (p: Person, a: string, b: string): boolean {
   }
   return any
 }
-/** two devices bring a log level (who has a log's entries hands them on: the log itself is not the directory) */
-export function syncLog (p: Person, i: number, a: string, b: string): void {
+/** Whether a device hands a log on to another: its own directory has the taker as a device that stands, and its
+ *  own replica of the log has no change that dropped a key of the taker's own (with a shared key the log says
+ *  nothing of a device, and the directory alone decides). Asked for every page, repair and content. */
+export const serves = (p: Person, giver: string, taker: string, i: number): boolean =>
+  mayServe(p.dir[giver] as Replica, taker) && !side((p.logs[i] as Log).at[giver] as Replica).dropped.includes(deviceKey(i, taker))
+
+/** Two devices bring a log level, each handing on only what `serves` lets it (who has a log's entries hands them
+ *  on: the log itself is not the directory). `open`: without the gate, wrong on purpose, and for tests that ask
+ *  what a removed device does once it has its removal. `limit`, `between`: the pages, and what happens between
+ *  two of them. */
+export function syncLog (p: Person, i: number, a: string, b: string, o: { open?: boolean, limit?: number, between?: (n: number) => void } = {}): void {
   const l = p.logs[i] as Log
-  catchUp(l.at[a] as Replica, l.at[b] as Replica, 50)
-  catchUp(l.at[b] as Replica, l.at[a] as Replica, 50)
+  for (const [from, to] of [[b, a], [a, b]] as Array<[string, string]>) {
+    const party = o.open === true ? undefined : { as: to, gate: () => serves(p, from, to, i) }
+    catchUp(l.at[to] as Replica, l.at[from] as Replica, o.limit ?? 50, [], party, o.between)
+  }
 }
+
+/** A removed device comes by a log's entries all the same, past the gate: from a device with other code, or from
+ *  the log's other side. For tests that ask what it does once it has its removal. */
+export const tell = (p: Person, i: number, from: string, removed: string): void => syncLog(p, i, from, removed, { open: true })
 
 /** The other side of a log takes in all that was written there, in the order given (`shuffle` moves entries; what
  *  comes before its predecessors is held back and let go later). A fresh replica each time. */
