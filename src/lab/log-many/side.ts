@@ -30,7 +30,7 @@ export interface SideView { keys: string[], control: string[], judged: Judged[] 
  *    `keys` in effect that stands before the entry dropped it after that.
  *  - An entry written beside a `keys` in effect that drops its key (neither stands before the other) has no
  *    effect: the change has it (decided 24 Dec 2026). What stood before the change stays. Who wrote it and still
- *    holds a key in use writes it again.
+ *    holds a key in use writes it again, naming it (`again`); `lines` reads the two as one note.
  *  - Two `keys` beside each other are both in effect: what either adds is in use, what either drops is dropped
  *    for all that comes after it.
  *  - A `control` in effect drops and adds control keys. A `keys` counts only if its control key was added before
@@ -106,6 +106,48 @@ export function side (r: Replica, wrong?: Wrong): SideView {
 }
 
 export type Outcome = 'yes' | 'no' | 'undetermined'
+
+/** a rule of reading that is wrong on purpose */
+export type WrongRead = 'again on its word'
+const FELL = 'no effect: beside a change that drops its key'
+
+/** What who holds the log reads: the notes in effect, in the order of the log. `as` is the note a line stands for:
+ *  the entry itself, or the note it names with `again`, and so on back to the first. An entry stands for the note
+ *  it names only if that note stands before it, fell beside a change that dropped its key, and says the same.
+ *  Otherwise it is a note of its own. Of several lines that stand for one note the first is read. */
+function reading (r: Replica, wrong?: WrongRead): { lines: Line[], first: (id: string) => string, effect: Map<string, string> } {
+  const effect = new Map(side(r).judged.map((j) => [j.id, j.effect as string]))
+  const text = (e: Entry): unknown => (e.body as { text?: unknown }).text
+  const first = (id: string): string => {
+    const e = r.accepted[id]
+    const named = e === undefined || e.kind !== 'note' ? undefined : (e.body as { again?: unknown }).again
+    if (e === undefined || typeof named !== 'string') return id
+    const x = r.accepted[named]
+    if (x === undefined || x.kind !== 'note' || !closure(r, e.prev).has(named)) return id
+    if (wrong !== 'again on its word' && (effect.get(named) !== FELL || text(x) !== text(e))) return id
+    return first(named)
+  }
+  const lines: Line[] = []
+  for (const e of order(r)) {
+    if (e.kind !== 'note' || effect.get(e.id) !== 'in effect') continue
+    const as = first(e.id)
+    if (!lines.some((l) => l.as === as)) lines.push({ as, id: e.id, text: text(e) as string })
+  }
+  return { lines, first, effect }
+}
+export interface Line { as: string, id: string, text: string }
+export const lines = (r: Replica, wrong?: WrongRead): Line[] => reading(r, wrong).lines
+
+/** Whether the note an answer was given to stands, by the id the answer has (of the note as it was then, or of an
+ *  entry written for it): `yes` if a line stands for the same note. `undetermined` if it fell beside a change
+ *  that dropped its key and nothing stands for it: who wrote it may still write it again, and nobody can tell
+ *  from the log whether it will. `no` otherwise: no note, not in this replica, or of a key that was not in use. */
+export function stands (r: Replica, id: string): Outcome {
+  const { lines, first, effect } = reading(r)
+  const as = first(id)
+  if (lines.some((l) => l.as === as)) return 'yes'
+  return r.accepted[as]?.kind === 'note' && effect.get(as) === FELL ? 'undetermined' : 'no'
+}
 
 /** What the log shows of the person's devices to who holds it. `keysAtOnce`: the most keys in use at any place of
  *  the log: by all that stands before any entry, by all up to and with it, and by all the replica has (so two
