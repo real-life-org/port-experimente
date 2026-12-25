@@ -43,7 +43,7 @@ export interface Authority { roots: string[], changes: string[], was: string[], 
 export function authority (r: Replica, way: Way): Authority { const a = read(r, way); return { roots: a.roots, changes: a.changes, was: a.was, contested: a.contested } }
 
 type Change = Entry & { body: { to: string, next?: string } }
-interface Read extends Authority { counted: Change[], follows: (c: Change) => Change[], firsts: Change[] }
+interface Read extends Authority { counted: Change[], follows: (c: Change) => Change[], firsts: Change[], last: (c: Change) => boolean }
 
 /** One reading for all ways, and for `authority`, `rootAt` and `hers` alike. A place is what a change has to fit:
  *  on the word of a root key the key that writes it, committed the digest its key has to have. A place is held
@@ -107,10 +107,20 @@ function read (r: Replica, way: Way): Read {
   // again beside that, by another change, is root.
   const roots = new Set<string>(); const handed = new Set<string>()
   if (firsts.length === 0) roots.add(root); else handed.add(root)
-  for (const c of counted) (follows(c).length === 0 ? roots : handed).add(c.body.to)
+  // The same change made on several branches is one change, so changes can follow each other in a circle that
+  // no entry closes by itself (`n → x → z → n`, each step on another branch). A change is the last of its line
+  // if every change that follows it, however far, is followed by it again: nothing leads on from there. That is
+  // a change nothing follows, or a circle nothing leaves; every key of such a circle is root.
+  const name = (c: Change): string => `${c.writer}|${c.body.to}|${leadsTo(c) ?? ''}`
+  const onward = new Map<string, Set<string>>()
+  for (const c of counted) { const to = onward.get(name(c)) ?? new Set<string>(); for (const e of follows(c)) to.add(name(e)); onward.set(name(c), to) }
+  const reach = (from: string): Set<string> => { const seen = new Set<string>(); const todo = [...(onward.get(from) ?? [])]; while (todo.length > 0) { const x = todo.pop() as string; if (seen.has(x)) continue; seen.add(x); todo.push(...(onward.get(x) ?? [])) } return seen }
+  const reached = new Map([...onward.keys()].map((k) => [k, reach(k)]))
+  const last = (c: Change): boolean => [...(reached.get(name(c)) as Set<string>)].every((x) => (reached.get(x) as Set<string>).has(name(c)))
+  for (const c of counted) (last(c) ? roots : handed).add(c.body.to)
   // contested: the changes that fit one place commit to different keys
   const contested = committed && [...chosenAt.values()].some((chosen) => new Set(chosen.map((e) => e.body.next ?? '')).size > 1)
-  return { roots: [...roots].sort(), changes: counted.map((e) => e.id), was: [...handed].filter((k) => !roots.has(k)).sort(), contested, counted, follows, firsts }
+  return { roots: [...roots].sort(), changes: counted.map((e) => e.id), was: [...handed].filter((k) => !roots.has(k)).sort(), contested, counted, follows, firsts, last }
 }
 
 /** Whether the entry's writer was root at the entry: the genesis names the key or a change in effect before the
@@ -125,7 +135,8 @@ export function rootAt (r: Replica, way: Way, id: string): boolean {
   // by the genesis: no first change, or every first change stands after the entry
   if (e.writer === g.root && a.firsts.every(after)) return true
   // by a change before the entry that nothing follows, or that only changes after the entry follow
-  return a.counted.some((c) => c.body.to === e.writer && before.has(c.id) && a.follows(c).every(after))
+  // (or that stands in a circle of changes nothing leaves: there nothing takes the key's place)
+  return a.counted.some((c) => c.body.to === e.writer && before.has(c.id) && (a.follows(c).every(after) || (a.follows(c).length > 0 && a.last(c))))
 }
 
 /** Whether the old secret is rid of: `yes` if on every replica no root key that stands is one of `held` (the keys

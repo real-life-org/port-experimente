@@ -121,6 +121,8 @@ describe('one reading, whatever the shape of the log', () => {
         const a = authority(whole, way)
         if (!a.contested) expect(a.roots.filter((k) => a.was.includes(k)), `${seed} ${way}`).toEqual([])
         expect(a.roots.length, `${seed} ${way}`).toBeGreaterThan(0)
+        // (committed, a place has one change that fits it unless the log is contested: then there is one root)
+        if (way === 'committed' && !a.contested) expect(a.roots.length, `${seed} ${way}`).toBe(1)
         if (way !== 'the first taken in') expect(authority(other, way), `${seed} ${way}`).toEqual(a)
         if (a.changes.length > 1) seen++
         for (const k of ['r', 'n', 'x', 'z', 'n2']) {
@@ -153,6 +155,23 @@ describe('one reading, whatever the shape of the log', () => {
       expect(authority(mine, rule), rule).toEqual({ roots: ['n'], changes: [change], was: ['r'], contested: false })
       expect(rootAt(mine, rule, write(mine, 'n', 'control', { drop: [], add: ['c6'] }).id), rule).toBe(true)
     }
+  })
+
+  test('named as a limit of both stand: three devices change apart, `r → n → x → z`, `r → x → z → n` and `r → z → n → x`. Each alone ends at one key. Together the same changes made on different branches follow each other in a circle that nothing leaves; then every key of the circle is root, in every order of arrival, there is no log without a root, and who holds these keys is not rid of', () => {
+    const lines = [['r', 'n', 'x', 'z'], ['r', 'x', 'z', 'n'], ['r', 'z', 'n', 'x']]
+    const made = lines.map((line, i) => { const r = start(); write(r, 'a', 'note', { text: `branch ${i}` }); for (let k = 0; k + 1 < line.length; k++) write(r, line[k]!, 'root', { to: line[k + 1]! }); return r })
+    expect(made.map((r) => authority(r, 'both stand').roots)).toEqual([['z'], ['n'], ['x']])
+    for (const o of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]) {
+      const whole = start(); for (const i of o) hand(whole, made[i]!)
+      const a = authority(whole, 'both stand')
+      expect([a.roots, a.was, a.changes.length, a.contested], o.join()).toEqual([['n', 'x', 'z'], ['r'], 9, false])
+      expect(rid([whole], 'both stand', ['r', 'n', 'x', 'z']), o.join()).toBe('no')
+      expect(['r', 'n', 'x', 'z'].map((k) => { const end = copy(whole); return rootAt(end, 'both stand', write(end, k, 'control', { drop: [], add: ['c9'] }).id) }), o.join()).toEqual([false, true, true, true])
+    }
+    // (a circle that a change leads out of is no end: one device goes on from `z` to `q`, and only `q` is root)
+    const on = copy(made[0]!); write(on, 'z', 'root', { to: 'q' })
+    const whole = start(); for (const r of [made[1]!, on, made[2]!]) hand(whole, r)
+    expect([authority(whole, 'both stand').roots, authority(whole, 'both stand').was]).toEqual([['q'], ['n', 'r', 'x', 'z']])
   })
 
   test('two branches lead to one key (`r → n → z` and, apart, `r → x → z`), both stand: only `z` is root, in whichever order the branches are written and arrive, and what `x` or `n` writes afterwards is not the root\'s', () => {
@@ -244,6 +263,22 @@ describe('a change the genesis has committed to', () => {
         const end = copy(r)
         expect(rootAt(end, rule, write(end, 'n', 'control', { drop: [], add: ['c7'] }).id), rule).toBe(false)
       }
+    }
+  })
+
+  test('no circle where the genesis commits: three devices try the three lines apart. The place of the genesis is fitted by one key only, so every line begins with `n`; lines that commit to different next keys make the log contested, and that is said. A line that commits back to a key that was root (`n → x → z`, then to `n` again) ends there: the key does not come back, and one root stands', () => {
+    const lines = [['n', 'x', 'z', 'n'], ['n', 'z', 'x', 'n'], ['n', 'x', 'z', 'n']]
+    const made = lines.map((line, i) => { const r = start(commit('n')); write(r, 'a', 'note', { text: `branch ${i}` }); for (let k = 0; k + 1 < line.length; k++) write(r, line[k]!, 'root', { to: line[k]!, next: commit(line[k + 1]!) }); write(r, 'n', 'root', { to: 'n', next: commit('q') }); return r })
+    expect(made.map((r) => authority(r, 'committed')).map((a) => [a.roots, a.contested])).toEqual([[['z'], false], [['x'], false], [['z'], false]])
+    // (the same line on two devices is one line)
+    const same = start(commit('n')); hand(same, made[0]!); hand(same, made[2]!)
+    expect([authority(same, 'committed').roots, authority(same, 'committed').contested]).toEqual([['z'], false])
+    // (two different lines: contested, never without a root, never rid of)
+    for (const o of [[0, 1, 2], [1, 0, 2], [2, 1, 0]]) {
+      const whole = start(commit('n')); for (const i of o) hand(whole, made[i]!)
+      const a = authority(whole, 'committed')
+      expect([a.contested, a.roots.length > 0], o.join()).toEqual([true, true])
+      expect(rid([whole], 'committed', []), o.join()).toBe('no')
     }
   })
 

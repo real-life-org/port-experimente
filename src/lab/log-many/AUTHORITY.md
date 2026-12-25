@@ -23,11 +23,21 @@ follows it, whether the devices met before that change was written or after. Two
 one key root are not read together: a key that handed on where it knew of one of them only is root still by the
 other (a limit of *both stand*, held as a run).
 
+**A circle.** "A key that was root does not come back" can be held for each entry by its own past only. Across
+branches that did not know of each other, a key can hand on along one and be made root along another. On the
+word of the root key three devices can so write `r → n → x → z`, `r → x → z → n` and `r → z → n → x`; each alone
+ends at one key, together the changes follow each other in a circle that nothing leaves. Such a circle is read
+as what it is: every key of it is root, none is rid of. A circle that a change leads out of is no end; the roots
+are where the line out ends. So this way cannot only not get rid of the old secret: after devices met it may
+have no single root. Where the genesis commits, a place is fitted by one key, and a circle needs two lines that
+commit differently from one place; that is `contested` and said. Over 300 logs written by chance, a committed
+log that is not contested has exactly one root.
+
 ## Three ways
 
 | Way | Is the old secret rid of? |
 |---|---|
-| A change in the log on the word of the root key that stands (`root` {to}) | `no` under three rules, `undetermined` under the fourth |
+| A change in the log on the word of the root key that stands (`root` {to}) | `no` under three rules, `undetermined` under the fourth; and where devices changed apart there may be no single root (a circle of keys, all of them root) |
 | A change the genesis has committed to (the genesis names the digest of the next root key) | `yes`, if the next key comes from nothing the old secret gives; `no` if it does |
 | The log goes on in a new log whose genesis names the old log and its heads | `yes` for a reader that has the person's new directory; `undetermined` for a reader with the logs alone, unless the old genesis committed to the next key (then `yes`) |
 
@@ -107,11 +117,12 @@ none of the 12 000 entries written again.
 
 ## Falsified
 
-34 changes to `authority.ts`, each turns at least one run red: a change counts though nothing made its writer
+37 changes to `authority.ts`, each turns at least one run red: a change counts though nothing made its writer
 root before it; the digest is not compared; any key writes a committed change; a key that was root comes back;
 the first, the last and the first taken in exchanged; both stand takes one; a change after another is weighed
 like one beside it; the log is read once and not until nothing moves; a place is taken on every branch; a key
-that handed on anywhere is no root; the same change made twice is followed entry by entry; any change to a key
+that handed on anywhere is no root; a circle of changes has no root; in a circle no entry is the root's; a
+circle with a way out is an end; the same change made twice is followed entry by entry; any change to a key
 is the same change; a rule picks an entry and not a change; a change of a key to itself counts; the writer of a continuation is
 weighed by the old log as it stands now; an entry beside or after the change is the root's; the key of the genesis is
 root for good; a contested log is not seen; `undetermined` read as `yes`; all of the old log is carried;
