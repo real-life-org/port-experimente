@@ -73,8 +73,8 @@ export class Group {
   }
 }
 
-/** One request to the holders, or the waiting for somebody. */
-export type Step = () => Answer | 'waits'
+/** One request to the holders, or the waiting for somebody, or `out`: this member was removed itself and asks the holder for nothing. */
+export type Step = () => Answer | 'waits' | 'out'
 
 export class Member {
   readonly epochs: Epoch[] = []
@@ -147,6 +147,8 @@ export class Member {
 
   /** Remove somebody, or go on after others did. The requests one by one, so that others can come in between. */
   remove (targets: readonly string[]): Step[] {
+    if (targets.includes(this.name)) throw new Error('leaving a group is not modelled')
+    if (this.removed.has(this.name)) return [() => 'out']
     const from = this.current() ?? this.epochs.at(-1)!
     for (const t of targets) this.removed.add(t)
     const roster = from.roster.filter(n => !this.removed.has(n))
@@ -218,9 +220,10 @@ export class Member {
     return false
   }
 
-  /** Back to work: read, and where nobody made an epoch without all the removed, make one. */
-  settle (): Answer | 'waits' {
+  /** Back to work: read, and where nobody made an epoch without all the removed, make one. Who was removed learns it here and makes none. */
+  settle (): Answer | 'waits' | 'out' {
     this.sync()
+    if (this.removed.has(this.name)) return 'out'
     if (this.current() !== undefined) return 'stored'
     for (const step of this.remove([])) { const a = step(); if (a !== 'stored') return a }
     return 'stored'

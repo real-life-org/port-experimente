@@ -14,14 +14,16 @@ Code: `holder.ts` (what the holder checks), `group.ts` (the members' side),
 ## The holder
 
 It keeps sealed entries at places. For each place it knows public keys and
-nothing else. Four rules, each with a run that takes it out and fails:
+nothing else. Three rules, each with a run that takes it out and fails:
 
 | Rule | Without it |
 |---|---|
 | A write is signed by a key of the place | a stranger who knows the place writes |
 | The limit counts per key, not per place | one member fills the place for all |
 | An entry is deleted only by who shows the cap whose hash came with it | a member deletes what others wrote |
-| Opening a place costs a ticket | not run without; it bounds what a stranger can open |
+
+One assumption, with no run without it: opening a place costs a ticket. It is
+meant to bound what a stranger can open.
 
 ## The six ways
 
@@ -90,7 +92,8 @@ the next member who reads both makes the one without either.
 
 ## Limits
 
-- Four members, one removal at a time or two at once. No admission of new
+- Four members, one removal at a time or two at once. Who was removed reads
+  that and stops; leaving by oneself is not modelled. No admission of new
   members: the spare keys of a place, or a new place, are two ways to do it,
   neither is run.
 - A group of more than eight shows its size, unless places are padded in

@@ -103,6 +103,23 @@ export function alone (way: Way, setup: Setup = {}): Record<string, Seen> {
   return { 'any member alone can remove any other': all(list) }
 }
 
+/** Bob was removed and comes back; Carol comes back in a run of her own. Bob asks the holder for nothing but to read. */
+export function comesBack (way: Way): Record<string, unknown> {
+  const run = (name: string, act: (m: Member) => string): { answer: string; asked: number; epochs: number } => {
+    const { m, holders } = start(way, {})
+    for (const s of m('alice').remove(['bob'])) s()
+    const asked = (): number => holders[0]!.seen.filter(s => s.op !== 'read').length
+    const before = asked()
+    const answer = act(m(name))
+    return { answer, asked: asked() - before, epochs: m(name).epochs.length }
+  }
+  return {
+    'Bob settles': run('bob', b => b.settle()),
+    'Bob settles, then removes Dave': run('bob', b => { b.settle(); return b.remove(['dave']).map(s => s()).join() }),
+    'Carol settles': run('carol', c => c.settle())
+  }
+}
+
 /** Alice and Bob remove each other at the same time. Decided for groups: both are out. */
 export function mutual (way: Way, setup: Setup = {}): Record<string, Seen> {
   const on: Seen[] = []; const both: Seen[] = []

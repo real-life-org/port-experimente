@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { HOSTILE, alone, counts, gone, linked, mutual, orders, removal, stale, stranger, type Seen, type Setup } from '../src/lab/blind-holder/cases'
+import { HOSTILE, alone, comesBack, counts, gone, linked, mutual, orders, removal, stale, stranger, type Seen, type Setup } from '../src/lab/blind-holder/cases'
 import { PADDED, WAYS, type Way } from '../src/lab/blind-holder/group'
 
 // HOLDER.md, table "Results": the one place where what a way holds is written down.
@@ -27,6 +27,13 @@ describe.each(WAYS)('blind holder, %s', way => {
     expect(removal(way, what)).toEqual(what === 'fills the place' ? row.fills : what === 'changes the lock' ? row.lock : good)
   }, LONG)
   test('one member alone', () => { expect(alone(way)).toEqual({ 'any member alone can remove any other': row.alone }) }, LONG)
+  test('the removed one comes back', () => {
+    expect(comesBack(way)).toEqual({
+      'Bob settles': { answer: 'out', asked: 0, epochs: 1 },
+      'Bob settles, then removes Dave': { answer: 'out', asked: 0, epochs: 1 },
+      'Carol settles': { answer: 'stored', asked: 0, epochs: 2 }
+    })
+  }, LONG)
   test('two remove each other', () => { expect(mutual(way)).toEqual({ 'Carol and Dave go on': 'yes', 'both are out, whoever came first at the holder': row.both }) }, LONG)
   test('a holder that serves an old state', () => {
     expect(stale(way)).toEqual({ 'one holder: Carol learns of the removal': 'undetermined', 'two holders: Carol learns of the removal': 'yes' })
