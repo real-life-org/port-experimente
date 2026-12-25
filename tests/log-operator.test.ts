@@ -1,0 +1,68 @@
+// @ts-nocheck
+// What the one who runs the carrier can tell of a person with several devices and several relations
+// (src/lab/log-many/OPERATOR.md).
+import { describe, expect, test } from 'vitest'
+import { byField, bySize, byTime, cost, devicesCounted, ONE_SIZE, run, worth } from '../src/lab/log-many/operator'
+
+const SEEDS = [7, 8, 9]
+const o = { persons: 40, devices: 2, relations: 3, periods: 48 }
+const ALL = { held: 120, right: 120, are: 120 }, NONE = { held: 0, right: 0, are: 120 }
+const BEST = { fetch: 'each address at its own time', origin: 'none in common', forward: 'one of one size per period' }
+const read = (w) => ({ field: worth(w, byField(w.seen)), time: worth(w, byTime(w.seen, w.periods)), size: worth(w, bySize(w.seen)) })
+
+describe('what the one who runs the carrier can tell', () => {
+  test('forty persons, two devices and three relations each, two days. Each of three things lets the operator put all relations of every person together, without one wrong pair, and each by a reading of its own: requests that come from one place (by a field), a device that fetches all its addresses in one go (by time), a device that passes on at once what it took, as large as it is (by size). Take one away and its reading holds nothing; the other two are untouched', () => {
+    for (const seed of SEEDS) for (const fetch of ['all in one go', 'each address at its own time']) for (const origin of ['one per device', 'none in common']) for (const forward of ['at once, as large as it is', 'one of one size per period']) {
+      const w = run(seed, { fetch, origin, forward }, o)
+      expect(read(w), `${seed} ${fetch} | ${origin} | ${forward}`).toEqual({
+        field: origin === 'one per device' ? ALL : NONE,
+        time: fetch === 'all in one go' ? ALL : NONE,
+        size: forward === 'at once, as large as it is' ? ALL : NONE,
+      })
+    }
+  }, 120_000)
+
+  test('with all three taken away (each address fetched at a time of its own, nothing in common in where requests come from, one document of one size per period on every line between devices) none of the three readings holds a pair. Read more loosely (a minute instead of two seconds, a tenth of the periods instead of half; one match in size instead of two), the operator holds pairs, and they are right no more often than pairs drawn blindly', () => {
+    for (const seed of SEEDS) {
+      const w = run(seed, BEST, o)
+      expect(read(w), String(seed)).toEqual({ field: NONE, time: NONE, size: NONE })
+      const loose = worth(w, byTime(w.seen, w.periods, 60, 0.1))
+      const relations = o.persons * o.relations, blind = ALL.are / (relations * (relations - 1) / 2)
+      expect(loose.held, String(seed)).toBeGreaterThan(0)
+      expect(loose.right / loose.held, String(seed)).toBeLessThan(3 * blind)
+      expect(worth(w, bySize(w.seen, 5, 1)), String(seed)).toEqual(NONE)
+    }
+  }, 120_000)
+
+  test('the counter-check: with all three taken away and an identifier of the device carried in the clear on every fetch, the reading by a field puts all relations of every person together again', () => {
+    for (const seed of SEEDS) {
+      const w = run(seed, { ...BEST, wrong: 'a shared identifier' }, o)
+      expect(read(w), String(seed)).toEqual({ field: ALL, time: NONE, size: NONE })
+    }
+  }, 120_000)
+
+  test('named as a limit: the operator counts the devices. Every device fetches every address, so the number of fetches at an address in a period is the number of the person\'s devices, with all three taken away too', () => {
+    for (const seed of SEEDS) {
+      const w = run(seed, BEST, { ...o, devices: (p) => 1 + p % 3 })
+      const counted = devicesCounted(w.seen, w.periods)
+      for (const p of w.persons) for (const a of p.relations) expect(counted[a]).toBe(p.devices)
+    }
+  }, 120_000)
+
+  test('what it costs, measured for one person with two devices and 300 relations of which three in ten get a message in an hour: fetching each address on its own is as many fetches as in one go, and each is a request of its own. Passing on in one size carries only if a device deposits enough per period: with one document an hour what was taken piles up on the device; with sixteen it is passed on within the next hour, for about 1.7 times the bytes', () => {
+    const one = { persons: 1, devices: 2, relations: 300, periods: 48 }
+    const plain = run(7, { fetch: 'all in one go', origin: 'one per device', forward: 'at once, as large as it is' }, one)
+    const few = run(7, BEST, one), enough = run(7, BEST, { ...one, perPeriod: 16 })
+    expect(cost(plain)).toEqual({ fetches: 7224, origins: 24, passedOn: 755, bytes: 934457 })
+    expect([plain.left, plain.late]).toEqual([0, 0])
+    expect(cost(few)).toEqual({ fetches: 7224, origins: 7224, passedOn: 24, bytes: 24 * ONE_SIZE })
+    expect(few.left).toBeGreaterThan(2_000_000)
+    expect(few.late).toBeGreaterThan(40)
+    expect(cost(enough)).toEqual({ fetches: 7224, origins: 7224, passedOn: 384, bytes: 384 * ONE_SIZE })
+    expect(enough.late).toBeLessThanOrEqual(1)
+    expect(enough.left).toBeLessThan(2 * 16 * ONE_SIZE)
+    expect(Math.round(10 * cost(enough).bytes / cost(plain).bytes) / 10).toBe(1.7)
+    // (and the operator reads as little from sixteen as from one)
+    expect(read(run(7, BEST, { ...o, perPeriod: 16 }))).toEqual({ field: NONE, time: NONE, size: NONE })
+  }, 120_000)
+})
