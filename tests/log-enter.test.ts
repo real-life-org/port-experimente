@@ -125,8 +125,33 @@ describe('a device comes to write in a log, a key per device', () => {
 })
 
 describe('a device comes to write in a log, one shared key', () => {
-  test('nobody is let in by an entry: the key is handed on', () => {
+  test('nobody is let in by an entry: the log says which way it goes, not the names of the keys', () => {
     const p = person('one shared key', [A, B, C], 2)
     expect(bring(p, B)).toBe(0)
+    // an entry written all the same, with the shared key: no effect on the other side, nor has the key it names
+    const l = p.logs[0]!
+    const e = write(l.at[B] as Replica, keyOf(p, B, 0), 'enter', { add: ['key:0:extra'] })
+    const with1 = write(l.at[B] as Replica, 'key:0:extra', 'note', { text: 'in' })
+    l.sent.push(e, with1)
+    expect(both(p, 0, e.id)).toEqual(Array(2).fill('no effect: this log lets no key in by an entry'))
+    expect(both(p, 0, with1.id)).toEqual([NOT, NOT])
+    // a device whose name makes its own key and the shared key the same text
+    const q = person('one shared key', [A, 'epoch0', C], 1)
+    expect(deviceKey(0, 'epoch0')).toBe(keyOf(q, 'epoch0', 0))
+    expect(bring(q, 'epoch0')).toBe(0)
+  })
+})
+
+describe('the bound of this bench', () => {
+  test.each(['a key per device', 'one shared key'] as const)('a ninth device is refused before anything is written, and there is room again once a device is removed, %s', (way) => {
+    const eight = ['d1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8']
+    const p = person(way, eight, 1)
+    const before = { entries: Object.keys(p.dir.d1!.accepted).length, devices: [...p.devices], written: { ...p.written } }
+    expect(() => admit(p, 'd9')).toThrow('no more devices than that')
+    expect({ entries: Object.keys(p.dir.d1!.accepted).length, devices: p.devices, written: p.written }).toEqual(before)
+    remove(p, 'd8')
+    admit(p, 'd9')
+    expect(settle(p).written).toBe(way === 'a key per device' ? 1 : 0)
+    remove(p, 'd9')
   })
 })

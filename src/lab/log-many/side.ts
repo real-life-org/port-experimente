@@ -20,7 +20,7 @@ const names = (x: unknown): x is string[] => Array.isArray(x) && x.every((k) => 
  *  `dropped`: every key a change of the keys in effect dropped. */
 export interface SideView { keys: string[], control: string[], judged: Judged[], dropped: string[] }
 
-/** The rule set. Kinds: `side` (the genesis) {control, keys, root?}, `keys` {drop, add} (only a control key; it is
+/** The rule set. Kinds: `side` (the genesis) {control, keys, root?, enter?}, `keys` {drop, add} (only a control key; it is
  *  no key in use and writes nothing else), `control` {drop, add} (only the root key, which writes nothing else),
  *  `note` {text, again?} (any key in use), `enter` {add} (any key in use), `join`.
  *
@@ -34,7 +34,8 @@ export interface SideView { keys: string[], control: string[], judged: Judged[],
  *  - An entry written beside a `keys` in effect that drops its key (neither stands before the other) has no
  *    effect: the change has it (decided 24 Dec 2026). What stood before the change stays. Who wrote it and still
  *    holds a key in use writes it again, naming it (`again`); `lines` reads the two as one note.
- *  - A key in use lets other keys in (`enter` {add}): so a device that stays brings a device in that the
+ *  - In a log whose genesis says so (`enter: true`; the logs with a key per device), a key in use lets other keys
+ *    in (`enter` {add}): so a device that stays brings a device in that the
  *    directory admits, in a log the device that manages has not reached. It drops nothing. Written beside a
  *    change that drops its writer's key it has no effect, like any entry. A key that a change of the keys dropped
  *    is not let in again, unless that change stands after the `enter` (then it is in use up to the change).
@@ -49,9 +50,10 @@ export interface SideView { keys: string[], control: string[], judged: Judged[],
 export function side (r: Replica, wrong?: Wrong): SideView {
   const root = r.accepted[r.log] as Entry
   if (root.kind !== 'side') throw new Error(`this log begins with "${root.kind}" and is not judged as "side"`)
-  const g = root.body as { control: string, keys: string[], root?: string }
+  const g = root.body as { control: string, keys: string[], root?: string, enter?: boolean }
   if (!isObj(g) || typeof g.control !== 'string' || !names(g.keys) || g.keys.includes(g.control)) throw new Error('a side names a control key and the keys in use, the control key not among them')
   if (g.root !== undefined && (typeof g.root !== 'string' || g.root === '' || g.root === g.control || g.keys.includes(g.root))) throw new Error('the root key of a side is a key of its own')
+  if (g.enter !== undefined && typeof g.enter !== 'boolean') throw new Error('whether a side lets keys in by an entry is yes or no')
   let adds: Array<{ id: string, key: string }> = g.keys.map((key) => ({ id: r.log, key }))
   let drops: Array<{ id: string, key: string }> = []
   let judged: Judged[] = []
@@ -98,6 +100,7 @@ export function side (r: Replica, wrong?: Wrong): SideView {
       say('in effect'); continue
     }
     if (e.kind === 'enter') {
+      if (g.enter !== true) { say('no effect: this log lets no key in by an entry'); continue }
       if (wrong === 'only the control key lets a device in') { say('no effect: only the control key changes the keys'); continue }
       if (!inUse(e.writer, b)) { say('no effect: its key was not in use at this place'); continue }
       const body = e.body

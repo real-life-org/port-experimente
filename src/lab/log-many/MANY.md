@@ -86,12 +86,13 @@ Three rules and two ways of a device that are wrong on purpose fail where they s
 
 ## A device comes to write in a log without the device that manages
 
-`tests/log-enter.test.ts` (7), with a key per device: the way of a log only her own devices read. The manager
+`tests/log-enter.test.ts` (9), with a key per device: the way of a log only her own devices read. The manager
 admits a device with one entry in the directory and brings it in with one entry in every log (`settle`). If only
 it could do that, a device already admitted would wait for it in every log the manager has not reached: it broke
 off, or another device opened the log without knowing of the admission. So:
 
-- **A key in use lets keys in** (`enter {add}`), and drops nothing. A device that stays and has the directory
+- **A key in use lets keys in** (`enter {add}`), and drops nothing. The genesis of the log says whether it
+  takes such entries (`enter: true`); a log with a shared key does not, whatever the keys are called. A device that stays and has the directory
   brings in whom the directory admits (`bring`), one entry per log. A device does not let itself in: it has no
   key in use to write with. It takes the log from some device anyway, and that device lets it in.
 - **Beside a change that drops its writer's key the entry lets nobody in**, like any entry. A removed device
@@ -109,7 +110,8 @@ device that is behind, and writes with effect).
 
 Not looked at: a log the manager's directory does not list when it removes a device (it drops nothing there;
 `RECOVER.md`, limits); how a device's key in a log is tied to its admission in the directory (keys are names
-here: `key:<log>:<device>`); the bound of eight devices, which this bench still has for both ways.
+here: `key:<log>:<device>`); the bound of eight devices, which this bench still has for both ways (a ninth is refused before anything is
+written).
 
 ## A note written again is the same note
 

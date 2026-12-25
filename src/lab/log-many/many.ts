@@ -117,7 +117,8 @@ export function open (p: Person, device: string, by = standing(p, device)): numb
   const i = p.logs.length
   const known = by.devices
   const control = controlOf(i, by.manager)
-  const body = { control, keys: p.way === 'a key per device' ? known.map((d) => deviceKey(i, d)).sort() : [sharedKey(i, by.epoch)] }
+  // (a log with a key per device says that a key in use lets keys in; one with a shared key does not)
+  const body = p.way === 'a key per device' ? { control, keys: known.map((d) => deviceKey(i, d)).sort(), enter: true } : { control, keys: [sharedKey(i, by.epoch)] }
   const lg = genesis(control, 'side', p.wrong === 'no root key' ? body : { ...body, root: rootOf(p, i) })
   write(p.dir[device] as Replica, device, 'set', { field: `log:${i}`, value: lg.id })
   const at: Record<string, Replica> = {}
@@ -132,6 +133,8 @@ export function open (p: Person, device: string, by = standing(p, device)): numb
 export function admit (p: Person, device: string): void {
   if (device === FOUNDER || p.devices.includes(device)) throw new Error('a device is admitted once, and the founder key is no device')
   const d = p.dir[p.manager] as Replica
+  // (asked before anything is written: with one more than the bound, neither `settle` nor `remove` would go on)
+  if (Object.values(directoryOf(d).devices).filter((v) => !v.removed).length >= SLOTS) throw new Error(`a change of the keys carries ${SLOTS} sealed texts: no more devices than that`)
   write(d, p.manager, 'admit', { device, caps: ['write'] }); p.written.directory++
   p.devices.push(device)
   p.dir[device] = replica(d.accepted[d.log] as Entry)
@@ -140,9 +143,10 @@ export function admit (p: Person, device: string): void {
 
 /** A device that stays lets in, in every log its directory lists and where its own key is in use, the devices its
  *  directory has as standing and the log has not: one `enter` per log, with its own key. It does not let in a
- *  key the log has dropped. With a shared key no device has a key of its own in use, and nothing is written. The
- *  number of entries written. */
+ *  key the log has dropped. With a shared key nobody is let in by an entry (the log does not take one). The number
+ *  of entries written. */
 export function bring (p: Person, by: string): number {
+  if (p.way !== 'a key per device') return 0
   const stand = standing(p, by).devices
   const listed = listedAt(p, by)
   let written = 0
