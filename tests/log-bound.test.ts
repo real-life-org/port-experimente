@@ -135,6 +135,54 @@ describe('a key per device: more heads than an entry may name', () => {
   })
 })
 
+describe('a key per device: what a step is said to cost is what was written, joins and all', () => {
+  const way = 'a key per device' as const
+  const count = (r: Replica): number => Object.keys(r.accepted).length
+  test.each([PREV_MAX, PREV_MAX + 1, 2 * PREV_MAX])('%i heads in the directory: a removal, an admission and a recovery say as many entries as the directory grew by', (n) => {
+    const p = person(way, names(n + 1), 0)
+    const M = p.manager
+    for (const d of p.devices) if (d !== M) open(p, d)
+    for (const d of p.devices) if (d !== M) syncDirectory(p, M, d)
+    expect(heads(p.dir[M] as Replica)).toHaveLength(n)
+    const joins = n > PREV_MAX ? Math.ceil((n - PREV_MAX) / (PREV_MAX - 1)) : 0
+    let before = count(p.dir[M] as Replica)
+    remove(p, p.devices[1] as string, undefined, [])
+    expect(p.written.directory).toBe(count(p.dir[M] as Replica) - before)
+    expect(p.written.directory).toBe(1 + joins)
+    // again with as many heads, for the admission and for the recovery
+    const q = person(way, names(n + 1), 0)
+    for (const d of q.devices) if (d !== M) open(q, d)
+    for (const d of q.devices) if (d !== M) syncDirectory(q, M, d)
+    before = count(q.dir[M] as Replica)
+    admit(q, 'one more')
+    expect(q.written.directory).toBe(count(q.dir[M] as Replica) - before)
+    expect(q.written.directory).toBe(1 + joins)
+    // (the recovery with one head more than an entry names; it counts at the same place)
+    if (n !== PREV_MAX + 1) return
+    const B = q.devices[1] as string
+    syncDirectory(q, M, B)
+    for (const d of q.devices) if (d !== M && d !== B && d !== 'one more') open(q, d)
+    for (const d of q.devices) if (d !== M && d !== B && d !== 'one more') syncDirectory(q, B, d)
+    const had = stored(q, B)
+    const r = recover(q, { device: 'the new one', lost: [M], directory: had })
+    expect(r.written.directory).toBe(count(q.dir['the new one'] as Replica) - count(had))
+    expect(r.written.directory).toBeGreaterThanOrEqual(2)
+  }, 120_000)
+  test.each([PREV_MAX, PREV_MAX + 1, 2 * PREV_MAX])('%i heads in a log: the device that brings a device in says as many entries as went out', (n) => {
+    const p = person(way, names(n), 1)
+    const [M, B] = [p.manager, p.devices[1] as string]
+    for (const d of p.devices) note(p, d, 0, `mine, ${d}`)
+    for (const d of p.devices) if (d !== B) syncLog(p, 0, B, d)
+    expect(heads(p.logs[0]!.at[B] as Replica)).toHaveLength(n)
+    admit(p, 'one more')
+    syncDirectory(p, M, B)
+    const sent = p.logs[0]!.sent.length
+    const said = bring(p, B)
+    expect(said).toBe(p.logs[0]!.sent.length - sent)
+    expect(said).toBe(n > PREV_MAX ? 1 + Math.ceil((n - PREV_MAX) / (PREV_MAX - 1)) : 1)
+  })
+})
+
 describe('one shared key: the sealed texts of a change are the bound', () => {
   const way = 'one shared key' as const
   test('no more devices than a change carries sealed texts: refused from the start, when one is admitted, and before anything is written', () => {

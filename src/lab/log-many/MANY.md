@@ -114,7 +114,7 @@ here: `key:<log>:device:<device>`, `deviceKey`); the bound of eight devices with
 
 ## How many devices
 
-`tests/log-bound.test.ts` (17). With a key per device nothing bounds the number of devices: a change of the keys
+`tests/log-bound.test.ts` (23). With a key per device nothing bounds the number of devices: a change of the keys
 carries no sealed text. Shown with up to forty: every device writes in every log; to admit a device or to remove
 one costs one entry in the directory and one in every log, of the same size with three devices and with forty; a
 device admitted as the twelfth is brought in by the others where the manager did not get to; a recovery takes
@@ -124,7 +124,9 @@ An entry names at most 32 predecessors. Devices that wrote beside each other lea
 than 32 heads the next writer joins them first (`put`, the one place this bench writes; a join says nothing of its
 own and goes out with what is sent). So with more than 32 devices that wrote beside each other, the next entry in
 that log, or in the directory, costs one entry more for every 31 heads past 32. Shown with 33 and 40 for a note,
-a removal and a recovery, and in the directory.
+a removal and a recovery, and in the directory. What a step is said to cost is counted where it is
+written, joins and all (`counted`): with 32, 33 and 64 heads the number said is the number the directory or the
+log grew by.
 
 With a shared key a change carries eight sealed texts whatever the number of devices, and a ninth device is
 refused before anything is written. The bound is asked of the devices the acting device's directory has: an
