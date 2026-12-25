@@ -8,6 +8,11 @@ import { side, type Wrong } from './side'
 
 export type Way = 'a key per device' | 'one shared key'
 export const FOUNDER = 'founder'
+/** A table by a name somebody chose (a device, a log): an object that has nothing nobody put there, so that a
+ *  device called `constructor` or `__proto__` is a name like any other. Every such table of the bench is one. */
+export const table = <T>(): Record<string, T> => Object.create(null) as Record<string, T>
+/** what a table of another module has under a name, and nothing it only inherits */
+export const under = <T>(o: Record<string, T>, name: string): T | undefined => Object.hasOwn(o, name) ? o[name] : undefined
 
 /** `id`: the log's genesis. `control`: the control key that stands, and `holder` the device that holds it. `root`: the key above
  *  it, made from the person's secret of recovery; no device holds it. `recovered`: how often it was used here. */
@@ -25,11 +30,11 @@ export type Slip = 'no sealed key' | 'by the directory' | 'no root key' | 'one r
 /** Every entry of this bench is written here, in the directory and in a log. Devices that wrote beside each other
  *  leave a head each, and an entry names so many heads and no more: with more, the writer joins them first. A
  *  join says nothing of its own. In a log (`l`) the joins go out with what is sent. */
-export function put (r: Replica, writer: string, kind: string, body: unknown, l?: { sent: Entry[] }): Entry {
+export function put (r: Replica, writer: string, kind: string, body: unknown, l?: { sent: Entry[] }, texts: string[] = []): Entry {
   const joins = join(r, writer)
   if (l !== undefined) l.sent.push(...joins)
   puts += joins.length + 1
-  return write(r, writer, kind, body)
+  return write(r, writer, kind, body, texts)
 }
 let puts = 0
 /** how many entries a step wrote, joins and all: what a step is said to cost is counted here and nowhere else */
@@ -103,7 +108,7 @@ export function person (way: Way, handed: string[], logs: number, wrong?: Slip):
   const g = genesis(FOUNDER, 'person', { founder: FOUNDER })
   const first = replica(g)
   devices.forEach((d, n) => put(first, FOUNDER, 'admit', { device: d, caps: n === 0 ? ['write', 'manage'] : ['write'] }))
-  const p: Person = { id: ++persons, way, devices, manager: devices[0] as string, dir: {}, logs: [], written: { directory: 0, logs: 0 }, wrote: {}, wrong }
+  const p: Person = { id: ++persons, way, devices, manager: devices[0] as string, dir: table(), logs: [], written: { directory: 0, logs: 0 }, wrote: table(), wrong }
   for (const d of devices) p.dir[d] = copy(first)
   // (the directory says the same before each of them: it is read once)
   const at = standing(p, p.manager)
@@ -138,7 +143,7 @@ export function open (p: Person, device: string, by = standing(p, device)): numb
   const body = p.way === 'a key per device' ? { control, keys: known.map((d) => deviceKey(i, d)).sort(), enter: true } : { control, keys: [sharedKey(i, by.epoch)] }
   const lg = genesis(control, 'side', p.wrong === 'no root key' ? body : { ...body, root: rootOf(p, i) })
   put(p.dir[device] as Replica, device, 'set', { field: `log:${i}`, value: lg.id })
-  const at: Record<string, Replica> = {}
+  const at = table<Replica>()
   for (const d of p.devices) at[d] = replica(lg)
   p.logs.push({ id: lg.id, control, holder: by.manager, root: rootOf(p, i), recovered: 0, at, other: replica(lg), sent: [] })
   return i
