@@ -113,6 +113,28 @@ Not looked at: a log the manager's directory does not list when it removes a dev
 here: `key:<log>:<device>`); the bound of eight devices, which this bench still has for both ways (a ninth is refused before anything is
 written).
 
+## What a device hands on of such a log
+
+`tests/log-gate.test.ts` (6 per way). The devices' gate of `log-foundation` knows the directory alone. A log of a
+relation that only her own devices read went from device to device without one. Now a device hands a log on
+(`serves`, asked at every page of an answer) only
+
+- to a device its own directory has as standing, and
+- with a key per device, not to one whose key in this log was dropped and is out of use, by its own replica.
+
+So a removed device gets nothing more from a device that has the removal, by either of the two: the directory
+with the removal and a log the manager has not reached, or the log with the change and a directory that is
+behind (with a shared key the log names no device, and only the directory counts). A removal that arrives between
+two pages ends the answer. A device that was admitted and has no key in use yet is handed the log; it is let in
+then. What the removed device wrote still reaches the others, and is judged there.
+
+A device that is behind with both hands on: it does not know. Tests that ask what a removed device does once it
+has its removal bring it the entries past the gate (`tell`): from a device with other code, or from the log's
+other side.
+
+Not in this bench: repairs and contents of such a log (the exchange asks the same gate for them; `log-many` has
+no entry with a content), and a carrier in between.
+
 ## A note written again is the same note
 
 `tests/log-again.test.ts` (17). The entry a device writes again names the note it is written for (`again`), and

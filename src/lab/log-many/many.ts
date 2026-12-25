@@ -208,14 +208,15 @@ export function again (p: Person, device: string, i: number, wrong?: 'again name
 
 /** The manager removes a device: one entry in the directory, with a shared key one more that says the keys have
  *  moved on (the removed device is not served the directory from here on). Then it brings its logs in line with
- *  the directory (`settle`): one entry in every log whose keys are not what the directory says. */
-export function remove (p: Person, device: string, wrong?: Wrong): void {
+ *  the directory (`settle`): one entry in every log whose keys are not what the directory says. `logs`: it gets
+ *  through these only. */
+export function remove (p: Person, device: string, wrong?: Wrong, logs?: number[]): void {
   const d = p.dir[p.manager] as Replica
   // who stays: the devices the directory has as admitted and not removed, less this one
   if (Object.entries(directoryOf(d).devices).filter(([x, v]) => !v.removed && x !== device).length > SLOTS) throw new Error(`a change of the keys carries ${SLOTS} sealed texts: no more devices than that`)
   write(d, p.manager, 'remove', { device }); p.written.directory++
   if (p.way === 'one shared key') { write(d, p.manager, 'set', { field: 'epoch', value: epochAt(p, p.manager) + 1 }); p.written.directory++ }
-  p.written.logs += settle(p, { wrong }).written
+  p.written.logs += settle(p, logs === undefined ? { wrong } : { wrong, logs }).written
 }
 
 /** The manager brings every log its directory lists in line with what the directory says, by the log as its own
@@ -291,11 +292,15 @@ export function syncDirectory (p: Person, a: string, b: string): boolean {
   }
   return any
 }
-/** Whether a device hands a log on to another: its own directory has the taker as a device that stands, and its
- *  own replica of the log has no change that dropped a key of the taker's own (with a shared key the log says
- *  nothing of a device, and the directory alone decides). Asked for every page, repair and content. */
-export const serves = (p: Person, giver: string, taker: string, i: number): boolean =>
-  mayServe(p.dir[giver] as Replica, taker) && !side((p.logs[i] as Log).at[giver] as Replica).dropped.includes(deviceKey(i, taker))
+/** Whether a device hands a log on to another: its own directory has the taker as a device that stands, and by
+ *  its own replica of the log no key of the taker's own was dropped and is out of use (with a shared key the log
+ *  says nothing of a device, and the directory alone decides). Asked for every page, repair and content. A device
+ *  whose key is not in use yet is served: it takes the log first and is let in then. */
+export const serves = (p: Person, giver: string, taker: string, i: number): boolean => {
+  if (!mayServe(p.dir[giver] as Replica, taker)) return false
+  const view = side((p.logs[i] as Log).at[giver] as Replica)
+  return !(view.dropped.includes(deviceKey(i, taker)) && !view.keys.includes(deviceKey(i, taker)))
+}
 
 /** Two devices bring a log level, each handing on only what `serves` lets it (who has a log's entries hands them
  *  on: the log itself is not the directory). `open`: without the gate, wrong on purpose, and for tests that ask
