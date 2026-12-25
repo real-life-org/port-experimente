@@ -39,29 +39,44 @@ function inEffect (r: Replica, ids: Set<string>): Entry[] {
 }
 
 /** What a relationship is read from: for every log, how far. The home log as far as `ids`; every log a `joined`
- *  in effect names, up to the heads it names, and so on. A log that is named twice is read as far as both reach. */
+ *  in effect names, up to the heads it names, and so on. A log that is named twice is read as far as both reach.
+ *
+ *  Whether a `joined` is in effect is judged by all its own log is read with, and that may grow when another
+ *  joining reaches the same log by other heads (there its writer's key may be dropped beside it). So nothing is
+ *  added step by step and kept: the whole is read again from the home, with the effects as they came out, until
+ *  it comes out the same twice. Only joinings in effect at the end bring a log in or say that one is missing.
+ *  `settled`: it did come out the same (joinings whose effect hangs on what they themselves bring in need not). */
 function collect (logs: Logs, home: string, ids: Set<string>, wrong?: Wrong): { views: Map<string, Set<string>>, whole: boolean, missing: string[] } {
-  const views = new Map<string, Set<string>>([[home, new Set(ids)]])
-  const missing = new Set<string>()
-  for (let moved = true; moved;) {
-    moved = false
-    for (const [log, seen] of [...views]) {
-      const r = logs[log] as Replica
-      for (const e of inEffect(r, seen)) {
+  const same = (a: Map<string, Set<string>>, b: Map<string, Set<string>>): boolean => a.size === b.size && [...a].every(([k, v]) => b.get(k)?.size === v.size && [...v].every((id) => (b.get(k) as Set<string>).has(id)))
+  let views = new Map<string, Set<string>>([[home, new Set(ids)]])
+  let missing = new Set<string>()
+  let settled = false
+  for (let round = 0; round < 64 && !settled; round++) {
+    const next = new Map<string, Set<string>>([[home, new Set(ids)]])
+    const gone = new Set<string>()
+    const todo = [home]; const done = new Set<string>()
+    while (todo.length > 0) {
+      const log = todo.shift() as string
+      if (done.has(log)) continue
+      done.add(log)
+      // judged by all the reading before this one had of the log (in the first, by what has come in so far)
+      const by = views.get(log) ?? next.get(log) as Set<string>
+      for (const e of inEffect(logs[log] as Replica, by)) {
         if (e.kind !== 'joined') continue
         const j = e as Joined
         const other = logs[j.body.log]
-        if (other === undefined || j.body.heads.some((h) => other.accepted[h] === undefined)) { missing.add(j.body.log); continue }
+        if (other === undefined || j.body.heads.some((h) => other.accepted[h] === undefined)) { gone.add(j.body.log); continue }
         const reach = wrong === 'what is beyond the heads is carried' ? new Set(Object.keys(other.accepted)) : closure(other, j.body.heads)
-        const had = views.get(j.body.log) ?? new Set<string>()
-        const size = had.size
+        const had = next.get(j.body.log) ?? new Set<string>()
         for (const id of reach) had.add(id)
-        views.set(j.body.log, had)
-        if (had.size !== size) moved = true
+        next.set(j.body.log, had)
+        todo.push(j.body.log)
       }
     }
+    settled = same(views, next) && gone.size === missing.size && [...gone].every((x) => missing.has(x))
+    views = next; missing = gone
   }
-  return { views, whole: missing.size === 0, missing: [...missing].sort() }
+  return { views, whole: missing.size === 0 && settled, missing: [...missing].sort() }
 }
 
 /** The tuples of a relationship, by what stands before the entry `at` of the home log, or by all it has.
@@ -120,14 +135,15 @@ export function relationship (logs: Logs, home: string, o: Reading = {}): Relati
 export const tuples = (r: Replica, o: Reading = {}): Tuple[] => relationship({ [r.log]: r }, r.log, o).tuples.filter((t) => t.log === r.log)
 
 /** Whether two tuples were tuples of one relationship before the entry `at` of the home log, neither removed:
- *  what an identifier needs to go from one to the other. `undetermined` if one is not found and a log that is
- *  named was not there up to its heads; `no` if all was there and they were not. */
+ *  what an identifier needs to go from one to the other. `undetermined` whenever a log that is named was not
+ *  there up to its heads, whatever is seen of the two: what is missing can change either answer. */
 export function ofOne (logs: Logs, home: string, at: string, a: { log: string, label: string }, b: { log: string, label: string }, o: Omit<Reading, 'at'> = {}): 'yes' | 'no' | 'undetermined' {
   const rel = relationship(logs, home, { ...o, at })
   const find = (t: { log: string, label: string }): Tuple | undefined => rel.tuples.find((x) => x.log === t.log && x.label === t.label)
   const x = find(a), y = find(b)
-  if (x !== undefined && y !== undefined) return x.state !== 'removed' && y.state !== 'removed' ? 'yes' : 'no'
-  return rel.whole ? 'no' : 'undetermined'
+  // (a log that is named and not here may bring the other tuple in, or a removal that reaches one of the two)
+  if (!rel.whole) return 'undetermined'
+  return x !== undefined && y !== undefined && x.state !== 'removed' && y.state !== 'removed' ? 'yes' : 'no'
 }
 
 /** The relationships a person has, by all her logs as they stand: logs that a `joined` in effect connects are one

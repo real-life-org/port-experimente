@@ -50,6 +50,8 @@ they were not.
 | Read at an entry before the joining | the other log's tuples are not of this relationship; an identifier may not go from one to the other (`ofOne`: `no`) |
 | The same, read against now (wrong on purpose) | `yes`: a carrying written too early turns good |
 | The device has not the other log, or not up to the heads named | the relationship is not whole; `ofOne` is `undetermined`, not `no` |
+| Both tuples are in sight, and a third log that is named is not here | `undetermined` too, not `yes`: the missing log may hold a removal that reaches one of them (with it: `no`) |
+| A joining that lost its effect (its writer's key was dropped beside it, on a branch another log names) | brings nothing in, in whichever order the logs were joined |
 | A tuple formed in the other log beyond the heads named | not brought in, until an entry names heads that have it; the step is taken again whenever more has arrived |
 | Two devices join the two logs apart, each the other way | one relationship on both devices once they have met, the same tuples from either log, and the same log to go on in |
 | A third log joined to one of them by another device | of the same relationship; it goes on in the log no other names, or, where there is none or more than one, in the one with the lowest id |
@@ -61,6 +63,15 @@ they were not.
 knowing of the other. The joining names heads that have not the removal, so the tuple reads as in use in the
 joined relationship, on every device, until an entry names heads that have the removal; then that tuple is
 removed and the other stays.
+
+**How far each log is read** is not gathered step by step. Whether a joining is in effect is judged by all its
+own log is read with, and that grows when another joining reaches the same log by other heads. So the whole is
+read again from the home log, with the effects as they came out, until it comes out the same twice; only
+joinings in effect at the end bring a log in.
+
+**A second limit, held as a run:** a joining whose effect hangs on what it brings in itself (it brings in a log
+that names the drop of its own writer's key). Such a reading never comes out the same twice; it is said not to
+be whole, and no answer is given.
 
 ## What follows
 
@@ -86,11 +97,13 @@ removed and the other stays.
 
 ## Falsified
 
-23 changes, each turns at least one run red. In `tuples.ts`: anchors never contested; disagreeing statements
+27 changes, each turns at least one run red. In `tuples.ts`: anchors never contested; disagreeing statements
 read as in use; a `formed` says nothing of the state; a removal reaches what was formed after it; a tuple is
 removed when one of its `formed` is reached; a tuple beside the removal always or never removed; removed tuples
 dropped from the list; a missing log not said; a log behind its heads read as far as it is; a joining not
-followed further; removed tuples count for `ofOne`; not whole read as `no`; not found read as `undetermined`;
+followed further; a joining judged by what had come in when it was met; read once and not until it comes out the same; a reading
+that does not settle counted as whole; removed tuples count for `ofOne`; not whole read as `no`; not whole asked
+only when a tuple is not found; a tuple not found read as `yes`;
 joined logs stay apart; the home is the lowest id; the home is the first unnamed; behind its heads counted as
 whole; the effect judged by all the log has. In `side.ts`: a `formed` without anchors, a `state` that says
 anything, a log joined to itself, a joining without heads. Five readings wrong on purpose are switches of the

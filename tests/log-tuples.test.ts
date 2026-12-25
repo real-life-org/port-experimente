@@ -1,6 +1,6 @@
 // The history of a tuple as entries in the log of its relation (src/lab/log-many/TUPLES.md).
 import { describe, expect, test } from 'vitest'
-import { copy, genesis, heads, order, replica, take, write, type Replica } from '../src/lab/log-foundation/graph'
+import { closure, copy, genesis, heads, order, replica, take, write, type Replica } from '../src/lab/log-foundation/graph'
 import { side } from '../src/lab/log-many/side'
 import { ofOne, relationship, relationships, tuples } from '../src/lab/log-many/tuples'
 
@@ -11,6 +11,8 @@ const meet = (x: Replica, y: Replica): void => { hand(x, y); hand(y, x) }
 const formed = (r: Replica, device: string, tuple: string, other = `their-${tuple}`): string => write(r, device, 'formed', { tuple, own: `my-${tuple}`, other }).id
 const says = (r: Replica, device: string, tuple: string, to: 'in use' | 'set aside'): string => write(r, device, 'state', { tuple, to }).id
 const state = (r: Replica, o = {}): Record<string, string> => Object.fromEntries(tuples(r, o).map((t) => [t.label, t.state]))
+/** a log as far as some heads reach */
+const within = (r: Replica, hs: string[]): Replica => { const ids = closure(r, hs); return { ...r, accepted: Object.fromEntries(Object.entries(r.accepted).filter(([id]) => ids.has(id))), held: {} } }
 const effect = (r: Replica, id: string): string | undefined => side(r).judged.find((j) => j.id === id)?.effect
 
 describe('the history of a tuple in one log', () => {
@@ -196,6 +198,64 @@ describe('two contacts are one person: the tuples of two logs', () => {
     write(y.b, 'd1', 'removed', {})
     write(y.a, 'd1', 'joined', { log: y.b.log, heads: heads(y.b) })
     expect(labels({ [y.a.log]: y.a, [y.b.log]: y.b }, y.a.log)).toEqual(['ta in use', 'tb removed'])
+  })
+
+  test('a log that is named and not here can change the answer either way, so no answer is given without it: a third log had brought the second in and then the contact was removed there. With both tuples in sight but the third log missing, whether an identifier may go is undetermined; with it, no', () => {
+    const { a, b } = two()
+    const c = log('c'); formed(c, 'd2', 'tc')
+    write(c, 'd2', 'joined', { log: b.log, heads: heads(b) }); write(c, 'd2', 'removed', {})
+    write(a, 'd1', 'joined', { log: b.log, heads: heads(b) })
+    write(a, 'd1', 'joined', { log: c.log, heads: heads(c) })
+    const late = write(a, 'd1', 'note', { text: 'later' }).id
+    const ta = { log: a.log, label: 'ta' }, tb = { log: b.log, label: 'tb' }
+    const without = { [a.log]: a, [b.log]: b }
+    expect(labels(without, a.log, { at: late })).toEqual(['ta in use', 'tb in use'])
+    expect(relationship(without, a.log, { at: late })).toMatchObject({ whole: false, missing: [c.log] })
+    expect(ofOne(without, a.log, late, ta, tb)).toBe('undetermined')
+    const all = { ...without, [c.log]: c }
+    expect(labels(all, a.log, { at: late })).toEqual(['ta in use', 'tb removed', 'tc removed'])
+    expect(ofOne(all, a.log, late, ta, tb)).toBe('no')
+  })
+
+  test('a joining that lost its effect brings nothing in, in whichever order the logs are joined: on one branch of a third log a device brings the second log in, on another branch the device\'s key is dropped; a fourth log names the other branch. Read with both branches the joining has no effect, and the second log is no part of the relationship', () => {
+    for (const swap of [false, true]) {
+      const { a, b } = two()
+      const c = log('c'); formed(c, 'd2', 'tc')
+      const c2 = copy(c)
+      const j = write(c, 'd1', 'joined', { log: b.log, heads: heads(b) }).id
+      const first = heads(c)
+      write(c2, 'c', 'keys', { drop: ['d1'], add: [] })
+      const second = heads(c2)
+      meet(c, c2)
+      expect(effect(c, j)).toBe('no effect: beside a change that drops its key')
+      const d = log('d'); formed(d, 'd2', 'td')
+      write(d, 'd2', 'joined', { log: c.log, heads: second })
+      const joins = [() => write(a, 'd1', 'joined', { log: c.log, heads: first }), () => write(a, 'd1', 'joined', { log: d.log, heads: heads(d) })]
+      for (const f of swap ? joins.reverse() : joins) f()
+      const late = write(a, 'd1', 'note', { text: 'later' }).id
+      const logs = { [a.log]: a, [b.log]: b, [c.log]: c, [d.log]: d }
+      expect(relationship(logs, a.log, { at: late }), String(swap)).toMatchObject({ whole: true, missing: [] })
+      expect(labels(logs, a.log, { at: late }), String(swap)).toEqual(['ta in use', 'tc in use', 'td in use'])
+      expect(ofOne(logs, a.log, late, { log: a.log, label: 'ta' }, { log: b.log, label: 'tb' }), String(swap)).toBe('no')
+      // (with the first branch alone, as the device that joined first had it, the joining counts)
+      expect(labels({ [a.log]: a, [b.log]: b, [c.log]: within(c, first), [d.log]: d }, a.log, { at: late }), String(swap)).toContain('tb in use')
+    }
+  })
+
+  test('named as a limit: a joining whose effect hangs on what it brings in itself. A device brings the second log into the third; beside that its key is dropped there; and the second log names the third up to that drop. Read with the drop the joining has no effect, and then nothing brings the drop in. The reading does not come out the same twice: it is said not to be whole, and no answer is given', () => {
+    const { a, b } = two()
+    const c = log('c'); formed(c, 'd2', 'tc')
+    const c2 = copy(c)
+    write(c2, 'c', 'keys', { drop: ['d1'], add: [] })
+    write(b, 'd2', 'joined', { log: c.log, heads: heads(c2) })
+    write(c, 'd1', 'joined', { log: b.log, heads: heads(b) })
+    const first = heads(c)
+    meet(c, c2)
+    write(a, 'd1', 'joined', { log: c.log, heads: first })
+    const late = write(a, 'd1', 'note', { text: 'later' }).id
+    const logs = { [a.log]: a, [b.log]: b, [c.log]: c }
+    expect(relationship(logs, a.log, { at: late }).whole).toBe(false)
+    expect(ofOne(logs, a.log, late, { log: a.log, label: 'ta' }, { log: b.log, label: 'tb' })).toBe('undetermined')
   })
 
   test('named as a limit: one device removes a contact and another joins that contact to a second one, neither knowing of the other. The joining names heads that have not the removal, so the tuple reads as in use in the joined relationship, on every device, until an entry names heads that have the removal; then that tuple is removed and the other stays', () => {
