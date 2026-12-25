@@ -24,6 +24,11 @@ Keys are names; the bench has no signatures and no encryption.
   the directory says: the keys of the devices that stand, or the one shared key of the directory's epoch. A
   removal and a recovery are a change of the directory and this step; a recovery does it with the secret, and so
   also where another device holds the control key. Nothing is worked out from how far the directory has moved.
+  It reads the control keys from the log: one the manager does not hold is dropped with the root key, whenever
+  it turns up, so the step can be taken again. A manager that made control keys of its own says so in its
+  directory, in one entry for the step (every control key it holds, by log). A manager whose replica of a log is
+  behind drops by that name what its replica does not show: such a key counts for nothing the manager has not
+  seen (HANDOVER.md, "A device goes on with what it has of a log").
 - **No key has two of the three places** (root, control, in use): an entry that would give it a second has no
   effect, whichever of the two entries comes first.
 - **In the directory, an admission that has another of the same device before it replaces that one.** So the
@@ -37,13 +42,13 @@ the device that manages, keys in use and the devices that write.
 
 | | a key per device | one shared key |
 |---|---|---|
-| The managing device is lost; a device that stays takes over | 2 entries in the directory, 2 in every log | 3 in the directory, 2 in every log |
+| The managing device is lost; a device that stays takes over | 3 entries in the directory, 2 in every log | 4 in the directory, 2 in every log |
 | It manages by its directory, and removes a device; all has reached all | the removal is in effect, the removed device writes without effect | the same |
 | A second recovery by the same device removes another device | 1 entry in every log, the control key as it was | the same |
 | A recovery that changes nothing | writes nothing, finds every listed log | the same |
 | A log listed late, after the directory has moved on twice | brought in line by what stands in it: one entry, and only the keys that should be are in use | the same |
 | A ninth device | recovers as any other: nothing bounds the number (`tests/log-bound.test.ts`) | refused before anything is written |
-| A log it did not know of when it took over | out of its hands: a removal writes nothing there. Once its directory lists the log, it takes it over with the secret (2 entries) | the same |
+| A log it did not know of when it took over | out of its hands: a removal writes nothing there. Once its directory lists the log, it takes it over with the secret (2 entries, and 1 in the directory) | the same |
 | After it, a device that stays writes before it has anything of it | in effect | no effect (written with the old key, beside the change); written again once it has the change |
 | It has the log, not the directory, and writes | in effect | in effect: the change carried the new key for it |
 | The lost device, with all of it, writes | no effect | no effect |
@@ -51,9 +56,9 @@ the device that manages, keys in use and the devices that write.
 | The lost device changes the keys beside the recovery, with the control key it held | no effect, whatever arrives first | the same |
 | It changed the keys before the recovery knew of it | stands; the recovery sets the keys in use to the devices that stay | the same |
 | It tries to replace the control key, with the control key it held or a key in use | no effect | the same |
-| All devices are lost; a new device starts from what a store holds of the directory | 4 entries in the directory (three devices), 2 in every log; every log found | 5 and 2 |
+| All devices are lost; a new device starts from what a store holds of the directory | 5 entries in the directory (three devices), 2 in every log; every log found | 6 and 2 |
 | The store is behind by a log | that log is not found and nothing changes there: the lost devices' keys stay in use | the same |
-| The managing moves while the old device is there | 2 entries in the directory, 1 in every log; the old device writes on, manages no more and changes no keys | the same |
+| The managing moves while the old device is there | 3 entries in the directory, 1 in every log; the old device writes on, manages no more and changes no keys | the same |
 | A log opened after the recovery | has a control key of the new manager | the same |
 | Keys the other sides of two of her logs have in common | none | none |
 

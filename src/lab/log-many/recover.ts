@@ -5,9 +5,12 @@ import { copy, type Entry, type Replica } from '../log-foundation/graph'
 import { side } from './side'
 import { FOUNDER, under, counted, directoryOf, epochAt, listedAt, otherSide, put, room, settle, type Log, type Person } from './many'
 
-/** `found`: the logs the directory of the device lists. `missing`: the logs it does not list. `written`: the
- *  entries the recovery cost, by where. */
+/** `found`: the logs the recovery brought in line. `missing`: the logs it did not: those the directory of the
+ *  device does not list, and with `logs` those not named there or that the device has no replica of. In a
+ *  missing log nothing was written: **the lost devices still write there with effect**, until the log is taken
+ *  over (`adopt`). `written`: the entries the recovery cost, by where. */
 export interface Recovery { device: string, found: number[], missing: number[], written: { directory: number, logs: number } }
+
 
 /** what a store holds of the directory: a device's replica as it stands when this is called */
 export const stored = (p: Person, device: string): Replica => copy(p.dir[device] as Replica)
@@ -22,8 +25,18 @@ export const stored = (p: Person, device: string): Replica => copy(p.dir[device]
  *  the keys in use wherever they differ. A log the directory does not list is not touched: the device does not
  *  know of it.
  *
+ *  `logs`: the device has only what it has. It brings in line the logs named here, each by its own replica as
+ *  it stands, and takes nothing in from elsewhere: what a lost device wrote and never handed on is not there.
+ *  Without `logs` all that was ever written in a log is handed to the device first (somebody has it).
+ *
+ *  What a device has of a log says nothing of what was written there and has not reached it. Its directory may
+ *  know more: a manager that took a log over said so there, with the control key it made. A control key the
+ *  directory names for a log and the device's replica does not show is dropped by name (`settle`), so an earlier
+ *  manager's key does not stand in a log that is called found, whatever arrives later. Where the directory is
+ *  behind as well, nothing tells the device; the step is taken again when more has arrived (`adopt`).
+ *
  *  What cannot be done is refused before anything is written. */
-export function recover (p: Person, o: { device: string, lost: string[], directory?: Replica }): Recovery {
+export function recover (p: Person, o: { device: string, lost: string[], directory?: Replica, logs?: number[] }): Recovery {
   const isNew = !p.devices.includes(o.device)
   if (isNew && o.directory === undefined) throw new Error('a new device needs a directory to start from')
   if (o.device === FOUNDER || o.lost.includes(o.device)) throw new Error('the device that recovers is a device, and not a lost one')
@@ -40,15 +53,21 @@ export function recover (p: Person, o: { device: string, lost: string[], directo
   for (const x of o.lost) if (under(had, x)?.removed !== true) out.written.directory += counted(() => put(d, FOUNDER, 'remove', { device: x }))
   if (p.way === 'one shared key' && o.lost.length > 0) out.written.directory += counted(() => put(d, o.device, 'set', { field: 'epoch', value: epochAt(p, o.device) + 1 }))
   p.manager = o.device
-  out.written.logs = adopt(p).written
   const listed = listedAt(p, o.device)
-  p.logs.forEach((l, i) => { (listed.has(l.id) ? out.found : out.missing).push(i) })
+  p.logs.forEach((l, i) => {
+    const r = l.at[o.device]
+    if (!listed.has(l.id) || (o.logs !== undefined && (!o.logs.includes(i) || r === undefined))) out.missing.push(i)
+    else out.found.push(i)
+  })
+  const settled = settle(p, o.logs === undefined ? { secret: true } : { secret: true, own: true, logs: out.found })
+  out.written.logs = settled.written
+  out.written.directory += settled.directory ?? 0
   return out
 }
 
 /** The manager, with the person's secret, brings every log its directory lists in line with it: used by a
  *  recovery, and again when a log turns up that the directory did not list then. */
-export const adopt = (p: Person): { changed: number[], written: number } => settle(p, { secret: true })
+export const adopt = (p: Person): { changed: number[], written: number, directory?: number } => settle(p, { secret: true })
 
 /** The lost device, in other hands, changes the keys of a log to one of its own, with a control key it held. It
  *  writes on what it has, whatever that is. */
