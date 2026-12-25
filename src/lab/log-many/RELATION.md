@@ -92,6 +92,12 @@ line its own replica has, open, and records the tuple the log names.
 | A decision in effect is acknowledged on the line it names, also if that line was closed or fell after the decision. | `a decision in effect is acknowledged on the line it names`, `a device took a document in on a line before it heard` |
 | A device that does not stand says no line; an entry that is not the form of a line has no effect. | `a device that does not stand says no line` |
 
+That a document is read by the tuple the log gives its line now, and not by
+the tuple its decision recorded, is an assumption of the bench. Both tuples
+belong to this one relation (they stand in its log), so the rule does not
+decide in which relation a document is shown; it decides which of the
+relation's tuples it counts under.
+
 Every new decision is written in one place (`hold`), whether a device picks
 a document up or takes it anew after a fallen entry. That place asks the
 log for the line and takes the tuple from it. An acknowledgement asks
