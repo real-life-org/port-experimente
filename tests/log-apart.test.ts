@@ -301,15 +301,27 @@ describe('two devices act apart in one relation', () => {
     x = (await bothOrders(world))['the document first']
     const given = await giveUp(x.w.two, x.took)
     expect([given.result, again(x.w, given.outbound), x.w.two.waits]).toEqual(['given up', [], undefined])
-    // ... and the device starts over a second time (the third device comes with the content: the document is taken
-    // in again at the end; then the device forgets what it applied and runs the log once more)
+    // ... and the document comes back (the third device has the content and takes it in again at the end): the
+    // device runs it behind what it has, without starting over
     await sync(x.w.three, x.w.two)
     const back = await retake(x.w.three)
     expect(back.taken).toBe(1)
     const more = await sync(x.w.two, x.w.three)
-    expect([again(x.w, more), await texts(x.w.two.e.h)]).toEqual([[], ['m1']])
-    // the friend has the message once, and takes the next one of that device
-    expect(await texts(x.w.B.h)).toEqual(['from two'])
+    expect([again(x.w, more), await texts(x.w.two.e.h), x.w.two.restarted]).toEqual([[], ['m1'], 1])
+    // the device starts over a second time: it writes and the other takes a document in, apart, until an entry of
+    // the other comes to stand before one it has run (which of the two stands first is arbitrary)
+    for (let n = 0; n < 30 && x.w.two.restarted < 2; n++) {
+      const sent = await act(x.w.two, { act: 'message', contact: x.w.contact, text: 'more ' + n })
+      await x.w.toFriend(sent.outbound)
+      const m = await x.w.says('in ' + n)
+      await take(x.w.three, m.envelope, m.type)
+      expect(again(x.w, await sync(x.w.two, x.w.three))).toEqual([])
+      await sync(x.w.three, x.w.two)
+    }
+    expect(x.w.two.restarted).toBe(2)
+    const friendHas = await texts(x.w.B.h)
+    expect([friendHas[0], new Set(friendHas).size]).toEqual(['from two', friendHas.length])
+    // the friend takes the next message of that device
     const next = await act(x.w.two, { act: 'message', contact: x.w.contact, text: 'next' })
     expect((await x.w.toFriend(next.outbound)).filter((s) => s === 'message/0.1 unique').length).toBe(1)
   }, 600_000)
