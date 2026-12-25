@@ -24,6 +24,7 @@ export const SAYS: Record<string, (b: unknown, e: Entry) => boolean> = {
   received: receivedForm,
   acked: (b, e) => isObj(b) && typeof b.doc === 'string' && e.content.length === 0,
   block: (b, e) => isObj(b) && typeof b.on === 'boolean' && e.content.length === 0,
+  line: (b, e) => isObj(b) && isObj(b.via) && typeof b.via.domain === 'string' && typeof b.via.nonce === 'string' && typeof b.tuple === 'string' && b.tuple !== '' && typeof b.open === 'boolean' && e.content.length === 0,
 }
 const says = (kind: string): boolean => Object.hasOwn(SAYS, kind)
 const names = (x: unknown): x is string[] => Array.isArray(x) && x.every((k) => typeof k === 'string' && k !== '') && new Set(x).size === x.length
@@ -34,10 +35,11 @@ export interface SideView { keys: string[], control: string[], judged: Judged[],
 
 /** The rule set. Kinds: `side` (the genesis) {control, keys, root?, enter?}, `keys` {drop, add} (only a control key; it is
  *  no key in use and writes nothing else), `control` {drop, add} (only the root key, which writes nothing else),
- *  `note` {text, again?} (any key in use), `enter` {add} (any key in use), `join`. Three more kinds any key in
+ *  `note` {text, again?} (any key in use), `enter` {add} (any key in use), `join`. Four more kinds any key in
  *  use writes, under the rule of a note (`SAYS`): `received` (a document a device took in from the other party
  *  of a relation, with what it decided and the original as its one content), `acked` {doc} (an acknowledgement
- *  held down as sent), `block` {on} (the person blocks the other party, or no longer).
+ *  held down as sent), `block` {on} (the person blocks the other party, or no longer), `line` {via, tuple, open} (the other party may
+ *  send on this line, for this tuple; or no longer).
  *
  *  Three levels, as in the devices' rule set: the root key stands where the founder key stands there, a control
  *  key where the device that manages stands, the keys in use where the devices that write stand.

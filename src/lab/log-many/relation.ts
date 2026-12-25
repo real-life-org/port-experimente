@@ -14,16 +14,35 @@ import { FELL, side } from './side'
 /** `received`, `acked`: the entries of these kinds in effect, in the one order. `fallen`: the `received` that
  *  would be in effect but for a change beside them that drops their key. `blocked`: what the last `block` in
  *  effect says, in the one order (so every device with the same entries says the same). */
-export interface RelationView { received: Entry[], acked: Entry[], fallen: Entry[], blocked: boolean, keys: string[], dropped: string[] }
+export interface RelationView { received: Entry[], acked: Entry[], fallen: Entry[], blocked: boolean, keys: string[], dropped: string[], lines: Record<string, Line>, contested: Entry[], fallenLines: Entry[] }
+/** A line the other party may send on, as the log says: the tuple it is for, whether it is open, and the key
+ *  that first said so. */
+export interface Line { via: Via, tuple: string, open: boolean, by: string }
 /** rules of reading that are wrong on purpose */
-export type WrongRead = 'a fallen entry decides'
+export type WrongRead = 'a fallen entry decides' | 'a later entry moves a line'
 export function relation (r: Replica, wrong?: WrongRead): RelationView {
   const v = side(r)
   const effect = new Map(v.judged.map((j) => [j.id, j.effect as string]))
   const all = order(r)
   const counts = (e: Entry): boolean => effect.get(e.id) === 'in effect' || (wrong === 'a fallen entry decides' && effect.get(e.id) === FELL)
   const blocks = all.filter((e) => e.kind === 'block' && counts(e))
+  // A line is for the tuple the first entry in effect, in the one order, gives it. A later entry for the same
+  // tuple opens or closes it. A later entry that gives it another tuple says nothing (`contested`): decisions
+  // in the log name the line, and what they name does not change under them.
+  const lines = table<Line>()
+  const contested: Entry[] = []
+  for (const e of all) {
+    if (e.kind !== 'line' || !counts(e)) continue
+    const b = e.body as { via: Via, tuple: string, open: boolean }
+    const had = under(lines, lineKey(b.via))
+    if (had === undefined || wrong === 'a later entry moves a line') lines[lineKey(b.via)] = { via: copy(b.via), tuple: b.tuple, open: b.open, by: had?.by ?? e.writer }
+    else if (had.tuple === b.tuple) had.open = b.open
+    else contested.push(e)
+  }
   return {
+    lines,
+    contested,
+    fallenLines: wrong === 'a fallen entry decides' ? [] : all.filter((e) => e.kind === 'line' && effect.get(e.id) === FELL && under(lines, lineKey((e.body as { via: Via }).via)) === undefined),
     received: all.filter((e) => e.kind === 'received' && counts(e)),
     acked: all.filter((e) => e.kind === 'acked' && counts(e)),
     fallen: wrong === 'a fallen entry decides' ? [] : all.filter((e) => e.kind === 'received' && effect.get(e.id) === FELL),
@@ -43,16 +62,19 @@ export interface World {
   waiting: Record<string, Doc[]>
   friend: Record<string, { via: Via, status: 'accepted' | 'delivered', acks: Array<{ via: Via, from: string }> }>
   owes: Record<string, Array<{ line: string, doc: string }>>
+  /** per device, the lines it can vouch for by itself and the tuple of each (what its own holder has of the
+   *  encounter). A device that opens a line knows it; whether the other devices do is given to the bench. */
+  knows: Record<string, Record<string, string>>
   day: number
   sent: number
 }
 /** What the bench can be made to do wrong, each to show what then breaks. */
-export interface Wrong { releaseFirst?: boolean, redecide?: boolean, ackOnTupleLine?: boolean, anyoneAcks?: boolean, takesAnewWithoutOriginal?: boolean, byTheDirectoryAlone?: boolean, read?: WrongRead }
+export interface Wrong { tupleFromCaller?: string, adoptsFallenLine?: boolean, finishesOnlyOnAnOpenLine?: boolean, releaseFirst?: boolean, redecide?: boolean, ackOnTupleLine?: boolean, anyoneAcks?: boolean, takesAnewWithoutOriginal?: boolean, byTheDirectoryAlone?: boolean, read?: WrongRead }
 
 export function world (p: Person, i: number): World {
   if (p.way !== 'a key per device') throw new Error('receiving is run on a log with a key per device: with one shared key the log does not say which device took a document in')
   if (p.logs[i] === undefined) throw new Error('no such log')
-  return { p, i, waiting: table(), friend: table(), owes: table(), day: 0, sent: 0 }
+  return { p, i, waiting: table(), friend: table(), owes: table(), knows: table(), day: 0, sent: 0 }
 }
 const log = (w: World): Log => w.p.logs[w.i] as Log
 const at = (w: World, device: string): Replica => log(w).at[device] as Replica
@@ -82,35 +104,127 @@ export function friendSends (w: World, text: string, via: Via): Doc {
   return doc
 }
 
-export type Picked = 'nothing waits' | 'held down' | 'known' | 'down' | 'no standing' | 'not held: the entry would have no effect'
+/** the device can vouch for this line by itself: it is for this tuple */
+export function learns (w: World, device: string, tuple: string, via: Via = lineOfTuple(tuple)): void { (w.knows[device] ??= table<string>())[lineKey(via)] = tuple }
 
-/** holds a decision down: asked of the rule set on a copy first, written only if it would be in effect */
-function hold (w: World, device: string, receipt: Receipt, text: string): boolean {
+export type Said = 'said' | 'no standing' | 'not said: the entry would have no effect' | 'not said: the line is for another tuple' | 'no line'
+/** writes a `line` entry: asked of the rule set on a copy first, written only if it says what it is meant to */
+function sayLine (w: World, device: string, via: Via, tuple: string, open: boolean): Said {
+  const key = deviceKey(w.i, device)
+  const trial = copy(at(w, device))
+  const e = put(trial, key, 'line', { via: copy(via), tuple, open })
+  const v = relation(trial)
+  if (v.contested.some((x) => x.id === e.id)) return 'not said: the line is for another tuple'
+  const now = under(v.lines, lineKey(via))
+  if (now === undefined || now.tuple !== tuple || now.open !== open) return 'not said: the entry would have no effect'
+  const l = log(w)
+  l.sent.push(put(at(w, device), key, 'line', { via: copy(via), tuple, open }, l))
+  return 'said'
+}
+/** A device that stands says in the log that the other party may send on a line, for a tuple. It knows the line
+ *  by itself from then on. */
+export function opens (w: World, device: string, tuple: string, via: Via = lineOfTuple(tuple), wrong: Wrong = {}): Said {
+  if (!stands(w, device, wrong)) return 'no standing'
+  const said = sayLine(w, device, via, tuple, true)
+  if (said === 'said') learns(w, device, tuple, via)
+  return said
+}
+/** A device that stands closes a line the log has: documents on it are no longer taken in. */
+export function closes (w: World, device: string, via: Via, wrong: Wrong = {}): Said {
+  if (!stands(w, device, wrong)) return 'no standing'
+  const line = under(relation(at(w, device)).lines, lineKey(via))
+  return line === undefined ? 'no line' : sayLine(w, device, via, line.tuple, false)
+}
+/** What became of a line only fallen entries name, at this device: `said anew` (the device can vouch for the line
+ *  by itself and held it down under its own key, with the tuple it knows), `not known here` (it cannot: what a
+ *  removed device said beside its removal is not taken on its word). */
+export type LineAnew = 'said anew' | 'not known here'
+export function linesAnew (w: World, device: string, wrong: Wrong = {}): Record<string, LineAnew> {
+  const out = table<LineAnew>()
+  if (!stands(w, device, wrong)) return out
+  for (const e of relation(at(w, device)).fallenLines) {
+    const b = e.body as { via: Via, tuple: string }
+    const k = lineKey(b.via)
+    if (out[k] === 'said anew') continue
+    const tuple = under(w.knows[device] ?? table<string>(), k) ?? (wrong.adoptsFallenLine === true ? b.tuple : undefined)
+    out[k] = tuple !== undefined && sayLine(w, device, b.via, tuple, true) === 'said' ? 'said anew' : 'not known here'
+  }
+  return out
+}
+/** What a device shows of the lines: those the log has, and those only fallen entries name. */
+export function linesShown (w: World, device: string): Array<{ via: Via, tuple: string, state: 'open' | 'closed' | 'fell: to say anew' | 'fell: not known here' }> {
+  const v = relation(at(w, device))
+  const known = w.knows[device] ?? table<string>()
+  const fell = new Map<string, { via: Via, tuple: string }>()
+  for (const e of v.fallenLines) { const b = e.body as { via: Via, tuple: string }; if (!fell.has(lineKey(b.via))) fell.set(lineKey(b.via), b) }
+  return [
+    ...Object.values(v.lines).map((l) => ({ via: l.via, tuple: l.tuple, state: l.open ? 'open' as const : 'closed' as const })),
+    ...[...fell].map(([k, b]) => { const mine = under(known, k); return mine === undefined ? { via: b.via, tuple: b.tuple, state: 'fell: not known here' as const } : { via: b.via, tuple: mine, state: 'fell: to say anew' as const } }),
+  ]
+}
+
+/** The tuple of a document the log has a decision in effect for. `now`: the tuple the log gives the document's
+ *  line now, the same on every device with the same entries; this is the one to read. `said`: what the decision
+ *  recorded, which is what the deciding device's log gave the line at that moment. The two differ where two
+ *  devices gave one line to two tuples without asking each other and one took a document in before it heard of
+ *  the other's entry. `now` is undefined where the log has no line for it any more (the line fell). */
+export function tupleOf (w: World, device: string, doc: string): { now: string | undefined, said: string[] } | undefined {
+  const v = relation(at(w, device))
+  const es = v.received.filter((e) => receiptOf(e).doc === doc)
+  if (es.length === 0) return undefined
+  return { now: under(v.lines, lineKey(receiptOf(es[0] as Entry).via))?.tuple, said: [...new Set(es.map((e) => receiptOf(e).tuple))] }
+}
+
+export type Picked = 'no line' | 'line closed' | 'nothing waits' | 'held down' | 'known' | 'down' | 'no standing' | 'not held: the entry would have no effect'
+
+/** Holds a new decision for a document down. The one place a new decision is written, so the one place that asks
+ *  whether the other party may send on the line: only on a line the device's log has now, open, and for the tuple
+ *  the log names (lines only fallen entries name are said anew first, where the device can vouch for them). The
+ *  entry is asked of the rule set on a copy first and written only if it would be in effect. */
+type Held = 'held' | 'no line' | 'line closed' | 'no effect'
+function hold (w: World, device: string, doc: string, via: Via, text: string, wrong: Wrong = {}): Held {
+  linesAnew(w, device, wrong)
+  const v = relation(at(w, device), wrong.read)
+  const line = under(v.lines, lineKey(via))
+  if (wrong.tupleFromCaller === undefined) { if (line === undefined) return 'no line'; if (!line.open) return 'line closed' }
+  const receipt: Receipt = { doc, via: copy(via), tuple: wrong.tupleFromCaller ?? (line as Line).tuple, outcome: v.blocked ? 'hidden: blocked' : 'taken', day: w.day }
   const key = deviceKey(w.i, device)
   const trial = copy(at(w, device))
   const e = put(trial, key, 'received', receipt, undefined, [text])
-  if (!relation(trial).received.some((x) => x.id === e.id)) return false
+  if (!relation(trial).received.some((x) => x.id === e.id)) return 'no effect'
   const l = log(w)
   l.sent.push(put(at(w, device), key, 'received', receipt, l, [text]))
-  return true
+  return 'held'
 }
 
-/** A device picks up what waits on a line. In this order: it decides by what its log says now; it writes the
- *  entry with the original as its content; only then it owes the release. `stop`: the device goes down there.
+/** A device picks up what waits on a line. Whether the other party may send there, and for which tuple, is what
+ *  the device's log says now: on a line the log does not have, or has closed, the device takes nothing in, owes
+ *  nothing and says nothing; the document stays where it waits. Then, in this order: it decides by what its log
+ *  says now; it writes the entry with the original as its content; only then it owes the release. `stop`: the device goes down there.
  *  A document the log has a decision for gets no second entry from a device that has that decision; the device
  *  makes sure of the original before it owes the release. */
-export function pickUp (w: World, device: string, via: Via, tuple: string, opts: { stop?: 'before the entry' | 'after the entry', wrong?: Wrong } = {}): Picked {
+export function pickUp (w: World, device: string, via: Via, opts: { stop?: 'before the entry' | 'after the entry', wrong?: Wrong } = {}): Picked {
   const doc = (w.waiting[lineKey(via)] ?? [])[0]
   if (!doc) return 'nothing waits'
   if (!stands(w, device, opts.wrong) || log(w).at[device] === undefined) return 'no standing'
+  // A document the log has a decision in effect for, with this original and on this line, is the device's to
+  // finish (make sure of the original, release) whatever became of the line since: the line is asked for a new
+  // decision only. For that it is asked here, before anything else happens: on a line the log does not have, a
+  // device does nothing at all.
+  const decided = opts.wrong?.finishesOnlyOnAnOpenLine !== true && relation(at(w, device)).received.some((e) => receiptOf(e).doc === doc.id && originalOf(e) === contentId(doc.text) && sameLine(receiptOf(e).via, via))
+  if (!decided) {
+    linesAnew(w, device, opts.wrong)
+    const line = under(relation(at(w, device), opts.wrong?.read).lines, lineKey(via))
+    if (opts.wrong?.tupleFromCaller === undefined) { if (line === undefined) return 'no line'; if (!line.open) return 'line closed' }
+  }
   if (opts.wrong?.releaseFirst === true) release1(w, lineKey(via), doc.id)
   if (opts.stop === 'before the entry') return 'down'
   const r = at(w, device)
   const v = relation(r)
   const original = contentId(doc.text)
-  const known = v.received.some((e) => receiptOf(e).doc === doc.id && originalOf(e) === original)
+  const known = v.received.some((e) => receiptOf(e).doc === doc.id && originalOf(e) === original && sameLine(receiptOf(e).via, via))
   if (known) takeContent(r, original, doc.text)
-  else if (!hold(w, device, { doc: doc.id, via: copy(via), tuple, outcome: v.blocked ? 'hidden: blocked' : 'taken', day: w.day }, doc.text)) return 'not held: the entry would have no effect'
+  else if (hold(w, device, doc.id, via, doc.text, opts.wrong) !== 'held') return 'not held: the entry would have no effect'
   if (opts.stop === 'after the entry') return 'down'
   const owes = (w.owes[device] ??= [])
   if (opts.wrong?.releaseFirst !== true && !owes.some((o) => o.line === lineKey(via) && o.doc === doc.id)) owes.push({ line: lineKey(via), doc: doc.id })
@@ -133,13 +247,16 @@ export function release (w: World, device: string, wrong: Wrong = {}): number {
 
 /** What became of a document a fallen entry names, at this device: `taken anew` (the device has the original and
  *  held down its own decision), `decided` (the log has a decision in effect for it already), `no original here`
- *  (the device has the entry and not what it speaks of: it holds nothing down and says nothing to the friend). */
-export type Anew = 'taken anew' | 'decided' | 'no original here'
+ *  (the device has the entry and not what it speaks of: it holds nothing down and says nothing to the friend),
+ *  `no line here` (the line the entry names is none the device's log has open: the device keeps the original,
+ *  holds nothing down and says nothing to the friend; asked again once the log has the line, it takes it anew). */
+export type Anew = 'taken anew' | 'decided' | 'no original here' | 'no line here'
 
 /** A device that stands takes in anew what fallen entries carry. A `received` written beside the change that
  *  dropped its writer's key decides nothing, and the original it names is still the friend's. For each such
  *  entry the device has the original of, and whose document the log has no decision for, it holds down its own
- *  decision, by what its log says now, with the line and the tuple the entry names. Nothing is released: the
+ *  decision, by what its log says now: on the line the entry names, if the log has that line open, and for the
+ *  tuple the log gives the line, not the one the fallen entry names. Nothing is released: the
  *  mediator may have let go already. Per document what became of it. */
 export function takeAnew (w: World, device: string, wrong: Wrong = {}): Record<string, Anew> {
   const out = table<Anew>()
@@ -154,8 +271,9 @@ export function takeAnew (w: World, device: string, wrong: Wrong = {}): Record<s
     const text = r.contents[originalOf(e)]
     if (text === undefined && wrong.takesAnewWithoutOriginal !== true) { out[rc.doc] = 'no original here'; continue }
     // (wrong on purpose: a decision for a document the device cannot show, under a text that stands in for it)
-    const held = hold(w, device, { doc: rc.doc, via: copy(rc.via), tuple: rc.tuple, outcome: v.blocked ? 'hidden: blocked' : 'taken', day: w.day }, text ?? `(the original of ${rc.doc})`)
-    if (held) out[rc.doc] = 'taken anew'
+    const held = hold(w, device, rc.doc, rc.via, text ?? `(the original of ${rc.doc})`, wrong)
+    if (held === 'held') out[rc.doc] = 'taken anew'
+    else if (held !== 'no effect') out[rc.doc] = 'no line here'
   }
   return out
 }
@@ -218,8 +336,10 @@ export function block (w: World, device: string, on: boolean): Entry {
  *
  *  `open`: documents only fallen entries name. `no original here`: the device knows that something came and
  *  cannot say what, nor that the friend will be told; `to take anew`: it has the original and has not yet held
- *  its own decision down. */
-export function shows (w: World, device: string, wrong: Wrong = {}): { docs: Array<{ doc: string, text: string | null, shown: boolean, decidedBy: string[] }>, open: Array<{ doc: string, state: 'to take anew' | 'no original here' }> } {
+ *  its own decision down; `no line here`: it has the original, and its log has no open line for it (a line it
+ *  can vouch for and has not yet said anew counts as there). */
+export type OpenState = 'to take anew' | 'no original here' | 'no line here'
+export function shows (w: World, device: string, wrong: Wrong = {}): { docs: Array<{ doc: string, text: string | null, shown: boolean, decidedBy: string[] }>, open: Array<{ doc: string, state: OpenState }> } {
   const r = at(w, device)
   const v = relation(r, wrong.read)
   const byDoc = new Map<string, Entry[]>()
@@ -230,11 +350,12 @@ export function shows (w: World, device: string, wrong: Wrong = {}): { docs: Arr
     shown: wrong.redecide === true ? !v.blocked : es.some((e) => receiptOf(e).outcome === 'taken'),
     decidedBy: es.map((e) => e.writer),
   }))
-  const open = new Map<string, 'to take anew' | 'no original here'>()
+  const open = new Map<string, OpenState>()
+  const lineThere = (via: Via): boolean => under(v.lines, lineKey(via))?.open === true || (under(v.lines, lineKey(via)) === undefined && under(w.knows[device] ?? table<string>(), lineKey(via)) !== undefined && v.fallenLines.some((x) => lineKey((x.body as { via: Via }).via) === lineKey(via)))
   for (const e of v.fallen) {
     const doc = receiptOf(e).doc
     if (byDoc.has(doc) || open.get(doc) === 'to take anew') continue
-    open.set(doc, has(r.contents, originalOf(e)) ? 'to take anew' : 'no original here')
+    open.set(doc, !has(r.contents, originalOf(e)) ? 'no original here' : lineThere(receiptOf(e).via) ? 'to take anew' : 'no line here')
   }
   return { docs, open: [...open].map(([doc, state]) => ({ doc, state })) }
 }
