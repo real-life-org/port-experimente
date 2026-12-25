@@ -144,16 +144,92 @@ relation was built first; both friends take its messages. Both causes fall away,
 entries are one line again: its time does not go back, and every entry is applied from the state the acting
 device had. One holder for both, over the same log, still refuses (the control in the same test).
 
-What this does not show: two devices that act apart **in the same relation** (the limit stands there); anything
-that needs more than one relation at once (recognising a friend met before, merging two contacts); and whether
+What this does not show: two devices that act apart **in the same relation** (run below, "Two devices act apart
+in one relation"); anything that needs more than one relation at once (recognising a friend met before, merging two contacts); and whether
 the library can keep its state per relation. The bench only runs several holders side by side.
 
 So replaying gives the same holder where the devices apply the same
 entries from the same state at times that do not go back; a history
 without concurrency does that. With two devices acting independently it
 does not, and how far it falls short depends on timing: from refused
-receipts and a differing display up to a missing contact. Replacing every
-holder by one rebuilt in time order after each exchange is not run here.
+receipts and a differing display up to a missing contact. Replacing a
+holder by one rebuilt in the order of the log is run for one relation
+below; rebuilding in time order after each exchange is not run here.
+
+## Two devices act apart in one relation
+
+Two devices of the person have the same log and the same holder, and then
+each acts without hearing of the other; afterwards they exchange their
+entries (`tests/log-apart.test.ts`, one friend, real holders). Each run
+is made twice. **Going on**: a device applies what comes over behind what
+it has run, as everywhere above. **Starting over** (`inOrder` on the
+device, tried here, not decided): where an entry that counts comes to
+stand before one the device has run, the device starts its holder over
+and runs the log in its order, as it already does when an entry it ran
+counts no more. Its holder is then always the log run in order.
+
+| Run | Going on | Starting over |
+|---|---|---|
+| Both write a message. Each takes another document in. Both take the same document in. One writes, the other takes a document in. | The person sees the same messages on both devices, the friend refuses nothing and has each message once, both devices write on. The two holders differ, and differ from a holder that runs the log from the start. | The same for the person and the friend. The holders are the same, and the same as a holder that runs the log from the start. One device starts over, once. |
+| The person accepts the friend's request on one device and declines on the other. | The two devices show the contact differently for good: confirmed on one, not on the other. | Both show the same. The decision that stands first in the log holds, the other is refused (`unknown-prompt`); which one stands first is arbitrary (both orders run). No device asks the person anything. |
+| The person accepts on both. | One contact, confirmed on both sides. | The same; the second acceptance in the log is refused. |
+| The card is shown on one device, the friend's request reaches another that has not heard of the card. | That device refuses the document and has no request, until the friend, who has no receipt, offers the document again. The holders differ. | Card first in the log: the request is on both devices at once. Document first: refused on both, and on both when the friend offers it again. Then the person answers on the device that had refused, and the contact is confirmed on both sides. |
+| The person removes the contact on one device and writes to it on the other. | The contact is gone on both, the message has gone out. | The same. |
+
+What this shows for a contact with two continuations (assumption A15 of
+the E3 sketch: the person is not asked to choose): with starting over,
+the log decides, every device follows, and nothing is put before the
+person. Without it the devices can disagree for good. Starting over does
+not come free: see the receipt among the limits.
+
+Limits, each run:
+
+- **What went out cannot be called back.** Where the declining stands
+  first, the acceptance has gone out all the same: the friend has the
+  contact as confirmed, the person's devices do not. The order of the log
+  says nothing of time and nothing of what went out. A rule that lets an
+  acceptance that went out hold is not tried here.
+- **Removing a contact sends nothing** in this version of the library:
+  the friend keeps the contact and the message written beside the removal.
+- **A receipt can fail to fit** (`named as a limit of starting over: …`).
+  A holder makes a document from the state it has, and takes no time that
+  lies before the last one it has seen. Both write; the friend takes both
+  messages and acknowledges each. Going on: the device that wrote later
+  ran the earlier message behind its own, has it in another form than the
+  one that went out, and refuses the receipt for it; the writing device
+  takes it. The two devices disagree. Starting over: where the log has the
+  two messages in the order of their times, both receipts are taken on
+  both devices. Where the log has them against their times (the order of
+  entries written beside each other is arbitrary), the device that starts
+  over makes its own message anew in another form, and the receipt for it
+  is refused on both devices alike: the message is with the friend and
+  stays without a receipt for the person. A log that puts entries written
+  beside each other in the order of their times is not run here; it is one
+  of the three ways named in `log-many/STRANDS.md`.
+- **While a device waits behind a start over, its holder is the new,
+  shorter one** (`named as the price of starting over at once: …`). The
+  device had shown a message; an entry of the other device comes to stand
+  before it, without its content; the device starts over and waits. Until
+  the content is here it shows no message, then both. That the holders
+  are the same holds for a line run to its end. Keeping the old holder
+  until the new one has run through is not tried here.
+- A document sent from a holder that is then started over is handed over
+  once (`a start over that stops at a missing content: …`): the device
+  keeps which entries it had run, across calls and across further starts,
+  so that a line that stops behind a start over and goes on later (the
+  content comes, or the entry is given up) hands nothing over as new a
+  second time. Every exchange in these runs checks that. The library's
+  own next attempt for a document without a receipt is another matter and
+  goes out as before. The friend took every later document of both
+  devices. Seen beside it and
+  not followed up: where both devices answer a request, the friend refuses
+  the second `continuity-probe` (`validation-failed`), going on or starting
+  over alike.
+
+Not run: more than two devices acting apart, more than one exchange
+between acts, a device that starts over while it has documents it has not
+sent yet, and what starting over costs with a long log (it runs the whole
+log of that holder; with a holder per relation, the log of that relation).
 
 ## Two more limits, without any concurrency
 
