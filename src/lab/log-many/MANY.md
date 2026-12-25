@@ -84,11 +84,39 @@ Three rules and two ways of a device that are wrong on purpose fail where they s
 6. **Writing beside itself is the normal case with a shared key**, not a fault of the writer. A rule set that
    takes it for a fault does not fit.
 
+## A note written again is the same note
+
+`tests/log-again.test.ts` (17). The entry a device writes again names the note it is written for (`again`), and
+who reads the log (`lines` in `side.ts`) takes it for that note:
+
+- **It stands for the note it names only if that note stands before it, fell beside a change that dropped its
+  key, and says the same.** Otherwise it is a note of its own. Each of the three is needed: without the first,
+  what a line stands for changes when the named note arrives later; without the second, a note in effect is read
+  once where two were written; without the third, an answer given to one text stands under another.
+- **Only a note that counts, or would but for the change beside it, is followed.** What the removed device
+  writes with a key that is not in use stands for nothing, also when it names a note that fell and that a
+  staying device writes again. A note that has not the form of its kind (a text, and at most the note it is
+  written for) has no effect, and the notes beside it are read.
+- **The other side tells its user once.** It had the three notes, saw them fall and come again: three lines, each
+  standing for the note it had, in the order written. An answer it gave meanwhile stands, by the id it had then.
+- **A note that falls twice** (written again beside a second removal) stands for the first, through both.
+- **Two entries written for one note** (two devices, different states) are read once.
+- **Between the fall and the coming again nothing is read**, and whether the note will stand is `undetermined`.
+- **A device that names nothing** (wrong on purpose): the other side reads three new notes, tells its user twice,
+  and its answer stays open for good.
+- With a key per device a device that stays writes nothing again. A note the removed device wrote beside its
+  removal may be taken up by a device that stays, with the same text; that is the staying device's own word.
+
+The cost is one id in each entry written again. It shows the other side nothing of the devices that the fall
+and the coming again did not show already: any holder of a key in use can write for a note that fell.
+
 ## Limits
 
 - Removing the device that manages, and going on when it is lost: `RECOVER.md`.
 - The other side of a log does not write; a relation has two sides.
 - No signatures, no encryption, no cost in bytes or time. `log-cost` measures an index; this bench counts entries.
-- What is written again is a note with the same text. Whether the other side can tell it is the same note, and
-  what that means for an answer it gave meanwhile, is not looked at.
+- A note that fell and is never written again (its device does not come back) stays open on the other side:
+  `undetermined`, for good. The log does not say whether anybody will write it again.
+- Answers are not entries here: the other side does not write in this log. `stands` asks by an id, as an answer
+  in another log would carry it.
 - The sealing is a stand-in: what real sealed texts show by their size or form is not looked at.

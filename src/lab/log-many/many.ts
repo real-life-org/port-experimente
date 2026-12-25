@@ -126,10 +126,11 @@ export function open (p: Person, device: string, by = standing(p, device)): numb
   return i
 }
 
-/** a device writes a note in a log, with the key it has; the entry is kept to be handed on */
-export function note (p: Person, device: string, i: number, text: string, key = keyOf(p, device, i)): Entry {
+/** a device writes a note in a log, with the key it has; the entry is kept to be handed on. `again`: the note that
+ *  fell and that this one is written for (`lines` in side.ts says when that holds). */
+export function note (p: Person, device: string, i: number, text: string, key = keyOf(p, device, i), again?: string): Entry {
   const l = p.logs[i] as Log
-  const e = write(l.at[device] as Replica, key, 'note', { text })
+  const e = write(l.at[device] as Replica, key, 'note', again === undefined ? { text } : { text, again })
   l.sent.push(e)
   ;(p.wrote[device] ??= []).push({ i, id: e.id, text })
   return e
@@ -137,8 +138,9 @@ export function note (p: Person, device: string, i: number, text: string, key = 
 
 /** A device writes again what it wrote in a log beside a change that dropped its key: by its own replica such a
  *  note has no effect, and nobody else can tell whose it was. It does so only if it holds a key in use there now
- *  (a removed device holds none), and once per note. The new entries, in the order the notes were written. */
-export function again (p: Person, device: string, i: number): Entry[] {
+ *  (a removed device holds none), and once per note. Each new entry names the note it is written for, so that who
+ *  reads the log takes it for the same note. The new entries, in the order the notes were written. */
+export function again (p: Person, device: string, i: number, wrong?: 'again names nothing'): Entry[] {
   const at = (p.logs[i] as Log).at[device] as Replica
   const view = side(at)
   const key = keyOf(p, device, i)
@@ -147,7 +149,7 @@ export function again (p: Person, device: string, i: number): Entry[] {
   const out: Entry[] = []
   for (const w of p.wrote[device] ?? []) {
     if (w.i !== i || w.again !== undefined || !fell.has(w.id)) continue
-    const e = note(p, device, i, w.text, key)
+    const e = note(p, device, i, w.text, key, wrong === 'again names nothing' ? undefined : w.id)
     w.again = e.id
     out.push(e)
   }
