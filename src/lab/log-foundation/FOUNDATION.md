@@ -50,7 +50,8 @@ and others): each makes at least one test fail.
 | A right is judged by what stands before an entry, never by where the order puts two entries that neither saw the other. | devices and group: an admission that stands lower in the order and is no ancestor gives no right; the same act with the admission before it is in effect | — |
 | Of two settings of one thing written beside one another, the one of greater rank holds, the same on every replica and in every order of arrival. | a block and an unblock on two devices; the rank worked out in the test apart from the order | — |
 | The founder key admits and removes and is no device. A device manages only if the founder key gave it that; it cannot pass it on. | a device never admitted; one without the right to manage; one that tries to pass it on; the founder key admitted and setting | — |
-| What a device wrote before its removal is in effect; beside it, in effect and marked; after it, without effect. | the three, told apart by which entry stands before which | — |
+| What a device wrote before its removal is in effect; beside it, without effect (decided 24 Dec 2026), the same on every replica; after it, without effect. A removal written beside the removal of its writer stands, and is marked. | the three, told apart by which entry stands before which, on two replicas that took them in a different sequence; an admission and a removal a managing device wrote beside its own removal | — |
+| The right to manage comes from the founder key alone. What a device's admission of another says neither gives it nor takes it. | an admission by a managing device after the founder key's and beside it | — |
 | An admission that has another of the same device before it replaces that one. | the founder key gives a device the right to manage and takes it away again; an act before, between and after | — |
 | Two admissions of one device beside one another never add up. What the device did with only the greater one before it stays. | an admission with and one without the right to manage; an act before and one after both are there | — |
 | One log has one rule set: an entry of the other kind has no effect, and each rule set refuses to judge the other's log. | an admission in a group's log; a member added in a person's log | — |
@@ -98,8 +99,19 @@ arise in the regular course (a device cannot pass the right to manage on).
   hands; the tests change it by hand to build wrong runs.
 - **Who wrote an entry.** The writer is a field. That a writer is who the
   field says is the signature's to show, and is not here.
-- **Questions that are not decided.** Work written beside a removal (in
-  effect and marked here). A removal and an admission of the same device
+- **Entries without effect are still there.** What was written beside the removal of its writer counts for
+  nothing, and the rule set lists it (`fallen`): what such an entry carries may be another's (a friend's
+  original, [RECEIVE.md](RECEIVE.md)), and what it says may be worth reading (a log the device opened,
+  `log-many/RECOVER.md`). Only an entry that would count otherwise is listed: one of a writer that may not
+  write, or without the form of its kind, is without effect for that reason. Why the rule set reads the log
+  twice: whether a removal is in effect hangs on what stands before it alone, so the removals are known first,
+  and all else is judged with them. That holds because the right to manage comes from the founder key alone and
+  the founder key cannot be removed; the rule set checks that both readings have the same removals.
+- **The rule works backwards.** An entry that counted on a device counts no more once the removal of its writer
+  arrives beside it. Whatever a device did on such an entry has to be looked at again: what it shows is read
+  anew from the log; a holder that ran it is started over ([ENCOUNTER.md](ENCOUNTER.md)); what went out to
+  others (a release at the mediator, an acknowledgement, a document) stays out ([RECEIVE.md](RECEIVE.md)).
+- **Questions that are not decided.** A removal and an admission of the same device
   beside one another (the removal holds here, whichever admission it
   meant). What stays of the acts of a device whose two admissions give
   different rights (here: what it did before both were there stays).

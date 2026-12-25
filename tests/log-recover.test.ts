@@ -75,7 +75,7 @@ describe.each(WAYS)('the device that manages is lost, %s', (way) => {
     }
   })
   test('a log the device did not know of when it took over is out of its hands, until it turns up and is taken over too', () => {
-    const p = person(way, [M, A, B], 2)
+    const p = person(way, [M, A, B, 'device C'], 2)
     const i = open(p, B)
     const hello = note(p, B, i, 'met on the road')
     const keys = keysOf(p, i)
@@ -83,7 +83,7 @@ describe.each(WAYS)('the device that manages is lost, %s', (way) => {
     expect(r.found).toEqual([0, 1])
     expect(r.missing).toEqual([i])
     const sent = log(p, i).sent.length
-    remove(p, B)
+    remove(p, 'device C')
     // nothing was written there, and the keys are as they were
     expect(p.written.logs).toBe(2)
     expect(log(p, i).sent.length).toBe(sent)
@@ -92,12 +92,30 @@ describe.each(WAYS)('the device that manages is lost, %s', (way) => {
     // B's directory reaches A: the log is listed now
     expect(syncDirectory(p, B, A)).toBe(true)
     expect(adopt(p)).toEqual({ changed: [i], written: 2 })
-    expect(keysOf(p, i)).toEqual(shared ? [sharedKey(i, 2)] : [deviceKey(i, A)])
+    expect(keysOf(p, i)).toEqual(shared ? [sharedKey(i, 2)] : [deviceKey(i, A), deviceKey(i, B)].sort())
+    // (the manager took the log with the note in it: the change has the note before it)
     expect(effectOf(p, i, hello.id)).toBe('in effect')
     expect(effectOf(p, i, note(p, A, i, 'found it').id)).toBe('in effect')
+    expect(adopt(p)).toEqual({ changed: [], written: 0 })
+    remove(p, B)
     syncLog(p, i, A, B)
     expect(effectOf(p, i, note(p, B, i, 'told, and writing on').id)).toBe('no effect: its key was not in use at this place')
+    expect(keysOf(p, i)).toEqual(shared ? [sharedKey(i, 3)] : [deviceKey(i, A)])
+  })
+  test('named as a limit: a log a device opened and listed beside its own removal is not in the directory; the entry is there without effect, and the removed device keeps its key in that log', () => {
+    const p = person(way, [M, A, B], 1)
+    const i = open(p, B)
+    const hello = note(p, B, i, 'met on the road')
+    const keys = keysOf(p, i)
+    remove(p, B)
+    expect(syncDirectory(p, B, M)).toBe(true)
+    const dir = directoryOf(p.dir[M] as Replica)
+    expect(dir.fallen.map((e) => [e.writer, e.kind, (e.body as { field: string, value: string }).field, (e.body as { value: string }).value])).toEqual([[B, 'set', `log:${i}`, log(p, i).id]])
+    expect(settle(p)).toEqual({ changed: [], written: 0 })
     expect(adopt(p)).toEqual({ changed: [], written: 0 })
+    expect(keysOf(p, i)).toEqual(keys)
+    expect(effectOf(p, i, hello.id)).toBe('in effect')
+    expect(effectOf(p, i, note(p, B, i, 'still writing here').id)).toBe('in effect')
   })
   test('wrong on purpose, no root key: nobody can take over, and the lost device stays in every log', () => {
     const p = person(way, [M, A, B], 2, 'no root key')

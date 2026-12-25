@@ -99,9 +99,12 @@ export interface DevicesView {
   /** the decisions devices held down about such identifiers: the entries of kind `settled` in effect (read by
    *  keeps.ts; this rule set does not read what they say) */
   settled: Entry[]
+  /** the entries that have no effect because they were written beside the removal of their writer, in the one
+   *  order: what they say counts for nothing, what they carry (a friend's original, say) is still there to read */
+  fallen: Entry[]
   judged: Judged[]
 }
-interface Admission { id: string, device: string, caps: Cap[] }
+interface Admission { id: string, device: string, caps: Cap[], by: string }
 
 /** The rule set of a person's own devices. Kinds: `person` (the genesis: it names the founder key), `admit`
  *  {device, caps}, `remove` {device}, `set` {field, value}, `received` (a document a device took in, with what it
@@ -111,7 +114,8 @@ interface Admission { id: string, device: string, caps: Cap[] }
  *  person's own or the other side's: any device that may write), `settled` (a decision about such identifiers:
  *  any device that may write), `join`.
  *
- *  - The founder key is no device. It admits and removes, and does nothing else; it cannot be admitted.
+ *  - The founder key is no device. It admits and removes, and does nothing else; it cannot be admitted, and it
+ *    cannot be removed.
  *  - Who manages: the founder key, and a device the founder key admitted with `manage`. A device cannot pass
  *    `manage` on: an admission by a device gives `write` at most. (Decided 24 Nov: the main device couples and
  *    removes.)
@@ -119,32 +123,53 @@ interface Admission { id: string, device: string, caps: Cap[] }
  *    neither stands before the other never add up: the device has what both give. An admission that has another
  *    of the same device before it replaces that one.
  *  - An entry of a removed device that comes after the removal has no effect. One written beside the removal
- *    (neither stands before the other) is in effect here and marked: what is to hold for such work is not
- *    decided. One written before the removal (the removal comes after it) is simply in effect.
+ *    (neither stands before the other) has none either: the removal has it (decided 24 Dec 2026). A removal
+ *    written beside the removal of its writer stands, and is marked. One written before the removal (the removal
+ *    comes after it) is simply in effect.
+ *  - The right to manage comes from the founder key alone: what a device's admission of another says changes
+ *    nothing about it.
  *  - A `join` brings heads together and has no effect of its own, whoever wrote it. */
 export function devices (r: Replica): DevicesView {
+  // Twice: first for the removals in effect, then for all else with those known. Whether a removal is in effect
+  // hangs on what stands before it alone (the right to manage comes from the founder key, and a removal beside
+  // the removal of its writer stands), so the first reading has them as they are.
+  const first = read(r, null).removals
+  const second = read(r, first)
+  // (what the second reading is built on: it has the removals the first one had)
+  if (first.length !== second.removals.length || first.some((x, i) => x.id !== (second.removals[i] as Removal).id)) throw new Error('the removals in effect are not the same in both readings')
+  return second.view
+}
+interface Removal { id: string, device: string }
+function read (r: Replica, known: Removal[] | null): { view: DevicesView, removals: Removal[] } {
   const founder = founderOf(rootOf(r, 'person'))
   const admissions: Admission[] = []
-  const removals: Array<{ id: string, device: string }> = []
+  const removals: Removal[] = []
   const settings: Record<string, { value: unknown, by: string }> = {}
   const received: Entry[] = []
   const acked: Entry[] = []
   const replay: Entry[] = []
   const kept: Entry[] = []
   const settled: Entry[] = []
+  const fallen: Entry[] = []
   const judged: Judged[] = []
   /** of the admissions of one device, those no later one of them replaces: an admission that has another before it
    *  stands in its place (so the founder key can give a device `manage`, or take it away); admissions beside each
    *  other all stand, and the device has what all of them give */
   const standing = (of: Admission[]): Admission[] => of.filter((a) => !of.some((x) => x !== a && before(r, r.accepted[x.id] as Entry).has(a.id)))
+  /** what admissions give: to write, what all of them give; to manage, what all of the founder key's give, if
+   *  there is one (a device neither gives that right nor takes it) */
+  const capsOf = (all: Admission[]): Cap[] => {
+    const mine = standing(all)
+    const founders = standing(all.filter((a) => a.by === founder))
+    return [...(mine.length && mine.every((a) => a.caps.includes('write')) ? ['write'] : []), ...(founders.length && founders.every((a) => a.caps.includes('manage')) ? ['manage'] : [])] as Cap[]
+  }
   /** what a key may do at an entry: by the admissions and removals that stand before the entry */
   const capsAt = (key: string, e: Entry): { caps: Cap[], removedBefore: boolean } => {
     if (key === founder) return { caps: ['manage'], removedBefore: false }
     const b = before(r, e)
-    const mine = standing(admissions.filter((a) => a.device === key && b.has(a.id)))
+    const mine = admissions.filter((a) => a.device === key && b.has(a.id))
     const removedBefore = removals.some((x) => x.device === key && b.has(x.id))
-    const caps = mine.length ? (['write', 'manage'] as Cap[]).filter((c) => mine.every((a) => a.caps.includes(c))) : []
-    return { caps, removedBefore }
+    return { caps: capsOf(mine), removedBefore }
   }
   for (const e of order(r)) {
     const say = (effect: Judged['effect']): void => { judged.push({ id: e.id, kind: e.kind, writer: e.writer, effect }) }
@@ -153,6 +178,15 @@ export function devices (r: Replica): DevicesView {
     if (!['admit', 'remove', 'set', 'received', 'acked', 'act', 'took', 'opened', 'heard', 'settled'].includes(e.kind)) { say('no effect: a kind this rule set does not know'); continue }
     const { caps, removedBefore } = capsAt(e.writer, e)
     if (removedBefore) { say('no effect: its writer was removed before it'); continue }
+    // Beside the removal of its writer (neither stands before the other): the removal has it. A removal itself
+    // stands. Asked last, of an entry that would otherwise be in effect: only such an entry has fallen.
+    const beside = (): boolean => {
+      if (known === null || e.kind === 'remove') return false
+      const b = before(r, e)
+      if (!known.some((x) => x.device === e.writer && !b.has(x.id) && !before(r, r.accepted[x.id] as Entry).has(e.id))) return false
+      fallen.push(e); say('no effect: written beside the removal of its writer')
+      return true
+    }
     const need: Cap = ['set', 'received', 'acked', 'act', 'took', 'opened', 'heard', 'settled'].includes(e.kind) ? 'write' : 'manage'
     if (!caps.includes(need)) { say(`no effect: its writer may not ${need} at this place`); continue }
     // what an act says is read only where it has the form of its kind: anything else has no effect, and does not
@@ -162,9 +196,15 @@ export function devices (r: Replica): DevicesView {
       const b = e.body as { device: string, caps: Cap[] }
       if (b.device === founder) { say('no effect: the founder key is no device'); continue }
       if (e.writer !== founder && b.caps.includes('manage')) { say('no effect: a device does not pass on the right to manage'); continue }
-      admissions.push({ id: e.id, device: b.device, caps: b.caps }); say('in effect'); continue
+      if (beside()) continue
+      admissions.push({ id: e.id, device: b.device, caps: b.caps, by: e.writer }); say('in effect'); continue
     }
-    if (e.kind === 'remove') { removals.push({ id: e.id, device: (e.body as { device: string }).device }); say('in effect'); continue }
+    if (e.kind === 'remove') {
+      const device = (e.body as { device: string }).device
+      if (device === founder) { say('no effect: the founder key is no device'); continue }
+      removals.push({ id: e.id, device }); say('in effect'); continue
+    }
+    if (beside()) continue
     if (e.kind === 'received') { received.push(e); say('in effect'); continue }
     if (e.kind === 'acked') { acked.push(e); say('in effect'); continue }
     if (e.kind === 'act' || e.kind === 'took') { replay.push(e); say('in effect'); continue }
@@ -185,14 +225,13 @@ export function devices (r: Replica): DevicesView {
   const view: DevicesView['devices'] = {}
   for (const a of admissions) {
     const all = admissions.filter((x) => x.device === a.device)
-    const now = standing(all)
     put(view, a.device, {
-      caps: (['write', 'manage'] as Cap[]).filter((c) => now.every((x) => x.caps.includes(c))),
+      caps: capsOf(all),
       removed: removals.some((x) => x.device === a.device),
       disputed: all.some((x) => all.some((y) => x !== y && !before(r, r.accepted[x.id] as Entry).has(y.id) && !before(r, r.accepted[y.id] as Entry).has(x.id))),
     })
   }
-  return { devices: view, settings, received, acked, replay, kept, settled, judged }
+  return { view: { devices: view, settings, received, acked, replay, kept, settled, fallen, judged }, removals }
 }
 
 // ── a group of members ───────────────────────────────────────────────────

@@ -57,6 +57,8 @@ export interface Wrong {
   /** applies every entry of the two kinds, also one the rule set gives no effect (to show that no entry, whatever
    *  it holds, stops the line) */
   anyForm?: boolean
+  /** the device goes on with the holder it has when an entry it ran has fallen */
+  keepFallen?: boolean
   /** leaves out the entries this picks: they count as applied and are not run */
   skip?: (e: Entry) => boolean
 }
@@ -100,6 +102,12 @@ export interface Device {
   key: string
   r: Replica
   e: Engine
+  /** the person's seed: a holder is made of it, and made again when the device starts its holder over */
+  seed: number
+  /** how often the device started its holder over, because an entry it had run counts no more */
+  restarted: number
+  /** called when the device starts its holder over: what was noted of the old holder is void */
+  over?: () => void
   applied: string[]
   results: Record<string, any>
   withheld: any[]
@@ -116,7 +124,7 @@ export interface Device {
   seen?: (e: Entry) => Promise<void>
 }
 export async function device (key: string, r: Replica, personSeed: number, clock: () => number, lib: Library = LIBRARY): Promise<Device> {
-  return { key, r, e: await engine(personSeed, lib), applied: [], results: {}, withheld: [], sent: [], mine: new Map(), clock }
+  return { key, r, e: await engine(personSeed, lib), seed: personSeed, restarted: 0, applied: [], results: {}, withheld: [], sent: [], mine: new Map(), clock }
 }
 
 /** Runs one entry on a device's holder: the act or the taking, then what the library issues by itself. */
@@ -167,10 +175,27 @@ export async function rebuilt (d: Device, personSeed: number): Promise<Device> {
 /** Applies what the device's log has and the device has not applied yet, in the order of the log. An entry whose
  *  content has not come over yet stops the line (nothing after it is applied before it). Returns what goes out:
  *  the documents that are this device's to send (those that first followed from an entry it wrote itself), also
- *  when the library offers one again later, while another device's entry is applied. */
+ *  when the library offers one again later, while another device's entry is applied.
+ *
+ *  An entry the device ran can come to count no more: its writer was removed beside it, or was let in by a device
+ *  that was removed beside that admission. A holder takes nothing
+ *  back. The device then starts its holder over, empty, and runs the log as it now counts, in order. What that
+ *  makes for entries it had run before is history: it goes out to nobody a second time. */
 export async function applyOpen (d: Device, wrong: Wrong = {}, byTime = false): Promise<any[]> {
   const out: any[] = []
-  const replay = wrong.anyForm ? order(d.r).filter((e) => e.kind === 'act' || e.kind === 'took') : devices(d.r).replay
+  const view = devices(d.r)
+  const replay = wrong.anyForm ? order(d.r).filter((e) => e.kind === 'act' || e.kind === 'took') : view.replay
+  const history = new Set<string>()
+  // (asked of the replay itself: an entry also counts no more when the admission of its writer fell)
+  const counts = new Set(replay.map((e) => e.id))
+  if (!wrong.anyForm && !wrong.keepFallen && d.applied.some((id) => !counts.has(id))) {
+    for (const id of d.applied) history.add(id)
+    d.e = await engine(d.seed, d.e.lib)
+    d.applied = []
+    d.results = {}
+    d.restarted++
+    d.over?.()
+  }
   // (tried for the limit in ENCOUNTER.md: the order of the entries' times instead of the order of the log)
   if (byTime) replay.sort((x, y) => (x.body as any).when - (y.body as any).when)
   d.waits = undefined
@@ -184,8 +209,8 @@ export async function applyOpen (d: Device, wrong: Wrong = {}, byTime = false): 
     await d.seen?.(e)
     for (const o of sent) {
       const name = JSON.stringify(o?.envelope)
-      if (!d.mine.has(name)) d.mine.set(name, e.writer === d.key)
-      if (d.mine.get(name) === true) { out.push(o); d.sent.push(o) } else d.withheld.push(o)
+      if (!d.mine.has(name)) d.mine.set(name, e.writer === d.key && !history.has(e.id))
+      if (d.mine.get(name) === true && !history.has(e.id)) { out.push(o); d.sent.push(o) } else d.withheld.push(o)
     }
   }
   return out
@@ -234,6 +259,25 @@ export async function take (d: Device, envelope: any, type: string): Promise<{ d
   const outbound = await applyOpen(d)
   // (what the device made of it, a refusal included; it waits only where an earlier content is really missing)
   return { disposition: d.applied.includes(e.id) ? verdicts(d)[e.id] as string : `waiting for ${d.waits}`, outbound }
+}
+
+/** A device takes in again what fallen entries carry: a `took` written beside the removal of its writer counts no
+ *  more, and the document it carries is still the friend's. For each such entry whose content the device has and
+ *  that no entry in effect carries, the device holds down its own `took` and applies it. Returns how many. */
+export async function retake (d: Device): Promise<{ taken: number, outbound: any[] }> {
+  let taken = 0
+  const outbound: any[] = []
+  for (const e of devices(d.r).fallen) {
+    const name = e.content[0]
+    if (e.kind !== 'took' || typeof name !== 'string' || !has(d.r.contents, name)) continue
+    if (devices(d.r).replay.some((x) => x.kind === 'took' && x.content[0] === name)) continue
+    const body = { type: (e.body as { type: string }).type, when: d.clock() }
+    if (withoutEffect(d, 'took', body, [d.r.contents[name] as string]) !== undefined) continue
+    write(d.r, d.key, 'took', body, [d.r.contents[name] as string])
+    taken++
+    outbound.push(...await applyOpen(d))
+  }
+  return { taken, outbound }
 }
 
 /** What the library made of every entry on this device, by entry: the disposition of a taken document, or whether

@@ -1,9 +1,9 @@
 // Receiving from a friend on several devices of one person (src/lab/log-foundation/RECEIVE.md).
 import { describe, expect, test } from 'vitest'
-import { contentId, copy, genesis, replica, whole, write, type Replica } from '../src/lab/log-foundation/graph'
+import { contentId, copy, genesis, order, replica, take, whole, write, type Replica } from '../src/lab/log-foundation/graph'
 import { catchUp, fetchContents, type Party } from '../src/lab/log-foundation/exchange'
 import { devices, judge, mayServe } from '../src/lab/log-foundation/rules'
-import { acknowledge, friendSends, lineKey, lineOfTuple, owedAcks, pickUp, release, shows, SILENCE, type Device, type Receipt, type Via, type World, type Wrong } from '../src/lab/log-foundation/receive'
+import { acknowledge, friendSends, lineKey, lineOfTuple, owedAcks, pickUp, release, shows, SILENCE, type Device, type Receipt, type Via, type World, type Wrong, takeFallen } from '../src/lab/log-foundation/receive'
 
 // two tuples of the relationship with the friend, each with its line; a document for t1 can come in on the line of t2
 const L1: Via = lineOfTuple('t1')
@@ -124,17 +124,112 @@ describe('a device takes a document in', () => {
     expect([w.devices['dev-A']!.owes, receipts(w, 'dev-A').length]).toEqual([[{ line: lineKey(L2), doc: 'm:1' }], 1])
     expect([release(w, 'dev-A'), release(w, 'dev-A'), w.waiting[lineKey(L2)]]).toEqual([1, 0, []])
   })
-  test('a device that was removed and has not heard takes a document in and releases it: its entry stands beside the removal, and a device that gets it shows the document and acknowledges in its place', () => {
+  test('a device that was removed and has not heard takes a document in and releases it: its entry beside the removal has no effect (decided 24 Dec 2026); a device that stands and gets it takes the original from it, holds down its own decision, shows the document and acknowledges', () => {
     const w = world()
     const doc = friendSends(w, 'hello', L2)
     write(R(w, 'dev-B'), 'dev-B', 'remove', { device: 'dev-A' })
     expect(pickUp(w, 'dev-A', L2, 't1')).toBe('held down')
-    release(w, 'dev-A')
+    expect(release(w, 'dev-A')).toBe(1)
     sync(w, 'dev-B', 'dev-A')
-    expect(judge(R(w, 'dev-B')).find((j) => j.kind === 'received')).toMatchObject({ effect: 'in effect', note: 'written beside the removal of its writer' })
-    expect(view(w, 'dev-B')).toEqual([['hello', true, ['dev-A']]])
+    expect(judge(R(w, 'dev-B')).find((j) => j.kind === 'received')).toMatchObject({ effect: 'no effect: written beside the removal of its writer' })
+    // nothing is decided, nothing is shown, nothing is owed: the mediator has let go, and the friend does not send again
+    expect(view(w, 'dev-B')).toEqual([])
+    expect(acknowledge(w, 'dev-B')).toEqual([])
+    expect(w.friend[doc.id]!.status).toBe('accepted')
+    // the entry carries the friend's original: the device takes that in as its own
+    expect(takeFallen(w, 'dev-B')).toBe(1)
+    expect(view(w, 'dev-B')).toEqual([['hello', true, ['dev-B']]])
+    expect(receipts(w, 'dev-B')).toEqual([{ doc: doc.id, via: L2, tuple: 't1', outcome: 'taken', day: 0 }])
+    expect(takeFallen(w, 'dev-B')).toBe(0)
     expect(acknowledge(w, 'dev-B')).toEqual([{ doc: doc.id, via: L2 }])
     expect(w.friend[doc.id]!.status).toBe('delivered')
+    // a second device that stands takes over the decision, and nothing twice
+    sync(w, 'dev-C', 'dev-B')
+    expect(takeFallen(w, 'dev-C')).toBe(0)
+    expect(view(w, 'dev-C')).toEqual([['hello', true, ['dev-B']]])
+    expect(acknowledge(w, 'dev-C')).toEqual([])
+  })
+  test('a fallen entry without its original gives nothing to take; the removed device itself takes nothing; a device that blocks the friend hides what it takes from one', () => {
+    const w = world()
+    friendSends(w, 'hello', L2)
+    write(R(w, 'dev-B'), 'dev-B', 'remove', { device: 'dev-A' })
+    pickUp(w, 'dev-A', L2, 't1')
+    // the entries reach B without the content
+    catchUp(R(w, 'dev-B'), R(w, 'dev-A'), 50, [], party('dev-B'))
+    expect(takeFallen(w, 'dev-B')).toBe(0)
+    expect(takeFallen(w, 'dev-A')).toBe(0)
+    sync(w, 'dev-B', 'dev-A')
+    // the removed device hears of its removal: its own entry has fallen for it too, and it may not write another
+    for (const e of order(R(w, 'dev-B'))) take(R(w, 'dev-A'), e)
+    expect(devices(R(w, 'dev-A')).fallen.length).toBe(1)
+    expect(takeFallen(w, 'dev-A')).toBe(0)
+    expect(receipts(w, 'dev-A')).toEqual([])
+    block(w, 'dev-B')
+    expect(takeFallen(w, 'dev-B')).toBe(1)
+    expect(view(w, 'dev-B')).toEqual([['hello', false, ['dev-B']]])
+  })
+  test('what a device takes from fallen entries: nothing from a device that might not write, nothing from an entry without the form of its kind, and a good entry after such a one all the same', () => {
+    const w = world()
+    // dev-A may not write any more (the founder key admitted it anew, without the right)
+    write(R(w, 'dev-A'), 'founder', 'admit', { device: 'dev-A', caps: [] })
+    sync(w, 'dev-B', 'dev-A'); sync(w, 'dev-C', 'dev-A')
+    write(R(w, 'dev-A'), 'dev-A', 'received', { doc: 'm:0', via: L2, tuple: 't1', outcome: 'taken', day: 0 }, ['not its to take'])
+    // dev-C writes one without the form, then takes a document in as it should
+    write(R(w, 'dev-C'), 'dev-C', 'received', { doc: 'm:x' }, ['no form'])
+    const doc = friendSends(w, 'hello', L2)
+    expect(pickUp(w, 'dev-C', L2, 't1')).toBe('held down')
+    // beside all of it dev-B removes both
+    write(R(w, 'dev-B'), 'dev-B', 'remove', { device: 'dev-A' })
+    write(R(w, 'dev-B'), 'dev-B', 'remove', { device: 'dev-C' })
+    sync(w, 'dev-B', 'dev-A'); sync(w, 'dev-B', 'dev-C')
+    expect(devices(R(w, 'dev-B')).fallen.map((e) => [e.writer, (e.body as Receipt).doc])).toEqual([['dev-C', doc.id]])
+    expect(takeFallen(w, 'dev-B')).toBe(1)
+    expect(receipts(w, 'dev-B').map((x) => x.doc)).toEqual([doc.id])
+  })
+  test('a device owes a release on another\'s decision, and that decision falls before it releases: it takes the document in as its own first, and releases on that', () => {
+    const w = world()
+    const doc = friendSends(w, 'hello', L2)
+    expect(pickUp(w, 'dev-A', L2, 't1')).toBe('held down')
+    sync(w, 'dev-C', 'dev-A')
+    expect(pickUp(w, 'dev-C', L2, 't1')).toBe('known')
+    write(R(w, 'dev-B'), 'dev-B', 'remove', { device: 'dev-A' })
+    sync(w, 'dev-C', 'dev-B')
+    expect(receipts(w, 'dev-C')).toEqual([])
+    expect(release(w, 'dev-C')).toBe(1)
+    expect(devices(R(w, 'dev-C')).received.map((e) => [e.writer, (e.body as Receipt).doc])).toEqual([['dev-C', doc.id]])
+    expect(view(w, 'dev-C')).toEqual([['hello', true, ['dev-C']]])
+  })
+  test('the same, and the device has the fallen entry without its original: nothing is released, and the document waits at the mediator', () => {
+    const w = world()
+    friendSends(w, 'hello', L2)
+    expect(pickUp(w, 'dev-A', L2, 't1')).toBe('held down')
+    sync(w, 'dev-C', 'dev-A')
+    expect(pickUp(w, 'dev-C', L2, 't1')).toBe('known')
+    write(R(w, 'dev-B'), 'dev-B', 'remove', { device: 'dev-A' })
+    sync(w, 'dev-C', 'dev-B')
+    delete R(w, 'dev-C').contents[contentId('hello')]
+    expect(release(w, 'dev-C')).toBe(0)
+    expect(w.waiting[lineKey(L2)]!.length).toBe(1)
+    // it picks the document up itself then, and releases
+    expect(pickUp(w, 'dev-C', L2, 't1')).toBe('held down')
+    expect(release(w, 'dev-C')).toBe(1)
+  })
+  test('a fourth window for more than one acknowledgement: a device acknowledged and held that down beside its removal; the entry falls, and a device that stands acknowledges once more', () => {
+    const w = world()
+    const doc = friendSends(w, 'hello', L2)
+    expect(pickUp(w, 'dev-A', L2, 't1')).toBe('held down')
+    release(w, 'dev-A')
+    sync(w, 'dev-B', 'dev-A')
+    write(R(w, 'dev-B'), 'dev-B', 'remove', { device: 'dev-A' })
+    expect(acknowledge(w, 'dev-A')).toEqual([{ doc: doc.id, via: L2 }])
+    sync(w, 'dev-B', 'dev-A')
+    expect(devices(R(w, 'dev-B')).fallen.map((e) => e.kind)).toEqual(['acked'])
+    expect(view(w, 'dev-B')).toEqual([['hello', true, ['dev-A']]])
+    expect(acknowledge(w, 'dev-B')).toEqual([{ doc: doc.id, via: L2 }])
+    expect([w.friend[doc.id]!.status, w.friend[doc.id]!.acks.map((x) => x.from)]).toEqual(['delivered', ['dev-A', 'dev-B']])
+    sync(w, 'dev-C', 'dev-B')
+    expect(acknowledge(w, 'dev-C')).toEqual([])
+    expect(acknowledge(w, 'dev-B')).toEqual([])
   })
   test('an entry that names another original for a document is no decision about what waits: a device that picks the document up holds down its own, with the original that came', () => {
     const w = world()

@@ -86,14 +86,16 @@ found is closed here, and their changes are among the 40.
   so that the debt ends for every device. Decided is who acknowledges;
   how a device knows that it is done is this bench's. Without it every
   device that acts in another's place would send again whenever asked.
-- **More than one acknowledgement, in three windows.** A device that
+- **More than one acknowledgement, in four windows.** A device that
   goes down after sending and before holding down sends once more when it
   is back. A device that hears of a removal (or sees the silence) before
   it hears of another's `acked` sends too. And devices that pick the same
   document up before any has released it each acknowledge, if they do so
   before they hear of one another: the friend then has as many as there
-  were such devices, and can count them. The first is the one that
-  counts. Whether that is to be narrowed is open.
+  were such devices, and can count them. And a device that acknowledged
+  and held that down beside its removal: the entry falls, and a device
+  that stands acknowledges once more (the friend has two). The first is
+  the one that counts. Whether that is to be narrowed is open.
 - **Any device that may write ends the debt** by its `acked`, also for a
   document it did not take in. What an admitted device holds down is
   believed.
@@ -113,10 +115,23 @@ the others only after an exchange. A device that is lost in between takes
 the document with it: the mediator has released it and the friend does
 not send again. The bench shows that case and does not rescue it.
 
-The same holds for a device that was removed and has not heard: it takes
-a document in and releases it. Its entry stands beside the removal; a
-device that gets it shows the document and acknowledges in its place. If
-no device gets it, it is the case above.
+A device that was removed and has not heard takes a document in and
+releases it. Its entry stands beside the removal and has no effect
+(decided 24 Dec 2026): it decides nothing, nothing is shown and nothing is
+acknowledged by it. The entry still carries the friend's original. A
+device that stands and gets the entry with its content takes the document
+in as its own (`takeFallen`): it holds down its own decision, by what it
+knows now, shows the document and acknowledges. It takes the line and the
+tuple from the entry; that the original was sent there is the original's
+to show, and the bench, having no sealed messages, takes the entry's
+word. If no device gets the entry, it is the case above.
+
+Only an entry that would count otherwise is taken from: not one of a
+device that might not write, not one without the form of its kind. And a
+device that owes a release on a decision that has fallen since first
+takes the document in as its own, and releases on that; where it cannot
+(it has the entry and not the original), it releases nothing and the
+document waits at the mediator.
 
 ## What it leaves out
 

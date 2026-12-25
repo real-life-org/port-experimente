@@ -294,7 +294,7 @@ describe('the devices of a person', () => {
     expect(Object.keys(devices(C).devices)).not.toContain('founder')
   })
 
-  test('a removed device: what it wrote before the removal is in effect and unmarked; what it wrote beside the removal is in effect and marked; what it writes after the removal has no effect; it is out of reach for every replica that has the removal', () => {
+  test('a removed device: what it wrote before the removal is in effect; what it wrote beside the removal has no effect (decided 24 Dec 2026), whatever arrives first; what it writes after the removal has none; it is out of reach for every replica that has the removal', () => {
     const { A, B, C } = three()
     const earlier = write(B, 'dev-B', 'set', { field: 'name', value: 'earlier' })
     take(A, earlier)                                                              // A knows it, then removes B
@@ -306,9 +306,15 @@ describe('the devices of a person', () => {
     expect(isAncestor(C, earlier.id, removal.id)).toBe(true)
     expect([isAncestor(C, removal.id, beside.id), isAncestor(C, beside.id, removal.id)]).toEqual([false, false])
     expect(effectOf(C, earlier)).toEqual({ id: earlier.id, kind: 'set', writer: 'dev-B', effect: 'in effect' })
-    expect(effectOf(C, beside)).toEqual({ id: beside.id, kind: 'set', writer: 'dev-B', effect: 'in effect', note: 'written beside the removal of its writer' })
+    expect(effectOf(C, beside)).toEqual({ id: beside.id, kind: 'set', writer: 'dev-B', effect: 'no effect: written beside the removal of its writer' })
     expect(effectOf(C, after).effect).toBe('no effect: its writer was removed before it')
-    expect(devices(C).settings.name).toEqual({ value: 'beside', by: beside.id })
+    expect(devices(C).settings.name).toEqual({ value: 'earlier', by: earlier.id })
+    // the same on a replica that took the entries the other way round
+    const D = copy(three().C)
+    for (const e of [earlier, beside, after, removal]) take(D, e)
+    expect(effectOf(D, beside).effect).toBe('no effect: written beside the removal of its writer')
+    expect(devices(D).settings.name).toEqual({ value: 'earlier', by: earlier.id })
+    expect(devices(D).fallen.map((e) => e.id)).toEqual([beside.id])
     expect([reach(C), reach(A)]).toEqual([['dev-A', 'dev-C'], ['dev-A', 'dev-C']])
     // a replica that does not have the removal yet still reaches the device: known, and not hidden
     expect(reach(three().C)).toEqual(['dev-A', 'dev-B', 'dev-C'])
@@ -352,6 +358,76 @@ describe('the devices of a person', () => {
     expect(effectOf(A, after).effect).toBe('no effect: its writer may not manage at this place')
     expect(effectOf(A, between).effect).toBe('in effect')
     expect(effectOf(A, before).effect).toBe('no effect: its writer may not manage at this place')
+  })
+
+  test('the right to manage comes from the founder key alone: what a managing device says in an admission of another device neither gives it nor takes it, before the founder key\'s admission, after it or beside it', () => {
+    const { A } = three()
+    write(A, 'founder', 'admit', { device: 'dev-B', caps: ['write', 'manage'] })
+    const apart = copy(A)
+    // dev-A (managing) admits dev-B again with write only: after the founder key's admission
+    write(A, 'dev-A', 'admit', { device: 'dev-B', caps: ['write'] })
+    expect(devices(A).devices['dev-B']!.caps).toEqual(['write', 'manage'])
+    expect(effectOf(A, write(A, 'dev-B', 'admit', { device: 'dev-D', caps: ['write'] })).effect).toBe('in effect')
+    // and beside another admission by the founder key
+    const again = write(apart, 'founder', 'admit', { device: 'dev-B', caps: ['write', 'manage'] })
+    take(A, again)
+    expect(devices(A).devices['dev-B']!.caps).toEqual(['write', 'manage'])
+    // what the device may write is what all its admissions give: a device's admission without `write` takes that
+    const none = write(A, 'dev-A', 'admit', { device: 'dev-C', caps: [] })
+    expect(effectOf(A, none).effect).toBe('in effect')
+    expect(devices(A).devices['dev-C']!.caps).toEqual([])
+  })
+
+  test('an admission a managing device wrote beside its own removal has no effect: the device it admitted does not stand, and what that device writes counts for nothing; a removal it wrote there stands', () => {
+    const { A, B } = three()
+    const removal = write(B, 'founder', 'remove', { device: 'dev-A' })
+    const admit = write(A, 'dev-A', 'admit', { device: 'dev-D', caps: ['write'] })
+    const work = write(A, 'dev-D', 'set', { field: 'name', value: 'let in late' })
+    const out = write(A, 'dev-A', 'remove', { device: 'dev-C' })
+    take(A, removal)
+    for (const r of [A, (() => { const x = copy(B); for (const e of [out, work, admit]) take(x, e); return x })()]) {
+      expect(effectOf(r, admit).effect).toBe('no effect: written beside the removal of its writer')
+      expect(effectOf(r, work).effect).toBe('no effect: its writer may not write at this place')
+      expect(effectOf(r, out)).toMatchObject({ effect: 'in effect', note: 'written beside the removal of its writer' })
+      expect(devices(r).devices['dev-D']).toBe(undefined)
+      expect(devices(r).devices['dev-C']!.removed).toBe(true)
+      expect(devices(r).fallen.map((e) => e.id)).toEqual([admit.id])
+    }
+  })
+
+  test('the founder key cannot be removed: a removal that names it has no effect, and what the founder key wrote beside it stands, with all that hangs on it', () => {
+    const { A } = three()
+    const one = copy(A), two = copy(A), three_ = copy(A)
+    const out = write(one, 'dev-A', 'remove', { device: 'founder' })
+    const up = write(two, 'founder', 'admit', { device: 'dev-B', caps: ['write', 'manage'] })
+    const removal = write(two, 'dev-B', 'remove', { device: 'dev-C' })
+    const beside = write(three_, 'dev-C', 'set', { field: 'name', value: 'beside' })
+    for (const seq of [[out, up, removal, beside], [beside, removal, up, out].sort((x, y) => (x === up ? -1 : y === up ? 1 : 0))]) {
+      const r = copy(A)
+      for (const e of seq) take(r, e)
+      expect(effectOf(r, out).effect).toBe('no effect: the founder key is no device')
+      expect(effectOf(r, up).effect).toBe('in effect')
+      expect(effectOf(r, removal).effect).toBe('in effect')
+      expect(effectOf(r, beside).effect).toBe('no effect: written beside the removal of its writer')
+      expect(devices(r).devices['dev-C']!.removed).toBe(true)
+      expect(devices(r).devices.founder).toBe(undefined)
+    }
+  })
+
+  test('only an entry that would count otherwise has fallen: one of a writer that may not write, and one without the form of its kind, are without effect for that reason, beside a removal or not', () => {
+    const { A } = three()
+    write(A, 'founder', 'admit', { device: 'dev-C', caps: [] })
+    const apart = copy(A)
+    write(A, 'founder', 'remove', { device: 'dev-B' })
+    write(A, 'founder', 'remove', { device: 'dev-C' })
+    const noRight = write(apart, 'dev-C', 'set', { field: 'name', value: 'x' })
+    const noForm = write(apart, 'dev-B', 'set', { field: 'name' })
+    const counts = write(apart, 'dev-B', 'set', { field: 'name', value: 'y' })
+    for (const e of [noRight, noForm, counts]) take(A, e)
+    expect(effectOf(A, noRight).effect).toBe('no effect: its writer may not write at this place')
+    expect(effectOf(A, noForm).effect).toBe('no effect: not the form of its kind')
+    expect(effectOf(A, counts).effect).toBe('no effect: written beside the removal of its writer')
+    expect(devices(A).fallen.map((e) => e.id)).toEqual([counts.id])
   })
 
   test('not regular under the decision of 24 Nov, shown so that it is not mistaken for decided: two managing devices (both admitted by the founder key) remove one another beside one another: both are removed on every replica, no one wins by height or id, and nobody is in reach', () => {

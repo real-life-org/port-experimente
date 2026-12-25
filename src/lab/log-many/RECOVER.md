@@ -93,6 +93,11 @@ the recovery with the same root key; both changes are in effect, and its keys co
 
 ## Limits
 
+- **A log a device opened and listed beside its own removal is not in the directory.** The listing has no effect,
+  like all the device wrote there. The manager does not act in that log, and the removed device keeps its key
+  in it. The entry is still there to read (`fallen`), so the manager could take the log over or close it; which
+  of the two is for the person to say, and is not modelled.
+
 - Two recoveries beside each other (the secret used on two new devices that do not know of each other) are not
   modelled. By the rule set both control keys would stand.
 - A store that is behind by a removal or by a change of the shared key is not modelled, only one that is behind

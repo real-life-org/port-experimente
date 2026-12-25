@@ -129,8 +129,8 @@ hold and that no holding decision replaces are *standing*; the matter reads
 where the standing decisions do not say the same (also for two different
 identifiers). Kept entries for the matter that no standing decision names
 among its candidates are listed as unseen: written beside it or after it.
-A decision written beside the removal of its writer carries that mark, as
-a kept entry does. Whether the other side took the same is always `not
+A decision or a kept entry written beside the removal of its writer has
+no effect (decided 24 Dec 2026): nothing is kept or settled by it. Whether the other side took the same is always `not
 known`: no document says so, and its own opening never does.
 
 One act is added to the replaying: `merge` (two contacts into one).
@@ -322,12 +322,12 @@ format.
   be named: an entry names a tuple by its forming and its anchors as
   formed. A change of a tuple's key on one side alone would need more.
 - **A device that was removed and has not heard of it can open.** On every
-  replica that has both entries its entry is in effect and is marked as
-  written beside the removal (`named as a limit: …`). The removed device
-  itself is served nothing and does not learn of it. What holds for such
-  work is not decided in the rule set. With one key per tuple shared by
-  all devices, nothing in the identifier's log tells this device from
-  another.
+  replica that has both entries its entry has no effect (decided 24 Dec
+  2026), and nothing is kept for the tuple by it. The removed device
+  itself is served nothing and does not learn of it. The identifier's log
+  it opened is still there, and with one key per tuple shared by all
+  devices nothing in that log tells this device from another: what the
+  devices that stand do about such a log is not looked at.
 - **A device without the person's seed is not run.** The replaying itself
   needs the seed ([ENCOUNTER.md](ENCOUNTER.md), assumption 4). What a
   device with another access to the keys could do is open.

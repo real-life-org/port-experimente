@@ -474,7 +474,23 @@ for (const lib of [LIBRARY, LIB52]) describe(`library ${lib.version}`, () => {
       expect(await of(P.one, W, t.label)).toEqual({ now: 'in use', own: ['verified'], peer: [] })
     }, T)
 
-    test('named as a limit: a device that was removed and has not heard of it opens; on every replica that has both entries its entry is in effect and marked as written beside its removal', async () => {
+    test('an act a device had applied falls (its writer was removed beside it): the device starts over, notes its tuples as a device made anew from the same log does, and is whole', async () => {
+      const { W, P, t } = await scene()
+      await K.sync(P.two, P.one); await K.sync(P.three, P.one)
+      const gone = await act(P.three, { act: 'depart', contact: (await P.three.e.h.contacts())[0].id })
+      expect(gone.result.ok).toBe(true)
+      await K.sync(P.one, P.three)
+      expect(K.noted(P.one)[t.label].state).toBe('removed')
+      write(P.two.r, 'founder', 'remove', { device: 'dev-3' })
+      await K.sync(P.one, P.two)
+      expect(devices(P.one.r).fallen.map((e) => [e.writer, e.kind])).toEqual([['dev-3', 'act']])
+      const fresh = await K.anew(W, P.one, P.seed)
+      expect(K.noted(P.one)[t.label].state).toBe('in use')
+      expect(K.notedList(P.one)).toEqual(K.notedList(fresh))
+      expect([K.standing(P.one).whole, K.standing(P.one).ran, P.one.restarted]).toEqual([true, K.standing(fresh).ran, 1])
+    }, T)
+
+    test('a device that was removed and has not heard of it opens: on every replica that has both entries its entry has no effect, and nothing is kept for the tuple (decided 24 Dec 2026)', async () => {
       const { W, P, t } = await scene()
       write(P.one.r, 'founder', 'remove', { device: 'dev-3' })
       await K.sync(P.three, P.one)                                 // through the gate: a removed device is served nothing
@@ -482,7 +498,8 @@ for (const lib of [LIBRARY, LIB52]) describe(`library ${lib.version}`, () => {
       expect(late.ok).toBe(true)
       catchUp(P.one.r, P.three.r); fetchContents(P.one.r, P.three.r); await K.sync(P.two, P.one)   // (the removed device hands its entry and the content over)
       for (const d of [P.one, P.two]) {
-        expect((await K.keptOn(d))[t.label].own.map((c) => [c.by, c.then, c.note])).toEqual([['dev-3', 'verified', 'written beside the removal of its writer']])
+        expect((await K.keptOn(d))[t.label]).toBe(undefined)
+        expect(devices(d.r).fallen.map((e) => [e.writer, e.kind])).toEqual([['dev-3', 'opened']])
       }
       // an opening written BEFORE the removal of its writer is read like any other: no mark
       const s2 = await scene()
@@ -776,7 +793,7 @@ for (const lib of [LIBRARY, LIB52]) describe(`library ${lib.version}`, () => {
       expect(devices(P.one.r).settled.map((e) => e.body.candidates.slice().sort())).toEqual([[a.entry, b.entry].sort(), [a.entry, b.entry].sort()])
     }, T)
 
-    test('a decision written beside the removal of its writer carries that mark, like a kept entry', async () => {
+    test('a decision written beside the removal of its writer has no effect: nothing is settled by it (decided 24 Dec 2026)', async () => {
       const { W, P, t, a, name } = await scene()
       await K.sync(P.two, P.one); await K.sync(P.three, P.one)
       const s = await K.settle(P.two, 'own', t.label, { take: a.entry })
@@ -785,7 +802,8 @@ for (const lib of [LIBRARY, LIB52]) describe(`library ${lib.version}`, () => {
       write(P.three.r, 'founder', 'remove', { device: 'dev-2' })   // on a branch that has not the decision
       catchUp(P.one.r, P.three.r)
       const after = (await K.settledOn(P.one))[name]
-      expect([before.decisions[0].note, after.decisions[0].note, after.decisions[0].then, after.standing]).toEqual([undefined, 'written beside the removal of its writer', 'holds', [s.entry]])
+      expect([before.decisions.length, before.standing, after]).toEqual([1, [s.entry], undefined])
+      expect(devices(P.one.r).fallen.map((e) => e.id)).toEqual([s.entry])
     }, T)
   })
 

@@ -103,13 +103,47 @@ const release1 = (w: World, line: string, doc: string): boolean => { const had =
  *  log as it is at this moment: a device that has heard of its removal since it picked up releases nothing, and
  *  what it took waits at the mediator for a device that stands. Returns how many documents the mediator let go
  *  of on this call. */
+// (takeFallen is declared below)
 export function release (w: World, key: string): number {
   const d = w.devices[key] as Device
   const owed = d.owes
   d.owes = []
   if (!stands(devices(d.r), key)) return 0
+  // What it owed hung on a decision in its log. That is asked again as well: the decision may have fallen since
+  // (written by a device beside its removal). The device then first takes in what fallen entries carry, and
+  // releases only a document its log has a decision in effect for. Any other waits. (That it has the original
+  // was made sure of when it picked the document up.)
+  takeFallen(w, key)
+  const v = devices(d.r)
+  const decided = (doc: string): boolean => v.received.some((e) => receiptOf(e).doc === doc)
   // (counted is what the mediator still had: a document another device released before is released once)
-  return owed.filter((o) => release1(w, o.line, o.doc)).length
+  return owed.filter((o) => decided(o.doc) && release1(w, o.line, o.doc)).length
+}
+
+/** A device that stands takes in what entries without effect carry: a `received` written beside the removal of
+ *  its writer decides nothing, and the original it names is still the friend's. For each such entry whose original
+ *  the device has, and whose document the log has no decision for, the device holds down its own decision, by
+ *  what it knows now, with the line and the tuple the entry names. (That the original was sent to that tuple on
+ *  that line is the original's to show; the bench takes the entry's word, having no sealed messages.) Nothing is
+ *  released: the mediator may have let go already. A device that may not write takes nothing: its entry would
+ *  have no effect. Returns how many it took. */
+export function takeFallen (w: World, key: string): number {
+  const d = w.devices[key] as Device
+  let took = 0
+  for (const e of devices(d.r).fallen) {
+    if (e.kind !== 'received' || e.content.length !== 1) continue
+    const v = devices(d.r)
+    const rc = receiptOf(e)
+    const text = d.r.contents[originalOf(e)]
+    if (text === undefined || v.received.some((x) => receiptOf(x).doc === rc.doc)) continue
+    const receipt: Receipt = { doc: rc.doc, via: copy(rc.via), tuple: rc.tuple, outcome: blockedIn(v) ? 'hidden: blocked' : 'taken', day: w.day }
+    const trial = copy(d.r)
+    const mine = write(trial, key, 'received', receipt, [text])
+    if (!devices(trial).received.some((x) => x.id === mine.id)) continue
+    write(d.r, key, 'received', receipt, [text])
+    took++
+  }
+  return took
 }
 
 export interface Owed { doc: string, via: Via, for: string }
