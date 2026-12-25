@@ -31,6 +31,9 @@ two stand beside each other, and a rule has to say which counts:
 - **the first a replica took in**: every replica keeps to what reached it first, and no entry brings two
   replicas to say the same. A device that is handed a log in the log's order gets the lower entry first.
 
+Only changes beside each other are weighed. A second change by the old key that has the first before it counts
+under no rule: its writer had seen the key's place taken.
+
 The log alone does not carry it: whatever the root key may write, who has it may write too, and nothing in the
 log says which of two entries beside each other was written earlier.
 
@@ -40,6 +43,9 @@ The genesis names the digest of the next root key. Only an entry written with th
 the key after it. The key that stands has no say in what comes next. Who has the old secret writes with every key
 it has, before the change, beside it and after it: nothing counts, on every replica and in whatever order the
 entries arrive.
+
+Two devices that make the same committed change apart (the same key, the same next commitment) make one change:
+nothing is contested, and after the change that follows only the next key is root.
 
 Two limits:
 
@@ -88,7 +94,8 @@ none of the 12 000 entries written again.
 
 Each of these turns at least one run red: a change counts though its writer was not root before it; the digest
 is not compared; any key writes a committed change; a key that was root comes back; the first, the last and the
-first taken in exchanged; both stand takes one; an entry beside or after the change is the root's; a contested
+first taken in exchanged; both stand takes one; a change after another is weighed like one beside it; the same
+committed change made twice is two changes; two replicas of one continuation are two; an entry beside or after the change is the root's; a contested
 log is not seen; `undetermined` read as `yes`; all of the old log is carried; something is said without the
 heads; the directory's list is not asked; one continuation seen is hers; a stranger's may be hers; two committed
 continuations are both hers; the continuation names no heads.

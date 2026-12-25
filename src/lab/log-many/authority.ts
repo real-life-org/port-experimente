@@ -30,8 +30,10 @@ export interface Authority { roots: string[], changes: string[], was: string[], 
  *
  *  On the word of the root key: a `root` {to} counts if its writer was root at its place: the genesis names it,
  *  or a change in effect that stands before the entry made it root. A key that was root does not come back.
- *  Where one root key wrote several such entries, the rule says which count: all of them, the first or the last
- *  in the one order of the log, or the one this replica took in first (which differs from replica to replica).
+ *  Where one root key wrote several such entries beside each other, the rule says which count: all of them, the
+ *  first or the last in the one order of the log, or the one this replica took in first (which differs from
+ *  replica to replica). One that has another of them before it does not count under any rule: its writer had
+ *  seen the key's place taken.
  *
  *  Committed: the genesis names the digest of the next root key (`next`). A `root` {to, next?} counts if it is
  *  written with the key `to`, that key's digest is the commitment that stands at its place, and no other such
@@ -44,30 +46,35 @@ export function authority (r: Replica, way: Way): Authority {
   const arrived = Object.keys(r.accepted)
   const out: Authority = { roots: [], changes: [], was: [], contested: false }
   const been = new Set<string>([g.root])
-  const todo: Array<{ key: string, by?: string, next?: string }> = [{ key: g.root, next: g.next }]
+  // a key is root by the changes that made it so (none for the key of the genesis); several changes that stand
+  // beside each other and name one key are read together
+  const todo: Array<{ key: string, by: string[], next?: string }> = [{ key: g.root, by: [], next: g.next }]
   while (todo.length > 0) {
-    const at = todo.shift() as { key: string, by?: string, next?: string }
-    const after = (e: Entry): boolean => at.by === undefined || closure(r, e.prev).has(at.by)
-    let chosen: typeof all
-    if (way === 'committed') {
-      const fit = all.filter((e) => at.next !== undefined && e.writer === e.body.to && commit(e.body.to) === at.next && after(e) && !been.has(e.body.to))
-      // (of two that stand one before the other, the first is the change; the second is read against what the first commits to)
-      chosen = fit.filter((e) => !fit.some((x) => x.id !== e.id && closure(r, e.prev).has(x.id)))
-      if (new Set(chosen.map((e) => e.body.next ?? '')).size > 1) out.contested = true
-    } else {
-      const fit = all.filter((e) => e.writer === at.key && after(e) && !been.has(e.body.to))
-      chosen = way === 'both stand' ? fit : way === 'the first in the order' ? fit.slice(0, 1) : way === 'the last in the order' ? fit.slice(-1) : [...fit].sort((a, b) => arrived.indexOf(a.id) - arrived.indexOf(b.id)).slice(0, 1)
-    }
+    const at = todo.shift() as { key: string, by: string[], next?: string }
+    const after = (e: Entry): boolean => at.by.length === 0 || at.by.some((id) => closure(r, e.prev).has(id))
+    const fit = way === 'committed'
+      ? all.filter((e) => at.next !== undefined && e.writer === e.body.to && commit(e.body.to) === at.next && after(e) && !been.has(e.body.to))
+      : all.filter((e) => e.writer === at.key && after(e) && !been.has(e.body.to))
+    // Only changes that stand beside each other are weighed by a rule. One that has another before it was written
+    // when the key's place was taken already (on its word), or is read against what that one commits to.
+    const beside = fit.filter((e) => !fit.some((x) => x.id !== e.id && closure(r, e.prev).has(x.id)))
+    const chosen = way === 'committed' || way === 'both stand' ? beside : way === 'the first in the order' ? beside.slice(0, 1) : way === 'the last in the order' ? beside.slice(-1) : [...beside].sort((a, b) => arrived.indexOf(a.id) - arrived.indexOf(b.id)).slice(0, 1)
     if (chosen.length === 0) { out.roots.push(at.key); continue }
     out.was.push(at.key)
+    for (const e of chosen) out.changes.push(e.id)
+    // what comes next, by the key made root and (committed) by what it commits to
+    const groups = new Map<string, { key: string, by: string[], next?: string }>()
     for (const e of chosen) {
-      out.changes.push(e.id)
-      if (way === 'committed') { todo.push({ key: e.body.to, by: e.id, next: e.body.next }); continue }
-      if (!been.has(e.body.to)) todo.push({ key: e.body.to, by: e.id })
+      const name = way === 'committed' ? `${e.body.to}|${e.body.next ?? ''}` : e.body.to
+      const group = groups.get(name) ?? { key: e.body.to, by: [], next: way === 'committed' ? e.body.next : undefined }
+      group.by.push(e.id); groups.set(name, group)
     }
+    if (way === 'committed' && groups.size > 1) out.contested = true
     for (const e of chosen) been.add(e.body.to)
+    todo.push(...groups.values())
   }
-  out.roots = [...new Set(out.roots)].sort(); out.was.sort()
+  out.was = [...new Set(out.was)].sort()
+  out.roots = [...new Set(out.roots)].sort()
   return out
 }
 
@@ -130,6 +137,8 @@ export function hers (old: Replica, candidates: Replica[], way: Way, o: { listed
   const out: Record<string, Outcome> = {}
   const g = (old.accepted[old.log] as Entry).body as { next?: string }
   const gen = (c: Replica): Entry & { body: { root: string, from?: { log: string, heads: string[] } } } => c.accepted[c.log] as Entry & { body: { root: string, from?: { log: string, heads: string[] } } }
+  // (two replicas of one log are one continuation)
+  candidates = candidates.filter((c, i) => candidates.findIndex((x) => x.log === c.log) === i)
   const names = candidates.filter((c) => gen(c).body.from?.log === old.log)
   for (const c of candidates) if (!names.includes(c)) out[c.log] = 'no'
   if (o.listed !== undefined) { for (const c of names) out[c.log] = o.listed.includes(c.log) ? 'yes' : 'no'; return out }

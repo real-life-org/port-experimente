@@ -79,6 +79,16 @@ describe('a change written in the log, on the word of the root key', () => {
       expect(authority(copy(w.mine), 'the first taken in').roots).toEqual(['n'])
     }
   })
+
+  test('one after the other is not beside: the old root key writes a second change that has the first before it. Its place was taken where it wrote, and under each of the four rules only the first change counts', () => {
+    for (const rule of RULES) {
+      const { mine } = begun()
+      const change = write(mine, 'r', 'root', { to: 'n' }).id
+      write(mine, 'a', 'note', { text: 'between' })
+      write(mine, 'r', 'root', { to: 'x' })
+      expect(authority(mine, rule), rule).toEqual({ roots: ['n'], changes: [change], was: ['r'], contested: false })
+    }
+  })
 })
 
 describe('a change the genesis has committed to', () => {
@@ -104,6 +114,21 @@ describe('a change the genesis has committed to', () => {
     // (and the next change is the next committed key's)
     const second = write(mine, 'n2', 'root', { to: 'n2' }).id
     expect(authority(mine, 'committed')).toEqual({ roots: ['n2'], changes: [change, second], was: ['n', 'r'], contested: false })
+  })
+
+  test('two devices make the same committed change apart, on different states: the two entries name one key and commit to the same next, so they are one change and nothing is contested. After the one change that follows them only the next key is root, and what the key before it writes then is not the root\'s', () => {
+    const { mine, theirs } = begun(commit('n'))
+    write(theirs, 'b', 'note', { text: 'apart' })
+    const one = write(mine, 'n', 'root', { to: 'n', next: commit('n2') }).id
+    const two = write(theirs, 'n', 'root', { to: 'n', next: commit('n2') }).id
+    expect(one).not.toBe(two)
+    meet(mine, theirs)
+    expect(authority(mine, 'committed')).toEqual({ roots: ['n'], changes: [one, two].sort(), was: ['r'], contested: false })
+    const second = write(mine, 'n2', 'root', { to: 'n2' }).id
+    const a = authority(mine, 'committed')
+    expect({ ...a, changes: [...a.changes].sort() }).toEqual({ roots: ['n2'], changes: [one, two, second].sort(), was: ['n', 'r'], contested: false })
+    expect([write(mine, 'n', 'control', { drop: [], add: ['c7'] }).id, write(mine, 'n2', 'control', { drop: [], add: ['c8'] }).id].map((id) => rootAt(mine, 'committed', id))).toEqual([false, true])
+    expect(rid([mine], 'committed', [...OLD, 'n'])).toBe('yes')
   })
 
   test('named as a limit: the key the genesis commits to is made from the old secret too, as every key of a person is while one secret lies on every device. Then who has the old secret has that key: it changes beside the owner and commits to a key of its own, and the log is contested; or it changes first. The commitment alone gives nothing', () => {
@@ -167,6 +192,8 @@ describe('the log goes on in a new log', () => {
     // (her root key named in a genesis that another key wrote, with a control key of the writer's)
     const other4 = continued(c.mine, { by: 'r', root: 'n', control: 'cx', keys: ['a'] })
     expect(hers(c.mine, [own2, other2, other3, other4], 'committed')).toEqual({ [own2.log]: 'yes', [other2.log]: 'no', [other3.log]: 'no', [other4.log]: 'no' })
+    // (two replicas of one continuation are one continuation)
+    expect(hers(c.mine, [own2, copy(own2)], 'committed')).toEqual({ [own2.log]: 'yes' })
     // (and the limit of the commitment again: the committed key continued twice)
     const twice = continued(c.mine, { by: 'n', root: 'n', control: 'c2', keys: ['a'] })
     expect(hers(c.mine, [own2, twice], 'committed')).toEqual({ [own2.log]: 'undetermined', [twice.log]: 'undetermined' })
