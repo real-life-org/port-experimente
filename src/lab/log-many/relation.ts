@@ -5,6 +5,7 @@
 //
 // Run for logs with a key per device only. With one shared key the log does not say which device took a document
 // in, and who acknowledges cannot be read from it.
+import { randomBytes } from 'node:crypto'
 import { contentId, copy, has, order, takeContent, type Entry, type Replica } from '../log-foundation/graph'
 import { fetchContents } from '../log-foundation/exchange'
 import { lineKey, lineOfTuple, SILENCE, type Doc, type Receipt, type Via } from '../log-foundation/receive'
@@ -14,7 +15,7 @@ import { FELL, side } from './side'
 /** `received`, `acked`: the entries of these kinds in effect, in the one order. `fallen`: the `received` that
  *  would be in effect but for a change beside them that drops their key. `blocked`: what the last `block` in
  *  effect says, in the one order (so every device with the same entries says the same). */
-export interface RelationView { received: Entry[], acked: Entry[], fallen: Entry[], blocked: boolean, keys: string[], dropped: string[], lines: Record<string, Line>, contested: Entry[], fallenLines: Entry[] }
+export interface RelationView { received: Entry[], acked: Entry[], fallen: Entry[], blocked: boolean, keys: string[], dropped: string[], lines: Record<string, Line>, contested: Entry[], fallenLines: Entry[], sent: Entry[], fallenSent: Entry[] }
 /** A line the other party may send on, as the log says: the tuple it is for, whether it is open, and the key
  *  that first said so. */
 export interface Line { via: Via, tuple: string, open: boolean, by: string }
@@ -39,7 +40,12 @@ export function relation (r: Replica, wrong?: WrongRead): RelationView {
     else if (had.tuple === b.tuple) had.open = b.open
     else contested.push(e)
   }
+  const sent = all.filter((e) => e.kind === 'sent' && counts(e))
+  const msgOf = (e: Entry): string => (e.body as { msg: string }).msg
   return {
+    sent,
+    // (a `sent` that fell, for a message the log has no `sent` in effect for)
+    fallenSent: wrong === 'a fallen entry decides' ? [] : all.filter((e) => e.kind === 'sent' && effect.get(e.id) === FELL && !sent.some((x) => msgOf(x) === msgOf(e))),
     lines,
     contested,
     fallenLines: wrong === 'a fallen entry decides' ? [] : all.filter((e) => e.kind === 'line' && effect.get(e.id) === FELL && under(lines, lineKey((e.body as { via: Via }).via)) === undefined),
@@ -65,17 +71,25 @@ export interface World {
   /** per device, the lines it can vouch for by itself and the tuple of each (what its own holder has of the
    *  encounter). A device that opens a line knows it; whether the other devices do is given to the bench. */
   knows: Record<string, Record<string, string>>
+  /** what the other party got from the person: per message its text and how often it arrived. The other party
+   *  takes a message once, by its id. */
+  got: Record<string, { text: string, arrived: number }>
+  /** per device, the messages it knows went out from it (what only the device has) */
+  out: Record<string, string[]>
   day: number
-  sent: number
 }
 /** What the bench can be made to do wrong, each to show what then breaks. */
-export interface Wrong { tupleFromCaller?: string, adoptsFallenLine?: boolean, finishesOnlyOnAnOpenLine?: boolean, releaseFirst?: boolean, redecide?: boolean, ackOnTupleLine?: boolean, anyoneAcks?: boolean, takesAnewWithoutOriginal?: boolean, byTheDirectoryAlone?: boolean, read?: WrongRead }
+export interface Wrong { sendsFirst?: boolean, nobodySendsInPlace?: boolean, takesAFallenMessageOnItsWord?: boolean, aNewIdWhenSentAgain?: boolean, tupleFromCaller?: string, adoptsFallenLine?: boolean, finishesOnlyOnAnOpenLine?: boolean, releaseFirst?: boolean, redecide?: boolean, ackOnTupleLine?: boolean, anyoneAcks?: boolean, takesAnewWithoutOriginal?: boolean, byTheDirectoryAlone?: boolean, read?: WrongRead }
 
 export function world (p: Person, i: number): World {
   if (p.way !== 'a key per device') throw new Error('receiving is run on a log with a key per device: with one shared key the log does not say which device took a document in')
   if (p.logs[i] === undefined) throw new Error('no such log')
-  return { p, i, waiting: table(), friend: table(), owes: table(), knows: table(), day: 0, sent: 0 }
+  return { p, i, waiting: table(), friend: table(), owes: table(), knows: table(), got: table(), out: table(), day: 0 }
 }
+/** An id nothing else has: a document of the other party, or a message of the person. Not a count kept by the
+ *  world: a world made anew over a log that already holds messages would count from the start and give a new
+ *  message the id of an old one. Only sending the same message again uses its id again. */
+const fresh = (kind: 'm' | 'o'): string => `${kind}:${randomBytes(12).toString('hex')}`
 const log = (w: World): Log => w.p.logs[w.i] as Log
 const at = (w: World, device: string): Replica => log(w).at[device] as Replica
 const receiptOf = (e: Entry): Receipt => e.body as Receipt
@@ -98,7 +112,7 @@ export function stands (w: World, device: string, wrong: Wrong = {}): boolean {
 
 /** the friend sends on a line: the mediator takes the document, and from then on the friend does not send again */
 export function friendSends (w: World, text: string, via: Via): Doc {
-  const doc = { id: `m:${++w.sent}`, text }
+  const doc = { id: fresh('m'), text }
   ;(w.waiting[lineKey(via)] ??= []).push(doc)
   w.friend[doc.id] = { via: copy(via), status: 'accepted', acks: [] }
   return doc
@@ -358,6 +372,93 @@ export function shows (w: World, device: string, wrong: Wrong = {}): { docs: Arr
     open.set(doc, !has(r.contents, originalOf(e)) ? 'no original here' : lineThere(receiptOf(e).via) ? 'to take anew' : 'no line here')
   }
   return { docs, open: [...open].map(([doc, state]) => ({ doc, state })) }
+}
+
+/* What the person writes to the other party. */
+
+const msgOf = (e: Entry): string => (e.body as { msg: string }).msg
+/** a message goes out to the other party, who takes it once by its id; the device knows it went */
+function goesOut (w: World, device: string, msg: string, text: string): void {
+  const had = w.got[msg]
+  if (had === undefined) w.got[msg] = { text, arrived: 1 }; else had.arrived++
+  const mine = (w.out[device] ??= [])
+  if (!mine.includes(msg)) mine.push(msg)
+}
+/** holds a `sent` down under the device's key: asked of the rule set on a copy first */
+function holdSent (w: World, device: string, msg: string, tuple: string, text: string): boolean {
+  const key = deviceKey(w.i, device)
+  const trial = copy(at(w, device))
+  const e = put(trial, key, 'sent', { msg, tuple }, undefined, [text])
+  if (!relation(trial).sent.some((x) => x.id === e.id)) return false
+  const l = log(w)
+  l.sent.push(put(at(w, device), key, 'sent', { msg, tuple }, l, [text]))
+  return true
+}
+export type Wrote = 'sent' | 'down' | 'no standing' | 'not held: the entry would have no effect'
+/** The person writes to the other party on a device. In this order: the device holds the message down with its
+ *  text; only then it goes out. `stop`: the device goes down there. */
+export function writes (w: World, device: string, text: string, tuple: string, opts: { stop?: 'after the entry' | 'after sending', wrong?: Wrong } = {}): { msg: string, outcome: Wrote } {
+  const msg = fresh('o')
+  if (!stands(w, device, opts.wrong)) return { msg, outcome: 'no standing' }
+  if (opts.wrong?.sendsFirst === true) { goesOut(w, device, msg, text); if (opts.stop === 'after sending') return { msg, outcome: 'down' } }
+  if (!holdSent(w, device, msg, tuple, text)) return { msg, outcome: 'not held: the entry would have no effect' }
+  if (opts.stop === 'after the entry') return { msg, outcome: 'down' }
+  if (opts.wrong?.sendsFirst !== true) goesOut(w, device, msg, text)
+  return { msg, outcome: 'sent' }
+}
+/** A device sends what the log has a `sent` in effect for and it does not know to have gone out, under the same
+ *  id: the other party takes it once. Its own entries (it was down before sending, or no longer knows), and in
+ *  place of a device whose key was dropped: the log does not say whether that device's message went out, and
+ *  the entry stood before the removal, so it is the person's word. What a device that still stands wrote is that
+ *  device's to send. A device that does not stand sends nothing. Which messages went out on this call. */
+export function resumes (w: World, device: string, wrong: Wrong = {}): string[] {
+  if (!stands(w, device, wrong)) return []
+  const r = at(w, device)
+  const v = relation(r)
+  const done = w.out[device] ?? []
+  const went: string[] = []
+  for (const e of v.sent) {
+    const inPlace = wrong.nobodySendsInPlace !== true && v.dropped.includes(e.writer) && !v.keys.includes(e.writer)
+    if ((e.writer !== deviceKey(w.i, device) && !inPlace) || done.includes(msgOf(e)) || went.includes(msgOf(e))) continue
+    const text = r.contents[e.content[0] as string]
+    if (text === undefined) continue
+    goesOut(w, device, msgOf(e), text); went.push(msgOf(e))
+  }
+  // (wrong on purpose: what a removed device wrote beside its removal goes out on its word)
+  if (wrong.takesAFallenMessageOnItsWord === true) for (const e of v.fallenSent) { const m = sendsAgain(w, device, msgOf(e), wrong); if (m === 'sent again') went.push(msgOf(e)) }
+  return went
+}
+/** What a device shows of what the person wrote. `sent`: per message the log has a `sent` in effect for, its text
+ *  (null while the device has the entry and not the text). `open`: messages only fallen entries name, written on
+ *  a device beside its removal. The device cannot tell whether such a message reached the other party; it shows
+ *  it as that (`may have gone out`), or as `no text here` where it has the entry and not the text. */
+export function wrote (w: World, device: string): { sent: Array<{ msg: string, text: string | null, by: string[] }>, open: Array<{ msg: string, text: string | null, state: 'may have gone out' | 'no text here' }> } {
+  const r = at(w, device)
+  const v = relation(r)
+  const textOf = (es: Entry[]): string | null => es.map((e) => r.contents[e.content[0] as string]).find((t) => t !== undefined) ?? null
+  const group = (es: Entry[]): Map<string, Entry[]> => { const m = new Map<string, Entry[]>(); for (const e of es) m.set(msgOf(e), [...(m.get(msgOf(e)) ?? []), e]); return m }
+  return {
+    sent: [...group(v.sent)].map(([msg, es]) => ({ msg, text: textOf(es), by: es.map((e) => e.writer) })),
+    open: [...group(v.fallenSent)].map(([msg, es]) => { const text = textOf(es); return { msg, text, state: text === null ? 'no text here' as const : 'may have gone out' as const } }),
+  }
+}
+export type Again = 'sent again' | 'not open' | 'no text here' | 'no standing' | 'not held: the entry would have no effect'
+/** The person, on a device that stands, sends a message again that only fallen entries name: the device holds it
+ *  down under its own key with the same id and the text it has, and it goes out. The other party, who may have
+ *  it already, takes it once. Nothing does this by itself: what a removed device wrote beside its removal is
+ *  not sent on its word. */
+export function sendsAgain (w: World, device: string, msg: string, wrong: Wrong = {}): Again {
+  if (!stands(w, device, wrong)) return 'no standing'
+  const r = at(w, device)
+  const fell = relation(r).fallenSent.filter((e) => msgOf(e) === msg)
+  if (fell.length === 0) return 'not open'
+  const text = fell.map((e) => r.contents[e.content[0] as string]).find((t) => t !== undefined)
+  if (text === undefined) return 'no text here'
+  const id = wrong.aNewIdWhenSentAgain === true ? fresh('o') : msg
+  // (under a new id the fallen entry would stay open: the bench then writes both, to show the two arrivals only)
+  if (!holdSent(w, device, id, (fell[0] as Entry).body !== null ? ((fell[0] as Entry).body as { tuple: string }).tuple : '', text)) return 'not held: the entry would have no effect'
+  goesOut(w, device, id, text)
+  return 'sent again'
 }
 
 /** Two devices bring the log of the relation level, each handing on what the gate lets it, the entries first and

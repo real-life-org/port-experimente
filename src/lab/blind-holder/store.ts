@@ -1,7 +1,7 @@
 // A person's own store at a blind holder: her directory, her logs and the texts of her conversations, sealed, at a
 // place only she can name. What a new phone finds there when every device is gone and she has nothing but her
 // secret of recovery. Contract and results: RECOVERY.md. The person and her logs: ../log-many.
-import { copy, replica, take, type Entry as LogEntry, type Replica } from '../log-foundation/graph'
+import { copy, replica, take, takeContent, type Entry as LogEntry, type Replica } from '../log-foundation/graph'
 import { directoryOf, listedAt, type Log, type Person } from '../log-many/many'
 import { recover, type Recovery } from '../log-many/recover'
 import { PADDED, seal, unseal } from './group'
@@ -21,8 +21,11 @@ export interface StoreRules {
   readonly readFirst: boolean
   /** a log is written before the directory entry that lists it */
   readonly logFirst: boolean
+  /** what the entries of a log name as their contents (the original of a document, the text of a message) is
+   *  saved with them */
+  readonly contents: boolean
 }
-export const STORE_RULES: StoreRules = { move: true, pointer: true, carry: true, readFirst: true, logFirst: true }
+export const STORE_RULES: StoreRules = { move: true, pointer: true, carry: true, readFirst: true, logFirst: true, contents: true }
 
 interface Epoch { readonly secret: string; readonly place: string; readonly shares: readonly string[] }
 /** A message is told by its id, not by what it says: "ok" said twice is two messages. `n`: its place among them. */
@@ -31,6 +34,8 @@ export type Item =
   | { readonly t: 'dir'; readonly entry: LogEntry }
   | { readonly t: 'log'; readonly entry: LogEntry }
   | { readonly t: 'text'; readonly log: string; readonly said: Text }
+  /** a content an entry of a log names: `name` is what the entry calls it (the hash of the text) */
+  | { readonly t: 'content'; readonly log: string; readonly name: string; readonly text: string }
   | { readonly t: 'pointer'; readonly box: string }
 
 /** The first place comes from the secret of recovery. The devices are handed the place and its key, not the secret. */
@@ -92,7 +97,8 @@ export class Store {
     const dir = inOrder(this.p.dir[device]!).map(entry => ({ id: entry.id, item: { t: 'dir', entry } as Item }))
     const logs = this.p.logs.filter(l => listed.has(l.id) && l.at[device] !== undefined).flatMap(l => [
       ...inOrder(l.at[device]!).map(entry => ({ id: entry.id, item: { t: 'log', entry } as Item })),
-      ...(this.texts.get(l.id) ?? []).map(said => ({ id: said.id, item: { t: 'text', log: l.id, said } as Item }))
+      ...(this.texts.get(l.id) ?? []).map(said => ({ id: said.id, item: { t: 'text', log: l.id, said } as Item })),
+      ...(this.rules.contents ? Object.entries(l.at[device]!.contents) : []).map(([name, text]) => { const item: Item = { t: 'content', log: l.id, name, text }; return { id: idOf(item), item } })
     ])
     return [...logs, ...dir]
   }
@@ -126,8 +132,10 @@ export class Store {
 
   #ordered (all: Array<{ id: string; item: Item }>): Array<{ id: string; item: Item }> {
     const once = [...new Map(all.map(a => [a.id, a])).values()]
-    const [dir, logs] = [once.filter(a => a.item.t === 'dir'), once.filter(a => a.item.t !== 'dir')]
-    return this.rules.logFirst ? [...logs, ...dir] : [...dir, ...logs]
+    // (contents stand before every entry, the device's own and what it carries over from the old place alike: no
+    // entry is at the holder without what it names)
+    const [contents, dir, logs] = [once.filter(a => a.item.t === 'content'), once.filter(a => a.item.t === 'dir'), once.filter(a => a.item.t !== 'dir' && a.item.t !== 'content')]
+    return this.rules.logFirst ? [...contents, ...logs, ...dir] : [...contents, ...dir, ...logs]
   }
 
   /** After a removal: a new place whose keys the removed device does not have, and the way to it left at the old one. */
@@ -149,11 +157,13 @@ export class Store {
   }
 }
 
-const idOf = (i: Exclude<Item, { t: 'pointer' }>): string => i.t === 'text' ? i.said.id : i.entry.id
+const idOf = (i: Exclude<Item, { t: 'pointer' }>): string => i.t === 'text' ? i.said.id : i.t === 'content' ? hash('content', i.log, i.name) : i.entry.id
 const itemsAt = (h: Holder, at: { readonly secret: string; readonly place: string }): Item[] => (h.read(at.place)?.entries ?? []).flatMap(e => (unseal(at.secret, e.sealed) ?? []) as Item[])
 const inOrder = (r: Replica): LogEntry[] => Object.values(r.accepted)
 
-export interface Found { dir: Replica | undefined; logs: Map<string, Replica>; texts: Map<string, Text[]>; places: number; read: number; waiting: number }
+export interface Found { dir: Replica | undefined; logs: Map<string, Replica>; texts: Map<string, Text[]>; places: number; read: number; waiting: number
+  /** contents the found entries of the logs name and the phone did not find: what the phone can tell by itself */
+  withoutContent: number }
 
 /** A new phone, with nothing but the secret of recovery, reads every place it is led to. `onlyFirst`: it follows
  *  the first pointer it meets and no other (wrong on purpose). */
@@ -179,7 +189,7 @@ export function fetchAll (recovery: string, holders: readonly Holder[], onlyFirs
       }
     }
   }
-  const out: Found = { dir: undefined, logs: new Map(), texts: new Map(), places: been.size, read, waiting: 0 }
+  const out: Found = { dir: undefined, logs: new Map(), texts: new Map(), places: been.size, read, waiting: 0, withoutContent: 0 }
   const entries = [...items.values()]
   for (const i of entries) {
     if (i.t === 'dir' && i.entry.prev.length === 0) out.dir ??= replica(i.entry)
@@ -190,18 +200,24 @@ export function fetchAll (recovery: string, holders: readonly Holder[], onlyFirs
     if (i.t === 'log' && i.entry.prev.length > 0) { const r = out.logs.get(i.entry.log); if (r !== undefined) take(r, i.entry) }
     if (i.t === 'text') out.texts.set(i.log, [...(out.texts.get(i.log) ?? []), i.said].sort((a, b) => a.n - b.n))
   }
+  // (a content is taken only into a log that was found, and only if it is what its name says)
+  for (const i of entries) if (i.t === 'content') { const r = out.logs.get(i.log); if (r !== undefined) takeContent(r, i.name, i.text) }
+  out.withoutContent = [...out.logs.values()].reduce((n, r) => n + new Set(Object.values(r.accepted).flatMap(e => e.content).filter(name => !Object.hasOwn(r.contents, name))).size, 0)
   out.waiting = [out.dir, ...out.logs.values()].reduce((n, r) => n + (r === undefined ? 0 : Object.keys(r.held).length), 0)
   return out
 }
 
 /** All there is of a person, told from the person and not from the store: every entry of the directory of `device`,
- *  every log with every entry written there, every message. What of it the phone did not find. */
+ *  every log with every entry written there, every content those entries name (whichever device has it), every
+ *  message. The directory of the bench has no contents.
+ *  What of it the phone did not find. */
 export function lacks (p: Person, store: Store, device: string, found: Found): string[] {
   const missing: string[] = []
   for (const id of Object.keys(p.dir[device]!.accepted)) if (found.dir?.accepted[id] === undefined) missing.push(`directory ${id}`)
   for (const l of p.logs) {
     const r = found.logs.get(l.id)
     for (const id of [l.id, ...l.sent.map(e => e.id)]) if (r?.accepted[id] === undefined) missing.push(`log ${id}`)
+    for (const name of new Set(l.sent.flatMap(e => e.content))) if (r === undefined || !Object.hasOwn(r.contents, name)) missing.push(`content ${name} of ${l.id}`)
     const said = (store.texts.get(l.id) ?? []).map(t => t.text)
     if (JSON.stringify(said) !== JSON.stringify((found.texts.get(l.id) ?? []).map(t => t.text))) missing.push(`texts of ${l.id}`)
   }
