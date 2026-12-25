@@ -73,6 +73,7 @@ async function twoAcknowledge (o = {}) {
   const w = await met(false)
   w.two.fromDocument = w.three.fromDocument = o.fromDocument === true
   const m = await w.says('m1')
+  if (o.otherSecret) w.three.seed = `${w.three.seed}|another`     // (only what the bench derives from here on)
   if (o.sameTime) { const t = tick() + 5000; w.two.clock = () => t; w.three.clock = () => t }
   const a = await take(w.two, m.envelope, m.type), b = await take(w.three, m.envelope, m.type)
   expect([a.disposition, b.disposition]).toEqual(['unique', 'unique'])
@@ -122,6 +123,12 @@ describe('two devices acknowledge one document', () => {
     await sync(both.w.two, both.w.three); await sync(both.w.three, both.w.two)
     expect([await same(both.w.two, both.w.three), both.w.two.restarted + both.w.three.restarted]).toEqual([true, 0])
   }, 240_000)
+
+  test('the secret counts: with the same document and the same time, a holder whose secret is another (as another person\'s is, or that of someone who only knows the document) draws something else, so what the library draws cannot be told from the document alone', async () => {
+    const r = await twoAcknowledge({ fromDocument: true, sameTime: true, otherSecret: true })
+    expect(bytes(r.x)).not.toBe(bytes(r.y))
+    expect([r.first, r.second]).toEqual([NEW, { disposition: 'unique', told: [], kept: 1 }])
+  }, 120_000)
 
   test('named as a limit: with the acknowledgement made from the document, the friend\'s side still gets one envelope twice, where one device gives it once. Whether that tells two devices is undetermined here: a carrier that delivers one envelope twice gives the same picture, to the byte and in what the holder says', async () => {
     const both = await twoAcknowledge({ fromDocument: true, sameTime: true })
