@@ -2,13 +2,14 @@
 // What the one who runs the carrier can tell of a person with several devices and several relations
 // (src/lab/log-many/OPERATOR.md).
 import { describe, expect, test } from 'vitest'
-import { byField, bySize, byTime, cost, devicesCounted, ONE_SIZE, run, worth } from '../src/lab/log-many/operator'
+import { byField, bySize, byTime, byWhatFollows, cost, devicesCounted, ONE_SIZE, run, worth } from '../src/lab/log-many/operator'
 
 const SEEDS = [7, 8, 9]
 const o = { persons: 40, devices: 2, relations: 3, periods: 48 }
 const ALL = { held: 120, right: 120, are: 120 }, NONE = { held: 0, right: 0, are: 120 }
 const BEST = { fetch: 'each address at its own time', origin: 'none in common', forward: 'one of one size per period' }
 const read = (w) => ({ field: worth(w, byField(w.seen)), time: worth(w, byTime(w.seen, w.periods)), size: worth(w, bySize(w.seen)) })
+const APART = { fetch: 'each address at its own time', origin: 'none in common' }
 
 describe('what the one who runs the carrier can tell', () => {
   test('forty persons, two devices and three relations each, two days. Each of three things lets the operator put all relations of every person together, without one wrong pair, and each by a reading of its own: requests that come from one place (by a field), a device that fetches all its addresses in one go (by time), a device that passes on at once what it took, as large as it is (by size). Take one away and its reading holds nothing; the other two are untouched', () => {
@@ -31,6 +32,16 @@ describe('what the one who runs the carrier can tell', () => {
       expect(loose.held, String(seed)).toBeGreaterThan(0)
       expect(loose.right / loose.held, String(seed)).toBeLessThan(3 * blind)
       expect(worth(w, bySize(w.seen, 5, 1)), String(seed)).toEqual(NONE)
+    }
+  }, 120_000)
+
+  test('passing on taken apart, with the other two taken away. At once, but every document of one size: the size says nothing, and the operator puts all relations of every person together by what follows a fetch in time alone. As large as it is, but at a time of its own within the next hour: nothing follows at once, and the operator puts them together by size alone, read over an hour. Only one size and a time of its own together leave both readings with nothing', () => {
+    const readings = (w) => ({ follows: worth(w, byWhatFollows(w.seen)), sizeAtOnce: worth(w, bySize(w.seen)), sizeInAnHour: worth(w, bySize(w.seen, 3600)) })
+    for (const seed of SEEDS) {
+      expect(readings(run(seed, { ...APART, forward: 'at once, as large as it is' }, o)), String(seed)).toEqual({ follows: ALL, sizeAtOnce: ALL, sizeInAnHour: ALL })
+      expect(readings(run(seed, { ...APART, forward: 'at once, one size' }, o)), String(seed)).toEqual({ follows: ALL, sizeAtOnce: NONE, sizeInAnHour: NONE })
+      expect(readings(run(seed, { ...APART, forward: 'later, as large as it is' }, o)), String(seed)).toEqual({ follows: NONE, sizeAtOnce: NONE, sizeInAnHour: ALL })
+      expect(readings(run(seed, { ...APART, forward: 'one of one size per period' }, o)), String(seed)).toEqual({ follows: NONE, sizeAtOnce: NONE, sizeInAnHour: NONE })
     }
   }, 120_000)
 

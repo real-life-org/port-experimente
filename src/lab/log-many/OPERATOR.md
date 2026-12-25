@@ -37,7 +37,9 @@ size plus a fixed wrap, twice). The bench compares with what is so.
 ## What was run
 
 Forty persons, two devices and three relations each, two days, three
-seeds; 120 pairs of relations belong to one person.
+seeds; 120 pairs of relations belong to one person. "Plain" is how a
+device would do it without a thought; none of it is a field of the
+protocol.
 
 | Run | Outcome |
 |---|---|
@@ -46,9 +48,37 @@ seeds; 120 pairs of relations belong to one person.
 | Counter-check: all three taken away, and an identifier of the device in the clear on every fetch. | The reading by a field puts everything together again. So the bench does see a shared identifier where there is one. |
 | How many devices? | The operator counts them, with all three taken away too: every device fetches every address, so fetches per period at an address is the number of devices. |
 
-So for the principle: no field of the model joins two relations, and that
-is not enough. Whether the operator can join them hangs on three choices
-outside the fields, and each one alone gives the whole answer away.
+## Where each of the three stands
+
+No field of the model joins two relations. What joins them lies outside
+the fields, and the three are not of one kind:
+
+| | what the operator uses | standing |
+|---|---|---|
+| requests from one place | the network address | **named limit** of the principle, not a breach (author, 22 Dec 2026: the principle holds for the protocol, the network level is a named limit) |
+| all addresses fetched in one go | the time of requests | **named limit** (the same decision; 23 Dec 2026: a device may ask for its accounts together) |
+| the number of devices | fetches per address | **named limit** (the same decisions; hiding devices is a goal, not the principle) |
+| passing on between a person's devices | taken apart below | **new, not covered by a decision** |
+
+Passing on, taken apart (`passing on taken apart …`), with the other two
+taken away:
+
+| how a device passes on | by what follows a fetch in time | by size |
+|---|---|---|
+| at once, as large as it is | all relations of every person | all |
+| at once, every document of one size | all | nothing |
+| at a time of its own within the next hour, as large as it is | nothing | all (read over an hour) |
+| one document of one size per period, at a time of its own | nothing | nothing |
+
+So passing on shows in two ways, and either alone is enough. One is a
+pattern in time: a deposit that follows a fetch at once. That is of the
+kind of the named limit. The other is the **size of the document a device
+deposits**, which is something the protocol hands to the carrier: a
+document between devices that is as large as what was taken says which
+relation it came from, whenever it is sent. For the draft of the personal
+log this means: documents between a person's devices have one size (or a
+few fixed sizes), whatever they carry. That is a property of the design,
+not of the network.
 
 ## What it costs
 

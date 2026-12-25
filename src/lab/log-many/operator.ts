@@ -31,9 +31,11 @@ export interface Ways {
   /** what the carrier sees of where a device's requests come from: the same for all of them, or nothing that two
    *  requests for different addresses have in common (how a device gets there is not modelled) */
   origin: 'one per device' | 'none in common'
-  /** how a device passes on to the person's other devices what it took: at once and as large as it is, or one
-   *  document of one size on every line in every period, at a time of its own, filled or empty */
-  forward: 'at once, as large as it is' | 'one of one size per period'
+  /** how a device passes on to the person's other devices what it took: at once and as large as it is; or one
+   *  document of one size on every line in every period, at a time of its own, filled or empty. The two in
+   *  between take the plain way apart: at once, but every document of one size (time alone); as large as it is, but
+   *  at a time of its own within the next hour (size alone). */
+  forward: 'at once, as large as it is' | 'one of one size per period' | 'at once, one size' | 'later, as large as it is'
   /** the counter-check: every fetch carries an identifier of the device in the clear */
   wrong?: 'a shared identifier'
 }
@@ -111,10 +113,13 @@ export function run (seed: number, ways: Ways, o: { persons: number, devices: nu
             for (const size of got) for (let other = 0; other < person.devices; other++) {
               if (other === d) continue
               const line = person.lines[`${d}>${other}`] as string
-              if (ways.forward === 'at once, as large as it is') {
-                const then = at + 0.2
-                w.seen.push({ at: then, what: 'deposit', address: line, size: size + WRAP, origin: origin(p, d, line) })
-                waiting.set(line, [...(waiting.get(line) ?? []), size + WRAP])
+              if (ways.forward !== 'one of one size per period') {
+                const then = ways.forward === 'later, as large as it is' ? at + r() * PERIOD : at + 0.2
+                const sent = ways.forward === 'at once, one size' ? ONE_SIZE : size + WRAP
+                // (a deposit after the end of the period is noted when it happens; whether the other device has it
+                // by then is not followed)
+                w.seen.push({ at: then, what: 'deposit', address: line, size: sent, origin: origin(p, d, line) })
+                if (then < t0 + PERIOD) waiting.set(line, [...(waiting.get(line) ?? []), sent])
               } else toPass.set(line, [...(toPass.get(line) ?? []), { size, period }])
             }
           } })
@@ -195,8 +200,9 @@ export function byTime (seen: Seen[], periods: number, window = 2, share = 0.5):
 
 /** By size: a fetch that brought bytes at one address, and within `window` seconds a deposit at another address
  *  that is as large as one of the documents that waited there plus a fixed wrap; seen at least `times`. (The
- *  operator knows the sizes of what waited: it kept the documents.) */
-export function bySize (seen: Seen[], window = 5, times = 2): string[][] {
+ *  operator knows the sizes of what waited: it kept the documents.) `anySize`: the reading by what follows, which
+ *  does not look at the size of the deposit at all. */
+export function bySize (seen: Seen[], window = 5, times = 2, anySize = false): string[][] {
   const waited = new Map<string, number[]>()
   const count = new Map<string, number>()
   for (let i = 0; i < seen.length; i++) {
@@ -207,13 +213,16 @@ export function bySize (seen: Seen[], window = 5, times = 2): string[][] {
     if (sizes.length === 0) continue
     for (let j = i + 1; j < seen.length && (seen[j] as Seen).at - s.at <= window; j++) {
       const d = seen[j] as Seen
-      if (d.what !== 'deposit' || d.address === s.address || !sizes.includes(d.size - WRAP)) continue
+      if (d.what !== 'deposit' || d.address === s.address || (!anySize && !sizes.includes(d.size - WRAP))) continue
       const key = `${s.address} ${d.address}`
       count.set(key, (count.get(key) ?? 0) + 1)
     }
   }
   return groups(addressesOf(seen), [...count].filter(([, n]) => n >= times).map(([k]) => k.split(' ') as [string, string]))
 }
+/** By what follows: a fetch that brought bytes, and within `window` seconds a deposit at another address, of any
+ *  size; seen at least `times`. */
+export const byWhatFollows = (seen: Seen[], window = 1, times = 2): string[][] => bySize(seen, window, times, true)
 
 /** How many devices fetch at an address, as the operator counts them: fetches per period, rounded. */
 export function devicesCounted (seen: Seen[], periods: number): Record<string, number> {
