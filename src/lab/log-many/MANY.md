@@ -86,7 +86,7 @@ Three rules and two ways of a device that are wrong on purpose fail where they s
 
 ## A note written again is the same note
 
-`tests/log-again.test.ts` (10). The entry a device writes again names the note it is written for (`again`), and
+`tests/log-again.test.ts` (9). The entry a device writes again names the note it is written for (`again`), and
 who reads the log (`lines` in `side.ts`) takes it for that note:
 
 - **It stands for the note it names only if that note stands before it, fell beside a change that dropped its
