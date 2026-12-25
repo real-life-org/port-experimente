@@ -1,0 +1,190 @@
+// A log gets a root key that does not come from the secret of its first one (src/lab/log-many/AUTHORITY.md).
+import { describe, expect, test } from 'vitest'
+import { copy, genesis, order, replica, take, write, type Replica } from '../src/lab/log-foundation/graph'
+import { side } from '../src/lab/log-many/side'
+import { authority, carried, commit, continued, hers, rid, rootAt, type Rule } from '../src/lab/log-many/authority'
+
+const RULES: Rule[] = ['both stand', 'the first in the order', 'the last in the order', 'the first taken in']
+/** the keys who has the old secret can use: the root key made from it, and a device's key */
+const OLD = ['r', 'a']
+const start = (next?: string): Replica => replica(genesis('c', 'side', next === undefined ? { control: 'c', root: 'r', keys: ['a', 'b'] } : { control: 'c', root: 'r', keys: ['a', 'b'], next }))
+/** all one replica has reaches the other, in the order it stands there */
+const hand = (to: Replica, from: Replica): void => { for (const e of order(from)) take(to, e) }
+const meet = (x: Replica, y: Replica): void => { hand(x, y); hand(y, x) }
+/** a log with three notes, and a copy of it as someone else holds it from then on */
+function begun (next?: string): { mine: Replica, theirs: Replica } {
+  const mine = start(next)
+  for (const t of ['one', 'two', 'three']) write(mine, 'a', 'note', { text: t })
+  return { mine, theirs: copy(mine) }
+}
+
+describe('a change written in the log, on the word of the root key', () => {
+  test('nobody writes beside it: under each of the four rules the new key is root and the old one no more. What the old key wrote before the change was written by the root, what it writes after it or beside it was not', () => {
+    for (const rule of RULES) {
+      const { mine } = begun()
+      const early = copy(mine)
+      const before = write(mine, 'r', 'control', { drop: [], add: ['c2'] })
+      const change = write(mine, 'r', 'root', { to: 'n' })
+      const after = write(mine, 'r', 'control', { drop: [], add: ['c3'] })
+      const beside = write(early, 'r', 'control', { drop: [], add: ['c4'] })
+      write(early, 'n', 'root', { to: 'm' })                     // (the new key, on a state where it is not root yet)
+      hand(mine, early)
+      expect(authority(mine, rule), rule).toEqual({ roots: ['n'], changes: [change.id], was: ['r'], contested: false })
+      expect([before.id, after.id, beside.id].map((id) => rootAt(mine, rule, id)), rule).toEqual([true, false, false])
+      expect(rootAt(mine, rule, write(mine, 'n', 'control', { drop: [], add: ['c5'] }).id), rule).toBe(true)
+      // (a key that was root does not come back)
+      write(mine, 'n', 'root', { to: 'r' })
+      expect(authority(mine, rule).roots, rule).toEqual(['n'])
+      expect(rid([mine], rule, OLD), rule).toBe('yes')
+    }
+  })
+
+  test('who has the old secret writes a change of its own, later, on a state from before the owner\'s: under none of the four rules is the old secret rid of. Both stand: its key is root beside the owner\'s. The first in the order: its entry stands lower in the log and has it, the owner\'s change is undone. The last in the order: it writes on until its entry stands higher. The first taken in: every replica keeps to what reached it first, and no entry brings two replicas to say the same', () => {
+    const made = (): { mine: Replica, theirs: Replica, change: string, other: string } => {
+      const { mine } = begun()
+      const theirs = replica(mine.accepted[mine.log]!)          // (the state it writes on: the genesis alone)
+      const change = write(mine, 'r', 'root', { to: 'n' }).id
+      const other = write(theirs, 'r', 'root', { to: 'x' }).id
+      return { mine, theirs, change, other }
+    }
+    {
+      const w = made(); meet(w.mine, w.theirs)
+      expect(authority(w.mine, 'both stand')).toEqual({ roots: ['n', 'x'], changes: [w.other, w.change], was: ['r'], contested: false })
+      expect(rid([w.mine, w.theirs], 'both stand', [...OLD, 'x'])).toBe('no')
+    }
+    {
+      const w = made(); meet(w.mine, w.theirs)
+      expect(authority(w.mine, 'the first in the order')).toEqual({ roots: ['x'], changes: [w.other], was: ['r'], contested: false })
+      expect(rid([w.mine, w.theirs], 'the first in the order', [...OLD, 'x'])).toBe('no')
+    }
+    {
+      const w = made(); meet(w.mine, w.theirs)
+      // (as it stands the owner's is the last; and the old secret can always write a later one)
+      expect(rid([w.mine, w.theirs], 'the last in the order', [...OLD, 'x', 'y'])).toBe('yes')
+      const late = replica(w.mine.accepted[w.mine.log]!)
+      for (let i = 0; i < 6; i++) write(late, 'a', 'note', { text: `pad ${i}` })
+      const y = write(late, 'r', 'root', { to: 'y' }).id
+      meet(w.mine, late); hand(w.theirs, w.mine)
+      expect(authority(w.mine, 'the last in the order')).toEqual({ roots: ['y'], changes: [y], was: ['r'], contested: false })
+      expect(rid([w.mine, w.theirs], 'the last in the order', [...OLD, 'x', 'y'])).toBe('no')
+    }
+    {
+      const w = made(); meet(w.mine, w.theirs)
+      expect([authority(w.mine, 'the first taken in').roots, authority(w.theirs, 'the first taken in').roots]).toEqual([['n'], ['x']])
+      expect(rid([w.mine, w.theirs], 'the first taken in', [...OLD, 'x'])).toBe('undetermined')
+      // (a device that starts from what the other one holds takes its order over; one that is handed the entries
+      // in the log's order gets the lower one first, which is the old secret's)
+      const fresh = replica(w.mine.accepted[w.mine.log]!); hand(fresh, w.mine)
+      expect(authority(fresh, 'the first taken in').roots).toEqual(['x'])
+      expect(authority(copy(w.mine), 'the first taken in').roots).toEqual(['n'])
+    }
+  })
+})
+
+describe('a change the genesis has committed to', () => {
+  test('the genesis names the digest of the next root key, and that key comes from nothing the old secret gives: only the entry written with it counts. Who has the old secret writes with every key it has, before the owner\'s change, beside it and after it: nothing of it counts, on every replica and in whatever order it arrives. The old secret is rid of', () => {
+    const { mine, theirs } = begun(commit('n'))
+    const tries: string[] = []
+    for (const k of [...OLD, 'x']) for (const to of ['x', 'r', 'n', k]) { try { tries.push(write(theirs, k, 'root', { to, next: commit('z') }).id) } catch { /* the same entry twice */ } }
+    // (until the owner changes, the old key is root, and nobody else can change it)
+    expect(authority(theirs, 'committed')).toEqual({ roots: ['r'], changes: [], was: [], contested: false })
+    expect(rid([theirs], 'committed', [...OLD, 'x'])).toBe('no')
+    const change = write(mine, 'n', 'root', { to: 'n', next: commit('n2') }).id
+    const fresh = replica(mine.accepted[mine.log]!); hand(fresh, theirs); hand(fresh, mine)
+    meet(mine, theirs)
+    // (after the change the new key is known by its name; who has it not still cannot write with it)
+    for (const k of [...OLD, 'x']) for (const to of ['x', 'n']) tries.push(write(theirs, k, 'root', { to, next: commit('z') }).id)
+    const late = write(theirs, 'r', 'control', { drop: [], add: ['c9'] }).id
+    hand(mine, theirs); hand(fresh, theirs)
+    for (const r of [mine, theirs, fresh]) {
+      expect(authority(r, 'committed')).toEqual({ roots: ['n'], changes: [change], was: ['r'], contested: false })
+      expect(tries.concat(late).map((id) => rootAt(r, 'committed', id)).some((x) => x)).toBe(false)
+    }
+    expect(rid([mine, theirs, fresh], 'committed', [...OLD, 'x'])).toBe('yes')
+    // (and the next change is the next committed key's)
+    const second = write(mine, 'n2', 'root', { to: 'n2' }).id
+    expect(authority(mine, 'committed')).toEqual({ roots: ['n2'], changes: [change, second], was: ['n', 'r'], contested: false })
+  })
+
+  test('named as a limit: the key the genesis commits to is made from the old secret too, as every key of a person is while one secret lies on every device. Then who has the old secret has that key: it changes beside the owner and commits to a key of its own, and the log is contested; or it changes first. The commitment alone gives nothing', () => {
+    const held = [...OLD, 'n', 'x']
+    const { mine, theirs } = begun(commit('n'))
+    write(mine, 'n', 'root', { to: 'n', next: commit('n2') })
+    write(theirs, 'n', 'root', { to: 'n', next: commit('x') })
+    meet(mine, theirs)
+    expect(authority(mine, 'committed').contested).toBe(true)
+    expect(rid([mine, theirs], 'committed', held)).toBe('no')
+    const first = begun(commit('n'))
+    write(first.theirs, 'n', 'root', { to: 'n', next: commit('x') })
+    write(first.theirs, 'x', 'root', { to: 'x' })
+    hand(first.mine, first.theirs)
+    expect(authority(first.mine, 'committed').roots).toEqual(['x'])
+  })
+
+  test('a log whose genesis commits to nothing gets no commitment later: no entry counts as a change, and a commitment written on the word of the old root key is a change on its word, with all that was shown of those', () => {
+    const { mine } = begun()
+    write(mine, 'r', 'root', { to: 'r', next: commit('n') })
+    write(mine, 'n', 'root', { to: 'n' })
+    expect(authority(mine, 'committed')).toEqual({ roots: ['r'], changes: [], was: [], contested: false })
+  })
+})
+
+describe('the log goes on in a new log', () => {
+  test('the new genesis names the old log and the heads it goes on from, and a root key of a new secret. All that stood up to these heads is carried, each entry with the id it has; nothing is written again. What who has the old secret writes in the old log afterwards is not carried, and in the new log none of its keys is root. A device that has not all of the old log up to the heads says nothing yet', () => {
+    const { mine, theirs } = begun()
+    const upTo = order(mine).map((e) => e.id)
+    const next = continued(mine, { by: 'r', root: 'n', control: 'c', keys: ['a', 'b'] })
+    write(theirs, 'r', 'control', { drop: ['c'], add: ['c9'] }); write(theirs, 'r', 'root', { to: 'x' }); write(theirs, 'a', 'note', { text: 'late' })
+    hand(mine, theirs)
+    expect(order(mine).length).toBe(upTo.length + 3)
+    expect(carried(mine, next)?.map((e) => e.id)).toEqual(upTo)
+    expect(RULES.map((rule) => rid([next], rule, [...OLD, 'x']))).toEqual(['yes', 'yes', 'yes', 'yes'])
+    // (the new log is a log like any: its keys write, its control key changes them)
+    const note = write(next, 'b', 'note', { text: 'on' })
+    expect(side(next).judged.find((j) => j.id === note.id)?.effect).toBe('in effect')
+    expect(side(next).control).toEqual(['c'])
+    const behind = replica(mine.accepted[mine.log]!)
+    expect(carried(behind, next)).toBe(undefined)
+    expect(() => carried(next, next)).toThrow()
+  })
+
+  test('which continuation is hers: who has the old secret continues the log as well, and so may anyone who reads it. A reader that has her new directory (found with the new secret) knows: the one listed. A reader with the logs alone does not, whatever it has seen: `undetermined` for every continuation written with the old root key, `no` for a stranger\'s. With a genesis that commits to the next root key, the logs alone say it', () => {
+    const { mine } = begun()
+    const own = continued(mine, { by: 'r', root: 'n', control: 'c', keys: ['a', 'b'] })
+    const other = continued(mine, { by: 'r', root: 'x', control: 'cx', keys: ['a'] })
+    const stranger = continued(mine, { by: 's', root: 's2', control: 'cs', keys: ['s3'] })
+    const elsewhere = continued(replica(genesis('c', 'side', { control: 'c', root: 'r', keys: ['a'] })), { by: 'r', root: 'n', control: 'c', keys: ['a', 'b'] })
+    const all = [own, other, stranger, elsewhere]
+    for (const rule of RULES) {
+      expect(hers(mine, all, rule, { listed: [own.log] }), rule).toEqual({ [own.log]: 'yes', [other.log]: 'no', [stranger.log]: 'no', [elsewhere.log]: 'no' })
+      expect(hers(mine, all, rule), rule).toEqual({ [own.log]: 'undetermined', [other.log]: 'undetermined', [stranger.log]: 'no', [elsewhere.log]: 'no' })
+      expect(hers(mine, [own], rule), rule).toEqual({ [own.log]: 'undetermined' })
+    }
+    const c = begun(commit('n'))
+    const own2 = continued(c.mine, { by: 'n', root: 'n', control: 'c', keys: ['a', 'b'] })
+    const other2 = continued(c.mine, { by: 'r', root: 'x', control: 'cx', keys: ['a'] })
+    const other3 = continued(c.mine, { by: 'x', root: 'x', control: 'cx', keys: ['a'] })
+    // (her root key named in a genesis that another key wrote, with a control key of the writer's)
+    const other4 = continued(c.mine, { by: 'r', root: 'n', control: 'cx', keys: ['a'] })
+    expect(hers(c.mine, [own2, other2, other3, other4], 'committed')).toEqual({ [own2.log]: 'yes', [other2.log]: 'no', [other3.log]: 'no', [other4.log]: 'no' })
+    // (and the limit of the commitment again: the committed key continued twice)
+    const twice = continued(c.mine, { by: 'n', root: 'n', control: 'c2', keys: ['a'] })
+    expect(hers(c.mine, [own2, twice], 'committed')).toEqual({ [own2.log]: 'undetermined', [twice.log]: 'undetermined' })
+  })
+
+  test('what it costs, for a person with 300 logs of 40 entries each: one genesis for every log and one for the directory, 301 entries, and none of the 12 000 entries written again; every reference to an entry holds', () => {
+    let written = 1, again = 0, held = 0
+    for (let i = 0; i < 300; i++) {
+      const r = replica(genesis('c', 'side', { control: 'c', root: `r${i}`, keys: ['a', 'b'] }))
+      const first = write(r, 'a', 'note', { text: 'first' })
+      for (let k = 0; k < 38; k++) write(r, k % 2 ? 'a' : 'b', 'note', { text: `n${k}`, again: first.id })
+      const before = order(r).map((e) => e.id)
+      const next = continued(r, { by: `r${i}`, root: `n${i}`, control: 'c', keys: ['a', 'b'] })
+      written += Object.keys(next.accepted).length
+      const c = carried(r, next) ?? []
+      again += c.filter((e, k) => e.id !== before[k]).length
+      held += c.length
+    }
+    expect([written, again, held]).toEqual([301, 0, 12000])
+  })
+})
