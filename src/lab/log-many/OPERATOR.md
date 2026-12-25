@@ -44,7 +44,7 @@ protocol.
 | Run | Outcome |
 |---|---|
 | All eight combinations of the three things. | Each plain way lets the operator put **all** relations of every person together, with no wrong pair, by its own reading: one origin by a field, one go by time, passing on at once by size. Each reading holds nothing where its plain way is taken away, whatever the other two are. |
-| All three taken away. | None of the three readings holds a pair. Read more loosely (a minute, a tenth of the periods), the operator holds pairs that are right no more often than pairs drawn blindly. |
+| All three taken away. | None of the three readings holds a pair. Read more loosely (a minute, a tenth of the periods), the operator holds every pair there is, so it is right exactly as often as pairs drawn blindly. |
 | Counter-check: all three taken away, and an identifier of the device in the clear on every fetch. | The reading by a field puts everything together again. So the bench does see a shared identifier where there is one. |
 | How many devices? | The operator counts them, with all three taken away too: every device fetches every address, so fetches per period at an address is the number of devices. |
 
@@ -67,7 +67,7 @@ taken away:
 |---|---|---|
 | at once, as large as it is | all relations of every person | all |
 | at once, every document of one size | all | nothing |
-| at a time of its own within the next hour, as large as it is | nothing | all (read over an hour) |
+| at a time of its own within the next hour, as large as it is | nothing | all (read over an hour, three matches; with two, all and a few pairs that are not) |
 | one document of one size per period, at a time of its own | nothing | nothing |
 
 So passing on shows in two ways, and either alone is enough. One is a
@@ -86,17 +86,22 @@ One person, two devices, 300 relations, two days (per device and day):
 
 | | fetches | requests the carrier can tell apart | documents passed on | bytes passed on |
 |---|---|---|---|---|
-| plain | 7224 | 24 | 755 | 934 457 |
+| plain | 7224 | 24 | 1098 | 1 379 688 |
 | the other way, one document a period | 7224 | 7224 | 24 | 98 304 |
 | the other way, sixteen a period | 7224 | 7224 | 384 | 1 572 864 |
 
 Fetching each address on its own is the same number of fetches; each is a
 request of its own. Passing on in one size carries only if a device
 deposits enough: with one document an hour what was taken piles up on the
-device (over 2 MB after two days, the oldest 44 hours old); with sixteen
-it is passed on within the next hour, for about 1.7 times the bytes of the
-plain way. The amount is then fixed by the busiest hour one plans for,
-not by what is written.
+device (4.4 MB after two days, the oldest waiting since the second hour);
+with sixteen every document is passed on within the hour after it was
+taken, for about 1.1 times the bytes of the plain way. The amount is then
+fixed by the busiest hour one plans for, not by what is written.
+
+Every run is checked as a whole (`astray`): each fetch brought exactly
+what was deposited at its address since the fetch before it. What is
+deposited waits at the carrier until it is fetched, across hours; the
+model lets nothing expire.
 
 ## Limits
 

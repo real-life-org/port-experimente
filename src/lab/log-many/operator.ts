@@ -59,7 +59,7 @@ export interface World {
   persons: Array<{ devices: number, relations: string[], lines: Record<string, string> }>
   periods: number
   /** for the way of one size: bytes taken and not passed on when the run ends, and the longest a document waited
-   *  on a device before it was passed on, in periods */
+   *  on a device before it was passed on (or, not passed on, until the run ended), in hours begun */
   left: number
   late: number
 }
@@ -81,31 +81,42 @@ export function run (seed: number, ways: Ways, o: { persons: number, devices: nu
     for (const x of relations) w.relation[x] = true
     w.persons.push({ devices, relations, lines })
   }
-  /** what a device has taken and not passed on yet, by line: size and the period it was taken in */
-  const toPass = new Map<string, Array<{ size: number, period: number }>>()
+  /** what a device has taken and not passed on yet, by line: size and the time it was taken at */
+  const toPass = new Map<string, Array<{ size: number, at: number }>>()
   const originOf = new Map<string, string>()
   const origin = (p: number, d: number, address: string): string => {
     const key = ways.origin === 'one per device' ? `${p}|${d}` : `${p}|${d}|${address}`
     if (!originOf.has(key)) originOf.set(key, name())
     return originOf.get(key) as string
   }
+  // One line of time for the whole run: what is planned ahead (a friend writes, a device fetches, a device deposits
+  // its document of one size) and what follows from a fetch (a device passes on). Each happens at its time; what was
+  // deposited waits at the carrier until a fetch takes it, across the ends of periods and of the run.
+  interface Event { at: number, run: () => void }
+  const planned: Event[] = []
+  const follows: Event[] = []
+  const later = (e: Event): void => { let i = follows.length; while (i > 0 && (follows[i - 1] as Event).at > e.at) i--; follows.splice(i, 0, e) }
+  const waiting = new Map<string, number[]>()
+  const deposit = (at: number, address: string, size: number, from: string): void => {
+    w.seen.push({ at, what: 'deposit', address, size, origin: from })
+    waiting.set(address, [...(waiting.get(address) ?? []), size])
+  }
+  const waited = (at: number, x: { at: number }): void => { w.late = Math.max(w.late, Math.ceil((at - x.at) / PERIOD)) }
   for (let period = 0; period < o.periods; period++) {
     const t0 = period * PERIOD
-    const events: Array<{ at: number, run: () => void }> = []
-    const waiting = new Map<string, number[]>()
     w.persons.forEach((person, p) => {
       for (const address of person.relations) {
         if (r() >= (o.busy ?? 0.3)) continue
         const at = t0 + r() * PERIOD, size = 200 + Math.floor(r() * 1800)
         // (the friend's side is not looked at here: every deposit of a friend comes from somewhere of its own)
-        events.push({ at, run: () => { w.seen.push({ at, what: 'deposit', address, size, origin: name() }); waiting.set(address, [...(waiting.get(address) ?? []), size]) } })
+        planned.push({ at, run: () => deposit(at, address, size, name()) })
       }
       for (let d = 0; d < person.devices; d++) {
         const mine = [...person.relations, ...Object.entries(person.lines).filter(([k]) => k.endsWith('>' + d)).map(([, a]) => a)]
         const wake = t0 + r() * PERIOD
         mine.forEach((address, i) => {
           const at = ways.fetch === 'all in one go' ? wake + i * 0.05 : t0 + r() * PERIOD
-          events.push({ at, run: () => {
+          planned.push({ at, run: () => {
             const got = waiting.get(address) ?? []
             waiting.delete(address)
             w.seen.push({ at, what: 'fetch', address, size: got.reduce((n, x) => n + x, 0), origin: origin(p, d, address), ...(ways.wrong === 'a shared identifier' ? { tag: `device ${p}.${d}` } : {}) })
@@ -113,14 +124,10 @@ export function run (seed: number, ways: Ways, o: { persons: number, devices: nu
             for (const size of got) for (let other = 0; other < person.devices; other++) {
               if (other === d) continue
               const line = person.lines[`${d}>${other}`] as string
-              if (ways.forward !== 'one of one size per period') {
-                const then = ways.forward === 'later, as large as it is' ? at + r() * PERIOD : at + 0.2
-                const sent = ways.forward === 'at once, one size' ? ONE_SIZE : size + WRAP
-                // (a deposit after the end of the period is noted when it happens; whether the other device has it
-                // by then is not followed)
-                w.seen.push({ at: then, what: 'deposit', address: line, size: sent, origin: origin(p, d, line) })
-                if (then < t0 + PERIOD) waiting.set(line, [...(waiting.get(line) ?? []), sent])
-              } else toPass.set(line, [...(toPass.get(line) ?? []), { size, period }])
+              if (ways.forward === 'one of one size per period') { toPass.set(line, [...(toPass.get(line) ?? []), { size, at }]); continue }
+              const then = ways.forward === 'later, as large as it is' ? at + r() * PERIOD : at + 0.2
+              const sent = ways.forward === 'at once, one size' ? ONE_SIZE : size + WRAP
+              later({ at: then, run: () => deposit(then, line, sent, origin(p, d, line)) })
             }
           } })
         })
@@ -132,22 +139,26 @@ export function run (seed: number, ways: Ways, o: { persons: number, devices: nu
               const at = t0 + r() * PERIOD
               // (filled with what is there to pass on, in the order it was taken, as far as it fits, or empty: the
               // carrier sees the same either way. What does not fit waits on the device.)
-              events.push({ at, run: () => {
+              planned.push({ at, run: () => {
                 const queue = toPass.get(line) ?? []
                 let room = ONE_SIZE - WRAP
-                while (queue.length > 0 && (queue[0] as { size: number }).size <= room) { const x = queue.shift() as { size: number, period: number }; room -= x.size; w.late = Math.max(w.late, period - x.period) }
-                w.seen.push({ at, what: 'deposit', address: line, size: ONE_SIZE, origin: origin(p, d, line) })
-                waiting.set(line, [...(waiting.get(line) ?? []), ONE_SIZE])
+                while (queue.length > 0 && (queue[0] as { size: number }).size <= room) { const x = queue.shift() as { size: number, at: number }; room -= x.size; waited(at, x) }
+                deposit(at, line, ONE_SIZE, origin(p, d, line))
               } })
             }
           }
         }
       }
     })
-    events.sort((a, b) => a.at - b.at)
-    for (const e of events) e.run()
   }
-  for (const queue of toPass.values()) for (const x of queue) { w.left += x.size; w.late = Math.max(w.late, o.periods - x.period) }
+  planned.sort((a, b) => a.at - b.at)
+  for (let i = 0; i < planned.length || follows.length > 0;) {
+    const next = planned[i]
+    if (follows.length > 0 && (next === undefined || (follows[0] as Event).at <= next.at)) (follows.shift() as Event).run()
+    else { (next as Event).run(); i++ }
+  }
+  const end = o.periods * PERIOD
+  for (const queue of toPass.values()) for (const x of queue) { w.left += x.size; waited(end, x) }
   w.seen.sort((a, b) => a.at - b.at)
   return w
 }
@@ -221,8 +232,8 @@ export function bySize (seen: Seen[], window = 5, times = 2, anySize = false): s
   return groups(addressesOf(seen), [...count].filter(([, n]) => n >= times).map(([k]) => k.split(' ') as [string, string]))
 }
 /** By what follows: a fetch that brought bytes, and within `window` seconds a deposit at another address, of any
- *  size; seen at least `times`. */
-export const byWhatFollows = (seen: Seen[], window = 1, times = 2): string[][] => bySize(seen, window, times, true)
+ *  size; seen at least `times` (three: with two, a few pairs that are not one person's come in by chance). */
+export const byWhatFollows = (seen: Seen[], window = 1, times = 3): string[][] => bySize(seen, window, times, true)
 
 /** How many devices fetch at an address, as the operator counts them: fetches per period, rounded. */
 export function devicesCounted (seen: Seen[], periods: number): Record<string, number> {
@@ -256,4 +267,17 @@ export function cost (w: World): { fetches: number, origins: number, passedOn: n
   const fetches = w.seen.filter((s) => s.what === 'fetch')
   const goes = w.ways.origin === 'one per device' && w.ways.fetch === 'all in one go' ? new Set(fetches.map((s) => `${s.origin} ${Math.floor(s.at / PERIOD)}`)).size : fetches.length
   return { fetches: per(fetches.length), origins: per(goes), passedOn: per(passed.length), bytes: per(passed.reduce((n, s) => n + s.size, 0)) }
+}
+
+/** The notes as a whole hold together: every fetch brought exactly what was deposited at its address since the
+ *  fetch before it, no more and no less. Returns the fetches for which that is not so. */
+export function astray (seen: Seen[]): Seen[] {
+  const since = new Map<string, number>()
+  const out: Seen[] = []
+  for (const s of seen) {
+    if (s.what === 'deposit') { since.set(s.address, (since.get(s.address) ?? 0) + s.size); continue }
+    if (s.size !== (since.get(s.address) ?? 0)) out.push(s)
+    since.delete(s.address)
+  }
+  return out
 }
