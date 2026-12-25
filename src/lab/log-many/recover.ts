@@ -5,7 +5,7 @@ import { copy, type Entry, type Replica } from '../log-foundation/graph'
 import { side } from './side'
 import { FOUNDER, counted, directoryOf, epochAt, listedAt, otherSide, put, room, settle, type Log, type Person } from './many'
 
-/** `found`: the logs the directory of the device lists. `missing`: the logs it does not list. `written`: the
+/** `found`: the logs the directory of the device lists. `missing`: the logs it does not list, or cannot get the entries of (`logs`). `written`: the
  *  entries the recovery cost, by where. */
 export interface Recovery { device: string, found: number[], missing: number[], written: { directory: number, logs: number } }
 
@@ -23,7 +23,7 @@ export const stored = (p: Person, device: string): Replica => copy(p.dir[device]
  *  know of it.
  *
  *  What cannot be done is refused before anything is written. */
-export function recover (p: Person, o: { device: string, lost: string[], directory?: Replica }): Recovery {
+export function recover (p: Person, o: { device: string, lost: string[], directory?: Replica, logs?: number[] }): Recovery {
   const isNew = !p.devices.includes(o.device)
   if (isNew && o.directory === undefined) throw new Error('a new device needs a directory to start from')
   if (o.device === FOUNDER || o.lost.includes(o.device)) throw new Error('the device that recovers is a device, and not a lost one')
@@ -40,9 +40,10 @@ export function recover (p: Person, o: { device: string, lost: string[], directo
   for (const x of o.lost) if (had[x]?.removed !== true) out.written.directory += counted(() => put(d, FOUNDER, 'remove', { device: x }))
   if (p.way === 'one shared key' && o.lost.length > 0) out.written.directory += counted(() => put(d, o.device, 'set', { field: 'epoch', value: epochAt(p, o.device) + 1 }))
   p.manager = o.device
-  out.written.logs = adopt(p).written
+  // (`logs`: the logs whose entries the device can get; without it, all that was written is handed to it)
+  out.written.logs = settle(p, o.logs === undefined ? { secret: true } : { secret: true, logs: o.logs }).written
   const listed = listedAt(p, o.device)
-  p.logs.forEach((l, i) => { (listed.has(l.id) ? out.found : out.missing).push(i) })
+  p.logs.forEach((l, i) => { (listed.has(l.id) && o.logs?.includes(i) !== false ? out.found : out.missing).push(i) })
   return out
 }
 
