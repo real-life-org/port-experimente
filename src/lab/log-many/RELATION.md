@@ -1,7 +1,7 @@
 # Receiving on the log of a relation
 
 Bench: [`relation.ts`](relation.ts), run by
-[`tests/log-relation.test.ts`](../../../tests/log-relation.test.ts) (46 tests).
+[`tests/log-relation.test.ts`](../../../tests/log-relation.test.ts) (50 tests).
 It stands on the rule set of a log in which a person is a writer
 ([`side.ts`](side.ts), [MANY.md](MANY.md)) and on the person with a directory
 and many logs ([`many.ts`](many.ts)).
@@ -84,7 +84,17 @@ line its own replica has, open, and records the tuple the log names.
 | A line a device said **beside** its removal has no effect, like every entry there. A device that stays does not take it on the removed device's word: a document on it is not taken in and waits. | `a line a device said beside its removal has no effect` |
 | A device that stays and can vouch for that line by itself says it anew under its own key, for the tuple it knows and not the one the fallen entry names. | `a device that stays and can vouch for the line` |
 | A device took a document in on a line before it heard that the line fell: its decision stays, the document is shown and acknowledged on that line. Nothing more is taken in there. | `a device took a document in on a line before it heard` |
+| Line and decision both fell, and the device that stays cannot vouch for the line: it does not take the document anew, acknowledges nothing, keeps the original and shows it as without a line. Once the log has the line, it takes the document anew for the tuple the log names. | `line and decision both fell, and the device that stays cannot vouch` |
+| The same, and it can vouch for the line: it says the line anew and takes the document anew for the tuple it knows. | `line and decision both fell, and the device that stays can vouch` |
+| A decision fell and its line is closed since: not taken anew. | `a decision fell and its line is closed since` |
+| A decision in effect is acknowledged on the line it names, also if that line was closed or fell after the decision. | `a decision in effect is acknowledged on the line it names`, `a device took a document in on a line before it heard` |
 | A device that does not stand says no line; an entry that is not the form of a line has no effect. | `a device that does not stand says no line` |
+
+Every new decision is written in one place (`hold`), whether a device picks
+a document up or takes it anew after a fallen entry. That place asks the
+log for the line and takes the tuple from it. An acknowledgement asks
+nothing of the line: it answers a decision in effect, on the line that
+decision names.
 
 Whether a device can vouch for a line by itself is given to the bench
 (`learns`): the device that said a line can, and for the others the test
@@ -118,6 +128,8 @@ Each makes the named run fail.
 | a closed line still takes in; closing says nothing | the document on the closed line is taken in |
 | a line beside the removal stays | three runs: the removed device's line counts |
 | said anew with the fallen entry's tuple | the removed device chooses the tuple |
+| a new decision does not ask the log for its line | two runs: taken anew without a line, or for the fallen entry's tuple |
+| acknowledged only while the line is open | the friend who sent on an open line stays without a delivery |
 
 ## What it does not show
 
