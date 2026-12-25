@@ -93,9 +93,11 @@ One person, two devices, 300 relations, two days (per device and day):
 Fetching each address on its own is the same number of fetches; each is a
 request of its own. Passing on in one size carries only if a device
 deposits enough: with one document an hour what was taken piles up on the
-device (4.4 MB after two days, the oldest waiting since the second hour);
-with sixteen every document is passed on within the hour after it was
-taken, for about 1.1 times the bytes of the plain way. The amount is then
+device (4.4 MB after two days, the oldest waiting for just over 45
+hours); with sixteen no document waited more than an hour during the run,
+for about 1.1 times the bytes of the plain way. The run ends after 48
+hours: 40 072 bytes taken in its last hour were then still waiting, and
+when they would be passed on the run does not say. The amount is then
 fixed by the busiest hour one plans for, not by what is written.
 
 Every run is checked as a whole (`astray`): each fetch brought exactly

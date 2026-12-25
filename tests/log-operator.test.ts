@@ -63,7 +63,7 @@ describe('what the one who runs the carrier can tell', () => {
     }
   }, 120_000)
 
-  test('what it costs, measured for one person with two devices and 300 relations of which three in ten get a message in an hour: fetching each address on its own is as many fetches as in one go, and each is a request of its own. Passing on in one size carries only if a device deposits enough per period: with one document an hour what was taken piles up on the device; with sixteen every document is passed on within the hour after it was taken, for about 1.1 times the bytes', () => {
+  test('what it costs, measured for one person with two devices and 300 relations of which three in ten get a message in an hour: fetching each address on its own is as many fetches as in one go, and each is a request of its own. Passing on in one size carries only if a device deposits enough per period: with one document an hour what was taken piles up on the device; with sixteen no document waited more than an hour during the run, for about 1.1 times the bytes; what was taken in the last hour is still waiting when the run ends', () => {
     const one = { persons: 1, devices: 2, relations: 300, periods: 48 }
     const plain = go(7, { fetch: 'all in one go', origin: 'one per device', forward: 'at once, as large as it is' }, one)
     const few = go(7, BEST, one), enough = go(7, BEST, { ...one, perPeriod: 16 })
@@ -72,8 +72,8 @@ describe('what the one who runs the carrier can tell', () => {
     expect(cost(few)).toEqual({ fetches: 7224, origins: 7224, passedOn: 24, bytes: 24 * ONE_SIZE })
     expect([few.left, few.late]).toEqual([4418659, 46])
     expect(cost(enough)).toEqual({ fetches: 7224, origins: 7224, passedOn: 384, bytes: 384 * ONE_SIZE })
-    // (the longest wait in hours begun: 1 is within the hour after the document was taken; what is left at the end
-    // is what was taken in the last hour)
+    // (the longest wait in hours begun, measured up to the end of the run: for what is still waiting then it is the
+    // wait so far, not the time until it is passed on, which the run does not show)
     expect([enough.late, enough.left]).toEqual([1, 40072])
     expect(Math.round(10 * cost(enough).bytes / cost(plain).bytes) / 10).toBe(1.1)
     // (and the operator reads as little from sixteen as from one)
