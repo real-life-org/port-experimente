@@ -128,7 +128,6 @@ went out: only the device that sent it knows.
 | The person sends such a message again on a device that stays: held down under that device's key, with the same id. The other party has it once, whether it had it before or not. | `the person sends it again on a device that stays` |
 | The device that stays has the entry and not the text: it shows that something was written, cannot say what, and cannot send it again until it has the text. | `the device that stays has the entry and not the text` |
 | A device that does not stand writes nothing and sends nothing; an entry that is not the form of a sent message has no effect. | `a device that does not stand writes nothing` |
-
 | A message in effect whose text no device that stays has: shown as sent without a text, nobody sends it, the other party has nothing. Once a device has the text, it sends in place. | `a message in effect whose text no device that stays has` |
 | A new message has an id of its own, a random value and not a count kept beside the log: also in a world made anew over a log that holds messages, and for two devices that write without asking each other. Only sending the same message again uses its id again. The documents of the other party likewise. | `a world made anew over a log that holds messages`, `two devices each write their first message` |
 

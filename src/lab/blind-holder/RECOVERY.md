@@ -19,6 +19,15 @@ are. Test: `tests/blind-holder-recovery.test.ts`.
 - Directory, logs and texts lie as sealed entries at one place. The first
   place comes from the secret of recovery. The devices are handed the place
   and its keys, not the secret.
+- What the entries of a log name as their contents (the original of a
+  document taken in, the text of a message held down) is saved with them,
+  before every entry. `lacks` names a content the phone did not find,
+  whichever device has it, and the phone counts by itself the contents its
+  found entries name and it did not find (`withoutContent`). The directory
+  of the bench has no contents. Run with `../log-many/relation.ts` in
+  `tests/blind-holder-contents.test.ts`. Not run: a content only a removed
+  device had saved, carried over when the store moves; a saving broken off
+  between a content and its entry.
 - To the store, the new phone is a member that was away for long: when a
   device is removed the store goes on at a new place, and the old place says
   where, sealed to the secret of recovery.
