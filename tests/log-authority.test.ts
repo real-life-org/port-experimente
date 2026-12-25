@@ -91,6 +91,74 @@ describe('a change written in the log, on the word of the root key', () => {
   })
 })
 
+describe('one reading, whatever the shape of the log', () => {
+  /** small logs written by chance: three replicas write root changes, notes and committed changes apart and meet */
+  function byChance (seed: number, next?: string): Replica[] {
+    let x = seed * 2654435761 % 4294967296
+    const rnd = (n: number): number => { x = (x * 1664525 + 1013904223) % 4294967296; return Math.floor(x / 4294967296 * n) }
+    const rs = [start(next), start(next), start(next)]
+    const keys = ['r', 'n', 'x', 'z', 'n2']
+    for (let step = 0; step < 14; step++) {
+      const r = rs[rnd(3)]!
+      const k = keys[rnd(keys.length)]!, to = keys[rnd(keys.length)]!
+      const what = rnd(4)
+      try {
+        if (what === 0) meet(r, rs[rnd(3)]!)
+        else if (what === 1) write(r, 'a', 'note', { text: `s${step}` })
+        else if (next === undefined) write(r, k, 'root', { to })
+        else write(r, to, 'root', rnd(2) ? { to, next: commit(keys[rnd(keys.length)]!) } : { to })
+      } catch { /* the same entry twice */ }
+    }
+    return rs
+  }
+  test('over 300 logs written by chance and every way: no key is root and was root at once, unless the log is contested; who is root does not depend on the order in which the entries arrive (but for the first taken in, which is that order); and an entry written at the end by a key is the root\'s exactly if the key is among the roots', () => {
+    let seen = 0
+    for (let seed = 1; seed <= 300; seed++) {
+      for (const way of [...RULES, 'committed'] as const) {
+        const rs = byChance(seed, way === 'committed' ? commit('n') : undefined)
+        const whole = copy(rs[0]!); hand(whole, rs[1]!); hand(whole, rs[2]!)
+        const other = copy(rs[2]!); hand(other, rs[1]!); hand(other, rs[0]!)
+        const a = authority(whole, way)
+        if (!a.contested) expect(a.roots.filter((k) => a.was.includes(k)), `${seed} ${way}`).toEqual([])
+        expect(a.roots.length, `${seed} ${way}`).toBeGreaterThan(0)
+        if (way !== 'the first taken in') expect(authority(other, way), `${seed} ${way}`).toEqual(a)
+        if (a.changes.length > 1) seen++
+        for (const k of ['r', 'n', 'x', 'z', 'n2']) {
+          const end = copy(whole)
+          expect(rootAt(end, way, write(end, k, 'control', { drop: [], add: ['c9'] }).id), `${seed} ${way} ${k}`).toBe(a.roots.includes(k))
+        }
+      }
+    }
+    expect(seen).toBeGreaterThan(200)
+  }, 120_000)
+
+  test('a chain of four changes, one after the other: the last key is root, under every rule, and committed', () => {
+    for (const rule of RULES) {
+      const { mine } = begun()
+      for (const [k, to] of [['r', 'n'], ['n', 'z'], ['z', 'q'], ['q', 'p']] as const) write(mine, k, 'root', { to })
+      expect([authority(mine, rule).roots, authority(mine, rule).was], rule).toEqual([['p'], ['n', 'q', 'r', 'z']])
+    }
+    const { mine } = begun(commit('n'))
+    for (const [to, next] of [['n', 'z'], ['z', 'q'], ['q', 'p'], ['p', 'o']] as const) write(mine, to, 'root', { to, next: commit(next) })
+    expect([authority(mine, 'committed').roots, authority(mine, 'committed').was]).toEqual([['p'], ['n', 'q', 'r', 'z']])
+  })
+
+  test('two branches lead to one key (`r → n → z` and, apart, `r → x → z`), both stand: only `z` is root, in whichever order the branches are written and arrive, and what `x` or `n` writes afterwards is not the root\'s', () => {
+    for (const swap of [false, true]) {
+      const { mine, theirs } = begun()
+      const [p, q] = swap ? [theirs, mine] : [mine, theirs]
+      write(p, 'r', 'root', { to: 'n' }); write(p, 'n', 'root', { to: 'z' })
+      write(q, 'a', 'note', { text: 'apart' }); write(q, 'r', 'root', { to: 'x' }); write(q, 'x', 'root', { to: 'z' })
+      meet(mine, theirs)
+      for (const r of [mine, theirs]) {
+        expect(authority(r, 'both stand').roots).toEqual(['z'])
+        expect(authority(r, 'both stand').was).toEqual(['n', 'r', 'x'])
+        expect(['x', 'n', 'z'].map((k) => { const end = copy(r); return rootAt(end, 'both stand', write(end, k, 'note', { text: 'later' }).id) })).toEqual([false, false, true])
+      }
+    }
+  })
+})
+
 describe('a change the genesis has committed to', () => {
   test('the genesis names the digest of the next root key, and that key comes from nothing the old secret gives: only the entry written with it counts. Who has the old secret writes with every key it has, before the owner\'s change, beside it and after it: nothing of it counts, on every replica and in whatever order it arrives. The old secret is rid of', () => {
     const { mine, theirs } = begun(commit('n'))
@@ -111,6 +179,11 @@ describe('a change the genesis has committed to', () => {
       expect(tries.concat(late).map((id) => rootAt(r, 'committed', id)).some((x) => x)).toBe(false)
     }
     expect(rid([mine, theirs, fresh], 'committed', [...OLD, 'x'])).toBe('yes')
+    // (`undetermined` is said of the replicas as they stand: one that is behind says so until the change reaches it)
+    const behind = replica(mine.accepted[mine.log]!)
+    expect(rid([mine, behind], 'committed', [...OLD, 'x'])).toBe('undetermined')
+    hand(behind, mine)
+    expect(rid([mine, behind], 'committed', [...OLD, 'x'])).toBe('yes')
     // (and the next change is the next committed key's)
     const second = write(mine, 'n2', 'root', { to: 'n2' }).id
     expect(authority(mine, 'committed')).toEqual({ roots: ['n2'], changes: [change, second], was: ['n', 'r'], contested: false })
@@ -192,6 +265,20 @@ describe('the log goes on in a new log', () => {
     // (her root key named in a genesis that another key wrote, with a control key of the writer's)
     const other4 = continued(c.mine, { by: 'r', root: 'n', control: 'cx', keys: ['a'] })
     expect(hers(c.mine, [own2, other2, other3, other4], 'committed')).toEqual({ [own2.log]: 'yes', [other2.log]: 'no', [other3.log]: 'no', [other4.log]: 'no' })
+    // (who wrote a continuation is weighed by the same way as who is root: a genesis that commits to nothing has
+    // no change under `committed`, so the old key is root at the heads and another key is not)
+    const plain = begun()
+    write(plain.mine, 'r', 'root', { to: 'x' })
+    const byOld = continued(plain.mine, { by: 'r', root: 'n', control: 'c', keys: ['a'] })
+    const byOther = continued(plain.mine, { by: 'x', root: 'n', control: 'c', keys: ['b'] })
+    expect(authority(plain.mine, 'committed').roots).toEqual(['r'])
+    expect(hers(plain.mine, [byOld, byOther], 'committed')).toEqual({ [byOld.log]: 'undetermined', [byOther.log]: 'no' })
+    expect(authority(plain.mine, 'both stand').roots).toEqual(['x'])
+    expect(hers(plain.mine, [byOld, byOther], 'both stand')).toEqual({ [byOld.log]: 'no', [byOther.log]: 'undetermined' })
+    // (a genesis that names the old log without heads continues nothing, and the one beside it is still judged)
+    const bad = replica(genesis('n', 'side', { control: 'c', root: 'n', keys: ['a'], from: { log: c.mine.log } }))
+    expect(hers(c.mine, [bad, own2], 'committed')).toEqual({ [bad.log]: 'no', [own2.log]: 'yes' })
+    expect(() => carried(c.mine, bad)).toThrow()
     // (two replicas of one continuation are one continuation)
     expect(hers(c.mine, [own2, copy(own2)], 'committed')).toEqual({ [own2.log]: 'yes' })
     // (and the limit of the commitment again: the committed key continued twice)

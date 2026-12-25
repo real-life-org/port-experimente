@@ -8,6 +8,15 @@ The question: the root key of every log is made from a secret that lies on every
 the secret shall lie on no device. Can a log that began under the old secret get a root key that who has the old
 secret cannot use, cannot undo and cannot rival? Each answer is `yes`, `no` or `undetermined` (`rid`, `hers`).
 
+## How a change is read
+
+One reading serves all three ways and every question (`authority`, `rootAt`, `hers`). The changes are the edges
+of a graph over the keys. An edge counts only if, by the past of its own entry, a change in effect (or the
+genesis) had made its writer root; nothing is judged by a set kept across the log. The roots are the keys an
+edge leads to and none leads on from. So two branches that lead to one key give that key once, the order in
+which entries arrive changes nothing (but under the rule that asks for it), and there is always a root. A run
+over 300 logs written by chance holds these for every way.
+
 ## Three ways
 
 | Way | Is the old secret rid of? |
@@ -92,10 +101,13 @@ none of the 12 000 entries written again.
 
 ## Falsified
 
-Each of these turns at least one run red: a change counts though its writer was not root before it; the digest
-is not compared; any key writes a committed change; a key that was root comes back; the first, the last and the
-first taken in exchanged; both stand takes one; a change after another is weighed like one beside it; the same
-committed change made twice is two changes; two replicas of one continuation are two; an entry beside or after the change is the root's; a contested
-log is not seen; `undetermined` read as `yes`; all of the old log is carried; something is said without the
-heads; the directory's list is not asked; one continuation seen is hers; a stranger's may be hers; two committed
-continuations are both hers; the continuation names no heads.
+29 changes to `authority.ts`, each turns at least one run red: a change counts though nothing made its writer
+root before it; the digest is not compared; any key writes a committed change; a key that was root comes back;
+the first, the last and the first taken in exchanged; both stand takes one; a change after another is weighed
+like one beside it; the log is read once and not until nothing moves; a place is taken on every branch; a key
+that handed on anywhere is no root; an entry beside or after the change is the root's; the key of the genesis is
+root for good; a contested log is not seen; `undetermined` read as `yes`; all of the old log is carried;
+something is said without the heads; the directory's list is not asked; one continuation seen is hers; a
+stranger's may be hers; the writer of a continuation is weighed by another way than the roots; a genesis without
+heads is taken; two committed continuations are both hers; two replicas of one continuation are two; the
+continuation names no heads.
