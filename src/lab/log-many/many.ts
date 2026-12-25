@@ -141,6 +141,17 @@ export function admit (p: Person, device: string): void {
   for (const l of p.logs) l.at[device] = replica(l.other.accepted[l.id] as Entry)
 }
 
+/** A device lists a log anew in its directory: one it holds (more than the genesis) and its directory does not
+ *  list, because the listing fell with the removal of the device that opened it. The manager then brings the log
+ *  in line like any other (`settle`), once it has the listing. `anyway`: written whatever the device's directory
+ *  says, as a device with other code would. Whether it wrote. */
+export function keep (p: Person, device: string, i: number, anyway = false): boolean {
+  const l = p.logs[i] as Log
+  if (!anyway && (listedAt(p, device).has(l.id) || Object.keys((l.at[device] as Replica).accepted).length < 2)) return false
+  write(p.dir[device] as Replica, device, 'set', { field: `log:${i}`, value: l.id })
+  return true
+}
+
 /** A device that stays lets in, in every log its directory lists and where its own key is in use, the devices its
  *  directory has as standing and the log has not: one `enter` per log, with its own key. It does not let in a
  *  key the log has dropped. With a shared key nobody is let in by an entry (the log does not take one). The number
