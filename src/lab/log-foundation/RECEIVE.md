@@ -113,10 +113,16 @@ the others only after an exchange. A device that is lost in between takes
 the document with it: the mediator has released it and the friend does
 not send again. The bench shows that case and does not rescue it.
 
-The same holds for a device that was removed and has not heard: it takes
-a document in and releases it. Its entry stands beside the removal; a
-device that gets it shows the document and acknowledges in its place. If
-no device gets it, it is the case above.
+A device that was removed and has not heard takes a document in and
+releases it. Its entry stands beside the removal and has no effect
+(decided 24 Dec 2026): it decides nothing, nothing is shown and nothing is
+acknowledged by it. The entry still carries the friend's original. A
+device that stands and gets the entry with its content takes the document
+in as its own (`takeFallen`): it holds down its own decision, by what it
+knows now, shows the document and acknowledges. It takes the line and the
+tuple from the entry; that the original was sent there is the original's
+to show, and the bench, having no sealed messages, takes the entry's
+word. If no device gets the entry, it is the case above.
 
 ## What it leaves out
 

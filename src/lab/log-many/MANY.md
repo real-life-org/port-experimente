@@ -89,7 +89,6 @@ Three rules and two ways of a device that are wrong on purpose fail where they s
 - Removing the device that manages, and going on when it is lost: `RECOVER.md`.
 - The other side of a log does not write; a relation has two sides.
 - No signatures, no encryption, no cost in bytes or time. `log-cost` measures an index; this bench counts entries.
-- The devices' rule set of `log-foundation` (the directory) still lets work beside a removal count, marked.
 - What is written again is a note with the same text. Whether the other side can tell it is the same note, and
   what that means for an answer it gave meanwhile, is not looked at.
 - The sealing is a stand-in: what real sealed texts show by their size or form is not looked at.

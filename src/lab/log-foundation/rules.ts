@@ -99,6 +99,9 @@ export interface DevicesView {
   /** the decisions devices held down about such identifiers: the entries of kind `settled` in effect (read by
    *  keeps.ts; this rule set does not read what they say) */
   settled: Entry[]
+  /** the entries that have no effect because they were written beside the removal of their writer, in the one
+   *  order: what they say counts for nothing, what they carry (a friend's original, say) is still there to read */
+  fallen: Entry[]
   judged: Judged[]
 }
 interface Admission { id: string, device: string, caps: Cap[], by: string }
@@ -124,9 +127,6 @@ interface Admission { id: string, device: string, caps: Cap[], by: string }
  *    comes after it) is simply in effect.
  *  - The right to manage comes from the founder key alone: what a device's admission of another says changes
  *    nothing about it.
- *  - WAS: One written beside the removal
- *    (neither stands before the other) is in effect here and marked: what is to hold for such work is not
- *    decided. One written before the removal (the removal comes after it) is simply in effect.
  *  - A `join` brings heads together and has no effect of its own, whoever wrote it. */
 export function devices (r: Replica): DevicesView {
   // Twice: first for the removals in effect, then for all else with those known. Whether a removal is in effect
@@ -145,6 +145,7 @@ function read (r: Replica, known: Removal[] | null): { view: DevicesView, remova
   const replay: Entry[] = []
   const kept: Entry[] = []
   const settled: Entry[] = []
+  const fallen: Entry[] = []
   const judged: Judged[] = []
   /** of the admissions of one device, those no later one of them replaces: an admission that has another before it
    *  stands in its place (so the founder key can give a device `manage`, or take it away); admissions beside each
@@ -152,15 +153,16 @@ function read (r: Replica, known: Removal[] | null): { view: DevicesView, remova
   const standing = (of: Admission[]): Admission[] => of.filter((a) => !of.some((x) => x !== a && before(r, r.accepted[x.id] as Entry).has(a.id)))
   /** what admissions give: to write, what all of them give; to manage, what all of the founder key's give, if
    *  there is one (a device neither gives that right nor takes it) */
-  const capsOf = (mine: Admission[]): Cap[] => {
-    const founders = mine.filter((a) => a.by === founder)
+  const capsOf = (all: Admission[]): Cap[] => {
+    const mine = standing(all)
+    const founders = standing(all.filter((a) => a.by === founder))
     return [...(mine.length && mine.every((a) => a.caps.includes('write')) ? ['write'] : []), ...(founders.length && founders.every((a) => a.caps.includes('manage')) ? ['manage'] : [])] as Cap[]
   }
   /** what a key may do at an entry: by the admissions and removals that stand before the entry */
   const capsAt = (key: string, e: Entry): { caps: Cap[], removedBefore: boolean } => {
     if (key === founder) return { caps: ['manage'], removedBefore: false }
     const b = before(r, e)
-    const mine = standing(admissions.filter((a) => a.device === key && b.has(a.id)))
+    const mine = admissions.filter((a) => a.device === key && b.has(a.id))
     const removedBefore = removals.some((x) => x.device === key && b.has(x.id))
     return { caps: capsOf(mine), removedBefore }
   }
@@ -174,7 +176,7 @@ function read (r: Replica, known: Removal[] | null): { view: DevicesView, remova
     // beside the removal of its writer (neither stands before the other): the removal has it. A removal itself stands.
     if (known !== null && e.kind !== 'remove') {
       const b = before(r, e)
-      if (known.some((x) => x.device === e.writer && !b.has(x.id) && !before(r, r.accepted[x.id] as Entry).has(e.id))) { say('no effect: written beside the removal of its writer'); continue }
+      if (known.some((x) => x.device === e.writer && !b.has(x.id) && !before(r, r.accepted[x.id] as Entry).has(e.id))) { fallen.push(e); say('no effect: written beside the removal of its writer'); continue }
     }
     const need: Cap = ['set', 'received', 'acked', 'act', 'took', 'opened', 'heard', 'settled'].includes(e.kind) ? 'write' : 'manage'
     if (!caps.includes(need)) { say(`no effect: its writer may not ${need} at this place`); continue }
@@ -208,14 +210,13 @@ function read (r: Replica, known: Removal[] | null): { view: DevicesView, remova
   const view: DevicesView['devices'] = {}
   for (const a of admissions) {
     const all = admissions.filter((x) => x.device === a.device)
-    const now = standing(all)
     put(view, a.device, {
-      caps: capsOf(now),
+      caps: capsOf(all),
       removed: removals.some((x) => x.device === a.device),
       disputed: all.some((x) => all.some((y) => x !== y && !before(r, r.accepted[x.id] as Entry).has(y.id) && !before(r, r.accepted[y.id] as Entry).has(x.id))),
     })
   }
-  return { view: { devices: view, settings, received, acked, replay, kept, settled, judged }, removals }
+  return { view: { devices: view, settings, received, acked, replay, kept, settled, fallen, judged }, removals }
 }
 
 // ── a group of members ───────────────────────────────────────────────────
