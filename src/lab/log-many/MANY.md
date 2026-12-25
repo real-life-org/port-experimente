@@ -110,7 +110,7 @@ device that is behind, and writes with effect).
 
 Not looked at: a log the manager's directory does not list when it removes a device (it drops nothing there;
 `RECOVER.md`, limits); how a device's key in a log is tied to its admission in the directory (keys are names
-here: `key:<log>:<device>`); the bound of eight devices, which this bench still has for both ways (a ninth is refused before anything is
+here: `key:<log>:device:<device>`, `deviceKey`); the bound of eight devices, which this bench still has for both ways (a ninth is refused before anything is
 written).
 
 ## What a device hands on of such a log
