@@ -5,6 +5,7 @@
 //
 // Run for logs with a key per device only. With one shared key the log does not say which device took a document
 // in, and who acknowledges cannot be read from it.
+import { randomBytes } from 'node:crypto'
 import { contentId, copy, has, order, takeContent, type Entry, type Replica } from '../log-foundation/graph'
 import { fetchContents } from '../log-foundation/exchange'
 import { lineKey, lineOfTuple, SILENCE, type Doc, type Receipt, type Via } from '../log-foundation/receive'
@@ -75,9 +76,7 @@ export interface World {
   got: Record<string, { text: string, arrived: number }>
   /** per device, the messages it knows went out from it (what only the device has) */
   out: Record<string, string[]>
-  written: number
   day: number
-  sent: number
 }
 /** What the bench can be made to do wrong, each to show what then breaks. */
 export interface Wrong { sendsFirst?: boolean, nobodySendsInPlace?: boolean, takesAFallenMessageOnItsWord?: boolean, aNewIdWhenSentAgain?: boolean, tupleFromCaller?: string, adoptsFallenLine?: boolean, finishesOnlyOnAnOpenLine?: boolean, releaseFirst?: boolean, redecide?: boolean, ackOnTupleLine?: boolean, anyoneAcks?: boolean, takesAnewWithoutOriginal?: boolean, byTheDirectoryAlone?: boolean, read?: WrongRead }
@@ -85,8 +84,12 @@ export interface Wrong { sendsFirst?: boolean, nobodySendsInPlace?: boolean, tak
 export function world (p: Person, i: number): World {
   if (p.way !== 'a key per device') throw new Error('receiving is run on a log with a key per device: with one shared key the log does not say which device took a document in')
   if (p.logs[i] === undefined) throw new Error('no such log')
-  return { p, i, waiting: table(), friend: table(), owes: table(), knows: table(), got: table(), out: table(), written: 0, day: 0, sent: 0 }
+  return { p, i, waiting: table(), friend: table(), owes: table(), knows: table(), got: table(), out: table(), day: 0 }
 }
+/** An id nothing else has: a document of the other party, or a message of the person. Not a count kept by the
+ *  world: a world made anew over a log that already holds messages would count from the start and give a new
+ *  message the id of an old one. Only sending the same message again uses its id again. */
+const fresh = (kind: 'm' | 'o'): string => `${kind}:${randomBytes(12).toString('hex')}`
 const log = (w: World): Log => w.p.logs[w.i] as Log
 const at = (w: World, device: string): Replica => log(w).at[device] as Replica
 const receiptOf = (e: Entry): Receipt => e.body as Receipt
@@ -109,7 +112,7 @@ export function stands (w: World, device: string, wrong: Wrong = {}): boolean {
 
 /** the friend sends on a line: the mediator takes the document, and from then on the friend does not send again */
 export function friendSends (w: World, text: string, via: Via): Doc {
-  const doc = { id: `m:${++w.sent}`, text }
+  const doc = { id: fresh('m'), text }
   ;(w.waiting[lineKey(via)] ??= []).push(doc)
   w.friend[doc.id] = { via: copy(via), status: 'accepted', acks: [] }
   return doc
@@ -395,7 +398,7 @@ export type Wrote = 'sent' | 'down' | 'no standing' | 'not held: the entry would
 /** The person writes to the other party on a device. In this order: the device holds the message down with its
  *  text; only then it goes out. `stop`: the device goes down there. */
 export function writes (w: World, device: string, text: string, tuple: string, opts: { stop?: 'after the entry' | 'after sending', wrong?: Wrong } = {}): { msg: string, outcome: Wrote } {
-  const msg = `o:${++w.written}`
+  const msg = fresh('o')
   if (!stands(w, device, opts.wrong)) return { msg, outcome: 'no standing' }
   if (opts.wrong?.sendsFirst === true) { goesOut(w, device, msg, text); if (opts.stop === 'after sending') return { msg, outcome: 'down' } }
   if (!holdSent(w, device, msg, tuple, text)) return { msg, outcome: 'not held: the entry would have no effect' }
@@ -451,7 +454,7 @@ export function sendsAgain (w: World, device: string, msg: string, wrong: Wrong 
   if (fell.length === 0) return 'not open'
   const text = fell.map((e) => r.contents[e.content[0] as string]).find((t) => t !== undefined)
   if (text === undefined) return 'no text here'
-  const id = wrong.aNewIdWhenSentAgain === true ? `o:${++w.written}` : msg
+  const id = wrong.aNewIdWhenSentAgain === true ? fresh('o') : msg
   // (under a new id the fallen entry would stay open: the bench then writes both, to show the two arrivals only)
   if (!holdSent(w, device, id, (fell[0] as Entry).body !== null ? ((fell[0] as Entry).body as { tuple: string }).tuple : '', text)) return 'not held: the entry would have no effect'
   goesOut(w, device, id, text)

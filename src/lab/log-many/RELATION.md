@@ -1,7 +1,7 @@
 # Receiving on the log of a relation
 
 Bench: [`relation.ts`](relation.ts), run by
-[`tests/log-relation.test.ts`](../../../tests/log-relation.test.ts) (64 tests).
+[`tests/log-relation.test.ts`](../../../tests/log-relation.test.ts) (67 tests).
 It stands on the rule set of a log in which a person is a writer
 ([`side.ts`](side.ts), [MANY.md](MANY.md)) and on the person with a directory
 and many logs ([`many.ts`](many.ts)).
@@ -129,10 +129,17 @@ went out: only the device that sent it knows.
 | The device that stays has the entry and not the text: it shows that something was written, cannot say what, and cannot send it again until it has the text. | `the device that stays has the entry and not the text` |
 | A device that does not stand writes nothing and sends nothing; an entry that is not the form of a sent message has no effect. | `a device that does not stand writes nothing` |
 
-So after a removal the person's devices and the other party can differ in
-one way only, and it shows: a message written beside the removal may be
-with the other party and is not among what the person sent, until the
-person sends it again. An answer to it comes in like any document.
+| A message in effect whose text no device that stays has: shown as sent without a text, nobody sends it, the other party has nothing. Once a device has the text, it sends in place. | `a message in effect whose text no device that stays has` |
+| A new message has an id of its own, a random value and not a count kept beside the log: also in a world made anew over a log that holds messages, and for two devices that write without asking each other. Only sending the same message again uses its id again. The documents of the other party likewise. | `a world made anew over a log that holds messages`, `two devices each write their first message` |
+
+After a removal the person's devices and the other party can differ in two
+ways, and both show. A message written beside the removal may be with the
+other party and is not among what the person sent, until the person sends
+it again. And a message written before the removal that never went out
+stays unsent while no device that stays has both the entry and its text,
+or has not yet taken its turn: the log shows it as sent, with or without
+its text, and does not say that it arrived. An answer to either comes in
+like any document.
 
 ## Rules made wrong on purpose
 
@@ -168,6 +175,7 @@ Each makes the named run fail.
 | a new id when sent again | the other party has the message twice |
 | nobody sends in place of a removed device | a message the log shows as sent never arrives |
 | any device sends any message; a removed device still sends; the other party takes every arrival | three, one and three runs |
+| the id of a message is a count kept by the world | an open message disappears behind a new one with its id; two messages become one |
 | acknowledged only while the line is open | the friend who sent on an open line stays without a delivery |
 
 ## What it does not show
