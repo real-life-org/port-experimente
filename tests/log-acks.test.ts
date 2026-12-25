@@ -82,24 +82,34 @@ async function twoAcknowledge (o = {}) {
 const NEW = { disposition: 'unique', told: ['delivery.status'], kept: 1 }
 
 describe('two devices acknowledge one document', () => {
-  test('one device, and the carrier delivers the message twice: the device acknowledges twice, in two envelopes. The friend\'s holder knows the second for the first (`duplicate-known`), keeps nothing more and tells the app nothing', async () => {
+  test('one device, and the carrier delivers the message twice, by the way a document takes in the bench (`take`): the device knows the envelope from its log, makes no second entry and acknowledges once. One document arrives at the friend', async () => {
+    const w = await met(false)
+    const m = await w.says('m1')
+    const first = await take(w.two, m.envelope, m.type)
+    const again = await take(w.two, m.envelope, m.type)
+    expect([first.disposition, again.disposition, again.outbound]).toEqual(['unique', 'in the log', []])
+    const arrive = first.outbound.filter((o) => short(o.type) === 'delivery-ack/0.1')
+    expect(arrive.length).toBe(1)
+    expect(await friendTakes(w, arrive[0])).toEqual(NEW)
+  }, 120_000)
+
+  test('a comparison apart from that way: the holder alone, asked twice with one envelope (a device without the log before its holder). It acknowledges twice, in two envelopes; the friend\'s holder knows the second for the first (`duplicate-known`), keeps nothing more and tells the app nothing. Two documents arrive at the friend', async () => {
     const w = await met(false)
     const m = await w.says('m1')
     const first = ackOf((await take(w.two, m.envelope, m.type)).outbound)
     expect(await friendTakes(w, first)).toEqual(NEW)
-    // (the carrier delivers again: the holder itself gets the envelope a second time)
     const again = ackOf((await w.two.e.h.receive(m.envelope, tick())).outbound ?? [])
     expect(bytes(again)).not.toBe(bytes(first))
     expect(await friendTakes(w, again)).toEqual({ disposition: 'duplicate-known', told: [], kept: 0 })
   }, 120_000)
 
-  test('two devices, as the bench stands: two acknowledgements that are two documents. The friend\'s holder takes both as new and keeps an entry for each; the friend\'s app is told once. So the person behind the app sees nothing, and software on the friend\'s side can tell two devices from one that acknowledges twice', async () => {
+  test('two devices, as the bench stands: two acknowledgements that are two documents. The friend\'s holder takes both as new and keeps an entry for each; the friend\'s app is told once. So the person behind the app sees nothing; software on the friend\'s side gets two arrivals where one device gives one, and two new documents where a holder asked twice gives one new and one known', async () => {
     const r = await twoAcknowledge()
     expect(bytes(r.x)).not.toBe(bytes(r.y))
     expect([r.first, r.second]).toEqual([NEW, { disposition: 'unique', told: [], kept: 1 }])
   }, 120_000)
 
-  test('tried: the acknowledgement is made from the document alone (what the library draws comes from the document and a secret of the person, and both devices take the same time). The two devices then make the same envelope, byte for byte, and the friend\'s holder knows the second for the first, as with one device. Either half alone does not do it', async () => {
+  test('tried: the acknowledgement is made from the document alone (what the library draws comes from the document and a secret of the person, and both devices take the same time). The two devices then make the same envelope, byte for byte, and the friend\'s holder knows the second for the first. Two documents still arrive, where one device gives one. Either half alone does not do it', async () => {
     const both = await twoAcknowledge({ fromDocument: true, sameTime: true })
     expect(bytes(both.x)).toBe(bytes(both.y))
     expect([both.first, both.second]).toEqual([NEW, { disposition: 'duplicate-known', told: [], kept: 0 }])
@@ -113,7 +123,7 @@ describe('two devices acknowledge one document', () => {
     expect([await same(both.w.two, both.w.three), both.w.two.restarted + both.w.three.restarted]).toEqual([true, 0])
   }, 240_000)
 
-  test('named as a limit: an acknowledgement made from the document is the same bytes twice, and one device that acknowledges twice sends two envelopes. Software on the friend\'s side that compares envelopes sees that difference; the bench cannot say what it tells, because a carrier that delivers one envelope twice gives the same picture', async () => {
+  test('named as a limit: with the acknowledgement made from the document, the friend\'s side still gets one envelope twice, where one device gives it once. Whether that tells two devices is undetermined here: a carrier that delivers one envelope twice gives the same picture, to the byte and in what the holder says', async () => {
     const both = await twoAcknowledge({ fromDocument: true, sameTime: true })
     const again = await friendTakes(both.w, both.x)             // the carrier delivers the first envelope twice
     expect([bytes(both.x) === bytes(both.y), again]).toEqual([true, { disposition: 'duplicate-known', told: [], kept: 0 }])
