@@ -37,8 +37,10 @@ export function directoryOf (r: Replica): ReturnType<typeof judgeDevices> {
   return view
 }
 const controlOf = (i: number, manager: string): string => `control:${i}:${manager}`
-export const deviceKey = (i: number, device: string): string => `key:${i}:${device}`
-export const sharedKey = (i: number, epoch: number): string => `key:${i}:epoch${epoch}`
+/** The names of a device's key and of a shared key differ by their form, whatever a device is called: nothing
+ *  reads from a name what a key is. */
+export const deviceKey = (i: number, device: string): string => `key:${i}:device:${device}`
+export const sharedKey = (i: number, epoch: number): string => `key:${i}:epoch:${epoch}`
 
 /** how far a device's directory has the shared keys: the setting `epoch` as that replica has it */
 export const epochAt = (p: Person, device: string): number => { const s = directoryOf(p.dir[device] as Replica).settings.epoch; return s === undefined ? 0 : s.value as number }
@@ -298,6 +300,7 @@ export function syncDirectory (p: Person, a: string, b: string): boolean {
  *  whose key is not in use yet is served: it takes the log first and is let in then. */
 export const serves = (p: Person, giver: string, taker: string, i: number): boolean => {
   if (!mayServe(p.dir[giver] as Replica, taker)) return false
+  if (p.way !== 'a key per device') return true
   const view = side((p.logs[i] as Log).at[giver] as Replica)
   return !(view.dropped.includes(deviceKey(i, taker)) && !view.keys.includes(deviceKey(i, taker)))
 }

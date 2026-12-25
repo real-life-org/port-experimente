@@ -26,6 +26,16 @@ describe.each(WAYS)('handing on a log of her own, %s', (way) => {
     syncLog(p, 0, B, C, { open: true })
     expect(has(p, C, 0)).toBe(before + 2)
   })
+  test('whatever a device is called, one that stands is handed the log after a removal', () => {
+    // with a shared key the log names no device: a device called like a key of the log is no key of it
+    const p = person(way, [A, 'epoch0', C], 1)
+    remove(p, C)
+    syncDirectory(p, A, 'epoch0'); syncLog(p, 0, A, 'epoch0')
+    const told = note(p, A, 0, 'after the removal')
+    syncLog(p, 0, A, 'epoch0')
+    expect(serves(p, A, 'epoch0', 0)).toBe(true)
+    expect((p.logs[0]!.at.epoch0 as Replica).accepted[told.id]).toBeDefined()
+  })
   test('a device that is behind with its directory and with the log hands on to the removed device: it does not know', () => {
     const p = person(way, [A, B, C], 1)
     remove(p, C)

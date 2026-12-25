@@ -115,7 +115,7 @@ written).
 
 ## What a device hands on of such a log
 
-`tests/log-gate.test.ts` (6 per way). The devices' gate of `log-foundation` knows the directory alone. A log of a
+`tests/log-gate.test.ts` (7 per way). The devices' gate of `log-foundation` knows the directory alone. A log of a
 relation that only her own devices read went from device to device without one. Now a device hands a log on
 (`serves`, asked at every page of an answer) only
 
@@ -131,6 +131,11 @@ then. What the removed device wrote still reaches the others, and is judged ther
 A device that is behind with both hands on: it does not know. Tests that ask what a removed device does once it
 has its removal bring it the entries past the gate (`tell`): from a device with other code, or from the log's
 other side.
+
+What a device is called decides nothing (`tests/log-names.test.ts`, 5 per way and one): the key of a device and a
+shared key differ by the form of their names, and one run over every operation (admit, bring in, settle, remove,
+a log opened beside a removal and listed anew, the exchange with its gate, a note written again, a recovery) gives
+the same with plain names and with names that look like keys.
 
 Not in this bench: repairs and contents of such a log (the exchange asks the same gate for them; `log-many` has
 no entry with a content), and a carrier in between.
