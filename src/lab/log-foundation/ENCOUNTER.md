@@ -206,8 +206,22 @@ Limits, each run:
   stays without a receipt for the person. A log that puts entries written
   beside each other in the order of their times is not run here; it is one
   of the three ways named in `log-many/STRANDS.md`.
-- A document sent from a holder that is then started over went out once;
-  the friend took every later document of both devices. Seen beside it and
+- **While a device waits behind a start over, its holder is the new,
+  shorter one** (`named as the price of starting over at once: …`). The
+  device had shown a message; an entry of the other device comes to stand
+  before it, without its content; the device starts over and waits. Until
+  the content is here it shows no message, then both. That the holders
+  are the same holds for a line run to its end. Keeping the old holder
+  until the new one has run through is not tried here.
+- A document sent from a holder that is then started over is handed over
+  once (`a start over that stops at a missing content: …`): the device
+  keeps which entries it had run, across calls and across further starts,
+  so that a line that stops behind a start over and goes on later (the
+  content comes, or the entry is given up) hands nothing over as new a
+  second time. Every exchange in these runs checks that. The library's
+  own next attempt for a document without a receipt is another matter and
+  goes out as before. The friend took every later document of both
+  devices. Seen beside it and
   not followed up: where both devices answer a request, the friend refuses
   the second `continuity-probe` (`validation-failed`), going on or starting
   over alike.

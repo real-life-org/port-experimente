@@ -109,6 +109,9 @@ export interface Device {
   /** called when the device starts its holder over: what was noted of the old holder is void */
   over?: () => void
   applied: string[]
+  /** the entries the device had run before it started its holder over: what running them again makes goes out to
+   *  nobody (kept across calls and across further starts) */
+  history?: Set<string>
   results: Record<string, any>
   withheld: any[]
   /** the entry that stops the line: its content has not come over yet (undefined: nothing waits) */
@@ -183,12 +186,14 @@ export async function rebuilt (d: Device, personSeed: number): Promise<Device> {
  *  An entry the device ran can come to count no more: its writer was removed beside it, or was let in by a device
  *  that was removed beside that admission. A holder takes nothing
  *  back. The device then starts its holder over, empty, and runs the log as it now counts, in order. What that
- *  makes for entries it had run before is history: it goes out to nobody a second time. */
+ *  makes for entries it had run before is history: it goes out to nobody a second time. The device keeps which
+ *  entries those are (`history`), for good: the line can stop behind a start over (a content is missing) and go on
+ *  in a later call, and the device can start over again. */
 export async function applyOpen (d: Device, wrong: Wrong = {}, byTime = false): Promise<any[]> {
   const out: any[] = []
   const view = devices(d.r)
   const replay = wrong.anyForm ? order(d.r).filter((e) => e.kind === 'act' || e.kind === 'took') : view.replay
-  const history = new Set<string>()
+  const history = (d.history ??= new Set<string>())
   // (asked of the replay itself: an entry also counts no more when the admission of its writer fell)
   const counts = new Set(replay.map((e) => e.id))
   // (tried for two devices that act apart, ENCOUNTER.md: an entry that counts and was not run stands before one
