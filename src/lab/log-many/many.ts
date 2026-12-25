@@ -268,8 +268,9 @@ export function settle (p: Person, o: { secret?: boolean, wrong?: Wrong, logs?: 
     const drop = [...now.filter((k) => !want.includes(k)), ...never]
     const add = want.filter((k) => !now.includes(k))
     if (drop.length + add.length > 0) {
-      const sealed = add.flatMap((key) => [...stay.map((x) => slot(p, x, i, key)), ...Array.from({ length: SLOTS - stay.length }, (_, n) => filler(p, i, key, n))]).sort()
-      const body = p.way === 'a key per device' || p.wrong === 'no sealed key' || add.length === 0 ? { drop, add } : { drop, add, sealed }
+      // (sealed texts only where the change carries them: with a key per device there are none to make)
+      const bare = p.way === 'a key per device' || p.wrong === 'no sealed key' || add.length === 0
+      const body = bare ? { drop, add } : { drop, add, sealed: add.flatMap((key) => [...stay.map((x) => slot(p, x, i, key)), ...Array.from({ length: SLOTS - stay.length }, (_, n) => filler(p, i, key, n))]).sort() }
       l.sent.push(write(at, o.wrong === 'a key in use changes the keys' ? mine : l.control, 'keys', body))
     }
     if (l.sent.length > sent) { out.changed.push(i); out.written += l.sent.length - sent }
