@@ -91,12 +91,32 @@ the recovery with the same root key; both changes are in effect, and its keys co
 7. **Both ways of standing in a log go through the same steps.** A shared key costs one more entry in the
    directory.
 
+## A log whose listing fell
+
+`tests/log-keep.test.ts` (5 per way). A removes C; C does not know, opens a log and writes there; B takes the log
+from C and writes there too; then B has the removal. C's listing has fallen with all C wrote in the directory.
+
+- **Without more** the log is in no directory. The manager writes nothing there, C goes on writing with effect,
+  and B's work is in a log nobody manages.
+- **A device that stays and holds the log lists it anew** (`keep`): one entry in the directory, written by a
+  device that stands. The manager, once it has the listing, brings the log in line as any other: one entry.
+- **What stays of the removed device's work there is decided by what the manager has when it acts.** If it acts
+  without the log, its change stands beside all C wrote there, and all of it falls. If it takes the log first,
+  what C wrote up to then stands before the change and stays; what C writes after does not count. That is the rule
+  of 24 Dec 2026 as it is ("what the removing device had before it stays"), in a log the manager learns of late.
+- **The work of the device that stays**: with a key per device it is in effect either way. With a shared key it
+  falls if the manager acts without the log, and is written again; it stays if the manager took the log first.
+- **The removed device lists the log again itself**: beside its removal, no effect.
+
+Not modelled: which of the two the manager should do is for the person to say (to keep a relation the removed
+device made, or only what the others did in it); a manager that is gone for good (then the secret takes the log
+over, as above, once a directory lists it).
+
 ## Limits
 
 - **A log a device opened and listed beside its own removal is not in the directory.** The listing has no effect,
   like all the device wrote there. The manager does not act in that log, and the removed device keeps its key
-  in it. The entry is still there to read (`fallen`), so the manager could take the log over or close it; which
-  of the two is for the person to say, and is not modelled.
+  in it. What a device that stays can do about it: "A log whose listing fell", above.
 
 - Two recoveries beside each other (the secret used on two new devices that do not know of each other) are not
   modelled. By the rule set both control keys would stand.
