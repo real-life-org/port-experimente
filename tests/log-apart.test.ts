@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest'
 import { copy, genesis, replica, write } from '../src/lab/log-foundation/graph'
 import { catchUp, fetchContents } from '../src/lab/log-foundation/exchange'
 import { devices, mayServe } from '../src/lab/log-foundation/rules'
-import { act, applyOpen, device, engine, short, take, verdicts } from '../src/lab/log-foundation/encounter'
+import { act, applyOpen, device, engine, giveUp, retake, short, take, verdicts } from '../src/lab/log-foundation/encounter'
 
 let clock = Date.parse('2026-10-15T09:00:00Z')
 const tick = () => (clock += 10_000)
@@ -48,19 +48,27 @@ async function met (inOrder, meet = true) {
   await B.h.foundPersonalCommunity({ name: 'Bea' }, { when: tick(), actId: 'found' })
   await act(one, { act: 'found', name: 'Al' })
   if (!meet) { await sync(two, one); await sync(three, one) }
-  const toFriend0 = async (out) => { const seen = []; for (const o of out) { const r = await B.h.receive(o.envelope, tick()); if (r.disposition !== 'duplicate-known') seen.push(`${short(o.type)} ${r.disposition}${r.reason ? ' ' + r.reason : ''}`) } return seen }
-  if (!meet) return { seed, one, two, three, B, toFriend: toFriend0, says: async () => undefined, contact: 'none' }
+  const acks = [], went = new Set()
+  /** carries documents to the friend; notes each envelope that went out, and the friend's answers */
+  const toFriend = async (out) => { const seen = []; for (const o of out) { went.add(JSON.stringify(o.envelope)); const r = await B.h.receive(o.envelope, tick()); acks.push(...(r.outbound ?? [])); if (r.disposition !== 'duplicate-known') seen.push(`${short(o.type)} ${r.disposition}${r.reason ? ' ' + r.reason : ''}`) } return seen }
+  if (!meet) return { seed, one, two, three, B, toFriend, says: async () => undefined, contact: 'none', acks, went }
   const shown = await B.h.show({ when: tick(), actId: 'b-show-' + (++acts), name: 'Bea' })
   await carry(one, B, (await act(one, { act: 'scan', card: cardOf(shown), name: 'Al' })).outbound)
   await sync(two, one); await sync(three, one)
   const contact = (await one.e.h.contacts())[0].id
   const says = async (text) => (await B.h.sendMessage((await B.h.contacts())[0].id, text, { when: tick(), actId: 'bm' + (++acts) })).outbound.filter((o) => short(o.type) === 'message/0.1')[0]
-  const acks = []
-  const toFriend = async (out) => { const seen = []; for (const o of out) { const r = await B.h.receive(o.envelope, tick()); acks.push(...(r.outbound ?? [])); if (r.disposition !== 'duplicate-known') seen.push(`${short(o.type)} ${r.disposition}${r.reason ? ' ' + r.reason : ''}`) } return seen }
-  return { seed, one, two, three, B, contact, says, toFriend, acks }
+  return { seed, one, two, three, B, contact, says, toFriend, acks, went }
 }
+/** of what a device hands over, the envelopes that went out before and come as a first attempt again */
+const firstHandings = (w, out) => out.filter((o) => w.went.has(JSON.stringify(o.envelope)) && (o.attempt ?? 1) === 1).map((o) => short(o.type))
 /** the two devices that acted apart hear of each other */
-async function meetAgain (w) { await sync(w.two, w.three); await sync(w.three, w.two); await sync(w.two, w.three) }
+async function meetAgain (w) {
+  const out = [...await sync(w.two, w.three), ...await sync(w.three, w.two), ...await sync(w.two, w.three)]
+  // (whatever a device hands over while it catches up, a start over included: nothing that went out before is
+  // handed over as new. The library's own next attempt for a document without a receipt is not meant: it says so)
+  expect(firstHandings(w, out)).toEqual([])
+  return out
+}
 /** a device with an empty holder runs the log the two devices now have, in its order */
 async function fresh (w) { const d = await device('dev-1', copy(w.two.r), w.seed, tick); await applyOpen(d); return d }
 const inOrderOfLog = (d) => { const order = devices(d.r).replay.map((e) => e.id); return JSON.stringify(d.applied.filter((id) => order.includes(id))) === JSON.stringify(order) }
@@ -185,6 +193,8 @@ describe('two devices act apart in one relation', () => {
       await meetAgain(w)
       expect([await contacts(w.two.e.h), await contacts(w.three.e.h), await contacts(w.B.h)]).toEqual([['mutual'], ['mutual'], ['mutual']])
       expect(await same(w.two, w.three)).toBe(inOrder)
+      // (starting over: both devices ran the two decisions in the order of the log, and the second was refused)
+      if (inOrder) for (const d of [w.two, w.three]) expect(devices(d.r).replay.filter((e) => e.kind === 'act' && e.body.act === 'decide').map((e) => verdicts(d)[e.id]), d.key).toEqual(['done', 'refused: unknown-prompt'])
       expect(await bothStillWrite(w)).toEqual([1, 1])
     }
   }, 240_000)
@@ -265,5 +275,78 @@ describe('two devices act apart in one relation', () => {
     for (const x of Object.values(seen)) expect(await same(x.w.two, x.w.three)).toBe(true)
     // (the friend has both messages either way)
     for (const x of [...Object.values(seen), ...Object.values(kept)]) expect(await texts(x.w.B.h)).toEqual(['from two', 'from three'])
+  }, 600_000)
+
+  test('a start over that stops at a missing content: the device had sent a message, an entry of the other device comes to stand before it without its content, the device starts over and waits. When the line goes on, in a later call (the content comes, or the entry is given up), the message does not go out a second time; nor after a further start over', async () => {
+    const world = async () => {
+      const w = await met(true)
+      const sent = await act(w.two, { act: 'message', contact: w.contact, text: 'from two' })
+      await w.toFriend(sent.outbound)
+      const m = await w.says('m1')
+      await take(w.three, m.envelope, m.type)
+      catchUp(w.two.r, w.three.r, 50, [], party('dev-2'))       // the entry, not its content
+      const rp = devices(w.two.r).replay
+      const took = rp.find((e) => e.writer === 'dev-3' && e.kind === 'took')
+      const first = rp.indexOf(took) < rp.findIndex((e) => e.writer === 'dev-2' && e.body.act === 'message') ? 'the document first' : 'the message first'
+      return { w, first, took: took.id, pending: await applyOpen(w.two) }
+    }
+    const again = firstHandings
+    // the content comes
+    let x = (await bothOrders(world))['the document first']
+    expect([x.w.two.restarted, x.w.two.waits, x.pending]).toEqual([1, x.took, []])
+    fetchContents(x.w.two.r, x.w.three.r, party('dev-2'))
+    const on = await applyOpen(x.w.two)
+    expect([x.w.two.waits, again(x.w, on), await texts(x.w.two.e.h)]).toEqual([undefined, [], ['m1']])
+    // the entry is given up
+    x = (await bothOrders(world))['the document first']
+    const given = await giveUp(x.w.two, x.took)
+    expect([given.result, again(x.w, given.outbound), x.w.two.waits]).toEqual(['given up', [], undefined])
+    // ... and the document comes back (the third device has the content and takes it in again at the end): the
+    // device runs it behind what it has, without starting over
+    await sync(x.w.three, x.w.two)
+    const back = await retake(x.w.three)
+    expect(back.taken).toBe(1)
+    const more = await sync(x.w.two, x.w.three)
+    expect([again(x.w, more), await texts(x.w.two.e.h), x.w.two.restarted]).toEqual([[], ['m1'], 1])
+    // the device starts over a second time: it writes and the other takes a document in, apart, until an entry of
+    // the other comes to stand before one it has run (which of the two stands first is arbitrary)
+    for (let n = 0; n < 30 && x.w.two.restarted < 2; n++) {
+      const sent = await act(x.w.two, { act: 'message', contact: x.w.contact, text: 'more ' + n })
+      await x.w.toFriend(sent.outbound)
+      const m = await x.w.says('in ' + n)
+      await take(x.w.three, m.envelope, m.type)
+      expect(again(x.w, await sync(x.w.two, x.w.three))).toEqual([])
+      await sync(x.w.three, x.w.two)
+    }
+    expect(x.w.two.restarted).toBe(2)
+    const friendHas = await texts(x.w.B.h)
+    expect([friendHas[0], new Set(friendHas).size]).toEqual(['from two', friendHas.length])
+    // the friend takes the next message of that device
+    const next = await act(x.w.two, { act: 'message', contact: x.w.contact, text: 'next' })
+    expect((await x.w.toFriend(next.outbound)).filter((s) => s === 'message/0.1 unique').length).toBe(1)
+  }, 600_000)
+
+  test('named as the price of starting over at once: while the device waits behind a start over, its holder is the new, shorter one. A message the device had shown is not shown while it waits for the content of an entry that came to stand before it, and is shown again, with the other, when the line has run. That the holders are the same holds for the line run to its end', async () => {
+    const world = async () => {
+      const w = await met(true)
+      const a = await w.says('a'), b = await w.says('b')
+      await take(w.two, a.envelope, a.type)
+      await take(w.three, b.envelope, b.type)
+      const before = await texts(w.two.e.h)
+      catchUp(w.two.r, w.three.r, 50, [], party('dev-2'))
+      const rp = devices(w.two.r).replay
+      const first = rp.findIndex((e) => e.writer === 'dev-3' && e.kind === 'took') < rp.findIndex((e) => e.writer === 'dev-2' && e.kind === 'took') ? 'the other first' : 'its own first'
+      await applyOpen(w.two)
+      return { w, first, before, waiting: await texts(w.two.e.h) }
+    }
+    const seen = await bothOrders(world)
+    const x = seen['the other first'], y = seen['its own first']
+    expect([x.before, x.waiting, x.w.two.restarted, typeof x.w.two.waits]).toEqual([['a'], [], 1, 'string'])
+    expect([y.before, y.waiting, y.w.two.restarted, typeof y.w.two.waits]).toEqual([['a'], ['a'], 0, 'string'])
+    for (const z of [x, y]) {
+      fetchContents(z.w.two.r, z.w.three.r, party('dev-2')); await applyOpen(z.w.two)
+      await sync(z.w.three, z.w.two)
+      expect([await texts(z.w.two.e.h), await same(z.w.two, z.w.three)]).toEqual([['a', 'b'], true])
+    }
   }, 600_000)
 })

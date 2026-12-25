@@ -25,14 +25,13 @@ are. Test: `tests/blind-holder-recovery.test.ts`.
   whichever device has it, and the phone counts by itself the contents its
   found entries name and it did not find (`withoutContent`). The directory
   of the bench has no contents. Run with `../log-many/relation.ts` in
-  `tests/blind-holder-contents.test.ts`. Not run: a content only a removed
-  device had saved, carried over when the store moves; a saving broken off
-  between a content and its entry.
+  `tests/blind-holder-contents.test.ts`; broken off, and with a removed
+  device, in `tests/blind-holder-recovery.test.ts`.
 - To the store, the new phone is a member that was away for long: when a
   device is removed the store goes on at a new place, and the old place says
   where, sealed to the secret of recovery.
 
-Six rules, each with a run that takes it out and fails:
+Eight rules, each with a run that takes it out and fails:
 
 | Rule | Without it |
 |---|---|
@@ -42,6 +41,12 @@ Six rules, each with a run that takes it out and fails:
 | It first reads the old place and takes over what it does not have itself | what the removed device had saved and nobody else had seen is lost when that device deletes it |
 | The phone follows every pointer | a removed device points elsewhere first, and the phone goes there |
 | A log is written before the directory lists it | the saving breaks off, and a log is listed that is not there |
+| Contents are saved with the entries that name them | a message comes back without its text, and is not sent |
+| Contents are written before the entries that name them | the saving breaks off, and an entry stands without what it names |
+
+The fourth rule holds for contents too: one that only the removed device had and
+had saved goes over to the new place. Without it the entry is found, its text is
+not; the phone can tell that it is missing.
 
 What was found is compared with a record of the person that does not come from
 the store: every entry of the directory and of every log, every message in its
@@ -55,6 +60,7 @@ Where each observation comes from:
 | What the phone finds | the holder's entries, opened with the secret of recovery | the record above; with no log replica made the tests fail |
 | It goes on; no old device counts | all that was written in a log, judged as the other side does | the same without a recovery: the devices count, and what was written since stands (`untouched`) |
 | The removed device reads nothing new | the holder's entries at the place it knows | without a new place it reads on |
+| An entry stands without its content | what was written in the logs, against what was found, at every place the saving can break off | contents written last; the phone's own count (`withoutContent`) agrees at every place |
 | Sizes | the entries that lie at the holder | |
 | Who holds a control key, for the phone's first change | the bench's own record, not the log | none: a new phone holds none in any case |
 | Time | a simulation; no holder, no device | see there |
@@ -102,15 +108,23 @@ one that is away is no answer, since the lost devices count there for as long.
 
 ## Size and time
 
-300 logs, one holder in memory, laptop, one run each. No network.
+300 logs, one holder in memory, laptop, three runs each. No network. Texts of up
+to 1,000 characters. Either they lie beside the logs, with an id, or they are
+contents of the logs: every second one the person's own (one entry), the others
+taken in and acknowledged (two entries).
 
-| Text per relation | Stored | Entries | Saving | Reading | Going on (600 changes) |
-|---|---|---|---|---|---|
-| 23,000 characters | 8.0 MB | 135 | 0.6 s | 0.1 s | 0.1 s |
-| 50,000 characters | 17.3 MB | 290 | 1.1 s | 0.1 s | 0.1 s |
+| Text per relation | Texts are | Stored | Entries at the holder | Saving | Reading | Going on (600 changes) |
+|---|---|---|---|---|---|---|
+| 23,000 characters | beside the logs | 8.0 MB | 135 | 0.5 to 1.2 s | 0.1 s | 0.2 to 0.3 s |
+| 23,000 characters | contents | 10.5 MB | 176 | 0.6 to 0.8 s | 0.3 s | 0.5 to 0.6 s |
+| 50,000 characters | beside the logs | 17.3 MB | 290 | 1.0 s | 0.1 s | 0.1 s |
+| 50,000 characters | contents | 22.7 MB | 380 | 1.3 to 1.4 s | 0.5 to 0.6 s | 1.3 to 1.4 s |
 
-A message is a text of up to 1,000 characters with an id. One more short message
-is an entry of 251 bytes. A removal writes everything once more.
+So the entries add about a third. The entries of the bench carry no signature, and
+what is taken in is a bare text and not a signed document: both would add more.
+
+One more short message is an entry of 251 bytes beside the logs, of 457 as a
+content with its entry. A removal writes everything once more.
 Rewriting only what the removed device uploaded would be less; not run.
 
 ## What time tells the operator

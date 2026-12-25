@@ -3,6 +3,7 @@
 import { take } from '../log-foundation/graph'
 import { admit, directoryOf, judgedById, note, otherSide, open, person, put, remove, settle, syncDirectory, syncLog, type Log, type Person, type Way } from '../log-many/many'
 import { recover, seize } from '../log-many/recover'
+import { acknowledge, friendSends, level, opens, pickUp, release, resumes, world, writes, wrote, type World } from '../log-many/relation'
 import { side } from '../log-many/side'
 import type { Seen } from './cases'
 import { unseal } from './group'
@@ -165,6 +166,79 @@ export function removedDevice (way: Way, rules: Partial<StoreRules> = {}, onlyFi
   return { 'the removed device reads nothing written since': when(!sees), 'the new phone finds everything': when(whole), ...(whole ? after(p, [M, A, B]) : {}) }
 }
 
+const VIA = { domain: 'line.example', nonce: 'n-1' }
+const TUPLE = 't-1'
+/** a log as the log of a relation, with a line the other side may send on */
+function related (p: Person, i: number, device: string): World {
+  const w = world(p, i)
+  must(opens(w, device, TUPLE, VIA), 'said')
+  return w
+}
+/** a message of the person, and one of the other side taken in, released and acknowledged: the text is a content of the log */
+function writesIn (w: World, device: string, text: string): string { const m = writes(w, device, text, TUPLE); must(m.outcome, 'sent'); return m.msg }
+function takesIn (w: World, device: string, text: string): void {
+  friendSends(w, text, VIA)
+  must(pickUp(w, device, VIA), 'held down')
+  must(release(w, device), 1)
+  must(acknowledge(w, device).length, 1)
+}
+function must (got: unknown, want: unknown): void { if (got !== want) throw new Error(`the case is not what it says: ${String(got)}, not ${String(want)}`) }
+
+/** The saving breaks off after every possible entry, with contents in the logs. `named`: at how many of the places it
+ *  broke off an entry was found that names a content (at none the observation would say nothing). */
+export function contentsBrokenOff (rules: Partial<StoreRules> = {}): { named: number; seen: Record<string, Seen> } {
+  const h = new Holder({ limit: 100_000 })
+  const p = person('a key per device', [M, A, B], 2)
+  const store = new Store(p, [h], SECRET, rules)
+  p.logs.forEach((_, i) => { const w = related(p, i, M); writesIn(w, M, `mine ${i}`); takesIn(w, M, `theirs ${i}`) })
+  store.save(M, [h], 1)
+  const n = h.read(store.epochs[0]!.place)!.entries.length
+  let [named, together, told, last] = [0, true, true, ['nothing was read']]
+  for (let cut = 1; cut <= n; cut++) {
+    h.stale = cut
+    const found = fetchAll(SECRET, [h])
+    // (told from what was written in the logs, and beside it what the phone says by itself)
+    const pairs = p.logs.flatMap(l => l.sent.flatMap(e => found.logs.get(l.id)?.accepted[e.id] === undefined ? [] : e.content.map(c => ({ l, c }))))
+    const without = pairs.filter(({ l, c }) => found.logs.get(l.id)!.contents[c] === undefined).length
+    if (pairs.length > 0) named++
+    if (without > 0) together = false
+    if (without !== found.withoutContent) told = false
+    last = lacks(p, store, M, found)
+  }
+  return { named, seen: { 'no entry is found without what it names': when(together), 'the phone counts what is missing rightly': when(told), 'unbroken, all is found': when(last.length === 0) } }
+}
+
+/** B alone has a content and has saved it; the others have the entry that names it. B is removed, the store goes on, and
+ *  B deletes what it had uploaded. */
+export function removedWithContent (rules: Partial<StoreRules> = {}): Record<string, Seen> {
+  const h = new Holder({ limit: 100_000 })
+  const p = person('a key per device', [M, A, B], 1)
+  const store = new Store(p, [h], SECRET, rules)
+  const w = related(p, 0, B)
+  const msg = writes(w, B, 'only B has the text', TUPLE, { stop: 'after the entry' }).msg
+  level(w, B, M, { originals: false })
+  must(wrote(w, M).sent.map(s => s.text).join(), '')
+  must(wrote(w, M).sent.length, 1)
+  store.save(B)
+  const had = store.epochs[0]!
+  const uploaded = h.read(had.place)!.entries.map(e => e.id)
+  remove(p, B)
+  store.moveOn(M)
+  for (const id of uploaded) must(h.remove(had.place, id, store.capOf(B, id), ''), 'stored')
+  const found = fetchAll(SECRET, [h])
+  const lacking = lacks(p, store, M, found)
+  goOn(p, found, N)
+  const now = world(p, 0)
+  const shown = wrote(now, N).sent.find(s => s.msg === msg)
+  return {
+    'the entry is found': when(!lacking.some(x => !x.startsWith('content ')) && shown !== undefined),
+    'its content is found': when(lacking.length === 0),
+    'the phone can tell that a content is missing': when(found.withoutContent > 0),
+    'the new phone shows the text': when(shown?.text === 'only B has the text'),
+    'it sends the message under its id': when(resumes(now, N).includes(msg) && now.got[msg]?.text === 'only B has the text')
+  }
+}
+
 /** The directory stands at the holder and a log it lists does not: the phone must not have it from anywhere else. */
 export function listedOnly (way: Way): { logsFound: number; recovered: number; missing: number } {
   const h = new Holder({ limit: 100_000 })
@@ -199,13 +273,20 @@ export function twoPhones (way: Way): Record<string, Seen> {
 }
 
 export interface Cost { logs: number; entries: number; stored: number; saveMs: number; readMs: number; goOnMs: number; found: number; lacking: number; oneMore: number; carried: number }
-/** `length`: characters of text per log. */
-export function cost (way: Way, logs: number, length: number): Cost {
+/** `length`: characters of text per log. `as`: the texts lie beside the logs, or they are contents of the logs, every
+ *  second one the person's own and the others taken in, each with the entries that go with it (../log-many/relation.ts). */
+export function cost (way: Way, logs: number, length: number, as: 'texts' | 'contents' = 'texts'): Cost {
   const h = new Holder({ limit: 100_000 })
   const p = person(way, [M, A, B], logs)
   const store = new Store(p, [h], SECRET)
-  const talk = (s: Store, q: Person): void => { q.logs.forEach((l, i) => { for (let n = 0; n * 1000 < length; n++) s.say(l.id, hash('text', String(i), String(n)).repeat(16).slice(0, Math.min(1000, length - n * 1000))) }) }
-  talk(store, p)
+  const textAt = (i: number, n: number): string => hash('text', String(i), String(n)).repeat(16).slice(0, Math.min(1000, length - n * 1000))
+  const talk = (s: Store, q: Person): World[] => q.logs.flatMap((l, i) => {
+    if (as === 'texts') { for (let n = 0; n * 1000 < length; n++) s.say(l.id, textAt(i, n)); return [] }
+    const w = related(q, i, M)
+    for (let n = 0; n * 1000 < length; n++) (n % 2 === 0 ? writesIn : takesIn)(w, M, textAt(i, n))
+    return [w]
+  })
+  const worlds = talk(store, p)
   const clock = <T>(f: () => T): [number, T] => { const t = performance.now(); const r = f(); return [Math.round(performance.now() - t), r] }
   const [saveMs] = clock(() => { store.save(M) })
   // (sizes are read at the holder, not taken from what the store says it sent)
@@ -213,7 +294,9 @@ export function cost (way: Way, logs: number, length: number): Cost {
   const place = store.epochs[0]!.place
   const stored = lies(h, place)
   const entries = h.read(place)!.entries.length
-  store.say(log(p, 0).id, 'one more message of an ordinary length, some eighty characters or a little more.')
+  const more = 'one more message of an ordinary length, some eighty characters or a little more.'
+  if (as === 'texts') store.say(log(p, 0).id, more)
+  else writesIn(worlds[0]!, M, more)
   store.save(M)
   const oneMore = lies(h, place) - stored
   const [readMs, found] = clock(() => fetchAll(SECRET, [h]))
