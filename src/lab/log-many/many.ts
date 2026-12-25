@@ -24,6 +24,9 @@ export interface Person { id: number, way: Way, devices: string[], manager: stri
 export type Slip = 'no sealed key' | 'by the directory' | 'no root key' | 'one root key for all logs' | 'drops only keys in use'
 /** a change of the keys always carries this many sealed texts, however many devices stay */
 export const SLOTS = 8
+/** With a shared key no more devices than a change carries sealed texts. With a key per device a change carries
+ *  none, and nothing bounds the number. */
+export const room = (way: Way, devices: number): void => { if (way === 'one shared key' && devices > SLOTS) throw new Error(`a change of the keys carries ${SLOTS} sealed texts: no more devices than that`) }
 
 /** the directory as the devices' rule set reads it; read again only when the replica has more than it had
  *  (a replica only ever gains entries) */
@@ -84,7 +87,7 @@ export function person (way: Way, handed: string[], logs: number, wrong?: Slip):
   if (devices.length < 2) throw new Error('a manager and a device to remove are asked for')
   if (new Set(devices).size !== devices.length) throw new Error('a device is named twice')
   if (devices.includes(FOUNDER)) throw new Error('the founder key is no device')
-  if (devices.length > SLOTS) throw new Error(`a change of the keys carries ${SLOTS} sealed texts: no more devices than that`)
+  room(way, devices.length)
   const g = genesis(FOUNDER, 'person', { founder: FOUNDER })
   const first = replica(g)
   devices.forEach((d, n) => write(first, FOUNDER, 'admit', { device: d, caps: n === 0 ? ['write', 'manage'] : ['write'] }))
@@ -136,7 +139,7 @@ export function admit (p: Person, device: string): void {
   if (device === FOUNDER || p.devices.includes(device)) throw new Error('a device is admitted once, and the founder key is no device')
   const d = p.dir[p.manager] as Replica
   // (asked before anything is written: with one more than the bound, neither `settle` nor `remove` would go on)
-  if (Object.values(directoryOf(d).devices).filter((v) => !v.removed).length >= SLOTS) throw new Error(`a change of the keys carries ${SLOTS} sealed texts: no more devices than that`)
+  room(p.way, Object.values(directoryOf(d).devices).filter((v) => !v.removed).length + 1)
   write(d, p.manager, 'admit', { device, caps: ['write'] }); p.written.directory++
   p.devices.push(device)
   p.dir[device] = replica(d.accepted[d.log] as Entry)
@@ -215,7 +218,7 @@ export function again (p: Person, device: string, i: number, wrong?: 'again name
 export function remove (p: Person, device: string, wrong?: Wrong, logs?: number[]): void {
   const d = p.dir[p.manager] as Replica
   // who stays: the devices the directory has as admitted and not removed, less this one
-  if (Object.entries(directoryOf(d).devices).filter(([x, v]) => !v.removed && x !== device).length > SLOTS) throw new Error(`a change of the keys carries ${SLOTS} sealed texts: no more devices than that`)
+  room(p.way, Object.entries(directoryOf(d).devices).filter(([x, v]) => !v.removed && x !== device).length)
   write(d, p.manager, 'remove', { device }); p.written.directory++
   if (p.way === 'one shared key') { write(d, p.manager, 'set', { field: 'epoch', value: epochAt(p, p.manager) + 1 }); p.written.directory++ }
   p.written.logs += settle(p, logs === undefined ? { wrong } : { wrong, logs }).written
@@ -237,7 +240,7 @@ export function settle (p: Person, o: { secret?: boolean, wrong?: Wrong, logs?: 
   const m = p.manager
   const stay = Object.entries(directoryOf(p.dir[m] as Replica).devices).filter(([, v]) => !v.removed).map(([x]) => x).sort()
   const gone = Object.entries(directoryOf(p.dir[m] as Replica).devices).filter(([, v]) => v.removed).map(([x]) => x).sort()
-  if (stay.length > SLOTS) throw new Error(`a change of the keys carries ${SLOTS} sealed texts: no more devices than that`)
+  room(p.way, stay.length)
   const listed = listedAt(p, m)
   const epoch = epochAt(p, m)
   const out = { changed: [] as number[], written: 0 }

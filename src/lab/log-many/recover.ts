@@ -3,7 +3,7 @@
 // every log are made from it. (many.ts: the person and her logs; side.ts: the rule set of a log.)
 import { copy, write, type Entry, type Replica } from '../log-foundation/graph'
 import { side } from './side'
-import { FOUNDER, SLOTS, directoryOf, epochAt, listedAt, otherSide, settle, type Log, type Person } from './many'
+import { FOUNDER, directoryOf, epochAt, listedAt, otherSide, room, settle, type Log, type Person } from './many'
 
 /** `found`: the logs the directory of the device lists. `missing`: the logs it does not list. `written`: the
  *  entries the recovery cost, by where. */
@@ -30,7 +30,7 @@ export function recover (p: Person, o: { device: string, lost: string[], directo
   const start = isNew ? o.directory as Replica : p.dir[o.device] as Replica
   const had = directoryOf(start).devices
   const stay = new Set([...Object.entries(had).filter(([x, v]) => !v.removed && !o.lost.includes(x)).map(([x]) => x), o.device])
-  if (stay.size > SLOTS) throw new Error(`a change of the keys carries ${SLOTS} sealed texts: no more devices than that`)
+  room(p.way, stay.size)
   const d = isNew ? copy(start) : start
   if (isNew) { p.devices.push(o.device); p.dir[o.device] = d }
   const out: Recovery = { device: o.device, found: [], missing: [], written: { directory: 0, logs: 0 } }
