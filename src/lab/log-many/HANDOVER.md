@@ -1,6 +1,6 @@
 # A device takes another in, through a carrier that keeps little
 
-`handover.ts`, `tests/log-handover.test.ts` (55). The device that manages lets a new device in and hands it the
+`handover.ts`, `tests/log-handover.test.ts` (61). The device that manages lets a new device in and hands it the
 directory and every log, through a carrier with the bounds of the mediator that runs
 (`web-of-trust/deploy/mediator/README.md`): 100 documents waiting from one sender for one recipient, 7 days, gone
 once acknowledged, at most 100 named by one acknowledgement, nothing kept for an address that was never opened.
@@ -52,10 +52,6 @@ four rows.)
 - **In a missing log the lost device still writes with effect.** Nothing was written there. If the log turns up
   and is taken over (`adopt`), what the new device has of it when it writes the change stays, also what the lost
   device wrote in other hands; only what comes beside the change has no effect.
-- **What a device has of a log says nothing of what has not reached it.** One thing it checks against its
-  directory: a named log that shows fewer changes of the control keys than the directory shows takings over by
-  other devices is `unresolved`. An earlier manager's control key may stand there that the device cannot name;
-  it writes nothing and does not call the log found. Once it has the log from who has more, it takes it over.
 - **The manager's step reads the control keys from the log**, not from who is said to hold them: a control key
   it does not hold is dropped with the root key, whenever it turns up. The step can be taken again and then
   finds nothing to do.
@@ -96,6 +92,31 @@ lot with turns, pauses, notes, a log closed and opened again, and one with the n
   80 documents: the giver cannot take it back.
 - **Sizes are bytes as they go out** (the JSON text in UTF-8, of the whole document).
 - **What waits is kept by the pair** of sender and recipient, whatever the two are called.
+
+## A device goes on with what it has of a log
+
+What a device has of a log says nothing of what was written there and has not reached it. Its directory may know
+more: a manager that took logs over said so there, in one entry, with the control keys it made. The device that
+goes on drops what stands in its replica and it does not hold, and by name every control key its directory names
+for the log and its replica does not show. A key dropped so counts for nothing the device has not seen, whenever
+those entries arrive. Each case is a test under `a device goes on with what it has of a log, after others managed
+before it`; "found" there means: by all that was ever written, its control key alone stands, it writes with
+effect, no lost device does (neither with a control key it held), and the step taken again writes nothing.
+
+| The log | What the device has | Outcome |
+| --- | --- | --- |
+| nobody took over before | the log | found |
+| another device took over before | a replica that shows it | found |
+| another device took over before | the directory knows, the replica does not show it | found; that control key is dropped by name |
+| opened after a taking over, by the device that took over | the log, handed over whole | found |
+| opened between two takings over; and one opened before both | replicas that show neither | found; both control keys dropped by name |
+| the device itself took over before | the log | found; nothing written where nothing changed |
+| the earlier manager took over only some logs | both | found, each by what stands there |
+| named, and the device has nothing of it; or not listed in its directory | nothing | missing; nothing written |
+| another device took over before | neither the directory nor the replica knows | found by what it knows: **the earlier control key stands beside its own** until the step is taken again with those entries |
+
+The last line is the limit: nothing tells a device what neither its directory nor its replica has. A rule made
+wrong on purpose (`drops only the control keys it sees`) turns the third line into the last.
 
 ## Ways that are wrong on purpose
 

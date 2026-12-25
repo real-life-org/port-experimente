@@ -20,7 +20,7 @@ describe.each(WAYS)('the device that manages is lost, %s', (way) => {
   test('a device that stays takes over with the secret: two entries in every log, and nobody is met again', () => {
     const p = person(way, [M, A, B], 300)
     const r = recover(p, { device: A, lost: [M] })
-    expect(r.written).toEqual({ directory: shared ? 3 : 2, logs: 600 })
+    expect(r.written).toEqual({ directory: shared ? 4 : 3, logs: 600 })
     expect(r.found.length).toBe(300)
     expect(r.missing).toEqual([])
     for (const i of [0, 150, 299]) {
@@ -91,7 +91,7 @@ describe.each(WAYS)('the device that manages is lost, %s', (way) => {
     expect(side(otherSide(p, i)).control).toEqual([`control:${i}:${M}`])
     // B's directory reaches A: the log is listed now
     expect(syncDirectory(p, B, A)).toBe(true)
-    expect(adopt(p)).toEqual({ changed: [i], written: 2 })
+    expect(adopt(p)).toEqual({ changed: [i], written: 2, directory: 1 })
     expect(keysOf(p, i)).toEqual(shared ? [sharedKey(i, 2)] : [deviceKey(i, A), deviceKey(i, B)].sort())
     // (the manager took the log with the note in it: the change has the note before it)
     expect(effectOf(p, i, hello.id)).toBe('in effect')
@@ -220,7 +220,7 @@ describe.each(WAYS)('all devices are lost, %s', (way) => {
   test('a new device goes on from what a store holds of the directory: every log found, two entries in each', () => {
     const p = person(way, [M, A, B], 300)
     const r = recover(p, { device: N, lost: [M, A, B], directory: stored(p, A) })
-    expect(r.written).toEqual({ directory: shared ? 5 : 4, logs: 600 })
+    expect(r.written).toEqual({ directory: shared ? 6 : 5, logs: 600 })
     expect(r.found.length).toBe(300)
     expect(r.missing).toEqual([])
     for (const i of [0, 150, 299]) expect(keysOf(p, i)).toEqual(mine(i))
@@ -284,7 +284,7 @@ describe.each(WAYS)('around the recovery, %s', (way) => {
     const sent = p.logs.map((l) => l.sent.length)
     const dir = count(p.dir[A] as Replica)
     const r = recover(p, { device: A, lost: [] })
-    expect(r).toEqual({ device: A, found: [0, 1, 2], missing: [], unresolved: [], written: { directory: 0, logs: 0 } })
+    expect(r).toEqual({ device: A, found: [0, 1, 2], missing: [], written: { directory: 0, logs: 0 } })
     expect(p.logs.map((l) => l.sent.length)).toEqual(sent)
     expect(count(p.dir[A] as Replica)).toBe(dir)
   })
@@ -336,7 +336,7 @@ describe.each(WAYS)('around the recovery, %s', (way) => {
     const old = log(p, 0).control
     const keys = keysOf(p, 0)
     const r = recover(p, { device: A, lost: [] })
-    expect(r.written).toEqual({ directory: 2, logs: 300 })
+    expect(r.written).toEqual({ directory: 3, logs: 300 })
     expect(keysOf(p, 0)).toEqual(keys)
     // the old manager writes on and manages no more, by the directory too
     expect(directoryOf(p.dir[A] as Replica).devices[M]?.caps).toEqual(['write'])

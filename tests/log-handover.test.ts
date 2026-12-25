@@ -2,11 +2,11 @@
 // handover.ts): what arrives, when the new device can write, what the carrier keeps and sees, and what goes wrong
 // with the ways that are wrong on purpose.
 import { describe, expect, test } from 'vitest'
-import { replica, type Replica } from '../src/lab/log-foundation/graph'
+import type { Replica } from '../src/lab/log-foundation/graph'
 import { side } from '../src/lab/log-many/side'
-import { adopt, recover, stored } from '../src/lab/log-many/recover'
+import { adopt, recover, seize } from '../src/lab/log-many/recover'
 import { DAY, DOC, WINDOW, acknowledge, carrier, collect, counts, deposit, gives, more, opens, pair, pass, runs, sizeOf, stands, takeIn, takes, usable, type Carrier, type Handover } from '../src/lab/log-many/handover'
-import { directoryOf, judgedById, note, otherSide, person, put, remove, settle, syncDirectory, tell, type Log, type Person } from '../src/lab/log-many/many'
+import { directoryOf, judgedById, note, open, otherSide, person, put, remove, settle, syncDirectory, tell, type Log, type Person } from '../src/lab/log-many/many'
 
 const [PHONE, TABLET, LAPTOP] = ['the phone', 'the tablet', 'the laptop'] as [string, string, string]
 /** a person with so many relations, each with so many entries of so many characters in all, written by the phone */
@@ -279,8 +279,6 @@ describe('ways of handing over that are wrong on purpose', () => {
   })
 })
 
-/** a replica of a log with nothing but its genesis (`n` is not used: the log as it began) */
-const otherSideAt = (p: Person, i: number, _n: number): Replica => replica((p.logs[i] as Log).other.accepted[(p.logs[i] as Log).id]!)
 /** whether the laptop has an entry of a log */
 const has = (p: Person, i: number, id: string): boolean => (p.logs[i] as Log).at[LAPTOP]?.accepted[id] !== undefined
 
@@ -497,7 +495,7 @@ describe('what a device is called decides nothing in the handing over', () => {
       runs(h)
       expect(stands(h)).toEqual({ listed: 3, usable: 3 })
       const r = recover(p, { device: taker, lost: [giver], logs: [0, 1, 2] })
-      expect([r.found, r.missing, r.unresolved]).toEqual([[0, 1, 2], [], []])
+      expect([r.found, r.missing]).toEqual([[0, 1, 2], []])
       const mine = note(p, taker, 0, 'from the new device')
       expect(judgedById(otherSide(p, 0))[mine.id]).toBe('in effect')
     })
@@ -564,47 +562,112 @@ describe('the giver is lost: what the new device goes on with', () => {
   })
 })
 
-describe('the giver is lost twice: what a device can say of a log from its own replica', () => {
-  const [M, A, B] = ['M', 'A', 'B'] as [string, string, string]
-  test('its directory knows of a taking over that its replica of the log does not show: the log is unresolved, nothing is written, and it is taken over once the device has it', () => {
+describe('a device goes on with what it has of a log, after others managed before it', () => {
+  const [M, A, B, C] = ['M', 'A', 'B', 'C'] as [string, string, string, string]
+  /** the control keys that stand in a log by all that was ever written there */
+  const stand = (p: Person, i: number): string[] => side(otherSide(p, i)).control
+  /** the lost device, in other hands, changes the keys with a control key it held and writes: whether that counts */
+  const stillWrites = (p: Person, device: string, i: number): boolean => {
+    const l = p.logs[i] as Log
+    if (l.at[device] === undefined) return false
+    const key = Object.entries(l.held).filter(([, d]) => d === device).map(([k]) => k).pop()
+    // (a device that never held a control key here writes with the key it has)
+    const e = key === undefined ? note(p, device, i, 'in other hands') : note(p, device, i, 'in other hands', seize(p, device, i, key).own)
+    return judgedById(otherSide(p, i))[e.id] === 'in effect'
+  }
+  /** B goes on alone with what it has of the named logs; afterwards, by all that was written: B's control key
+   *  alone stands in each found log, B writes there, and no lost device does */
+  const goesOn = (p: Person, lost: string[], logs: number[], found: number[], missing: number[] = []): void => {
+    const r = recover(p, { device: B, lost, logs })
+    expect([r.found, r.missing]).toEqual([found, missing])
+    for (const i of found) {
+      expect(stand(p, i), `log ${i}: control keys`).toEqual([(p.logs[i] as Log).control])
+      expect((p.logs[i] as Log).held[(p.logs[i] as Log).control], `log ${i}: holder`).toBe(B)
+      const mine = note(p, B, i, 'from B')
+      expect(judgedById(otherSide(p, i))[mine.id], `log ${i}: B writes`).toBe('in effect')
+      for (const d of lost) expect(stillWrites(p, d, i), `log ${i}: ${d} in other hands`).toBe(false)
+    }
+    // taken again, the step finds nothing to do in the found logs
+    expect(settle(p, { secret: true, own: true, logs: found })).toEqual({ changed: [], written: 0 })
+  }
+  test('nobody took over before; B has the log as it is: found', () => {
     const p = person('a key per device', [M, A, B], 1)
-    recover(p, { device: A, lost: [M] })
-    syncDirectory(p, A, B)
-    const sent = p.logs[0]!.sent.length
-    const r = recover(p, { device: B, lost: [A], logs: [0] })
-    expect([r.found, r.unresolved, r.missing, p.logs[0]!.sent.length]).toEqual([[], [0], [], sent])
-    expect(side(otherSide(p, 0)).control).toEqual([`control:0:1:${A}`])
-    // the log reaches B (from the other side, or from A's device in whatever hands): B takes it over
-    tell(p, 0, A, B)
-    expect(adopt(p).changed).toEqual([0])
-    expect(side(otherSide(p, 0)).control).toEqual([`control:0:2:${B}`])
-    // taken again, the step finds nothing to do
-    expect(adopt(p)).toEqual({ changed: [], written: 0 })
+    goesOn(p, [M, A], [0], [0])
   })
-  test('its replica shows the taking over: the log is found, and only its own control key stands afterwards', () => {
+  test('A took over before, and B\'s replica shows it: found', () => {
     const p = person('a key per device', [M, A, B], 1)
     recover(p, { device: A, lost: [M] })
     syncDirectory(p, A, B); tell(p, 0, A, B)
-    const r = recover(p, { device: B, lost: [A], logs: [0] })
-    expect([r.found, r.unresolved]).toEqual([[0], []])
-    expect(side(otherSide(p, 0)).control).toEqual([`control:0:2:${B}`])
+    goesOn(p, [M, A], [0], [0])
   })
-  test('a control key that turns up after a log was brought in line is dropped at the next step (wrong on purpose before: by who is said to hold it)', () => {
+  test('A took over before, B\'s directory knows and its replica of the log does not show it: found, and A\'s control key is dropped by the name the directory has', () => {
     const p = person('a key per device', [M, A, B], 1)
-    const stale = stored(p, B)
     recover(p, { device: A, lost: [M] })
-    // B never heard of A's taking over, in the directory or in the log, and takes over from what a store held
-    const l = p.logs[0] as Log
-    const r = recover(p, { device: 'N', lost: [M, A, B], directory: stale, logs: [] })
-    expect(r.missing).toEqual([0])
-    l.at.N = otherSideAt(p, 0, 1)
-    const again = recover(p, { device: 'N', lost: [], logs: [0] })
-    expect(again.found).toEqual([0])
-    // by all that was written, two control keys stand now: A's and N's
-    expect(side(otherSide(p, 0)).control).toHaveLength(2)
+    syncDirectory(p, A, B)
+    expect(Object.keys(p.logs[0]!.at[B]!.accepted)).toHaveLength(1)
+    goesOn(p, [M, A], [0], [0])
+    // (wrong on purpose: with the control keys of its replica alone, A's stands beside B's and A still changes the keys)
+    const q = person('a key per device', [M, A, B], 1)
+    recover(q, { device: A, lost: [M] })
+    syncDirectory(q, A, B)
+    recover(q, { device: B, lost: [], logs: [] })
+    settle(q, { secret: true, own: true, logs: [0], wrong: 'drops only the control keys it sees' })
+    expect(stand(q, 0)).toHaveLength(2)
+    expect(stillWrites(q, A, 0)).toBe(true)
+  })
+  test('a log opened after the taking over, handed over whole (A took over from M, opened it, took B in): found', () => {
+    const p = person('a key per device', [M, A], 1)
+    recover(p, { device: A, lost: [M] })
+    const i = open(p, A)
+    note(p, A, i, 'in the new log')
+    const h = takeIn(p, B, carrier())
+    runs(h)
+    expect([counts(h).confirmed, usable(h, 0), usable(h, i)]).toEqual([h.docs.length, true, true])
+    goesOn(p, [M, A], [0, i], [0, i])
+  })
+  test('a log opened between two takings over, and one opened before both; B\'s replicas show neither taking over: both found', () => {
+    const p = person('a key per device', [M, A, B, C], 1)
+    recover(p, { device: A, lost: [M] })
+    const i = open(p, A)
+    syncDirectory(p, A, C); tell(p, 0, A, C); tell(p, i, A, C)
+    recover(p, { device: C, lost: [A] })
+    syncDirectory(p, C, B)
+    expect(p.logs.map((l) => Object.keys(l.at[B]!.accepted).length)).toEqual([1, 1])
+    goesOn(p, [M, A, C], [0, i], [0, i])
+  })
+  test('B itself took over before and loses the others now: found, and nothing is written where nothing changed', () => {
+    const p = person('a key per device', [M, A, B], 2)
+    recover(p, { device: B, lost: [M] })
+    const control = p.logs.map((l) => l.control)
+    goesOn(p, [M, A], [0, 1], [0, 1])
+    expect(p.logs.map((l) => l.control)).toEqual(control)
+  })
+  test('A took over only one of two logs (the other was missing for it): both found for B, each by what stands there', () => {
+    const p = person('a key per device', [M, A, B], 2)
+    for (const i of [0, 1]) { tell(p, i, M, A); tell(p, i, M, B) }
+    recover(p, { device: A, lost: [M], logs: [0] })
+    syncDirectory(p, A, B)
+    goesOn(p, [M, A], [0, 1], [0, 1])
+  })
+  test('a log B names and has nothing of, and one its directory does not list: missing; nothing is written there', () => {
+    const p = person('a key per device', [M, A, B], 1)
+    const i = open(p, A)
+    const sent = p.logs[i]!.sent.length
+    delete p.logs[0]!.at[B]
+    goesOn(p, [M, A], [0, i], [], [0, i])
+    expect(p.logs[i]!.sent.length).toBe(sent)
+  })
+  test('the limit: neither B\'s directory nor its replica knows of A\'s taking over: the log is found by what B knows, A\'s control key stands beside B\'s, and the step taken again with A\'s entries drops it', () => {
+    const p = person('a key per device', [M, A, B], 1)
+    recover(p, { device: A, lost: [M] })
+    const r = recover(p, { device: B, lost: [M, A], logs: [0] })
+    expect(r.found).toEqual([0])
+    expect(stand(p, 0)).toHaveLength(2)
+    expect(stillWrites(p, A, 0)).toBe(true)
     expect(adopt(p).changed).toEqual([0])
-    expect(side(otherSide(p, 0)).control).toEqual([l.control])
-    expect(l.held[l.control]).toBe('N')
+    expect(stand(p, 0)).toEqual([p.logs[0]!.control])
+    expect(stillWrites(p, A, 0)).toBe(false)
+    expect(adopt(p)).toEqual({ changed: [], written: 0 })
   })
 })
 
