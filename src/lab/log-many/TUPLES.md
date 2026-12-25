@@ -69,9 +69,18 @@ own log is read with, and that grows when another joining reaches the same log b
 read again from the home log, with the effects as they came out, until it comes out the same twice; only
 joinings in effect at the end bring a log in.
 
+**What a removal reached** is read as the relationship was then, with the joinings in effect then. A log that
+reading needs is needed still, though it may be no part of the relationship now: without it the answer is not
+whole.
+
 **A second limit, held as a run:** a joining whose effect hangs on what it brings in itself (it brings in a log
 that names the drop of its own writer's key). Such a reading never comes out the same twice; it is said not to
 be whole, and no answer is given.
+
+**A third limit, held as a run:** a removal in a log that this relationship does not name is not seen. A joining
+is written in the log that takes the other in, not in the other; so if a third log had taken the second in and
+the contact was removed there, a device that joins the second log to the first without knowing the third reads
+the tuple as in use, and the reading as whole.
 
 ## What follows
 
@@ -97,12 +106,12 @@ be whole, and no answer is given.
 
 ## Falsified
 
-27 changes, each turns at least one run red. In `tuples.ts`: anchors never contested; disagreeing statements
+28 changes, each turns at least one run red. In `tuples.ts`: anchors never contested; disagreeing statements
 read as in use; a `formed` says nothing of the state; a removal reaches what was formed after it; a tuple is
 removed when one of its `formed` is reached; a tuple beside the removal always or never removed; removed tuples
 dropped from the list; a missing log not said; a log behind its heads read as far as it is; a joining not
 followed further; a joining judged by what had come in when it was met; read once and not until it comes out the same; a reading
-that does not settle counted as whole; removed tuples count for `ofOne`; not whole read as `no`; not whole asked
+that does not settle counted as whole; what a removal needed and has not, not said; removed tuples count for `ofOne`; not whole read as `no`; not whole asked
 only when a tuple is not found; a tuple not found read as `yes`;
 joined logs stay apart; the home is the lowest id; the home is the first unnamed; behind its heads counted as
 whole; the effect judged by all the log has. In `side.ts`: a `formed` without anchors, a `state` that says

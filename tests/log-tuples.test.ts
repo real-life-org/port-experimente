@@ -258,6 +258,37 @@ describe('two contacts are one person: the tuples of two logs', () => {
     expect(ofOne(logs, a.log, late, { log: a.log, label: 'ta' }, { log: b.log, label: 'tb' })).toBe('undetermined')
   })
 
+  test('what a removal reached is read as the relationship was then, and a log that reading needs is needed still: a device brought a third log in, the contact was removed, and beside that the device\'s key was dropped, so the joining has no effect now and the third log is no part of the relationship. It had brought the second log in. Without the third log the answer is not whole and nothing is said; with it the second log\'s tuple was reached by the removal', () => {
+    const { a, b } = two()
+    const c = log('c'); write(c, 'd2', 'joined', { log: b.log, heads: heads(b) })
+    const a2 = copy(a)
+    const j = write(a, 'd1', 'joined', { log: c.log, heads: heads(c) }).id
+    const gone = write(a, 'd2', 'removed', {}).id
+    write(a2, 'c', 'keys', { drop: ['d1'], add: [] })
+    meet(a, a2)
+    expect([effect(a, j), effect(a, gone)]).toEqual(['no effect: beside a change that drops its key', 'in effect'])
+    formed(a, 'd2', 'ta2'); write(a, 'd2', 'joined', { log: b.log, heads: heads(b) })
+    const late = write(a, 'd2', 'note', { text: 'later' }).id
+    const ta2 = { log: a.log, label: 'ta2' }, tb = { log: b.log, label: 'tb' }
+    const without = { [a.log]: a, [b.log]: b }
+    expect(relationship(without, a.log, { at: late })).toMatchObject({ logs: [a.log, b.log], whole: false, missing: [c.log] })
+    expect(ofOne(without, a.log, late, ta2, tb)).toBe('undetermined')
+    const all = { ...without, [c.log]: c }
+    expect(relationship(all, a.log, { at: late })).toMatchObject({ logs: [a.log, b.log], whole: true, missing: [] })
+    expect(labels(all, a.log, { at: late })).toEqual(['ta removed', 'ta2 in use', 'tb removed'])
+    expect(ofOne(all, a.log, late, ta2, tb)).toBe('no')
+  })
+
+  test('named as a limit: a removal in a log that this relationship does not name is not seen. A third log had brought the second in and the contact was removed there; a device that knows nothing of the third log joins the second to the first. Nothing in the first or second log names the third, so the tuple reads as in use and the reading as whole', () => {
+    const { a, b } = two()
+    const c = log('c'); write(c, 'd2', 'joined', { log: b.log, heads: heads(b) }); write(c, 'd2', 'removed', {})
+    write(a, 'd1', 'joined', { log: b.log, heads: heads(b) })
+    const logs = { [a.log]: a, [b.log]: b, [c.log]: c }
+    expect(relationship(logs, a.log)).toMatchObject({ whole: true, missing: [] })
+    expect(labels(logs, a.log)).toEqual(['ta in use', 'tb in use'])
+    expect(labels(logs, c.log)).toEqual(['tb removed'])
+  })
+
   test('named as a limit: one device removes a contact and another joins that contact to a second one, neither knowing of the other. The joining names heads that have not the removal, so the tuple reads as in use in the joined relationship, on every device, until an entry names heads that have the removal; then that tuple is removed and the other stays', () => {
     const { a, b, b2 } = two()
     write(b2, 'd2', 'removed', {})

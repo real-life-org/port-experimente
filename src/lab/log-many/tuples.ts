@@ -90,7 +90,9 @@ function collect (logs: Logs, home: string, ids: Set<string>, wrong?: Wrong): { 
  *    log formed before it, and those of every log a `joined` before it had brought in. A tuple is `removed` when
  *    every `formed` of it is reached. Its label, its anchors and its history stay.
  *  - A `formed` beside a `removed` of its own log: the tuple stands, or the removal has it (`beside`).
- *  - A `removed` in a log that was brought in reaches that log's tuples only. */
+ *  - A `removed` in a log that was brought in reaches that log's tuples only.
+ *  - What the relationship was before a `removed` is read as it was then, with the joinings in effect then; a log
+ *    that reading needs and that is not here makes the answer not whole. */
 export function relationship (logs: Logs, home: string, o: Reading = {}): Relationship {
   const r = logs[home]
   if (r === undefined) throw new Error('the home log is not here')
@@ -98,6 +100,8 @@ export function relationship (logs: Logs, home: string, o: Reading = {}): Relati
   const start = o.at === undefined || o.wrong === 'read against now' ? all(r) : closure(r, (r.accepted[o.at] as Entry).prev)
   const c = collect(logs, home, start, o.wrong)
   const out: Tuple[] = []
+  let whole = c.whole
+  const missing = new Set(c.missing)
   const reached = new Map<string, string[]>()          // a `formed` entry → the removals that reach it
   const reach = (formed: string, by: string): void => { reached.set(formed, [...(reached.get(formed) ?? []), by]) }
   for (const [log, ids] of c.views) {
@@ -118,7 +122,11 @@ export function relationship (logs: Logs, home: string, o: Reading = {}): Relati
     for (const e of eff) {
       if (e.kind !== 'removed') continue
       // all the relationship was before the removal, read from its own log
-      const then = o.wrong === 'a removal reaches only its own log' ? new Map([[log, closure(x, e.prev)]]) : collect(logs, log, closure(x, e.prev), o.wrong).views
+      // (what the relationship was then is a reading of its own: a log it needs and has not makes the whole
+      // answer not whole, though that log may be no part of the relationship as it is now)
+      const past = collect(logs, log, closure(x, e.prev), o.wrong)
+      if (o.wrong !== 'a removal reaches only its own log' && !past.whole) { whole = false; for (const m of past.missing) missing.add(m) }
+      const then = o.wrong === 'a removal reaches only its own log' ? new Map([[log, closure(x, e.prev)]]) : past.views
       for (const [l, seen] of then) for (const f of inEffect(logs[l] as Replica, seen)) if (f.kind === 'formed') reach(f.id, e.id)
       if (o.beside === 'the removal has it') for (const f of formed) if (!(before.get(f.id) as Set<string>).has(e.id) && !(before.get(e.id) as Set<string>).has(f.id)) reach(f.id, e.id)
     }
@@ -128,7 +136,7 @@ export function relationship (logs: Logs, home: string, o: Reading = {}): Relati
     t.removedBy = [...new Set(t.formed.flatMap((f) => reached.get(f) as string[]))].sort()
     t.state = 'removed'
   }
-  return { tuples: out, logs: [...c.views.keys()], whole: c.whole, missing: c.missing }
+  return { tuples: out, logs: [...c.views.keys()], whole, missing: [...missing].sort() }
 }
 
 /** the tuples of one log, read alone */
