@@ -2,6 +2,8 @@
 import { describe, expect, it } from 'vitest'
 import { lineKey, lineOfTuple, SILENCE, type Via } from '../src/lab/log-foundation/receive'
 import { admit, bring, deviceKey, directoryOf, judgedById, note, otherSide, person, put, remove, syncDirectory, tell, type Person } from '../src/lab/log-many/many'
+import { recover, stored } from '../src/lab/log-many/recover'
+import { open } from '../src/lab/log-many/many'
 import { acknowledge, block, friendSends, level, owedAcks, pickUp, relation, release, shows, stands, takeAnew, world, type World } from '../src/lab/log-many/relation'
 import { order, type Replica } from '../src/lab/log-foundation/graph'
 
@@ -366,5 +368,64 @@ describe('the rule set of the log', () => {
     expect(j[n.id]).toBe('no effect: beside a change that drops its key')
     expect(relation(at(w, 'B')).blocked).toBe(false)
     expect(directoryOf(p.dir.B!).devices.C!.removed).toBe(true)
+  })
+})
+
+describe('what a device is called decides nothing', () => {
+  for (const name of ['B', 'constructor', '__proto__', 'toString', 'hasOwnProperty']) {
+    it(`a device called ${name} takes in, goes down, picks up again, releases and acknowledges`, () => {
+      const p = person('a key per device', ['A', name, 'C'], 1)
+      const w = world(p, 0)
+      const doc = friendSends(w, 'hello', VIA)
+      expect(stands(w, name)).toBe(true)
+      expect(pickUp(w, name, VIA, TUPLE, { stop: 'after the entry' })).toBe('down')
+      expect(pickUp(w, name, VIA, TUPLE)).toBe('known')
+      expect(release(w, name)).toBe(1)
+      expect(acknowledge(w, name)).toEqual([{ doc: doc.id, via: VIA }])
+      level(w, 'A', name)
+      expect(shows(w, 'A').docs).toEqual([{ doc: doc.id, text: 'hello', shown: true, decidedBy: [deviceKey(0, name)] }])
+      // and removed beside a second document, a device that stays takes that one in anew
+      const two = friendSends(w, 'again', VIA)
+      pickUp(w, name, VIA, TUPLE); release(w, name)
+      remove(p, name); syncDirectory(p, 'A', 'C'); level(w, 'A', 'C'); level(w, name, 'C', { open: true })
+      expect(takeAnew(w, 'C')).toEqual({ [two.id]: 'taken anew' })
+      expect(Object.keys(takeAnew(w, 'C'))).toEqual([two.id])
+    })
+  }
+})
+
+describe('a device that has nothing of the log', () => {
+  it('recovered from a directory that did not list the log: it does not stand there, takes nothing in, and the document waits', () => {
+    const p = person('a key per device', ['A', 'B', 'C'], 1)
+    const saved = stored(p, 'B')
+    const i = open(p, 'C')
+    const r = recover(p, { device: 'D', lost: ['A'], directory: saved })
+    expect(r.missing).toEqual([i])
+    const w = world(p, i)
+    friendSends(w, 'hello', VIA)
+    expect(stands(w, 'D')).toBe(false)
+    expect(pickUp(w, 'D', VIA, TUPLE)).toBe('no standing')
+    expect(pickUp(w, 'D', VIA, TUPLE, { wrong: { byTheDirectoryAlone: true } })).toBe('no standing')
+    expect(release(w, 'D')).toBe(0)
+    expect(takeAnew(w, 'D')).toEqual({})
+    expect(owedAcks(w, 'D')).toEqual([])
+    expect(waits(w)).toBe(1)
+    expect(pickUp(w, 'C', VIA, TUPLE)).toBe('held down')
+  })
+})
+
+describe('two fallen entries name one document', () => {
+  it('two devices took it in and both were removed beside that: the device that stays takes it anew once and says so; asked again, it is decided', () => {
+    const { p, w } = start()
+    const doc = friendSends(w, 'hello', VIA)
+    pickUp(w, 'B', VIA, TUPLE); pickUp(w, 'C', VIA, TUPLE); release(w, 'C')
+    remove(p, 'B'); remove(p, 'C')
+    level(w, 'B', 'A', { open: true }); level(w, 'C', 'A', { open: true })
+    expect(relation(at(w, 'A')).fallen).toHaveLength(2)
+    expect(takeAnew(w, 'A')).toEqual({ [doc.id]: 'taken anew' })
+    expect(relation(at(w, 'A')).received).toHaveLength(1)
+    expect(takeAnew(w, 'A')).toEqual({ [doc.id]: 'decided' })
+    expect(relation(at(w, 'A')).received).toHaveLength(1)
+    expect(acknowledge(w, 'A')).toEqual([{ doc: doc.id, via: VIA }])
   })
 })

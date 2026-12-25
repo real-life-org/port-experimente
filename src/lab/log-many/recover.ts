@@ -3,7 +3,7 @@
 // every log are made from it. (many.ts: the person and her logs; side.ts: the rule set of a log.)
 import { copy, type Entry, type Replica } from '../log-foundation/graph'
 import { side } from './side'
-import { FOUNDER, counted, directoryOf, epochAt, listedAt, otherSide, put, room, settle, type Log, type Person } from './many'
+import { FOUNDER, under, counted, directoryOf, epochAt, listedAt, otherSide, put, room, settle, type Log, type Person } from './many'
 
 /** `found`: the logs the directory of the device lists. `missing`: the logs it does not list. `written`: the
  *  entries the recovery cost, by where. */
@@ -34,10 +34,10 @@ export function recover (p: Person, o: { device: string, lost: string[], directo
   const d = isNew ? copy(start) : start
   if (isNew) { p.devices.push(o.device); p.dir[o.device] = d }
   const out: Recovery = { device: o.device, found: [], missing: [], written: { directory: 0, logs: 0 } }
-  const mine = had[o.device]
+  const mine = under(had, o.device)
   if (mine === undefined || mine.removed || !mine.caps.includes('manage')) out.written.directory += counted(() => put(d, FOUNDER, 'admit', { device: o.device, caps: ['write', 'manage'] }))
   for (const [x, v] of Object.entries(had).sort()) if (x !== o.device && !v.removed && v.caps.includes('manage') && !o.lost.includes(x)) out.written.directory += counted(() => put(d, FOUNDER, 'admit', { device: x, caps: ['write'] }))
-  for (const x of o.lost) if (had[x]?.removed !== true) out.written.directory += counted(() => put(d, FOUNDER, 'remove', { device: x }))
+  for (const x of o.lost) if (under(had, x)?.removed !== true) out.written.directory += counted(() => put(d, FOUNDER, 'remove', { device: x }))
   if (p.way === 'one shared key' && o.lost.length > 0) out.written.directory += counted(() => put(d, o.device, 'set', { field: 'epoch', value: epochAt(p, o.device) + 1 }))
   p.manager = o.device
   out.written.logs = adopt(p).written

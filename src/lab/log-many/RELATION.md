@@ -1,7 +1,7 @@
 # Receiving on the log of a relation
 
 Bench: [`relation.ts`](relation.ts), run by
-[`tests/log-relation.test.ts`](../../../tests/log-relation.test.ts) (27 tests).
+[`tests/log-relation.test.ts`](../../../tests/log-relation.test.ts) (34 tests).
 It stands on the rule set of a log in which a person is a writer
 ([`side.ts`](side.ts), [MANY.md](MANY.md)) and on the person with a directory
 and many logs ([`many.ts`](many.ts)).
@@ -39,7 +39,12 @@ outside that table still has no effect.
 
 A device **stands** in the relation if its own directory has it as a device
 that may write *and* its key is in use by its own replica of the log. Either
-alone is not enough.
+alone is not enough. A device that has nothing of the log (recovered from a
+directory that did not list it) does not stand there.
+
+Every table of the bench by a name somebody chose is an object with nothing
+inherited (`table` in `many.ts`); what a device is called decides nothing,
+also if it is called `constructor` or `__proto__`.
 
 ## What it shows, and the run that shows it
 
@@ -57,6 +62,9 @@ alone is not enough.
 | No device that stays has anything of it: the log says nothing, the mediator has let go, the friend is told nothing. | same |
 | A device had shown the document before it heard of the removal: the decision is withdrawn and it decides anew. | same |
 | What the removed device took in *before* its removal stands; a device that stays acknowledges in its place. Its `acked` beside the removal has no effect, and the device that stays acknowledges again. | same |
+| Two devices took a document in and both were removed beside that: the device that stays takes it in anew once and says so; asked again, it is decided. | `two fallen entries name one document` |
+| A device called `constructor`, `__proto__`, `toString` or `hasOwnProperty` goes through the whole sequence like any other. | `what a device is called decides nothing`, `tests/log-names.test.ts` |
+| A recovered device without the log takes nothing in; the document waits for one that stands. | `a device that has nothing of the log` |
 | Another device acknowledges after the days of silence and not before; a device without the original owes none. | `who acknowledges, and when another does` |
 
 ## Rules made wrong on purpose
@@ -77,6 +85,9 @@ Each makes the named run fail.
 | nobody acknowledges in place of a removed device | the friend stays without a delivery |
 | any block ever written counts | devices keep a block that was lifted |
 | a fallen entry still decides | the withdrawn decision is still shown |
+| a table by device name is a plain object | a device called `constructor` cannot take in; six runs |
+| a device without a replica of the log is asked for its keys | the recovered device throws instead of standing back |
+| a second fallen entry overwrites what the call said | "taken anew" is reported as "decided" |
 
 ## What it does not show
 

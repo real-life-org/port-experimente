@@ -8,7 +8,7 @@
 import { contentId, copy, has, order, takeContent, type Entry, type Replica } from '../log-foundation/graph'
 import { fetchContents } from '../log-foundation/exchange'
 import { lineKey, lineOfTuple, SILENCE, type Doc, type Receipt, type Via } from '../log-foundation/receive'
-import { deviceKey, directoryOf, put, serves, syncLog, type Log, type Person } from './many'
+import { deviceKey, directoryOf, put, serves, syncLog, table, under, type Log, type Person } from './many'
 import { FELL, side } from './side'
 
 /** `received`, `acked`: the entries of these kinds in effect, in the one order. `fallen`: the `received` that
@@ -52,7 +52,7 @@ export interface Wrong { releaseFirst?: boolean, redecide?: boolean, ackOnTupleL
 export function world (p: Person, i: number): World {
   if (p.way !== 'a key per device') throw new Error('receiving is run on a log with a key per device: with one shared key the log does not say which device took a document in')
   if (p.logs[i] === undefined) throw new Error('no such log')
-  return { p, i, waiting: {}, friend: {}, owes: {}, day: 0, sent: 0 }
+  return { p, i, waiting: table(), friend: table(), owes: table(), day: 0, sent: 0 }
 }
 const log = (w: World): Log => w.p.logs[w.i] as Log
 const at = (w: World, device: string): Replica => log(w).at[device] as Replica
@@ -65,9 +65,13 @@ const sameLine = (a: Via, b: Via): boolean => lineKey(a) === lineKey(b)
  *  there. A device that has heard of its removal in the directory stops before the log says so; a device whose
  *  key the log does not have yet (admitted, not let in) takes nothing in, for its entry would have no effect. */
 export function stands (w: World, device: string, wrong: Wrong = {}): boolean {
-  const d = directoryOf(w.p.dir[device] as Replica).devices
-  const listed = Object.hasOwn(d, device) && !(d[device] as { removed: boolean }).removed && (d[device] as { caps: string[] }).caps.includes('write')
-  return listed && (wrong.byTheDirectoryAlone === true || relation(at(w, device)).keys.includes(deviceKey(w.i, device)))
+  const dir = w.p.dir[device]
+  const mine = dir === undefined ? undefined : under(directoryOf(dir).devices, device)
+  if (mine === undefined || mine.removed || !mine.caps.includes('write')) return false
+  if (wrong.byTheDirectoryAlone === true) return true
+  // (a device that has nothing of the log, as after a recovery that left the log missing, does not stand there)
+  const r = log(w).at[device]
+  return r !== undefined && relation(r).keys.includes(deviceKey(w.i, device))
 }
 
 /** the friend sends on a line: the mediator takes the document, and from then on the friend does not send again */
@@ -98,7 +102,7 @@ function hold (w: World, device: string, receipt: Receipt, text: string): boolea
 export function pickUp (w: World, device: string, via: Via, tuple: string, opts: { stop?: 'before the entry' | 'after the entry', wrong?: Wrong } = {}): Picked {
   const doc = (w.waiting[lineKey(via)] ?? [])[0]
   if (!doc) return 'nothing waits'
-  if (!stands(w, device, opts.wrong)) return 'no standing'
+  if (!stands(w, device, opts.wrong) || log(w).at[device] === undefined) return 'no standing'
   if (opts.wrong?.releaseFirst === true) release1(w, lineKey(via), doc.id)
   if (opts.stop === 'before the entry') return 'down'
   const r = at(w, device)
@@ -138,14 +142,15 @@ export type Anew = 'taken anew' | 'decided' | 'no original here'
  *  decision, by what its log says now, with the line and the tuple the entry names. Nothing is released: the
  *  mediator may have let go already. Per document what became of it. */
 export function takeAnew (w: World, device: string, wrong: Wrong = {}): Record<string, Anew> {
-  const out: Record<string, Anew> = {}
+  const out = table<Anew>()
   if (!stands(w, device, wrong)) return out
   for (const e of relation(at(w, device)).fallen) {
     const r = at(w, device)
     const v = relation(r)
     const rc = receiptOf(e)
-    if (v.received.some((x) => receiptOf(x).doc === rc.doc)) { out[rc.doc] = 'decided'; continue }
+    // (what this call took anew stays said so, also where a second fallen entry names the same document)
     if (out[rc.doc] === 'taken anew') continue
+    if (v.received.some((x) => receiptOf(x).doc === rc.doc)) { out[rc.doc] = 'decided'; continue }
     const text = r.contents[originalOf(e)]
     if (text === undefined && wrong.takesAnewWithoutOriginal !== true) { out[rc.doc] = 'no original here'; continue }
     // (wrong on purpose: a decision for a document the device cannot show, under a text that stands in for it)
