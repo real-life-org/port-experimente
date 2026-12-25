@@ -7,7 +7,8 @@
 // No signatures, no encryption, no network: counts of documents and what each side has, not seconds.
 import { order, replica, take, type Entry, type Replica } from '../log-foundation/graph'
 import { side } from './side'
-import { admit, deviceKey, listedAt, settle, type Log, type Person } from './many'
+import { admit, deviceKey, listedAt, servesLog, settle, type Log, type Person } from './many'
+import { mayServe } from '../log-foundation/rules'
 
 export const DAY = 86_400_000
 /** every document of the stream has this many bytes, whatever it carries */
@@ -21,7 +22,10 @@ export interface Carrier { now: number, limit: number, keeps: number, most: numb
 
 /** the bounds of the mediator that runs: 100 waiting from one sender for one recipient, 7 days, 100 per acknowledgement */
 export const carrier = (o: Partial<Pick<Carrier, 'limit' | 'keeps' | 'most' | 'sequence'>> = {}): Carrier => ({ now: 0, limit: 100, keeps: 7 * DAY, most: 100, opened: new Set(), waiting: {}, refused: 0, nowhere: 0, expired: 0, peak: 0, seen: [], ids: 0, ...o })
-const queue = (c: Carrier, from: string, to: string): Doc[] => (c.waiting[`${from}>${to}`] ??= [])
+/** The name of what waits from one sender for one recipient: the pair, whatever the two are called. The one place
+ *  that says so, for depositing, collecting and acknowledging alike. */
+export const pair = (from: string, to: string): string => JSON.stringify([from, to])
+const queue = (c: Carrier, from: string, to: string): Doc[] => (c.waiting[pair(from, to)] ??= [])
 function sweep (c: Carrier): void {
   for (const [k, q] of Object.entries(c.waiting)) {
     const kept = q.filter((d) => c.now - d.at <= c.keeps)
@@ -50,40 +54,68 @@ export function collect (c: Carrier, to: string, from: string): Doc[] {
 /** An acknowledgement that names more than `most` is refused as a whole, and all of it is handed again. */
 export function acknowledge (c: Carrier, to: string, from: string, ids: number[]): boolean {
   if (ids.length > c.most) return false
-  c.waiting[`${from}>${to}`] = queue(c, from, to).filter((d) => !ids.includes(d.id))
+  c.waiting[pair(from, to)] = queue(c, from, to).filter((d) => !ids.includes(d.id))
   return true
 }
 
 /** ways of handing over that are wrong on purpose. `no window`: all is deposited at once. `an answer per log`: a
  *  document for every log, as the exchange of one log after the other gives, and no window. `lets in after
  *  handing over`: the logs go out as they are, and the entries that let the new device in are written then.
- *  `deposits before the other opened`: the giver starts before the new device has opened its address. */
-export type Wrong = 'no window' | 'an answer per log' | 'lets in after handing over' | 'deposits before the other opened'
+ *  `deposits before the other opened`: the giver starts before the new device has opened its address. `hands on
+ *  after a removal`: the giver does not ask again whether it still hands on to the taker. */
+export type Wrong = 'no window' | 'an answer per log' | 'lets in after handing over' | 'deposits before the other opened' | 'hands on after a removal'
 type Item = { dir: Entry } | { log: string, entry: Entry }
-export interface Handover { p: Person, c: Carrier, giver: string, taker: string, wrong?: Wrong, docs: Item[][], packed: Set<string>, sent: number, confirmed: number, movedAt: number, got: Set<number>, waits: Record<string, Entry[]>, recent: number[], laid: number }
+/** `stuck`: per log (by its genesis; `directory` for the directory) the first entry that does not fit a document.
+ *  It and what the giver has after it there are not handed over. `stopped`: the giver's directory no longer has
+ *  the taker as a device that stands, and the giver deposits nothing more. */
+export interface Handover { p: Person, c: Carrier, giver: string, taker: string, wrong?: Wrong, docs: Item[][], packed: Set<string>, sent: number, confirmed: number, movedAt: number, got: Set<number>, waits: Record<string, Entry[]>, recent: number[], laid: number, stuck: Record<string, string>, stopped: boolean, withheld: number }
 
-const sizeOf = (x: unknown): number => JSON.stringify(x).length
+const utf8 = new TextEncoder()
+/** the bytes of a value as it goes out: its JSON text in UTF-8 */
+export const sizeOf = (x: unknown): number => utf8.encode(JSON.stringify(x)).length
+/** what a document is besides its items: the bytes of `{n, items: []}` with the largest number a stream has */
+const HEAD = sizeOf({ n: Number.MAX_SAFE_INTEGER, items: [] })
+/** whether an entry can go out at all: alone in a document, it is within `DOC` */
+const fits = (item: Item): boolean => HEAD + sizeOf(item) <= DOC
+/** The first entry a giver has that does not fit a document, by where it stands; undefined if all fit. */
+export function tooLarge (p: Person, giver: string): { where: string, id: string } | undefined {
+  for (const e of order(p.dir[giver] as Replica)) if (e.prev.length && !fits({ dir: e })) return { where: 'directory', id: e.id }
+  for (const l of p.logs) { const r = l.at[giver]; if (r !== undefined) for (const e of order(r)) if (!fits({ log: l.id, entry: e })) return { where: l.id, id: e.id } }
+  return undefined
+}
 /** What the giver has and has not packed yet goes into documents: the directory first, then log by log in the
- *  order asked for, each whole before the next begins. A document is full at `DOC` bytes; with `an answer per
- *  log` a new one begins with every log. */
+ *  order asked for, each whole before the next begins. A document is full at `DOC` bytes, counted as the whole
+ *  document goes out; with `an answer per log` a new one begins with every log.
+ *
+ *  An entry that does not fit a document alone cannot go out. It is left, with all the giver has after it in the
+ *  same log (`stuck`); everything else is packed. An entry counts as packed only once its document stands. */
 function pack (h: Handover): void {
   const { p, giver } = h
-  const items: Array<{ item: Item, cut: boolean }> = []
-  for (const e of order(p.dir[giver] as Replica)) if (e.prev.length && !h.packed.has(e.id)) { items.push({ item: { dir: e }, cut: false }); h.packed.add(e.id) }
+  const items: Array<{ id: string, item: Item, cut: boolean }> = []
+  const collect = (where: string, entries: Entry[], make: (e: Entry) => Item): void => {
+    let first = true
+    for (const e of entries) {
+      if (h.packed.has(e.id)) continue
+      const item = make(e)
+      if (h.stuck[where] !== undefined || !fits(item)) { h.stuck[where] ??= e.id; return }
+      items.push({ id: e.id, item, cut: first && where !== 'directory' && h.wrong === 'an answer per log' })
+      first = false
+    }
+  }
+  collect('directory', order(p.dir[giver] as Replica).filter((e) => e.prev.length > 0), (e) => ({ dir: e }))
   const rest = p.logs.map((_, i) => i).filter((i) => !h.recent.includes(i))
   for (const i of [...h.recent, ...rest]) {
     const l = p.logs[i] as Log
     const r = l.at[giver]
-    if (r === undefined) continue
-    let first = true
-    for (const e of order(r)) if (!h.packed.has(e.id)) { items.push({ item: { log: l.id, entry: e }, cut: first && h.wrong === 'an answer per log' }); h.packed.add(e.id); first = false }
+    if (r !== undefined) collect(l.id, order(r), (e) => ({ log: l.id, entry: e }))
   }
-  let doc: Item[] = [], bytes = 2
-  for (const { item, cut } of items) {
+  let doc: Item[] = [], bytes = HEAD
+  for (const { id, item, cut } of items) {
+    // (in the JSON text of a list every item after the first costs a comma)
     const n = sizeOf(item) + 1
-    if (n + 2 > DOC) throw new Error('an entry does not fit a document')
-    if (doc.length && (cut || bytes + n > DOC)) { h.docs.push(doc); doc = []; bytes = 2 }
+    if (doc.length && (cut || bytes + n > DOC)) { h.docs.push(doc); doc = []; bytes = HEAD }
     doc.push(item); bytes += n
+    h.packed.add(id)
   }
   if (doc.length) h.docs.push(doc)
 }
@@ -91,26 +123,39 @@ function pack (h: Handover): void {
 /** The device that manages takes a device in. At the pairing (not modelled: a code, a value to compare, the
  *  secret) the new device gets the genesis of the directory and opens its address. Then the giver lets it in:
  *  one entry in the directory and one in every log, written on the giver, before anything goes out. Then it packs.
- *  `recent`: the logs to hand over first. */
+ *  `recent`: the logs to hand over first.
+ *
+ *  Asked before anything is written: whether all the giver has can go out. If an entry does not fit a document,
+ *  the device is not taken in. */
 export function takeIn (p: Person, taker: string, c: Carrier, o: { recent?: number[], wrong?: Wrong } = {}): Handover {
   const giver = p.manager
+  const large = tooLarge(p, giver)
+  if (large !== undefined) throw new Error(`an entry does not fit a document (${large.where === 'directory' ? 'in the directory' : 'in a log'}): nobody is taken in`)
   admit(p, taker)
   // (the model's `admit` hands the new device the genesis of every log; here it has none until it arrives)
   for (const l of p.logs) delete l.at[taker]
   opens(c, giver)
   if (o.wrong !== 'deposits before the other opened') opens(c, taker)
-  const h: Handover = { p, c, giver, taker, wrong: o.wrong, docs: [], packed: new Set(), sent: 0, confirmed: 0, movedAt: c.now, got: new Set(), waits: {}, recent: o.recent ?? [], laid: 0 }
+  const h: Handover = { p, c, giver, taker, wrong: o.wrong, docs: [], packed: new Set(), sent: 0, confirmed: 0, movedAt: c.now, got: new Set(), waits: {}, recent: o.recent ?? [], laid: 0, stuck: {}, stopped: false, withheld: 0 }
   if (o.wrong !== 'lets in after handing over') p.written.logs += settle(p).written
   pack(h)
   if (o.wrong === 'lets in after handing over') { p.written.logs += settle(p).written; pack(h) }
   return h
 }
-/** the giver wrote something after the handing over began: it goes to the end of the stream */
-export const more = (h: Handover): void => { pack(h) }
+/** The giver wrote something after the handing over began: it goes to the end of the stream. Where an entry does
+ *  not fit a document, that log stops there for the new device (`stuck`), and the rest goes on. */
+export const more = (h: Handover): Record<string, string> => { pack(h); return { ...h.stuck } }
 
 /** The giver's turn: it reads what the taker confirmed, and deposits as far as the window lets it. If nothing
- *  was confirmed for as long as the carrier keeps a document, it lays out again from what was confirmed: it goes
- *  by what the taker has, not by what it sent. Returns how many it deposited. */
+ *  was confirmed for as long as the carrier keeps a document, counted from when the first unconfirmed document
+ *  went out, it lays out again from what was confirmed: it goes by what the taker has, not by what it sent.
+ *
+ *  At every turn, before it deposits anything, a first time or laid out again, the giver asks whether it still
+ *  hands on to the taker (`serves`, by its own directory and its own replica of each log; nothing changes them
+ *  within a turn). If its directory no longer has the
+ *  taker as a device that stands, it stops for good; items of a log whose keys no longer have the taker are left
+ *  out of the document. What already waits at the carrier is not the giver's to take back.
+ *  Returns how many it deposited. */
 export function gives (h: Handover): number {
   const { c, giver, taker } = h
   const acks = collect(c, giver, taker)
@@ -122,9 +167,20 @@ export function gives (h: Handover): number {
   if (h.confirmed < h.sent && c.now - h.movedAt > c.keeps) { h.sent = h.confirmed; h.movedAt = c.now; h.laid++ }
   const window = h.wrong === 'no window' || h.wrong === 'an answer per log' ? Infinity : WINDOW
   let n = 0
+  const served = new Map<string, boolean>()
+  const mayHave = (id: string): boolean => { if (!served.has(id)) served.set(id, servesLog(h.p, giver, taker, h.p.logs.findIndex((l) => l.id === id))); return served.get(id) as boolean }
+  // (asked in this turn, of the giver's directory and logs as they stand now; nothing changes them within a turn)
+  if (h.sent < h.docs.length && h.sent - h.confirmed < window && h.wrong !== 'hands on after a removal' && !mayServe(h.p.dir[giver] as Replica, taker)) { h.stopped = true; return 0 }
   for (; h.sent < h.docs.length && h.sent - h.confirmed < window; h.sent++, n++) {
-    const items = h.docs[h.sent] as Item[]
-    deposit(c, giver, taker, { n: h.sent, items }, h.wrong === 'an answer per log' ? sizeOf(items) : DOC)
+    const packed = h.docs[h.sent] as Item[]
+    const items = h.wrong === 'hands on after a removal' ? packed : packed.filter((it) => 'dir' in it || mayHave(it.log))
+    h.withheld += packed.length - items.length
+    const body = { n: h.sent, items }
+    const bytes = sizeOf(body)
+    if (bytes > DOC) throw new Error(`a document of ${bytes} bytes was packed, and one has at most ${DOC}`)
+    // (the time without progress runs from the first document that is out and not confirmed)
+    if (h.sent === h.confirmed) h.movedAt = c.now
+    deposit(c, giver, taker, body, h.wrong === 'an answer per log' ? bytes : DOC)
   }
   return n
 }

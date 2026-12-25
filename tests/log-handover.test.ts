@@ -3,9 +3,9 @@
 // with the ways that are wrong on purpose.
 import { describe, expect, test } from 'vitest'
 import type { Replica } from '../src/lab/log-foundation/graph'
-import { recover } from '../src/lab/log-many/recover'
-import { DAY, DOC, WINDOW, acknowledge, carrier, collect, deposit, gives, more, opens, pass, runs, stands, takeIn, takes, usable, type Carrier, type Handover } from '../src/lab/log-many/handover'
-import { judgedById, note, otherSide, person, type Person } from '../src/lab/log-many/many'
+import { adopt, recover } from '../src/lab/log-many/recover'
+import { DAY, DOC, WINDOW, acknowledge, carrier, collect, deposit, gives, more, opens, pair, pass, runs, sizeOf, stands, takeIn, takes, usable, type Carrier, type Handover } from '../src/lab/log-many/handover'
+import { directoryOf, judgedById, note, otherSide, person, put, remove, type Log, type Person } from '../src/lab/log-many/many'
 
 const [PHONE, TABLET, LAPTOP] = ['the phone', 'the tablet', 'the laptop'] as [string, string, string]
 /** a person with so many relations, each with so many entries of so many characters in all, written by the phone */
@@ -15,7 +15,7 @@ function withRelations (n: number, chars = 2_000, entries = 4): Person {
   for (let i = 0; i < n; i++) for (let k = 0; k < entries; k++) note(p, PHONE, i, `${k} ${text}`)
   return p
 }
-const waiting = (c: Carrier, from: string, to: string): number => (c.waiting[`${from}>${to}`] ?? []).length
+const waiting = (c: Carrier, from: string, to: string): number => (c.waiting[pair(from, to)] ?? []).length
 /** the new device writes in a log and the other side of the log judges it (the note first, then the reading) */
 const writes = (p: Person, i: number): string | undefined => { const id = note(p, LAPTOP, i, 'from the new device').id; return judgedById(otherSide(p, i))[id] }
 const all = (h: Handover): boolean[] => h.p.logs.map((_, i) => usable(h, i))
@@ -56,7 +56,7 @@ describe('the carrier of this bench has the bounds of the mediator that runs', (
     const c = carrier({ limit: 1000, most: 100 })
     opens(c, 'b')
     for (let n = 0; n < 101; n++) deposit(c, 'a', 'b', n, 10)
-    const ids = (c.waiting['a>b'] ?? []).map((d) => d.id)
+    const ids = (c.waiting[pair('a', 'b')] ?? []).map((d) => d.id)
     expect(acknowledge(c, 'b', 'a', ids)).toBe(false)
     expect(waiting(c, 'a', 'b')).toBe(101)
     expect(acknowledge(c, 'b', 'a', ids.slice(0, 100))).toBe(true)
@@ -96,7 +96,7 @@ describe('the phone takes the laptop in, both on', () => {
     expect(firstWith(0)).toBeGreaterThanOrEqual(lastWith(5))
     // the carrier hands over two documents and no more: the laptop knows of all and writes in the first
     gives(h)
-    const key = `${PHONE}>${LAPTOP}`
+    const key = pair(PHONE, LAPTOP)
     const laid = c.waiting[key]!
     c.waiting[key] = laid.slice(0, 2)
     takes(h)
@@ -119,7 +119,7 @@ describe('the phone takes the laptop in, both on', () => {
     const c = carrier({ most: 30 })
     const h = takeIn(p, LAPTOP, c)
     // (what waits is handed over whole, as the mediator does over an open connection)
-    c.sequence = () => [...(c.waiting[`${PHONE}>${LAPTOP}`] ?? [])]
+    c.sequence = () => [...(c.waiting[pair(PHONE, LAPTOP)] ?? [])]
     runs(h)
     expect(stands(h)).toEqual({ listed: 100, usable: 100 })
     expect(waiting(c, PHONE, LAPTOP)).toBe(0)
@@ -275,5 +275,183 @@ describe('ways of handing over that are wrong on purpose', () => {
     opens(c, LAPTOP)
     expect([takes(h), c.nowhere, h.sent]).toEqual([0, h.docs.length, h.docs.length])
     expect(stands(h)).toEqual({ listed: 0, usable: 0 })
+  })
+})
+
+/** whether the laptop has an entry of a log */
+const has = (p: Person, i: number, id: string): boolean => (p.logs[i] as Log).at[LAPTOP]?.accepted[id] !== undefined
+
+describe('the new device is removed while it is taken in', () => {
+  test('after the handing over is through: what the phone writes then does not go to it', () => {
+    const p = withRelations(3)
+    const c = carrier()
+    const h = takeIn(p, LAPTOP, c)
+    runs(h)
+    remove(p, LAPTOP)
+    const late = note(p, PHONE, 0, 'after the removal')
+    more(h)
+    runs(h)
+    expect([h.stopped, has(p, 0, late.id), waiting(c, PHONE, LAPTOP)]).toEqual([true, false, 0])
+    // (wrong on purpose: the phone does not ask again, and the note arrives)
+    const q = withRelations(3)
+    const g = takeIn(q, LAPTOP, carrier(), { wrong: 'hands on after a removal' })
+    runs(g)
+    remove(q, LAPTOP)
+    const told = note(q, PHONE, 0, 'after the removal')
+    more(g); runs(g)
+    expect(has(q, 0, told.id)).toBe(true)
+  })
+  test('in the middle: what waits at the carrier still reaches it, and that is all; laid out again after seven days, nothing goes out', () => {
+    const p = withRelations(300, 23_000, 17)
+    const c = carrier()
+    const h = takeIn(p, LAPTOP, c)
+    expect(gives(h)).toBe(WINDOW)
+    remove(p, LAPTOP)
+    // the phone cannot take back what it deposited: the carrier has no such call, and the laptop collects it
+    expect(takes(h)).toBe(WINDOW)
+    expect(gives(h)).toBe(0)
+    expect(h.stopped).toBe(true)
+    expect(takes(h)).toBe(0)
+    pass(c, 8 * DAY)
+    expect(gives(h)).toBe(0)
+    expect(c.seen.filter((s) => s.from === PHONE)).toHaveLength(WINDOW)
+  }, 120_000)
+  test('a log whose keys no longer have the device, by the phone\'s replica: its entries are left out, the rest goes on', () => {
+    const p = withRelations(3)
+    const c = carrier()
+    const h = takeIn(p, LAPTOP, c)
+    runs(h)
+    const l = p.logs[1] as Log
+    l.sent.push(put(l.at[PHONE] as Replica, l.control, 'keys', { drop: [`key:1:device:${LAPTOP}`], add: [] }, l))
+    const kept = note(p, PHONE, 1, 'not for the laptop')
+    const goes = note(p, PHONE, 2, 'for the laptop')
+    more(h); runs(h)
+    expect([has(p, 1, kept.id), has(p, 2, goes.id), h.stopped]).toEqual([false, true, false])
+    expect(h.withheld).toBeGreaterThan(0)
+  })
+})
+
+describe('a document is counted in the bytes that go out', () => {
+  test('text outside ASCII: no document that waits is larger than a document may be', () => {
+    const p = person('a key per device', [PHONE, TABLET], 4)
+    for (let i = 0; i < 4; i++) for (let k = 0; k < 6; k++) note(p, PHONE, i, `${k} ${'界'.repeat(7_000)}`)
+    const c = carrier()
+    const h = takeIn(p, LAPTOP, c)
+    gives(h)
+    const sizes = (c.waiting[pair(PHONE, LAPTOP)] ?? []).map((d) => sizeOf(d.body))
+    expect(sizes.length).toBeGreaterThan(4)
+    expect(Math.max(...sizes)).toBeLessThanOrEqual(DOC)
+    runs(h)
+    expect(stands(h)).toEqual({ listed: 4, usable: 4 })
+  })
+  test('an entry that does not fit a document: nobody is taken in, and nothing was written', () => {
+    const p = withRelations(2)
+    note(p, PHONE, 1, '界'.repeat(30_000))
+    const before = Object.keys(p.dir[PHONE]!.accepted).length
+    for (const again of [1, 2]) {
+      expect(() => takeIn(p, LAPTOP, carrier()), `try ${again}`).toThrow(/does not fit a document/)
+      expect([p.devices.includes(LAPTOP), Object.hasOwn(directoryOf(p.dir[PHONE]!).devices, LAPTOP), Object.keys(p.dir[PHONE]!.accepted).length]).toEqual([false, false, before])
+    }
+  })
+  test('such an entry written while the handing over runs: that log stops there for the new device, everything else arrives', () => {
+    const p = withRelations(3)
+    const c = carrier()
+    const h = takeIn(p, LAPTOP, c)
+    runs(h)
+    const small = note(p, PHONE, 1, 'small, before')
+    const large = note(p, PHONE, 1, '界'.repeat(30_000))
+    const after = note(p, PHONE, 1, 'small, after')
+    const other = note(p, PHONE, 2, 'in another log')
+    expect(more(h)).toEqual({ [(p.logs[1] as Log).id]: large.id })
+    runs(h)
+    expect([small, large, after].map((e) => has(p, 1, e.id))).toEqual([true, false, false])
+    expect(has(p, 2, other.id)).toBe(true)
+    // asked again, the same is said, and what comes later elsewhere still goes out
+    const later = note(p, PHONE, 0, 'later')
+    expect(more(h)).toEqual({ [(p.logs[1] as Log).id]: large.id })
+    runs(h)
+    expect(has(p, 0, later.id)).toBe(true)
+  })
+})
+
+describe('the time without progress', () => {
+  test('begins when the first unconfirmed document goes out: a pause before the first turn lays nothing out twice', () => {
+    const p = withRelations(300, 23_000, 17)
+    const c = carrier()
+    const h = takeIn(p, LAPTOP, c)
+    pass(c, 7 * DAY + 1)
+    gives(h); gives(h)
+    expect([waiting(c, PHONE, LAPTOP), c.refused, h.laid]).toEqual([WINDOW, 0, 0])
+  }, 120_000)
+  test('the same after a pause before something more is written', () => {
+    const p = withRelations(3)
+    const c = carrier()
+    const h = takeIn(p, LAPTOP, c)
+    runs(h)
+    pass(c, 30 * DAY)
+    for (let k = 0; k < 200; k++) note(p, PHONE, k % 3, `${k} ${'x'.repeat(40_000)}`)
+    more(h)
+    gives(h); gives(h)
+    expect([waiting(c, PHONE, LAPTOP), c.refused, h.laid]).toEqual([WINDOW, 0, 0])
+  })
+})
+
+describe('what waits is kept by the pair of sender and recipient', () => {
+  test('device names that contain the sign between them: the two directions stay apart', () => {
+    const c = carrier()
+    opens(c, 'a'); opens(c, 'a>a')
+    deposit(c, 'a', 'a>a', 1, 10)
+    expect([collect(c, 'a>a', 'a').length, collect(c, 'a', 'a>a').length]).toEqual([1, 0])
+    const p = person('a key per device', ['a', 'b'], 2)
+    note(p, 'a', 0, 'x')
+    const h = takeIn(p, 'a>a', carrier())
+    gives(h); takes(h)
+    expect(() => takes(h)).not.toThrow()
+    runs(h)
+    expect(stands(h)).toEqual({ listed: 2, usable: 2 })
+  })
+})
+
+describe('the giver is lost: what the new device goes on with', () => {
+  test('only what it has: a note the phone wrote and never handed on is not taken from anywhere', () => {
+    const p = withRelations(3)
+    const c = carrier()
+    const h = takeIn(p, LAPTOP, c)
+    runs(h)
+    const never = note(p, PHONE, 0, 'written and never handed on')
+    const r = recover(p, { device: LAPTOP, lost: [PHONE], logs: [0, 1, 2] })
+    expect(r.found).toEqual([0, 1, 2])
+    expect(has(p, 0, never.id)).toBe(false)
+    // (the other side of the log has it, and there it stands beside the change that dropped the phone's key)
+    expect(judgedById(otherSide(p, 0))[never.id]).toBe('no effect: beside a change that drops its key')
+  })
+  test('a log named that the device has nothing of is missing, not found', () => {
+    const p = withRelations(300, 23_000, 17)
+    const h = takeIn(p, LAPTOP, carrier())
+    gives(h); takes(h)
+    const none = h.p.logs.findIndex((l) => l.at[LAPTOP] === undefined)
+    expect(none).toBeGreaterThan(0)
+    const r = recover(p, { device: LAPTOP, lost: [PHONE], logs: [0, none] })
+    expect([r.found, r.missing.includes(none)]).toEqual([[0], true])
+    expect((p.logs[none] as Log).at[LAPTOP]).toBeUndefined()
+  }, 120_000)
+  test('in a missing log the lost device still writes with effect; once the log is taken over, what it writes beside that has none', () => {
+    const p = withRelations(2)
+    const h = takeIn(p, LAPTOP, carrier())
+    runs(h)
+    const r = recover(p, { device: LAPTOP, lost: [PHONE], logs: [0] })
+    expect([r.found, r.missing]).toEqual([[0], [1]])
+    const between = note(p, PHONE, 1, 'in other hands, before the log is taken over')
+    expect(judgedById(otherSide(p, 1))[between.id]).toBe('in effect')
+    const inLine = note(p, PHONE, 0, 'in a log that was brought in line')
+    expect(judgedById(otherSide(p, 0))[inLine.id]).toBe('no effect: beside a change that drops its key')
+    // the log turns up (somebody hands it on, with all that was written there): the laptop takes it over
+    expect(adopt(p).changed).toEqual([1])
+    const j = judgedById(otherSide(p, 1))
+    // what the laptop had when it wrote the change stands before it and stays; what comes beside it has no effect
+    expect(j[between.id]).toBe('in effect')
+    const after = note(p, PHONE, 1, 'after the log was taken over')
+    expect(judgedById(otherSide(p, 1))[after.id]).toBe('no effect: beside a change that drops its key')
+    expect(writes(p, 1)).toBe('in effect')
   })
 })

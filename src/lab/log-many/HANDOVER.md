@@ -1,6 +1,6 @@
 # A device takes another in, through a carrier that keeps little
 
-`handover.ts`, `tests/log-handover.test.ts` (22). The device that manages lets a new device in and hands it the
+`handover.ts`, `tests/log-handover.test.ts` (34). The device that manages lets a new device in and hands it the
 directory and every log, through a carrier with the bounds of the mediator that runs
 (`web-of-trust/deploy/mediator/README.md`): 100 documents waiting from one sender for one recipient, 7 days, gone
 once acknowledged, at most 100 named by one acknowledgement, nothing kept for an address that was never opened.
@@ -46,7 +46,23 @@ four rows.)
 - **The taker goes off**: the giver lays out 80 and keeps the rest; nothing is refused.
 - **The taker is off for more than seven days**: what waited is gone; the giver lays it out again; all arrives.
 - **The giver is lost in the middle**: the new device takes over with what it has (`recover`, with the logs it
-  holds) and knows from the directory how many relations it lacks. Nobody holds those: they are gone.
+  holds) and knows from the directory how many relations it lacks. Nobody holds those: they are gone. It goes by
+  its own replica of each log and takes nothing in from elsewhere: a note the giver wrote and never handed on is
+  not there. A log it names and has nothing of is missing, not found.
+- **In a missing log the lost device still writes with effect.** Nothing was written there. If the log turns up
+  and is taken over (`adopt`), what the new device has of it when it writes the change stays, also what the lost
+  device wrote in other hands; only what comes beside the change has no effect.
+- **The new device is removed while it is taken in**: at every turn, before it deposits anything, a first time
+  or laid out again, the giver asks whether it still hands on to the taker (`serves`). Once its directory has the
+  removal it deposits nothing more. Where only a log's keys no longer have the taker, that log's entries are
+  left out. **What already waits at the carrier still reaches the removed device**, at most the window of 80
+  documents: the giver cannot take it back.
+- **Sizes are bytes as they go out** (the JSON text in UTF-8, of the whole document). An entry that does not
+  fit a document alone cannot go out: asked before anybody is taken in, and then nobody is. Written while the
+  handing over runs, it stops that one log there for the new device (`stuck`); everything else goes on.
+- **The time without progress** runs from when the first unconfirmed document goes out, so a pause before a
+  turn lays nothing out twice.
+- **What waits is kept by the pair** of sender and recipient, whatever the two are called.
 - **What the one who runs the carrier sees**: documents of one size between two addresses, and their number.
   The number says how much, not how many relations: 100 relations and 50 of twice the size give the same.
 
@@ -58,6 +74,7 @@ four rows.)
 | An answer per log, the taker off | 300 answers, 100 kept, the rest refused without a word; and the count of the documents is the number of relations |
 | Lets in after handing over | every relation is there and none can be used until the last documents |
 | Deposits before the other opened | nothing is kept, and the giver holds it as deposited |
+| Hands on after a removal | a note written after the removal reaches the removed device |
 
 ## Limits
 
@@ -69,6 +86,7 @@ four rows.)
   it comes from that device, which lets the new one in there (`tests/log-enter.test.ts`).
 - The taker does not judge what it takes beyond the rule set of each log; a giver that withholds a log is not
   told apart from one that is slow.
+- An entry larger than a document is not sent in parts: there is no such way here, and the log stops at it.
 - A document that is too large for the recipient and is dropped there (measured at the mediator) is not
   modelled: every document here has the size that goes through.
 - What the carrier can read from times, and from the addresses of the relations the new device opens afterwards,

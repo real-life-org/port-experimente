@@ -246,8 +246,9 @@ export function remove (p: Person, device: string, wrong?: Wrong, logs?: number[
  *    device the key of a removed device is dropped also where it is not in use (once).
  *
  *  A log the directory does not list is not touched. With the secret the manager first takes a log from who has
- *  it (here: all that was ever written there). `changed`: the logs it wrote in. */
-export function settle (p: Person, o: { secret?: boolean, wrong?: Wrong, logs?: number[] } = {}): { changed: number[], written: number } {
+ *  it (here: all that was ever written there). `own`: it does not, and goes by its own replica as it is; a log
+ *  it has no replica of is left. `changed`: the logs it wrote in. */
+export function settle (p: Person, o: { secret?: boolean, wrong?: Wrong, logs?: number[], own?: boolean } = {}): { changed: number[], written: number } {
   const m = p.manager
   const stay = Object.entries(directoryOf(p.dir[m] as Replica).devices).filter(([, v]) => !v.removed).map(([x]) => x).sort()
   const gone = Object.entries(directoryOf(p.dir[m] as Replica).devices).filter(([, v]) => v.removed).map(([x]) => x).sort()
@@ -258,9 +259,10 @@ export function settle (p: Person, o: { secret?: boolean, wrong?: Wrong, logs?: 
   p.logs.forEach((l, i) => {
     if (!listed.has(l.id) || o.logs?.includes(i) === false) return
     if (l.holder !== m && o.secret !== true) return
+    if (o.own === true && l.at[m] === undefined) return
     const at = l.at[m] ?? copy(l.other)
     l.at[m] = at
-    if (o.secret === true) for (const e of l.sent) take(at, e)
+    if (o.secret === true && o.own !== true) for (const e of l.sent) take(at, e)
     const sent = l.sent.length
     // (under the wrong rule there is no control key to write with: the manager changes the keys with its key in use)
     const mine = keyOf(p, m, i)
@@ -313,8 +315,9 @@ export function syncDirectory (p: Person, a: string, b: string): boolean {
  *  its own replica of the log no key of the taker's own was dropped and is out of use (with a shared key the log
  *  says nothing of a device, and the directory alone decides). Asked for every page, repair and content. A device
  *  whose key is not in use yet is served: it takes the log first and is let in then. */
-export const serves = (p: Person, giver: string, taker: string, i: number): boolean => {
-  if (!mayServe(p.dir[giver] as Replica, taker)) return false
+export const serves = (p: Person, giver: string, taker: string, i: number): boolean => mayServe(p.dir[giver] as Replica, taker) && servesLog(p, giver, taker, i)
+/** the part of `serves` that the giver's replica of the log says (for who has asked its directory already) */
+export const servesLog = (p: Person, giver: string, taker: string, i: number): boolean => {
   if (p.way !== 'a key per device') return true
   const view = side((p.logs[i] as Log).at[giver] as Replica)
   return !(view.dropped.includes(deviceKey(i, taker)) && !view.keys.includes(deviceKey(i, taker)))
