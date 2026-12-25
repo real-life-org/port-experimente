@@ -329,6 +329,8 @@ describe('the new device is removed while it is taken in', () => {
     const goes = note(p, PHONE, 2, 'for the laptop')
     more(h); runs(h)
     expect([has(p, 1, kept.id), has(p, 2, goes.id), h.stopped, h.where.has(kept.id)]).toEqual([false, true, false, false])
+    // (left out when packing: its entries stood in no document, so none had to be taken out of one again)
+    expect(h.withheld).toBe(0)
     // the directory still has the laptop: the manager brings the log in line again, and writes on
     settle(p)
     const later = note(p, PHONE, 1, 'for the laptop again')

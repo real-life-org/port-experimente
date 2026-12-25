@@ -69,7 +69,7 @@ nothing.
 | --- | --- | --- |
 | entry, in no document | packing (`takeIn`, `more`); it fits a document, and its log's keys have the taker | in a new document at the end, `ready` |
 | entry, in no document | it does not fit a document alone | stays; `stuck` names it; nothing after it in that log is packed |
-| entry, in no document | its log's keys do not have the taker | stays, until they do |
+| entry, in no document | its log's keys do not have the taker | stays, until they do; it was in no document, so it does not count as `withheld` |
 | entry, in a document | the document is about to go out and its log's keys no longer have the taker | in no document (`withheld`) |
 | document, `ready` | giver's turn; the directory has the taker; fewer than 80 are `out`; lowest number first | `out`, at now |
 | document, `ready` | giver's turn; the directory does not have the taker | stays (`stopped`); nothing is deposited |
