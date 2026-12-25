@@ -1,6 +1,6 @@
 # A device takes another in, through a carrier that keeps little
 
-`handover.ts`, `tests/log-handover.test.ts` (52). The device that manages lets a new device in and hands it the
+`handover.ts`, `tests/log-handover.test.ts` (55). The device that manages lets a new device in and hands it the
 directory and every log, through a carrier with the bounds of the mediator that runs
 (`web-of-trust/deploy/mediator/README.md`): 100 documents waiting from one sender for one recipient, 7 days, gone
 once acknowledged, at most 100 named by one acknowledgement, nothing kept for an address that was never opened.
