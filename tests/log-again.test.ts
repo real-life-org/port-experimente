@@ -1,8 +1,8 @@
 // A note that fell beside a change of the keys and was written again (src/lab/log-many): does the other side
 // read it as the same note, and what becomes of an answer it gave meanwhile.
 import { describe, expect, test } from 'vitest'
-import type { Entry, Replica } from '../src/lab/log-foundation/graph'
-import { again, keyOf, note, otherSide, person, remove, syncDirectory, syncLog, type Person } from '../src/lab/log-many/many'
+import { write, type Entry, type Replica } from '../src/lab/log-foundation/graph'
+import { again, judgedById, keyOf, note, otherSide, person, remove, syncDirectory, syncLog, type Person } from '../src/lab/log-many/many'
 import { lines, stands, type WrongRead } from '../src/lab/log-many/side'
 
 const [A, B, C, D] = ['device A', 'device B', 'device C', 'device D'] as [string, string, string, string]
@@ -127,6 +127,35 @@ describe('a note written again, one shared key', () => {
     // A has not had B's notes and names one of them all the same
     const blind = note(p, A, 0, 'two', keyOf(p, A, 0), y.id)
     for (const seq of [without([y.id]), undefined, reversed]) expect(lines(otherSide(p, 0, seq)).find((l) => l.id === blind.id)?.as).toBe(blind.id)
+  })
+  test('the removed device names a note that fell, with a key that is not in use: its entry does not stand, before and after the note is written again', () => {
+    const { p, early } = fallen()
+    const x = early[0] as Entry
+    syncDirectory(p, A, C); syncLog(p, 0, A, C); syncLog(p, 0, B, C)
+    const theirs = note(p, C, 0, 'one', keyOf(p, C, 0), x.id)
+    expect(judgedById(otherSide(p, 0))[theirs.id]).toBe('no effect: its key was not in use at this place')
+    expect(stands(otherSide(p, 0), theirs.id)).toBe('no')
+    syncLog(p, 0, A, B)
+    again(p, B, 0)
+    const r = otherSide(p, 0)
+    expect(stands(r, x.id)).toBe('yes')
+    expect(stands(r, theirs.id)).toBe('no')
+    // an entry written for it does not stand either
+    const onTheirs = note(p, C, 0, 'one', keyOf(p, C, 0), theirs.id)
+    expect(stands(otherSide(p, 0), onTheirs.id)).toBe('no')
+  })
+  test.each([[null], [{}], [{ text: 7 }], [{ text: 'ok', again: 7 }], [{ text: 'ok', again: '' }], ['ok'], [['ok']]])('a note that has not the form of its kind (%j) has no effect, does not stand, and the notes beside it are read', (body) => {
+    const p = person('one shared key', [A, B, C], 1)
+    const key = keyOf(p, A, 0)
+    const before = note(p, A, 0, 'before')
+    const r = otherSide(p, 0)
+    const bad = write(r, key, 'note', body)
+    const after = write(r, key, 'note', { text: 'after', again: bad.id })
+    expect(judgedById(r)[bad.id]).toBe('no effect: not the form of its kind')
+    expect(lines(r)).toEqual([{ as: before.id, id: before.id, text: 'before' }, { as: after.id, id: after.id, text: 'after' }])
+    expect(lines(r, 'again on its word').map((l) => l.id)).toEqual([before.id, after.id])
+    expect(stands(r, bad.id)).toBe('no')
+    expect(stands(r, after.id)).toBe('yes')
   })
   test('what will not stand: a note of a key that was not in use, an entry that is no note, an id the replica has not', () => {
     const p = person('one shared key', [A, B, C], 1)

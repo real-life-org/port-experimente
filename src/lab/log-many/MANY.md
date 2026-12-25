@@ -86,13 +86,17 @@ Three rules and two ways of a device that are wrong on purpose fail where they s
 
 ## A note written again is the same note
 
-`tests/log-again.test.ts` (9). The entry a device writes again names the note it is written for (`again`), and
+`tests/log-again.test.ts` (17). The entry a device writes again names the note it is written for (`again`), and
 who reads the log (`lines` in `side.ts`) takes it for that note:
 
 - **It stands for the note it names only if that note stands before it, fell beside a change that dropped its
   key, and says the same.** Otherwise it is a note of its own. Each of the three is needed: without the first,
   what a line stands for changes when the named note arrives later; without the second, a note in effect is read
   once where two were written; without the third, an answer given to one text stands under another.
+- **Only a note that counts, or would but for the change beside it, is followed.** What the removed device
+  writes with a key that is not in use stands for nothing, also when it names a note that fell and that a
+  staying device writes again. A note that has not the form of its kind (a text, and at most the note it is
+  written for) has no effect, and the notes beside it are read.
 - **The other side tells its user once.** It had the three notes, saw them fall and come again: three lines, each
   standing for the note it had, in the order written. An answer it gave meanwhile stands, by the id it had then.
 - **A note that falls twice** (written again beside a second removal) stands for the first, through both.

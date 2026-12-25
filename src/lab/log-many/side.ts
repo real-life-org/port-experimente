@@ -12,6 +12,8 @@ import type { Judged } from '../log-foundation/rules'
 export type Wrong = 'a key in use changes the keys' | 'by arrival' | 'the first change has it' | 'beside a change of the control counts' | 'beside a change of the keys counts'
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x)
+/** a note says a text, and may name the note it is written for */
+const noteForm = (x: unknown): x is { text: string, again?: string } => isObj(x) && typeof x.text === 'string' && (x.again === undefined || (typeof x.again === 'string' && x.again !== ''))
 const names = (x: unknown): x is string[] => Array.isArray(x) && x.every((k) => typeof k === 'string' && k !== '') && new Set(x).size === x.length
 
 /** `keys`: the keys in use by all the replica has. `control`: the control keys that stand, by the same. */
@@ -19,7 +21,7 @@ export interface SideView { keys: string[], control: string[], judged: Judged[] 
 
 /** The rule set. Kinds: `side` (the genesis) {control, keys, root?}, `keys` {drop, add} (only a control key; it is
  *  no key in use and writes nothing else), `control` {drop, add} (only the root key, which writes nothing else),
- *  `note` (any key in use), `join`.
+ *  `note` {text, again?} (any key in use), `join`.
  *
  *  Three levels, as in the devices' rule set: the root key stands where the founder key stands there, a control
  *  key where the device that manages stands, the keys in use where the devices that write stand.
@@ -87,6 +89,7 @@ export function side (r: Replica, wrong?: Wrong): SideView {
     }
     if (e.kind !== 'note') { say('no effect: a kind this rule set does not know'); continue }
     if (!inUse(e.writer, b)) { say('no effect: its key was not in use at this place'); continue }
+    if (!noteForm(e.body)) { say('no effect: not the form of its kind'); continue }
     say('in effect')
   }
   // beside: a drop of the writer's key that neither stands before the entry nor after it
@@ -114,24 +117,28 @@ const FELL = 'no effect: beside a change that drops its key'
 /** What who holds the log reads: the notes in effect, in the order of the log. `as` is the note a line stands for:
  *  the entry itself, or the note it names with `again`, and so on back to the first. An entry stands for the note
  *  it names only if that note stands before it, fell beside a change that dropped its key, and says the same.
- *  Otherwise it is a note of its own. Of several lines that stand for one note the first is read. */
+ *  Otherwise it is a note of its own. An entry that has no effect for another reason (its key was not in use, it
+ *  has not the form of a note) stands for nothing and is not followed. Of several lines that stand for one note the first is read. */
 function reading (r: Replica, wrong?: WrongRead): { lines: Line[], first: (id: string) => string, effect: Map<string, string> } {
   const effect = new Map(side(r).judged.map((j) => [j.id, j.effect as string]))
-  const text = (e: Entry): unknown => (e.body as { text?: unknown }).text
-  const first = (id: string): string => {
+  // only a note that counts, or would but for the change beside it, can be written for another; so can it be named
+  const note = (id: string): { text: string, again?: string } | undefined => {
     const e = r.accepted[id]
-    const named = e === undefined || e.kind !== 'note' ? undefined : (e.body as { again?: unknown }).again
-    if (e === undefined || typeof named !== 'string') return id
-    const x = r.accepted[named]
-    if (x === undefined || x.kind !== 'note' || !closure(r, e.prev).has(named)) return id
-    if (wrong !== 'again on its word' && (effect.get(named) !== FELL || text(x) !== text(e))) return id
-    return first(named)
+    return e !== undefined && e.kind === 'note' && noteForm(e.body) && (effect.get(id) === 'in effect' || effect.get(id) === FELL) ? e.body : undefined
+  }
+  const first = (id: string): string => {
+    const mine = note(id)
+    if (mine?.again === undefined) return id
+    const named = note(mine.again)
+    if (named === undefined || !closure(r, (r.accepted[id] as Entry).prev).has(mine.again)) return id
+    if (wrong !== 'again on its word' && (effect.get(mine.again) !== FELL || named.text !== mine.text)) return id
+    return first(mine.again)
   }
   const lines: Line[] = []
   for (const e of order(r)) {
     if (e.kind !== 'note' || effect.get(e.id) !== 'in effect') continue
     const as = first(e.id)
-    if (!lines.some((l) => l.as === as)) lines.push({ as, id: e.id, text: text(e) as string })
+    if (!lines.some((l) => l.as === as)) lines.push({ as, id: e.id, text: (e.body as { text: string }).text })
   }
   return { lines, first, effect }
 }
