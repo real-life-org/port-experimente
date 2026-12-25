@@ -173,6 +173,28 @@ holder by one rebuilt in time order after each exchange is not run here.
   every device. Until then the device waits, also for the person's own
   acts on it.
 
+## An entry a device ran counts no more
+
+Decided 24 Dec 2026: what a device wrote beside its removal has no effect.
+An act or a taking in of that device may have been run by the others
+before the removal reached them, and a holder takes nothing back.
+
+- **The device starts its holder over**: empty, and it runs the log as it
+  now counts, in order. It is then where a device made anew from the same
+  log is (states compared), and what it had sent goes out to nobody a
+  second time. Run wrong on purpose (`keepFallen`), the device shows a
+  message that a device made anew does not.
+- **The friend's document is still in the fallen entry.** A device that
+  stands holds down its own `took` for it (`retake`) and has the message
+  again; the others take that entry over.
+- **A contact the removed device removed is there again** on every device:
+  the removal of the contact was that device's act, and counts no more.
+
+The cost is a whole run of the log on every device that had applied such
+an entry, once per removal that reaches it this way. What the other side
+saw meanwhile (a document sent on an act that fell) stays with it: that
+is not looked at.
+
 ## Numbers
 
 One run each, on the bench's in-memory store.

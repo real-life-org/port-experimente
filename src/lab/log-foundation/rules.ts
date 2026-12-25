@@ -114,7 +114,8 @@ interface Admission { id: string, device: string, caps: Cap[], by: string }
  *  person's own or the other side's: any device that may write), `settled` (a decision about such identifiers:
  *  any device that may write), `join`.
  *
- *  - The founder key is no device. It admits and removes, and does nothing else; it cannot be admitted.
+ *  - The founder key is no device. It admits and removes, and does nothing else; it cannot be admitted, and it
+ *    cannot be removed.
  *  - Who manages: the founder key, and a device the founder key admitted with `manage`. A device cannot pass
  *    `manage` on: an admission by a device gives `write` at most. (Decided 24 Nov: the main device couples and
  *    removes.)
@@ -132,7 +133,11 @@ export function devices (r: Replica): DevicesView {
   // Twice: first for the removals in effect, then for all else with those known. Whether a removal is in effect
   // hangs on what stands before it alone (the right to manage comes from the founder key, and a removal beside
   // the removal of its writer stands), so the first reading has them as they are.
-  return read(r, read(r, null).removals).view
+  const first = read(r, null).removals
+  const second = read(r, first)
+  // (what the second reading is built on: it has the removals the first one had)
+  if (first.length !== second.removals.length || first.some((x, i) => x.id !== (second.removals[i] as Removal).id)) throw new Error('the removals in effect are not the same in both readings')
+  return second.view
 }
 interface Removal { id: string, device: string }
 function read (r: Replica, known: Removal[] | null): { view: DevicesView, removals: Removal[] } {
@@ -173,10 +178,14 @@ function read (r: Replica, known: Removal[] | null): { view: DevicesView, remova
     if (!['admit', 'remove', 'set', 'received', 'acked', 'act', 'took', 'opened', 'heard', 'settled'].includes(e.kind)) { say('no effect: a kind this rule set does not know'); continue }
     const { caps, removedBefore } = capsAt(e.writer, e)
     if (removedBefore) { say('no effect: its writer was removed before it'); continue }
-    // beside the removal of its writer (neither stands before the other): the removal has it. A removal itself stands.
-    if (known !== null && e.kind !== 'remove') {
+    // Beside the removal of its writer (neither stands before the other): the removal has it. A removal itself
+    // stands. Asked last, of an entry that would otherwise be in effect: only such an entry has fallen.
+    const beside = (): boolean => {
+      if (known === null || e.kind === 'remove') return false
       const b = before(r, e)
-      if (known.some((x) => x.device === e.writer && !b.has(x.id) && !before(r, r.accepted[x.id] as Entry).has(e.id))) { fallen.push(e); say('no effect: written beside the removal of its writer'); continue }
+      if (!known.some((x) => x.device === e.writer && !b.has(x.id) && !before(r, r.accepted[x.id] as Entry).has(e.id))) return false
+      fallen.push(e); say('no effect: written beside the removal of its writer')
+      return true
     }
     const need: Cap = ['set', 'received', 'acked', 'act', 'took', 'opened', 'heard', 'settled'].includes(e.kind) ? 'write' : 'manage'
     if (!caps.includes(need)) { say(`no effect: its writer may not ${need} at this place`); continue }
@@ -187,9 +196,15 @@ function read (r: Replica, known: Removal[] | null): { view: DevicesView, remova
       const b = e.body as { device: string, caps: Cap[] }
       if (b.device === founder) { say('no effect: the founder key is no device'); continue }
       if (e.writer !== founder && b.caps.includes('manage')) { say('no effect: a device does not pass on the right to manage'); continue }
+      if (beside()) continue
       admissions.push({ id: e.id, device: b.device, caps: b.caps, by: e.writer }); say('in effect'); continue
     }
-    if (e.kind === 'remove') { removals.push({ id: e.id, device: (e.body as { device: string }).device }); say('in effect'); continue }
+    if (e.kind === 'remove') {
+      const device = (e.body as { device: string }).device
+      if (device === founder) { say('no effect: the founder key is no device'); continue }
+      removals.push({ id: e.id, device }); say('in effect'); continue
+    }
+    if (beside()) continue
     if (e.kind === 'received') { received.push(e); say('in effect'); continue }
     if (e.kind === 'acked') { acked.push(e); say('in effect'); continue }
     if (e.kind === 'act' || e.kind === 'took') { replay.push(e); say('in effect'); continue }

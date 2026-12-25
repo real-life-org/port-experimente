@@ -395,6 +395,41 @@ describe('the devices of a person', () => {
     }
   })
 
+  test('the founder key cannot be removed: a removal that names it has no effect, and what the founder key wrote beside it stands, with all that hangs on it', () => {
+    const { A } = three()
+    const one = copy(A), two = copy(A), three_ = copy(A)
+    const out = write(one, 'dev-A', 'remove', { device: 'founder' })
+    const up = write(two, 'founder', 'admit', { device: 'dev-B', caps: ['write', 'manage'] })
+    const removal = write(two, 'dev-B', 'remove', { device: 'dev-C' })
+    const beside = write(three_, 'dev-C', 'set', { field: 'name', value: 'beside' })
+    for (const seq of [[out, up, removal, beside], [beside, removal, up, out].sort((x, y) => (x === up ? -1 : y === up ? 1 : 0))]) {
+      const r = copy(A)
+      for (const e of seq) take(r, e)
+      expect(effectOf(r, out).effect).toBe('no effect: the founder key is no device')
+      expect(effectOf(r, up).effect).toBe('in effect')
+      expect(effectOf(r, removal).effect).toBe('in effect')
+      expect(effectOf(r, beside).effect).toBe('no effect: written beside the removal of its writer')
+      expect(devices(r).devices['dev-C']!.removed).toBe(true)
+      expect(devices(r).devices.founder).toBe(undefined)
+    }
+  })
+
+  test('only an entry that would count otherwise has fallen: one of a writer that may not write, and one without the form of its kind, are without effect for that reason, beside a removal or not', () => {
+    const { A } = three()
+    write(A, 'founder', 'admit', { device: 'dev-C', caps: [] })
+    const apart = copy(A)
+    write(A, 'founder', 'remove', { device: 'dev-B' })
+    write(A, 'founder', 'remove', { device: 'dev-C' })
+    const noRight = write(apart, 'dev-C', 'set', { field: 'name', value: 'x' })
+    const noForm = write(apart, 'dev-B', 'set', { field: 'name' })
+    const counts = write(apart, 'dev-B', 'set', { field: 'name', value: 'y' })
+    for (const e of [noRight, noForm, counts]) take(A, e)
+    expect(effectOf(A, noRight).effect).toBe('no effect: its writer may not write at this place')
+    expect(effectOf(A, noForm).effect).toBe('no effect: not the form of its kind')
+    expect(effectOf(A, counts).effect).toBe('no effect: written beside the removal of its writer')
+    expect(devices(A).fallen.map((e) => e.id)).toEqual([counts.id])
+  })
+
   test('not regular under the decision of 24 Nov, shown so that it is not mistaken for decided: two managing devices (both admitted by the founder key) remove one another beside one another: both are removed on every replica, no one wins by height or id, and nobody is in reach', () => {
     const g = person()
     const A = replica(g)

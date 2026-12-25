@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest'
 import { copy, genesis, replica, takeContent, whole, write } from '../src/lab/log-foundation/graph'
 import { catchUp, fetchContents } from '../src/lab/log-foundation/exchange'
 import { devices, mayServe } from '../src/lab/log-foundation/rules'
-import { act, applyOpen, device, engine, rebuilt, short, take, verdicts } from '../src/lab/log-foundation/encounter'
+import { act, applyOpen, device, engine, rebuilt, retake, short, take, verdicts } from '../src/lab/log-foundation/encounter'
 
 let clock = Date.parse('2026-10-15T09:00:00Z')
 const tick = () => (clock += 10_000)
@@ -700,4 +700,65 @@ describe('the limit: two devices act before they hear of each other', () => {
       for (const [F, name] of [[B, 'Bea'], [C, 'Cy']]) expect(await reaches(a, F, (await a.e.h.contacts()).find((c) => c.displayName === name).id)).toEqual(['unique'])
     }, 120_000)
   }
+})
+
+describe('an entry a device ran comes to count no more: its writer was removed beside it (decided 24 Dec 2026)', () => {
+  /** the friend's message reaches the second device, the first takes the entry over; on a branch without it the founder key removes the second device */
+  async function fell () {
+    const { P, B } = await scanned()
+    await sync(P.two, P.one); await sync(P.three, P.one)
+    const back = await B.h.sendMessage((await B.h.contacts())[0].id, 'once', { when: tick(), actId: 'bm' + (++acts) })
+    const o = back.outbound[0]
+    expect((await take(P.two, o.envelope, o.type)).disposition).toBe('unique')
+    await sync(P.one, P.two)
+    expect(await texts(P.one.e.h)).toEqual(['once'])
+    write(P.three.r, 'founder', 'remove', { device: 'dev-2' })
+    return { P, B, o }
+  }
+  test('the device starts its holder over and is where a device made anew from the same log is; nothing goes out again; the document comes back when a device that stands takes it from the fallen entry', async () => {
+    const { P } = await fell()
+    const sentBefore = P.one.sent.length
+    expect(await sync(P.one, P.three)).toEqual([])
+    expect(devices(P.one.r).fallen.map((e) => [e.writer, e.kind])).toEqual([['dev-2', 'took']])
+    expect(P.one.restarted).toBe(1)
+    expect(P.one.sent.length).toBe(sentBefore)
+    const anew = await rebuilt(P.one, P.seed)
+    expect(await texts(P.one.e.h)).toEqual([])
+    expect(differences(await anew.e.read(), await P.one.e.read())).toEqual([])
+    expect(verdicts(P.one)).toEqual(verdicts(anew))
+    expect(await names(P.one)).toEqual(await names(anew))
+    // applying again changes nothing: it does not start over a second time
+    await applyOpen(P.one)
+    expect(P.one.restarted).toBe(1)
+    // the friend's document is still in the fallen entry
+    expect((await retake(P.one)).taken).toBe(1)
+    expect(await texts(P.one.e.h)).toEqual(['once'])
+    expect((await retake(P.one)).taken).toBe(0)
+    await sync(P.three, P.one)
+    expect(await texts(P.three.e.h)).toEqual(['once'])
+    expect((await retake(P.three)).taken).toBe(0)
+    expect(differences(await P.three.e.read(), await P.one.e.read())).toEqual([])
+    expect(P.three.restarted).toBe(0)
+  }, 180_000)
+  test('wrong on purpose, the device keeps the holder it has: it shows what a device made anew from the same log does not', async () => {
+    const { P } = await fell()
+    await sync(P.one, P.three, 50, { keepFallen: true })
+    const anew = await rebuilt(P.one, P.seed)
+    // the step that fails: both are in the same place
+    expect([await texts(P.one.e.h), await texts(anew.e.h)]).toEqual([['once'], []])
+  }, 180_000)
+  test('the person removed the contact on a device that was removed beside it: the removal of the contact counts no more, and every device has the contact again', async () => {
+    const { P } = await scanned()
+    await sync(P.two, P.one); await sync(P.three, P.one)
+    const gone = await act(P.two, { act: 'depart', contact: (await P.two.e.h.contacts())[0].id })
+    expect(gone.result.ok).toBe(true)
+    await sync(P.one, P.two)
+    expect(await names(P.one)).toEqual([])
+    write(P.three.r, 'founder', 'remove', { device: 'dev-2' })
+    await sync(P.one, P.three)
+    const anew = await rebuilt(P.one, P.seed)
+    expect([(await names(P.one)).length, (await names(anew)).length, (await names(P.three)).length]).toEqual([1, 1, 1])
+    expect(differences(await anew.e.read(), await P.one.e.read())).toEqual([])
+    expect(P.one.restarted).toBe(1)
+  }, 180_000)
 })

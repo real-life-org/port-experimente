@@ -103,13 +103,21 @@ const release1 = (w: World, line: string, doc: string): boolean => { const had =
  *  log as it is at this moment: a device that has heard of its removal since it picked up releases nothing, and
  *  what it took waits at the mediator for a device that stands. Returns how many documents the mediator let go
  *  of on this call. */
+// (takeFallen is declared below)
 export function release (w: World, key: string): number {
   const d = w.devices[key] as Device
   const owed = d.owes
   d.owes = []
   if (!stands(devices(d.r), key)) return 0
+  // What it owed hung on a decision in its log. That is asked again as well: the decision may have fallen since
+  // (written by a device beside its removal). The device then first takes in what fallen entries carry, and
+  // releases only a document its log has a decision in effect for. Any other waits. (That it has the original
+  // was made sure of when it picked the document up.)
+  takeFallen(w, key)
+  const v = devices(d.r)
+  const decided = (doc: string): boolean => v.received.some((e) => receiptOf(e).doc === doc)
   // (counted is what the mediator still had: a document another device released before is released once)
-  return owed.filter((o) => release1(w, o.line, o.doc)).length
+  return owed.filter((o) => decided(o.doc) && release1(w, o.line, o.doc)).length
 }
 
 /** A device that stands takes in what entries without effect carry: a `received` written beside the removal of

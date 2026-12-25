@@ -74,6 +74,8 @@ const notes = new WeakMap<Device, Notes>()
 export function track (d: Device, seed: number): Device {
   const n: Notes = { lives: byName<Life>(), ran: [] }
   notes.set(d, n)
+  // (the device starts its holder over: what it noted of the old one is void, and it notes anew as it runs)
+  d.over = () => { n.lives = byName<Life>(); n.ran = [] }
   d.seen = async (e: Entry) => {
     n.ran.push(e.id)
     const now = await tuplesOf(d.e, seed)

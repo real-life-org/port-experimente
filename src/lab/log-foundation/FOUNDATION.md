@@ -102,8 +102,15 @@ arise in the regular course (a device cannot pass the right to manage on).
 - **Entries without effect are still there.** What was written beside the removal of its writer counts for
   nothing, and the rule set lists it (`fallen`): what such an entry carries may be another's (a friend's
   original, [RECEIVE.md](RECEIVE.md)), and what it says may be worth reading (a log the device opened,
-  `log-many/RECOVER.md`). Why the rule set reads the log twice: whether a removal is in effect hangs on what
-  stands before it alone, so the removals are known first, and all else is judged with them.
+  `log-many/RECOVER.md`). Only an entry that would count otherwise is listed: one of a writer that may not
+  write, or without the form of its kind, is without effect for that reason. Why the rule set reads the log
+  twice: whether a removal is in effect hangs on what stands before it alone, so the removals are known first,
+  and all else is judged with them. That holds because the right to manage comes from the founder key alone and
+  the founder key cannot be removed; the rule set checks that both readings have the same removals.
+- **The rule works backwards.** An entry that counted on a device counts no more once the removal of its writer
+  arrives beside it. Whatever a device did on such an entry has to be looked at again: what it shows is read
+  anew from the log; a holder that ran it is started over ([ENCOUNTER.md](ENCOUNTER.md)); what went out to
+  others (a release at the mediator, an acknowledgement, a document) stays out ([RECEIVE.md](RECEIVE.md)).
 - **Questions that are not decided.** A removal and an admission of the same device
   beside one another (the removal holds here, whichever admission it
   meant). What stays of the acts of a device whose two admissions give
