@@ -73,7 +73,7 @@ async function twoAcknowledge (o = {}) {
   const w = await met(false)
   w.two.fromDocument = w.three.fromDocument = o.fromDocument === true
   const m = await w.says('m1')
-  if (o.otherSecret) w.three.seed = `${w.three.seed}|another`     // (only what the bench derives from here on)
+  if (o.otherSecret) w.three.seed += 1     // (only what the bench derives from here on; the holder keeps its keys)
   if (o.sameTime) { const t = tick() + 5000; w.two.clock = () => t; w.three.clock = () => t }
   const a = await take(w.two, m.envelope, m.type), b = await take(w.three, m.envelope, m.type)
   expect([a.disposition, b.disposition]).toEqual(['unique', 'unique'])
@@ -124,7 +124,7 @@ describe('two devices acknowledge one document', () => {
     expect([await same(both.w.two, both.w.three), both.w.two.restarted + both.w.three.restarted]).toEqual([true, 0])
   }, 240_000)
 
-  test('the secret counts: with the same document and the same time, a holder whose secret is another (as another person\'s is, or that of someone who only knows the document) draws something else, so what the library draws cannot be told from the document alone', async () => {
+  test('the secret is part of what is drawn from: with the same document and the same time, a device that derives with another secret makes another acknowledgement, and the friend\'s holder takes both as new', async () => {
     const r = await twoAcknowledge({ fromDocument: true, sameTime: true, otherSecret: true })
     expect(bytes(r.x)).not.toBe(bytes(r.y))
     expect([r.first, r.second]).toEqual([NEW, { disposition: 'unique', told: [], kept: 1 }])
