@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { behind, brokenOff, cost, holders, managerMoved, ranOut, removedDevice, twoPhones, type Behind } from '../src/lab/blind-holder/recovery-cases'
+import { behind, brokenOff, cost, holders, listedOnly, managerMoved, ranOut, removedDevice, twoPhones, type Behind } from '../src/lab/blind-holder/recovery-cases'
 import type { Seen } from '../src/lab/blind-holder/cases'
 import { linkedByTime, type When } from '../src/lab/blind-holder/timing'
 import type { Way } from '../src/lab/log-many/many'
@@ -35,6 +35,7 @@ describe.each(WAYS)('a new phone and a store, %s', way => {
   }, LONG)
   test('one holder and two', () => {
     expect(holders(way)).toEqual({
+      'two holders, each behind in another way: one of them alone has all': 'no',
       'two holders, each behind in another way: all is found': 'yes',
       'one holder serves an old state: the phone notices': 'undetermined',
       'two holders, one serves an old state: all is found': 'yes',
@@ -46,6 +47,9 @@ describe.each(WAYS)('a new phone and a store, %s', way => {
     expect(Object.values(brokenOff(way))).toEqual(['yes'])
     expect(Object.values(brokenOff(way, { logFirst: false }))).toEqual(['no'])
   }, LONG)
+  test('a log that is listed and was not found is missing, and comes from nowhere else', () => {
+    expect(listedOnly(way)).toEqual({ logsFound: 0, recovered: 0, missing: 1 })
+  }, LONG)
   test('the first place has run out', () => { expect(Object.values(ranOut(way))).toEqual(['no']) }, LONG)
   test('two new phones', () => {
     expect(twoPhones(way)).toEqual({ 'each goes on': 'yes', 'either knows of the other': 'no', 'they bring their directories level': 'no' })
@@ -54,7 +58,7 @@ describe.each(WAYS)('a new phone and a store, %s', way => {
     const [READS, FINDS] = ['the removed device reads nothing written since', 'the new phone finds everything']
     test('with the rules', () => { expect(removedDevice(way)).toEqual({ [READS!]: 'yes', [FINDS!]: 'yes', ...good }) }, LONG)
     test('without a new place it reads on', () => { expect(removedDevice(way, { move: false })[READS!]).toBe('no') }, LONG)
-    test.each([['pointer', { pointer: false }, false], ['carrying all over', { carry: false }, false], ['following every pointer', {}, true]] as const)('without %s the phone does not find everything', (_, rules, onlyFirst) => {
+    test.each([['pointer', { pointer: false }, false], ['carrying all over', { carry: false }, false], ['reading the old place first', { readFirst: false }, false], ['following every pointer', {}, true]] as const)('without %s the phone does not find everything', (_, rules, onlyFirst) => {
       expect(removedDevice(way, rules, onlyFirst)).toEqual({ [READS!]: 'yes', [FINDS!]: 'no' })
     }, LONG)
   })
@@ -62,9 +66,11 @@ describe.each(WAYS)('a new phone and a store, %s', way => {
 
 test('300 logs come back, and what that is in size', () => {
   const c = cost('a key per device', 300, 23_000)
+  // measured against the person, not against what the store says it wrote
+  expect(c.lacking).toBe(0)
   expect(c.found).toBe(300)
   expect(c.stored).toBeGreaterThan(7_000_000)
-  expect(c.stored).toBeLessThan(8_000_000)
+  expect(c.stored).toBeLessThan(8_500_000)
   expect(c.oneMore).toBeLessThan(400)
   // a removal writes all of it once more
   expect(c.carried).toBeGreaterThan(c.stored * 0.95)

@@ -1,7 +1,7 @@
 // A person's own store at a blind holder: her directory, her logs and the texts of her conversations, sealed, at a
 // place only she can name. What a new phone finds there when every device is gone and she has nothing but her
 // secret of recovery. Contract and results: RECOVERY.md. The person and her logs: ../log-many.
-import { replica, take, type Entry as LogEntry, type Replica } from '../log-foundation/graph'
+import { copy, replica, take, type Entry as LogEntry, type Replica } from '../log-foundation/graph'
 import { directoryOf, listedAt, type Log, type Person } from '../log-many/many'
 import { recover, type Recovery } from '../log-many/recover'
 import { PADDED, seal, unseal } from './group'
@@ -17,16 +17,20 @@ export interface StoreRules {
   readonly pointer: boolean
   /** who removes writes all there is at the new place, instead of leaving the old part where it is */
   readonly carry: boolean
+  /** and first reads the old place: what another device had saved and this one does not have goes over too */
+  readonly readFirst: boolean
   /** a log is written before the directory entry that lists it */
   readonly logFirst: boolean
 }
-export const STORE_RULES: StoreRules = { move: true, pointer: true, carry: true, logFirst: true }
+export const STORE_RULES: StoreRules = { move: true, pointer: true, carry: true, readFirst: true, logFirst: true }
 
 interface Epoch { readonly secret: string; readonly place: string; readonly shares: readonly string[] }
+/** A message is told by its id, not by what it says: "ok" said twice is two messages. `n`: its place among them. */
+export interface Text { readonly id: string; readonly n: number; readonly text: string }
 export type Item =
   | { readonly t: 'dir'; readonly entry: LogEntry }
   | { readonly t: 'log'; readonly entry: LogEntry }
-  | { readonly t: 'text'; readonly log: string; readonly text: string }
+  | { readonly t: 'text'; readonly log: string; readonly said: Text }
   | { readonly t: 'pointer'; readonly box: string }
 
 /** The first place comes from the secret of recovery. The devices are handed the place and its key, not the secret. */
@@ -43,7 +47,7 @@ export class Store {
   readonly #box: string
   /** what each holder has at the current place */
   readonly #kept = new Map<Holder, Set<string>>()
-  readonly texts = new Map<string, string[]>()
+  readonly texts = new Map<string, Text[]>()
   /** what was sent to the holders, in characters of sealed entries */
   sent = 0
   #n = 0
@@ -52,6 +56,11 @@ export class Store {
     this.#box = boxOf(recovery)
     p.devices.forEach(d => this.#slot(d))
     this.#open(epochFrom(firstSecret(recovery)))
+  }
+
+  say (log: string, text: string): void {
+    const before = this.texts.get(log) ?? []
+    this.texts.set(log, [...before, { id: hash('message', log, String(before.length)), n: before.length, text }])
   }
 
   #slot (device: string): number {
@@ -80,20 +89,20 @@ export class Store {
   }
   capOf (device: string, id: string): string { return hash('cap-of', device, id) }
 
-  /** All a device has, in the order it is written: a log before the entry of the directory that lists it. */
+  /** All a device has. */
   items (device: string): Array<{ id: string; item: Item }> {
     const listed = listedAt(this.p, device)
     const dir = inOrder(this.p.dir[device]!).map(entry => ({ id: entry.id, item: { t: 'dir', entry } as Item }))
     const logs = this.p.logs.filter(l => listed.has(l.id) && l.at[device] !== undefined).flatMap(l => [
       ...inOrder(l.at[device]!).map(entry => ({ id: entry.id, item: { t: 'log', entry } as Item })),
-      ...(this.texts.get(l.id) ?? []).map((text, n) => ({ id: `${l.id}:${n}`, item: { t: 'text', log: l.id, text } as Item }))
+      ...(this.texts.get(l.id) ?? []).map(said => ({ id: said.id, item: { t: 'text', log: l.id, said } as Item }))
     ])
-    return this.rules.logFirst ? [...logs, ...dir] : [...dir, ...logs]
+    return [...logs, ...dir]
   }
 
   /** A device writes what the holders do not have yet. `size` for a run in which every item goes alone. */
-  save (device: string, holders: readonly Holder[] = this.holders, size = CHUNK): void {
-    const all = this.items(device)
+  save (device: string, holders: readonly Holder[] = this.holders, size = CHUNK, more: readonly Item[] = []): void {
+    const all = this.#ordered([...this.items(device), ...more.flatMap(item => item.t === 'pointer' ? [] : [{ id: idOf(item), item }])])
     for (const h of holders) {
       const kept = this.#kept.get(h)!
       let batch: typeof all = []
@@ -118,15 +127,22 @@ export class Store {
     }
   }
 
+  #ordered (all: Array<{ id: string; item: Item }>): Array<{ id: string; item: Item }> {
+    const once = [...new Map(all.map(a => [a.id, a])).values()]
+    const [dir, logs] = [once.filter(a => a.item.t === 'dir'), once.filter(a => a.item.t !== 'dir')]
+    return this.rules.logFirst ? [...logs, ...dir] : [...dir, ...logs]
+  }
+
   /** After a removal: a new place whose keys the removed device does not have, and the way to it left at the old one. */
   moveOn (device: string): void {
     if (!this.rules.move) { this.save(device); return }
     const old = this.epochs.at(-1)!
     const had = new Map([...this.#kept].map(([h, s]) => [h, new Set(s)]))
     const next = epochFrom(hash('next', old.secret, device, String(++this.#n), 'made at random'))
+    const lay = this.rules.readFirst ? this.holders.flatMap(h => itemsAt(h, old)) : []
     this.#open(next)
     if (!this.rules.carry) for (const h of this.holders) this.#kept.set(h, had.get(h)!)
-    this.save(device)
+    this.save(device, this.holders, CHUNK, this.rules.carry ? lay : [])
     if (this.rules.pointer) for (const h of this.holders) this.put(device, [{ t: 'pointer', box: seal(this.#box, next.secret) }], h, old)
   }
 
@@ -136,9 +152,11 @@ export class Store {
   }
 }
 
+const idOf = (i: Exclude<Item, { t: 'pointer' }>): string => i.t === 'text' ? i.said.id : i.entry.id
+const itemsAt = (h: Holder, at: { readonly secret: string; readonly place: string }): Item[] => (h.read(at.place)?.entries ?? []).flatMap(e => (unseal(at.secret, e.sealed) ?? []) as Item[])
 const inOrder = (r: Replica): LogEntry[] => Object.values(r.accepted)
 
-export interface Found { dir: Replica | undefined; logs: Map<string, Replica>; texts: Map<string, string[]>; places: number; read: number; waiting: number }
+export interface Found { dir: Replica | undefined; logs: Map<string, Replica>; texts: Map<string, Text[]>; places: number; read: number; waiting: number }
 
 /** A new phone, with nothing but the secret of recovery, reads every place it is led to. `onlyFirst`: it follows
  *  the first pointer it meets and no other (wrong on purpose). */
@@ -155,7 +173,7 @@ export function fetchAll (recovery: string, holders: readonly Holder[], onlyFirs
       for (const entry of h.read(hash('place', secret))?.entries ?? []) {
         read += entry.sealed.length / 2
         for (const item of (unseal(secret, entry.sealed) ?? []) as Item[]) {
-          if (item.t !== 'pointer') { items.set(item.t === 'text' ? hash(item.log, item.text) : item.entry.id, item); continue }
+          if (item.t !== 'pointer') { items.set(idOf(item), item); continue }
           const next = unseal(boxOf(recovery), item.box)
           if (typeof next !== 'string' || (onlyFirst && led)) continue
           led = true
@@ -173,10 +191,24 @@ export function fetchAll (recovery: string, holders: readonly Holder[], onlyFirs
   for (const i of entries) {
     if (i.t === 'dir' && i.entry.prev.length > 0 && out.dir !== undefined) take(out.dir, i.entry)
     if (i.t === 'log' && i.entry.prev.length > 0) { const r = out.logs.get(i.entry.log); if (r !== undefined) take(r, i.entry) }
-    if (i.t === 'text') out.texts.set(i.log, [...(out.texts.get(i.log) ?? []), i.text])
+    if (i.t === 'text') out.texts.set(i.log, [...(out.texts.get(i.log) ?? []), i.said].sort((a, b) => a.n - b.n))
   }
   out.waiting = [out.dir, ...out.logs.values()].reduce((n, r) => n + (r === undefined ? 0 : Object.keys(r.held).length), 0)
   return out
+}
+
+/** All there is of a person, told from the person and not from the store: every entry of the directory of `device`,
+ *  every log with every entry written there, every message. What of it the phone did not find. */
+export function lacks (p: Person, store: Store, device: string, found: Found): string[] {
+  const missing: string[] = []
+  for (const id of Object.keys(p.dir[device]!.accepted)) if (found.dir?.accepted[id] === undefined) missing.push(`directory ${id}`)
+  for (const l of p.logs) {
+    const r = found.logs.get(l.id)
+    for (const id of [l.id, ...l.sent.map(e => e.id)]) if (r?.accepted[id] === undefined) missing.push(`log ${id}`)
+    const said = (store.texts.get(l.id) ?? []).map(t => t.text)
+    if (JSON.stringify(said) !== JSON.stringify((found.texts.get(l.id) ?? []).map(t => t.text))) missing.push(`texts of ${l.id}`)
+  }
+  return missing
 }
 
 /** The phone hears the other side of a log before it writes there, and takes from it what the store did not have. */
@@ -190,16 +222,24 @@ const rest = (l: Log, had: number): LogEntry[] => l.sent.slice(had)
 
 /** The new phone goes on from what it found and from nothing else: `recover` (../log-many) takes a log from all
  *  that was ever written there, so for this step a log is given only what the phone found. Every device the found
- *  directory has as standing counts as lost. What is written goes to the other side as ever. */
+ *  directory has as standing counts as lost. A log the directory lists and the phone did not find is missing:
+ *  `recover` would begin it anew from the genesis the bench keeps for the other side, so it is hidden from it. What
+ *  is written goes to the other side as ever. */
 export function goOn (p: Person, found: Found, device: string): Recovery {
   if (found.dir === undefined) throw new Error('nothing was found to go on from')
   const all = p.logs.map(l => l.sent)
   const given = p.logs.map(l => inOrder(found.logs.get(l.id) ?? { log: l.id, accepted: {}, held: {}, contents: {} }).filter(e => e.prev.length > 0))
-  p.logs.forEach((l, i) => { l.sent = [...given[i]!] })
+  const ids = p.logs.map(l => l.id)
+  p.logs.forEach((l, i) => {
+    l.sent = [...given[i]!]
+    const r = found.logs.get(l.id)
+    if (r === undefined) l.id = `not found: ${l.id}`
+    else l.at[device] = copy(r)
+  })
   try {
     return recover(p, { device, lost: standing(found.dir), directory: found.dir })
   } finally {
-    p.logs.forEach((l, i) => { l.sent = [...all[i]!, ...rest(l, given[i]!.length)] })
+    p.logs.forEach((l, i) => { l.id = ids[i]!; l.sent = [...all[i]!, ...rest(l, given[i]!.length)] })
   }
 }
 function standing (dir: Replica): string[] {

@@ -7,10 +7,11 @@ import { side } from '../log-many/side'
 import type { Seen } from './cases'
 import { unseal } from './group'
 import { Holder, hash } from './holder'
-import { Store, fetchAll, goOn, hear, type Item, type StoreRules } from './store'
+import { Store, fetchAll, goOn, hear, lacks, type Found, type Item, type StoreRules } from './store'
 
 const [M, A, B, C, N, N2] = ['device M', 'device A', 'device B', 'device C', 'device N', 'device N2'] as [string, string, string, string, string, string]
 const SECRET = 'the secret of recovery'
+const LATE = 'said after the removal'
 const when = (b: boolean): Seen => b ? 'yes' : 'no'
 const log = (p: Person, i: number): Log => p.logs[i]!
 const counts = (p: Person, i: number, id: string): boolean => judgedById(otherSide(p, i))[id] === 'in effect'
@@ -82,23 +83,26 @@ const device = (d: string): string => d.replace('device ', '')
 
 /** Two holders of which one is behind, one holder that serves an old state, and one that is gone. */
 export function holders (way: Way): Record<string, Seen> {
-  const run = (n: number, spoil: (s: Start) => void): { found: number; known: number } => {
+  const run = (n: number, spoil: (s: Start) => void): { s: Start; lacking: (hs?: readonly Holder[], device?: string) => number; found: Found } => {
     const s = start(way, 3, n)
     spoil(s)
-    const found = fetchAll(SECRET, s.holders)
-    return { found: found.logs.size, known: s.p.logs.length }
+    return { s, found: fetchAll(SECRET, s.holders), lacking: (hs = s.holders, device = M) => lacks(s.p, s.store, device, fetchAll(SECRET, hs)).length }
   }
   const newer = (s: Start, to: readonly Holder[]): void => { open(s.p, M); s.store.save(M, to) }
-  const apart = run(2, s => { newer(s, [s.holders[0]!]); open(s.p, M); s.store.save(M, [s.holders[1]!]) })
-  const old = (n: number): { found: number; known: number } => run(n, s => { newer(s, s.holders); s.holders[0]!.stale = 1 })
-  const gone = (n: number): { found: number; known: number } => run(n, s => { s.holders[0]!.gone = true })
+  // two devices that have not met since: M opens a log and reaches the first holder, A another and reaches the second
+  const apart = run(2, s => { newer(s, [s.holders[0]!]); open(s.p, A); s.store.save(A, [s.holders[1]!]) })
+  const alone = apart.s.holders.map(h => [M, A].some(d => apart.lacking([h], d) === 0))
+  const together = [M, A].every(d => apart.lacking(apart.s.holders, d) === 0)
+  const old = (n: number): ReturnType<typeof run> => run(n, s => { newer(s, s.holders); s.holders[0]!.stale = 1 })
+  const gone = (n: number): ReturnType<typeof run> => run(n, s => { s.holders[0]!.gone = true })
   // nothing in what is read says that something is missing: with one holder neither yes nor no can be said
   return {
-    'two holders, each behind in another way: all is found': when(apart.found === apart.known),
-    'one holder serves an old state: the phone notices': old(1).found === old(1).known ? 'yes' : 'undetermined',
-    'two holders, one serves an old state: all is found': when(old(2).found === old(2).known),
-    'one holder, gone: anything is found': when(gone(1).found > 0),
-    'two holders, one gone: all is found': when(gone(2).found === gone(2).known)
+    'two holders, each behind in another way: one of them alone has all': when(alone.includes(true)),
+    'two holders, each behind in another way: all is found': when(together),
+    'one holder serves an old state: the phone notices': old(1).lacking() === 0 || old(1).found.waiting > 0 ? 'yes' : 'undetermined',
+    'two holders, one serves an old state: all is found': when(old(2).lacking() === 0),
+    'one holder, gone: anything is found': when(gone(1).found.dir !== undefined || gone(1).found.logs.size > 0),
+    'two holders, one gone: all is found': when(gone(2).lacking() === 0)
   }
 }
 
@@ -125,7 +129,9 @@ export function removedDevice (way: Way, rules: Partial<StoreRules> = {}, onlyFi
   const h = new Holder({ limit: 100_000 })
   const p = person(way, [M, A, B], 3)
   const store = new Store(p, [h], SECRET, rules)
-  store.save(B) // B did the saving so far
+  // B did the saving so far, also of a note and a message that M has not seen
+  note(p, B, 0, 'M has not seen this')
+  store.save(B)
   const had = store.epochs[0]!
   const uploaded = h.read(had.place)!.entries.map(e => e.id)
   // B points elsewhere before the removal reaches the holder: its pointer stands first
@@ -133,16 +139,28 @@ export function removedDevice (way: Way, rules: Partial<StoreRules> = {}, onlyFi
   remove(p, B)
   store.moveOn(M)
   const i = open(p, M)
-  store.texts.set(log(p, i).id, ['said after the removal'])
+  for (const text of ['ok', 'yes', 'ok', LATE]) store.say(log(p, i).id, text)
   store.save(M)
   for (const id of uploaded) h.remove(had.place, id, store.capOf(B, id), '')
   // all B can read: the places it knows, opened with what it holds, and where they lead without the secret of recovery
   const read = (h.read(had.place)?.entries ?? []).flatMap(e => (unseal(had.secret, e.sealed) ?? []) as Item[])
-  const sees = read.some(x => x.t === 'text' && x.text === 'said after the removal')
+  const sees = read.some(x => x.t === 'text' && x.said.text === LATE)
   const found = fetchAll(SECRET, [h], onlyFirst)
-  const whole = found.dir !== undefined && found.logs.size === p.logs.length && [...(found.texts.get(log(p, i).id) ?? [])].length === 1
+  const whole = lacks(p, store, M, found).length === 0
   if (whole) goOn(p, found, N)
   return { 'the removed device reads nothing written since': when(!sees), 'the new phone finds everything': when(whole), ...(whole ? after(p, [M, A, B]) : {}) }
+}
+
+/** The directory stands at the holder and a log it lists does not: the phone must not have it from anywhere else. */
+export function listedOnly (way: Way): { logsFound: number; recovered: number; missing: number } {
+  const h = new Holder({ limit: 100_000 })
+  const p = person(way, [M, A, B], 1)
+  const store = new Store(p, [h], SECRET, { logFirst: false })
+  store.save(M, [h], 1)
+  h.stale = Object.keys(p.dir[M]!.accepted).length
+  const found = fetchAll(SECRET, [h])
+  const r = goOn(p, found, N)
+  return { logsFound: found.logs.size, recovered: r.found.length, missing: r.missing.length }
 }
 
 /** The first place has run out: nothing else leads to the later ones. */
@@ -166,25 +184,27 @@ export function twoPhones (way: Way): Record<string, Seen> {
   return { 'each goes on': when(both), 'either knows of the other': when(knows), 'they bring their directories level': when(level) }
 }
 
-export interface Cost { logs: number; entries: number; stored: number; saveMs: number; readMs: number; goOnMs: number; found: number; oneMore: number; carried: number }
+export interface Cost { logs: number; entries: number; stored: number; saveMs: number; readMs: number; goOnMs: number; found: number; lacking: number; oneMore: number; carried: number }
 /** `length`: characters of text per log. */
 export function cost (way: Way, logs: number, length: number): Cost {
   const h = new Holder({ limit: 100_000 })
   const p = person(way, [M, A, B], logs)
   const store = new Store(p, [h], SECRET)
-  p.logs.forEach((l, i) => { store.texts.set(l.id, Array.from({ length: Math.ceil(length / 1000) }, (_, n) => hash('text', String(i), String(n)).repeat(16).slice(0, Math.min(1000, length - n * 1000)))) })
+  const talk = (s: Store, q: Person): void => { q.logs.forEach((l, i) => { for (let n = 0; n * 1000 < length; n++) s.say(l.id, hash('text', String(i), String(n)).repeat(16).slice(0, Math.min(1000, length - n * 1000))) }) }
+  talk(store, p)
   const clock = <T>(f: () => T): [number, T] => { const t = performance.now(); const r = f(); return [Math.round(performance.now() - t), r] }
   const [saveMs] = clock(() => { store.save(M) })
   const stored = store.sent
   const entries = h.read(store.epochs[0]!.place)!.entries.length
-  store.texts.get(log(p, 0).id)!.push('one more message of an ordinary length, some eighty characters or a little more.')
+  store.say(log(p, 0).id, 'one more message of an ordinary length, some eighty characters or a little more.')
   store.save(M)
   const oneMore = store.sent - stored
   const [readMs, found] = clock(() => fetchAll(SECRET, [h]))
+  const lacking = lacks(p, store, M, found).length
   const [goOnMs, r] = clock(() => goOn(p, found, N))
-  const { p: q, store: other } = ((): Start => { const x = person(way, [M, A, B], logs); const s = new Store(x, [new Holder({ limit: 100_000 })], SECRET); x.logs.forEach((l, i) => { s.texts.set(l.id, store.texts.get(log(p, i).id)!) }); s.save(M); return { p: x, store: s, holders: [] } })()
+  const { p: q, store: other } = ((): Start => { const x = person(way, [M, A, B], logs); const s = new Store(x, [new Holder({ limit: 100_000 })], SECRET); talk(s, x); s.save(M); return { p: x, store: s, holders: [] } })()
   const until = other.sent
   remove(q, B)
   other.moveOn(M)
-  return { logs, entries, stored, saveMs, readMs, goOnMs, found: r.found.length, oneMore, carried: other.sent - until }
+  return { logs, entries, stored, saveMs, readMs, goOnMs, found: r.found.length, lacking, oneMore, carried: other.sent - until }
 }

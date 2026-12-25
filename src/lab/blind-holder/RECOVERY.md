@@ -23,15 +23,21 @@ are. Test: `tests/blind-holder-recovery.test.ts`.
   device is removed the store goes on at a new place, and the old place says
   where, sealed to the secret of recovery.
 
-Five rules, each with a run that takes it out and fails:
+Six rules, each with a run that takes it out and fails:
 
 | Rule | Without it |
 |---|---|
 | After a removal the store goes on at a new place | the removed device reads on |
 | The old place points to the new one | the phone stops at the old state |
 | Who removes writes all there is at the new place | the removed device deletes what it had uploaded, and it is lost |
+| It first reads the old place and takes over what it does not have itself | what the removed device had saved and nobody else had seen is lost when that device deletes it |
 | The phone follows every pointer | a removed device points elsewhere first, and the phone goes there |
 | A log is written before the directory lists it | the saving breaks off, and a log is listed that is not there |
+
+What was found is compared with a record of the person that does not come from
+the store: every entry of the directory and of every log, every message in its
+order (`lacks`). A log that was not found is missing, though the bench has it
+for the other side (`goOn` hides it from `recover`).
 
 ## A store that is behind
 
@@ -66,7 +72,7 @@ one that is away is no answer, since the lost devices count there for as long.
 |---|---|---|
 | Serves an old state | not noticed (undetermined) | all is found |
 | Gone | nothing is found | all is found |
-| Each behind in another way | | all is found |
+| Each behind in another way, neither has all | | all is found |
 
 - A backup file is a store that is behind by the time since it was made.
 - **If the first place runs out, nothing is found**, however new the last one
@@ -80,10 +86,11 @@ one that is away is no answer, since the lost devices count there for as long.
 
 | Text per relation | Stored | Entries | Saving | Reading | Going on (600 changes) |
 |---|---|---|---|---|---|
-| 23,000 characters | 7.4 MB | 125 | 0.5 s | 0.1 s | 0.1 s |
-| 50,000 characters | 16.0 MB | 269 | 0.9 s | 0.3 s | 0.1 s |
+| 23,000 characters | 8.0 MB | 135 | 0.6 s | 0.1 s | 0.1 s |
+| 50,000 characters | 17.3 MB | 290 | 1.1 s | 0.1 s | 0.1 s |
 
-One more message is an entry of 163 bytes. A removal writes everything once more.
+A message is a text of up to 1,000 characters with an id. One more short message
+is an entry of 251 bytes. A removal writes everything once more.
 Rewriting only what the removed device uploaded would be less; not run.
 
 ## What time tells the operator
@@ -111,6 +118,9 @@ and store have different operators; then the two have to work together.
 - Sealing to the secret of recovery is modelled with a key both sides have.
 - The pointer needs room in the share of who writes it (`HOLDER.md`, posts leave
   room). Here the holder's limit is out of reach.
+- What the removed device deletes before the others go on at the new place is lost
+  if nobody else had it. What it left there goes over too, junk included; the
+  rules of the logs decide what counts.
 - A place has eight keys, one per device that ever wrote there.
 - The simulation takes fetching and arriving as one moment. That a device
   fetches from many addresses at once already tells the operator of the mailboxes
