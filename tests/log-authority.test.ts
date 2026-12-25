@@ -143,6 +143,18 @@ describe('one reading, whatever the shape of the log', () => {
     expect([authority(mine, 'committed').roots, authority(mine, 'committed').was]).toEqual([['p'], ['n', 'q', 'r', 'z']])
   })
 
+  test('a change of a root key to itself changes nothing, for the key of the genesis and for a key a change made root: the key is root still, nothing more was root, and what it writes afterwards is the root\'s', () => {
+    for (const rule of RULES) {
+      const { mine } = begun()
+      write(mine, 'r', 'root', { to: 'r' })
+      expect(authority(mine, rule), rule).toEqual({ roots: ['r'], changes: [], was: [], contested: false })
+      const change = write(mine, 'r', 'root', { to: 'n' }).id
+      write(mine, 'n', 'root', { to: 'n' })
+      expect(authority(mine, rule), rule).toEqual({ roots: ['n'], changes: [change], was: ['r'], contested: false })
+      expect(rootAt(mine, rule, write(mine, 'n', 'control', { drop: [], add: ['c6'] }).id), rule).toBe(true)
+    }
+  })
+
   test('two branches lead to one key (`r → n → z` and, apart, `r → x → z`), both stand: only `z` is root, in whichever order the branches are written and arrive, and what `x` or `n` writes afterwards is not the root\'s', () => {
     for (const swap of [false, true]) {
       const { mine, theirs } = begun()
@@ -306,6 +318,14 @@ describe('the log goes on in a new log', () => {
     expect(hers(plain.mine, [byOld, byOther], 'committed')).toEqual({ [byOld.log]: 'undetermined', [byOther.log]: 'no' })
     expect(authority(plain.mine, 'both stand').roots).toEqual(['x'])
     expect(hers(plain.mine, [byOld, byOther], 'both stand')).toEqual({ [byOld.log]: 'no', [byOther.log]: 'undetermined' })
+    // (who wrote a continuation is weighed at the heads it names, not by the old log as it stands now: the key
+    // that was root there is weighed though it handed on afterwards, the key that came after it is not)
+    const moved = begun()
+    const atOld = continued(moved.mine, { by: 'r', root: 'n', control: 'c', keys: ['a'] })
+    const tooEarly = continued(moved.mine, { by: 'x', root: 'n', control: 'c', keys: ['b'] })
+    write(moved.mine, 'r', 'root', { to: 'x' })
+    const atNew = continued(moved.mine, { by: 'x', root: 'n', control: 'c', keys: ['a', 'b'] })
+    for (const rule of RULES) expect(hers(moved.mine, [atOld, tooEarly, atNew], rule), rule).toEqual({ [atOld.log]: 'undetermined', [tooEarly.log]: 'no', [atNew.log]: 'undetermined' })
     // (a genesis that names the old log without heads continues nothing, and the one beside it is still judged)
     const bad = replica(genesis('n', 'side', { control: 'c', root: 'n', keys: ['a'], from: { log: c.mine.log } }))
     expect(hers(c.mine, [bad, own2], 'committed')).toEqual({ [bad.log]: 'no', [own2.log]: 'yes' })

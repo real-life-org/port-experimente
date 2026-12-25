@@ -107,12 +107,13 @@ none of the 12 000 entries written again.
 
 ## Falsified
 
-32 changes to `authority.ts`, each turns at least one run red: a change counts though nothing made its writer
+34 changes to `authority.ts`, each turns at least one run red: a change counts though nothing made its writer
 root before it; the digest is not compared; any key writes a committed change; a key that was root comes back;
 the first, the last and the first taken in exchanged; both stand takes one; a change after another is weighed
 like one beside it; the log is read once and not until nothing moves; a place is taken on every branch; a key
 that handed on anywhere is no root; the same change made twice is followed entry by entry; any change to a key
-is the same change; a rule picks an entry and not a change; an entry beside or after the change is the root's; the key of the genesis is
+is the same change; a rule picks an entry and not a change; a change of a key to itself counts; the writer of a continuation is
+weighed by the old log as it stands now; an entry beside or after the change is the root's; the key of the genesis is
 root for good; a contested log is not seen; `undetermined` read as `yes`; all of the old log is carried;
 something is said without the heads; the directory's list is not asked; one continuation seen is hers; a
 stranger's may be hers; the writer of a continuation is weighed by another way than the roots; a genesis without
