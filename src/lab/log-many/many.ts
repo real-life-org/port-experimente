@@ -37,8 +37,10 @@ export function directoryOf (r: Replica): ReturnType<typeof judgeDevices> {
   return view
 }
 const controlOf = (i: number, manager: string): string => `control:${i}:${manager}`
-export const deviceKey = (i: number, device: string): string => `key:${i}:${device}`
-export const sharedKey = (i: number, epoch: number): string => `key:${i}:epoch${epoch}`
+/** The names of a device's key and of a shared key differ by their form, whatever a device is called: nothing
+ *  reads from a name what a key is. */
+export const deviceKey = (i: number, device: string): string => `key:${i}:device:${device}`
+export const sharedKey = (i: number, epoch: number): string => `key:${i}:epoch:${epoch}`
 
 /** how far a device's directory has the shared keys: the setting `epoch` as that replica has it */
 export const epochAt = (p: Person, device: string): number => { const s = directoryOf(p.dir[device] as Replica).settings.epoch; return s === undefined ? 0 : s.value as number }
@@ -208,14 +210,15 @@ export function again (p: Person, device: string, i: number, wrong?: 'again name
 
 /** The manager removes a device: one entry in the directory, with a shared key one more that says the keys have
  *  moved on (the removed device is not served the directory from here on). Then it brings its logs in line with
- *  the directory (`settle`): one entry in every log whose keys are not what the directory says. */
-export function remove (p: Person, device: string, wrong?: Wrong): void {
+ *  the directory (`settle`): one entry in every log whose keys are not what the directory says. `logs`: it gets
+ *  through these only. */
+export function remove (p: Person, device: string, wrong?: Wrong, logs?: number[]): void {
   const d = p.dir[p.manager] as Replica
   // who stays: the devices the directory has as admitted and not removed, less this one
   if (Object.entries(directoryOf(d).devices).filter(([x, v]) => !v.removed && x !== device).length > SLOTS) throw new Error(`a change of the keys carries ${SLOTS} sealed texts: no more devices than that`)
   write(d, p.manager, 'remove', { device }); p.written.directory++
   if (p.way === 'one shared key') { write(d, p.manager, 'set', { field: 'epoch', value: epochAt(p, p.manager) + 1 }); p.written.directory++ }
-  p.written.logs += settle(p, { wrong }).written
+  p.written.logs += settle(p, logs === undefined ? { wrong } : { wrong, logs }).written
 }
 
 /** The manager brings every log its directory lists in line with what the directory says, by the log as its own
@@ -291,12 +294,32 @@ export function syncDirectory (p: Person, a: string, b: string): boolean {
   }
   return any
 }
-/** two devices bring a log level (who has a log's entries hands them on: the log itself is not the directory) */
-export function syncLog (p: Person, i: number, a: string, b: string): void {
-  const l = p.logs[i] as Log
-  catchUp(l.at[a] as Replica, l.at[b] as Replica, 50)
-  catchUp(l.at[b] as Replica, l.at[a] as Replica, 50)
+/** Whether a device hands a log on to another: its own directory has the taker as a device that stands, and by
+ *  its own replica of the log no key of the taker's own was dropped and is out of use (with a shared key the log
+ *  says nothing of a device, and the directory alone decides). Asked for every page, repair and content. A device
+ *  whose key is not in use yet is served: it takes the log first and is let in then. */
+export const serves = (p: Person, giver: string, taker: string, i: number): boolean => {
+  if (!mayServe(p.dir[giver] as Replica, taker)) return false
+  if (p.way !== 'a key per device') return true
+  const view = side((p.logs[i] as Log).at[giver] as Replica)
+  return !(view.dropped.includes(deviceKey(i, taker)) && !view.keys.includes(deviceKey(i, taker)))
 }
+
+/** Two devices bring a log level, each handing on only what `serves` lets it (who has a log's entries hands them
+ *  on: the log itself is not the directory). `open`: without the gate, wrong on purpose, and for tests that ask
+ *  what a removed device does once it has its removal. `limit`, `between`: the pages, and what happens between
+ *  two of them. */
+export function syncLog (p: Person, i: number, a: string, b: string, o: { open?: boolean, limit?: number, between?: (n: number) => void } = {}): void {
+  const l = p.logs[i] as Log
+  for (const [from, to] of [[b, a], [a, b]] as Array<[string, string]>) {
+    const party = o.open === true ? undefined : { as: to, gate: () => serves(p, from, to, i) }
+    catchUp(l.at[to] as Replica, l.at[from] as Replica, o.limit ?? 50, [], party, o.between)
+  }
+}
+
+/** A removed device comes by a log's entries all the same, past the gate: from a device with other code, or from
+ *  the log's other side. For tests that ask what it does once it has its removal. */
+export const tell = (p: Person, i: number, from: string, removed: string): void => syncLog(p, i, from, removed, { open: true })
 
 /** The other side of a log takes in all that was written there, in the order given (`shuffle` moves entries; what
  *  comes before its predecessors is held back and let go later). A fresh replica each time. */

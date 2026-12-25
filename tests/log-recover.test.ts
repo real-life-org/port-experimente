@@ -2,7 +2,7 @@
 // may stand in her logs go through the same steps; where they differ, the test says so.
 import { describe, expect, test } from 'vitest'
 import { genesis, replica, write, type Replica } from '../src/lab/log-foundation/graph'
-import { again, deviceKey, directoryOf, judgedById, keyOf, note, open, otherSide, person, remove, settle, sharedKey, syncDirectory, syncLog, type Log, type Person, type Way } from '../src/lab/log-many/many'
+import { again, deviceKey, directoryOf, judgedById, keyOf, note, open, otherSide, person, remove, settle, sharedKey, syncDirectory, syncLog, tell, type Log, type Person, type Way } from '../src/lab/log-many/many'
 import { adopt, recover, seenBy, seize, seizeControl, stored } from '../src/lab/log-many/recover'
 import { side, type Wrong } from '../src/lab/log-many/side'
 
@@ -41,7 +41,7 @@ describe.each(WAYS)('the device that manages is lost, %s', (way) => {
     expect(effectOf(p, 1, note(p, B, 1, 'with the log').id)).toBe('in effect')
     expect(effectOf(p, 1, note(p, A, 1, 'the new manager').id)).toBe('in effect')
     // the lost device comes back and has all of it
-    syncLog(p, 2, A, M)
+    tell(p, 2, A, M)
     expect(effectOf(p, 2, note(p, M, 2, 'found in a drawer').id)).toBe('no effect: its key was not in use at this place')
   })
   test('the new manager removes a device as the old one did', () => {
@@ -50,7 +50,7 @@ describe.each(WAYS)('the device that manages is lost, %s', (way) => {
     remove(p, B)
     expect(p.written.logs).toBe(4)
     for (const i of [0, 3]) expect(keysOf(p, i)).toEqual(shared ? [sharedKey(i, 2)] : [deviceKey(i, A)])
-    syncLog(p, 0, A, B)
+    tell(p, 0, A, B)
     expect(effectOf(p, 0, note(p, B, 0, 'told, and writing on').id)).toBe('no effect: its key was not in use at this place')
     expect(effectOf(p, 0, note(p, A, 0, 'alone now').id)).toBe('in effect')
   })
@@ -66,8 +66,8 @@ describe.each(WAYS)('the device that manages is lost, %s', (way) => {
     syncDirectory(p, A, B)
     syncDirectory(p, A, M)
     for (const i of [0, 1]) {
-      syncLog(p, i, A, B)
-      syncLog(p, i, A, M)
+      tell(p, i, A, B)
+      tell(p, i, A, M)
       expect(effectOf(p, i, note(p, B, i, 'told, and writing on').id)).toBe('no effect: its key was not in use at this place')
       expect(effectOf(p, i, note(p, M, i, 'the lost one').id)).toBe('no effect: its key was not in use at this place')
       expect(effectOf(p, i, note(p, A, i, 'alone now').id)).toBe('in effect')
@@ -98,7 +98,7 @@ describe.each(WAYS)('the device that manages is lost, %s', (way) => {
     expect(effectOf(p, i, note(p, A, i, 'found it').id)).toBe('in effect')
     expect(adopt(p)).toEqual({ changed: [], written: 0 })
     remove(p, B)
-    syncLog(p, i, A, B)
+    tell(p, i, A, B)
     expect(effectOf(p, i, note(p, B, i, 'told, and writing on').id)).toBe('no effect: its key was not in use at this place')
     expect(keysOf(p, i)).toEqual(shared ? [sharedKey(i, 3)] : [deviceKey(i, A)])
   })
@@ -126,7 +126,7 @@ describe.each(WAYS)('the device that manages is lost, %s', (way) => {
     expect(effectOf(p, 0, keys.id)).toBe('no effect: only the control key changes the keys')
     // the step that fails: after the recovery the lost device has no key in use
     expect(keysOf(p, 0)).toEqual(before)
-    syncLog(p, 0, A, M)
+    tell(p, 0, A, M)
     expect(effectOf(p, 0, note(p, M, 0, 'still here').id)).toBe('in effect')
   })
 })
@@ -149,7 +149,7 @@ describe.each(WAYS)('the lost device is in other hands, %s', (way) => {
     }
     expect(judgedById(otherSide(p, 0))).toEqual(judgedById(otherSide(p, 0, reversed)))
     // and once it has the recovery
-    syncLog(p, 0, A, M)
+    tell(p, 0, A, M)
     expect(effectOf(p, 0, seize(p, M, 0, old).change.id)).toBe('no effect: its control key was replaced')
   })
   test('it tries to replace the control key itself, with the control key it held or its key in use: no effect', () => {
@@ -176,7 +176,7 @@ describe.each(WAYS)('the lost device is in other hands, %s', (way) => {
     recover(p, { device: A, lost: [M] })
     expect(effectOf(p, 0, grab.change.id)).toBe('in effect')
     expect(keysOf(p, 0)).toEqual(staying(0))
-    syncLog(p, 0, A, M)
+    tell(p, 0, A, M)
     expect(effectOf(p, 0, note(p, M, 0, 'with a key of my own', grab.own).id)).toBe('no effect: its key was not in use at this place')
     syncLog(p, 0, A, B)
     expect(effectOf(p, 0, note(p, B, 0, 'writing on').id)).toBe('in effect')
@@ -188,7 +188,7 @@ describe.each(WAYS)('the lost device is in other hands, %s', (way) => {
     const old = log(p, 0).control
     recover(p, { device: A, lost: [M] })
     const grab = seize(p, M, 0, old)
-    syncLog(p, 0, A, M)
+    tell(p, 0, A, M)
     const later = note(p, M, 0, 'with a key of my own', grab.own)
     // the step that fails: what the lost device does with its old control key has no effect
     expect(effectOf(p, 0, grab.change.id, w)).toBe('in effect')
@@ -226,7 +226,7 @@ describe.each(WAYS)('all devices are lost, %s', (way) => {
     for (const i of [0, 150, 299]) expect(keysOf(p, i)).toEqual(mine(i))
     expect(keyOf(p, N, 7)).toBe(mine(7)[0])
     expect(effectOf(p, 7, note(p, N, 7, 'back again').id)).toBe('in effect')
-    syncLog(p, 7, N, B)
+    tell(p, 7, N, B)
     expect(effectOf(p, 7, note(p, B, 7, 'the old phone').id)).toBe('no effect: its key was not in use at this place')
   })
   test('a new device without a directory has nowhere to start', () => {
@@ -272,7 +272,7 @@ describe.each(WAYS)('around the recovery, %s', (way) => {
     expect(side(otherSide(p, 0)).control).toEqual(control)
     syncDirectory(p, B, A)
     for (const i of [0, 2]) {
-      syncLog(p, i, B, A)
+      tell(p, i, B, A)
       expect(keysOf(p, i)).toEqual(shared ? [sharedKey(i, 2)] : [deviceKey(i, B)])
       expect(effectOf(p, i, note(p, A, i, 'told, and writing on').id)).toBe('no effect: its key was not in use at this place')
       expect(effectOf(p, i, note(p, B, i, 'alone now').id)).toBe('in effect')
@@ -298,8 +298,8 @@ describe.each(WAYS)('around the recovery, %s', (way) => {
     syncDirectory(p, B, M)
     remove(p, B)
     expect(keysOf(p, i)).toEqual(shared ? [sharedKey(i, 2)] : [deviceKey(i, M)])
-    syncLog(p, i, M, A)
-    syncLog(p, i, M, B)
+    tell(p, i, M, A)
+    tell(p, i, M, B)
     expect(effectOf(p, i, note(p, A, i, 'removed first').id)).toBe('no effect: its key was not in use at this place')
     expect(effectOf(p, i, note(p, B, i, 'removed second').id)).toBe('no effect: its key was not in use at this place')
     expect(effectOf(p, i, note(p, M, i, 'alone now').id)).toBe('in effect')

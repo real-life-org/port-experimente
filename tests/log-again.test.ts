@@ -2,7 +2,7 @@
 // read it as the same note, and what becomes of an answer it gave meanwhile.
 import { describe, expect, test } from 'vitest'
 import { write, type Entry, type Replica } from '../src/lab/log-foundation/graph'
-import { again, judgedById, keyOf, note, otherSide, person, remove, syncDirectory, syncLog, type Person } from '../src/lab/log-many/many'
+import { again, judgedById, keyOf, note, otherSide, person, remove, syncDirectory, syncLog, tell, type Person } from '../src/lab/log-many/many'
 import { lines, stands, type WrongRead } from '../src/lab/log-many/side'
 
 const [A, B, C, D] = ['device A', 'device B', 'device C', 'device D'] as [string, string, string, string]
@@ -131,7 +131,7 @@ describe('a note written again, one shared key', () => {
   test('the removed device names a note that fell, with a key that is not in use: its entry does not stand, before and after the note is written again', () => {
     const { p, early } = fallen()
     const x = early[0] as Entry
-    syncDirectory(p, A, C); syncLog(p, 0, A, C); syncLog(p, 0, B, C)
+    syncDirectory(p, A, C); tell(p, 0, A, C); tell(p, 0, B, C)
     const theirs = note(p, C, 0, 'one', keyOf(p, C, 0), x.id)
     expect(judgedById(otherSide(p, 0))[theirs.id]).toBe('no effect: its key was not in use at this place')
     expect(stands(otherSide(p, 0), theirs.id)).toBe('no')
@@ -160,7 +160,7 @@ describe('a note written again, one shared key', () => {
   test('what will not stand: a note of a key that was not in use, an entry that is no note, an id the replica has not', () => {
     const p = person('one shared key', [A, B, C], 1)
     remove(p, C)
-    syncDirectory(p, A, C); syncLog(p, 0, A, C)
+    syncDirectory(p, A, C); tell(p, 0, A, C)
     const after = note(p, C, 0, 'after the removal')
     const r = otherSide(p, 0)
     expect(stands(r, after.id)).toBe('no')
@@ -175,7 +175,7 @@ describe('a note written again, a key per device', () => {
     const lost = note(p, C, 0, 'not yet told')
     remove(p, C)
     const kept = note(p, B, 0, 'mine')
-    syncLog(p, 0, A, B); syncLog(p, 0, B, C)
+    syncLog(p, 0, A, B); tell(p, 0, B, C)
     expect(again(p, B, 0)).toEqual([])
     expect(lines(otherSide(p, 0))).toEqual([{ as: kept.id, id: kept.id, text: 'mine' }])
     expect(stands(otherSide(p, 0), lost.id)).toBe('undetermined')
