@@ -116,7 +116,7 @@ over, as above, once a directory lists it).
 
 - **A log a device opened and listed beside its own removal is not in the directory.** The listing has no effect,
   like all the device wrote there. The manager does not act in that log, and the removed device keeps its key
-  in it. What a device that stays can do about it: "A log whose listing fell", below.
+  in it. What a device that stays can do about it: "A log whose listing fell", above.
 
 - Two recoveries beside each other (the secret used on two new devices that do not know of each other) are not
   modelled. By the rule set both control keys would stand.

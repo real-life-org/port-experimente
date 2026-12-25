@@ -141,13 +141,14 @@ export function admit (p: Person, device: string): void {
   for (const l of p.logs) l.at[device] = replica(l.other.accepted[l.id] as Entry)
 }
 
-/** A device lists a log anew in its directory: one it holds (more than the genesis) and its directory does not
+/** A device lists a log anew in its directory: one it holds (a replica with more than the genesis) and its directory does not
  *  list, because the listing fell with the removal of the device that opened it. The manager then brings the log
  *  in line like any other (`settle`), once it has the listing. `anyway`: written whatever the device's directory
  *  says, as a device with other code would. Whether it wrote. */
 export function keep (p: Person, device: string, i: number, anyway = false): boolean {
   const l = p.logs[i] as Log
-  if (!anyway && (listedAt(p, device).has(l.id) || Object.keys((l.at[device] as Replica).accepted).length < 2)) return false
+  const at = l.at[device]
+  if (!anyway && (listedAt(p, device).has(l.id) || at === undefined || Object.keys(at.accepted).length < 2)) return false
   write(p.dir[device] as Replica, device, 'set', { field: `log:${i}`, value: l.id })
   return true
 }

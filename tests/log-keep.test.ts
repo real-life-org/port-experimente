@@ -2,6 +2,7 @@
 // A device that stays and holds the log lists it anew, and the manager then acts there as in any log.
 import { describe, expect, test } from 'vitest'
 import type { Replica } from '../src/lab/log-foundation/graph'
+import { recover } from '../src/lab/log-many/recover'
 import { again, judgedById, keep, listedAt, note, open, otherSide, person, remove, settle, syncDirectory, syncLog, type Person, type Way } from '../src/lab/log-many/many'
 
 const WAYS: Way[] = ['a key per device', 'one shared key']
@@ -93,5 +94,11 @@ describe.each(WAYS)('a log opened beside the removal of its opener, %s', (way) =
     // B has nothing of the log but its genesis and was never told of it
     expect(keep(q, B, i)).toBe(false)
     expect((q.logs[i]!.at[B] as Replica).log).toBe(q.logs[i]!.id)
+    // a device that has nothing of the log at all: a new device that took over from a directory without the log
+    const { p: r, i: n } = opened(way)
+    const taken = recover(r, { device: 'device D', lost: [A], directory: r.dir[A] as Replica })
+    expect(taken.missing).toEqual([n])
+    expect(r.logs[n]!.at['device D']).toBeUndefined()
+    expect(keep(r, 'device D', n)).toBe(false)
   })
 })
