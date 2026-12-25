@@ -69,7 +69,7 @@ export interface World {
   sent: number
 }
 /** What the bench can be made to do wrong, each to show what then breaks. */
-export interface Wrong { tupleFromCaller?: string, adoptsFallenLine?: boolean, releaseFirst?: boolean, redecide?: boolean, ackOnTupleLine?: boolean, anyoneAcks?: boolean, takesAnewWithoutOriginal?: boolean, byTheDirectoryAlone?: boolean, read?: WrongRead }
+export interface Wrong { tupleFromCaller?: string, adoptsFallenLine?: boolean, finishesOnlyOnAnOpenLine?: boolean, releaseFirst?: boolean, redecide?: boolean, ackOnTupleLine?: boolean, anyoneAcks?: boolean, takesAnewWithoutOriginal?: boolean, byTheDirectoryAlone?: boolean, read?: WrongRead }
 
 export function world (p: Person, i: number): World {
   if (p.way !== 'a key per device') throw new Error('receiving is run on a log with a key per device: with one shared key the log does not say which device took a document in')
@@ -163,6 +163,18 @@ export function linesShown (w: World, device: string): Array<{ via: Via, tuple: 
   ]
 }
 
+/** The tuple of a document the log has a decision in effect for. `now`: the tuple the log gives the document's
+ *  line now, the same on every device with the same entries; this is the one to read. `said`: what the decision
+ *  recorded, which is what the deciding device's log gave the line at that moment. The two differ where two
+ *  devices gave one line to two tuples without asking each other and one took a document in before it heard of
+ *  the other's entry. `now` is undefined where the log has no line for it any more (the line fell). */
+export function tupleOf (w: World, device: string, doc: string): { now: string | undefined, said: string[] } | undefined {
+  const v = relation(at(w, device))
+  const es = v.received.filter((e) => receiptOf(e).doc === doc)
+  if (es.length === 0) return undefined
+  return { now: under(v.lines, lineKey(receiptOf(es[0] as Entry).via))?.tuple, said: [...new Set(es.map((e) => receiptOf(e).tuple))] }
+}
+
 export type Picked = 'no line' | 'line closed' | 'nothing waits' | 'held down' | 'known' | 'down' | 'no standing' | 'not held: the entry would have no effect'
 
 /** Holds a new decision for a document down. The one place a new decision is written, so the one place that asks
@@ -195,16 +207,22 @@ export function pickUp (w: World, device: string, via: Via, opts: { stop?: 'befo
   const doc = (w.waiting[lineKey(via)] ?? [])[0]
   if (!doc) return 'nothing waits'
   if (!stands(w, device, opts.wrong) || log(w).at[device] === undefined) return 'no standing'
-  // (asked here too, before anything else happens: on a line the log does not have, a device does nothing at all)
-  linesAnew(w, device, opts.wrong)
-  const line = under(relation(at(w, device), opts.wrong?.read).lines, lineKey(via))
-  if (opts.wrong?.tupleFromCaller === undefined) { if (line === undefined) return 'no line'; if (!line.open) return 'line closed' }
+  // A document the log has a decision in effect for, with this original and on this line, is the device's to
+  // finish (make sure of the original, release) whatever became of the line since: the line is asked for a new
+  // decision only. For that it is asked here, before anything else happens: on a line the log does not have, a
+  // device does nothing at all.
+  const decided = opts.wrong?.finishesOnlyOnAnOpenLine !== true && relation(at(w, device)).received.some((e) => receiptOf(e).doc === doc.id && originalOf(e) === contentId(doc.text) && sameLine(receiptOf(e).via, via))
+  if (!decided) {
+    linesAnew(w, device, opts.wrong)
+    const line = under(relation(at(w, device), opts.wrong?.read).lines, lineKey(via))
+    if (opts.wrong?.tupleFromCaller === undefined) { if (line === undefined) return 'no line'; if (!line.open) return 'line closed' }
+  }
   if (opts.wrong?.releaseFirst === true) release1(w, lineKey(via), doc.id)
   if (opts.stop === 'before the entry') return 'down'
   const r = at(w, device)
   const v = relation(r)
   const original = contentId(doc.text)
-  const known = v.received.some((e) => receiptOf(e).doc === doc.id && originalOf(e) === original)
+  const known = v.received.some((e) => receiptOf(e).doc === doc.id && originalOf(e) === original && sameLine(receiptOf(e).via, via))
   if (known) takeContent(r, original, doc.text)
   else if (hold(w, device, doc.id, via, doc.text, opts.wrong) !== 'held') return 'not held: the entry would have no effect'
   if (opts.stop === 'after the entry') return 'down'

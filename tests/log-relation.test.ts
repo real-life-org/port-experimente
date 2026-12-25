@@ -4,7 +4,7 @@ import { lineKey, lineOfTuple, SILENCE, type Via } from '../src/lab/log-foundati
 import { admit, bring, deviceKey, directoryOf, judgedById, note, otherSide, person, put, remove, syncDirectory, tell, type Person } from '../src/lab/log-many/many'
 import { recover, stored } from '../src/lab/log-many/recover'
 import { open } from '../src/lab/log-many/many'
-import { acknowledge, block, closes, friendSends, learns, level, linesAnew, linesShown, opens, owedAcks, pickUp, relation, release, shows, stands, takeAnew, world, type World } from '../src/lab/log-many/relation'
+import { acknowledge, block, closes, friendSends, learns, level, linesAnew, linesShown, opens, owedAcks, pickUp, relation, release, shows, stands, takeAnew, tupleOf as tuples, world, type World } from '../src/lab/log-many/relation'
 import { order, type Replica } from '../src/lab/log-foundation/graph'
 
 const VIA: Via = { domain: 'line.example', nonce: 'n-1' }
@@ -504,8 +504,51 @@ describe('on which line the other party may send, and for which tuple, is what t
     expect(pickUp(w, 'C', VIA)).toBe('held down')
     expect(tupleOf(w, 'C', doc.id)).toBe(tuple)
   })
-  it('run wrong on purpose, a later entry moves a line: two documents on one line stand in the log for two tuples', () => {
-    const tuples = (read?: 'a later entry moves a line'): Array<string | undefined> => {
+  it('two devices give one line to two tuples and each takes a document in before it hears of the other: both decisions stay, each records what its log said then; read by the line, both documents are for the one tuple, the same on every device', () => {
+    const w = bare()
+    expect(opens(w, 'A', 't-1', VIA)).toBe('said')
+    expect(opens(w, 'B', 't-2', VIA)).toBe('said')
+    const one = friendSends(w, 'one', VIA)
+    expect(pickUp(w, 'A', VIA)).toBe('held down'); expect(release(w, 'A')).toBe(1)
+    const two = friendSends(w, 'two', VIA)
+    expect(pickUp(w, 'B', VIA)).toBe('held down'); expect(release(w, 'B')).toBe(1)
+    level(w, 'A', 'B'); level(w, 'A', 'C'); level(w, 'B', 'C')
+    const line = relation(at(w, 'A')).lines[lineKey(VIA)]!.tuple
+    for (const d of ['A', 'B', 'C']) {
+      expect(relation(at(w, d)).received).toHaveLength(2)
+      expect(tuples(w, d, one.id)).toEqual({ now: line, said: ['t-1'] })
+      expect(tuples(w, d, two.id)).toEqual({ now: line, said: ['t-2'] })
+    }
+    // (both are acknowledged on the line they came on, each by the device that took it in)
+    expect([...acknowledge(w, 'A'), ...acknowledge(w, 'B')].map((x) => x.doc).sort()).toEqual([one.id, two.id])
+    expect([w.friend[one.id]!.status, w.friend[two.id]!.status]).toEqual(['delivered', 'delivered'])
+    expect(tuples(w, 'A', 'm:none')).toBeUndefined()
+  })
+  it('a device went down after its decision and the line was closed since: it picks up again as known, without a second decision, and releases; a new document on the closed line is still not taken in', () => {
+    const run = (closed: boolean, wrong = {}): { picked: string, released: number, left: number, decisions: number, acked: number } => {
+      const { w } = start()
+      friendSends(w, 'hello', VIA)
+      expect(pickUp(w, 'B', VIA, { stop: 'after the entry' })).toBe('down')
+      if (closed) { expect(closes(w, 'A', VIA)).toBe('said'); level(w, 'A', 'B') }
+      const picked = pickUp(w, 'B', VIA, { wrong })
+      const released = release(w, 'B')
+      return { picked, released, left: waits(w), decisions: relation(at(w, 'B')).received.length, acked: acknowledge(w, 'B').length }
+    }
+    const done = { picked: 'known', released: 1, left: 0, decisions: 1, acked: 1 }
+    expect(run(false)).toEqual(done)
+    expect(run(true)).toEqual(done)
+    // (run wrong on purpose: the device finishes only on an open line; the friend is told, and a copy waits on)
+    expect(run(true, { finishesOnlyOnAnOpenLine: true })).toEqual({ picked: 'line closed', released: 0, left: 1, decisions: 1, acked: 1 })
+    const { w } = start()
+    friendSends(w, 'one', VIA); pickUp(w, 'B', VIA, { stop: 'after the entry' })
+    closes(w, 'A', VIA); level(w, 'A', 'B')
+    pickUp(w, 'B', VIA); release(w, 'B')
+    friendSends(w, 'two', VIA)
+    expect(pickUp(w, 'B', VIA)).toBe('line closed')
+    expect(relation(at(w, 'B')).received).toHaveLength(1)
+  })
+  it('run wrong on purpose, a later entry moves a line: the tuple a decided document reads as changes under the decision', () => {
+    const moved = (read?: 'a later entry moves a line'): Array<string | undefined> => {
       const w = bare()
       opens(w, 'A', 't-1', VIA)
       const one = friendSends(w, 'one', VIA)
@@ -515,10 +558,10 @@ describe('on which line the other party may send, and for which tuple, is what t
       l.sent.push(put(at(w, 'A'), deviceKey(0, 'A'), 'line', { via: VIA, tuple: 't-2', open: true }, l))
       const two = friendSends(w, 'two', VIA)
       pickUp(w, 'A', VIA, { wrong: { read } })
-      return [tupleOf(w, 'A', one.id), tupleOf(w, 'A', two.id)]
+      return [tupleOf(w, 'A', one.id), tupleOf(w, 'A', two.id), relation(at(w, 'A'), read).lines[lineKey(VIA)]!.tuple]
     }
-    expect(tuples()).toEqual(['t-1', 't-1'])
-    expect(tuples('a later entry moves a line')).toEqual(['t-1', 't-2'])
+    expect(moved()).toEqual(['t-1', 't-1', 't-1'])
+    expect(moved('a later entry moves a line')).toEqual(['t-1', 't-2', 't-2'])
   })
   it('a line a device said before its removal stays', () => {
     const w = bare()

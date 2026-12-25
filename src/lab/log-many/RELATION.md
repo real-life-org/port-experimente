@@ -1,7 +1,7 @@
 # Receiving on the log of a relation
 
 Bench: [`relation.ts`](relation.ts), run by
-[`tests/log-relation.test.ts`](../../../tests/log-relation.test.ts) (50 tests).
+[`tests/log-relation.test.ts`](../../../tests/log-relation.test.ts) (52 tests).
 It stands on the rule set of a log in which a person is a writer
 ([`side.ts`](side.ts), [MANY.md](MANY.md)) and on the person with a directory
 and many logs ([`many.ts`](many.ts)).
@@ -80,6 +80,8 @@ line its own replica has, open, and records the tuple the log names.
 | A device that has not got the line entry yet takes nothing in; it does once it has it. | `a device that has not got the line yet` |
 | A closed line takes nothing more in, on every device that has heard. What was decided before stays. Any device that stands opens it again. | `a closed line` |
 | Two devices give one line to two tuples without asking each other: the first in the one order of the log holds, on every device; the other entry says nothing. A device does not write an entry that would move a line. | `two devices give one line to two tuples` |
+| The same, and each device takes a document in before it hears of the other: both decisions stay. Each records the tuple its own log gave the line then (`said`). The tuple to read is the one the log gives the line now (`now`, `tupleOf`): one tuple for both documents, the same on every device. Both are acknowledged on the line. No document goes astray; what differs is a record, not a delivery. | `each takes a document in before it hears of the other` |
+| A device went down after its decision and the line was closed since: it picks the document up again as known, without a second decision, and releases. The line is asked for a new decision only. | `a device went down after its decision and the line was closed since` |
 | A line a device said before its removal stays. | `a line a device said before its removal stays` |
 | A line a device said **beside** its removal has no effect, like every entry there. A device that stays does not take it on the removed device's word: a document on it is not taken in and waits. | `a line a device said beside its removal has no effect` |
 | A device that stays and can vouch for that line by itself says it anew under its own key, for the tuple it knows and not the one the fallen entry names. | `a device that stays and can vouch for the line` |
@@ -123,7 +125,8 @@ Each makes the named run fail.
 | a device without a replica of the log is asked for its keys | the recovered device throws instead of standing back |
 | a second fallen entry overwrites what the call said | "taken anew" is reported as "decided" |
 | the tuple comes from the caller | a document on a line the log does not have is taken in |
-| a later entry moves a line | two documents on one line stand in the log for two tuples |
+| a later entry moves a line | the tuple a decided document reads as changes under the decision |
+| a device finishes only on an open line | the friend is told of a delivery and a copy waits on at the mediator |
 | a fallen line is taken on its word | the device that stays takes in what comes on a line only the removed device named |
 | a closed line still takes in; closing says nothing | the document on the closed line is taken in |
 | a line beside the removal stays | three runs: the removed device's line counts |
