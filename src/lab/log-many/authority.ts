@@ -63,6 +63,9 @@ function read (r: Replica, way: Way): Read {
   const fits = (e: Change, place: string): boolean => committed ? e.writer === e.body.to && commit(e.body.to) === place : e.writer === place && e.body.to !== e.writer
   const leadsTo = (e: Change): string | undefined => committed ? e.body.next : e.body.to
   let counted: Change[] = []
+  /** The same change made more than once (by devices apart, on different pasts) is one change: the entries fit
+   *  the same place, name the same key and lead to the same place. */
+  const sameChange = (c: Change, x: Change): boolean => x.writer === c.writer && x.body.to === c.body.to && leadsTo(x) === leadsTo(c)
   let chosenAt = new Map<string, Change[]>()
   for (let round = 0; ; round++) {
     if (round > all.length + 2) throw new Error('the changes of this log do not settle')
@@ -79,7 +82,9 @@ function read (r: Replica, way: Way): Read {
       // Only changes that stand beside each other are weighed by a rule. One that has another before it was written
       // when the place was taken already.
       const beside = fit.filter((e) => !fit.some((x) => x.id !== e.id && before(e, x.id)))
-      const chosen = committed || way === 'both stand' ? beside : way === 'the first in the order' ? beside.slice(0, 1) : way === 'the last in the order' ? beside.slice(-1) : [...beside].sort((a, b) => arrived.indexOf(a.id) - arrived.indexOf(b.id)).slice(0, 1)
+      // a rule picks a change, and with it every entry that is the same change
+      const picked = committed || way === 'both stand' ? beside : way === 'the first in the order' ? beside.slice(0, 1) : way === 'the last in the order' ? beside.slice(-1) : [...beside].sort((a, b) => arrived.indexOf(a.id) - arrived.indexOf(b.id)).slice(0, 1)
+      const chosen = beside.filter((e) => picked.some((x) => sameChange(x, e)))
       chosenAt.set(place, chosen)
       next.push(...chosen)
     }
@@ -87,13 +92,19 @@ function read (r: Replica, way: Way): Read {
     counted = all.filter((e) => next.some((x) => x.id === e.id))
     if (same) break
   }
-  /** the changes in effect that follow a change: they take the place it led to and have it before them */
-  const follows = (c: Change): Change[] => { const to = leadsTo(c); return to === undefined ? [] : (chosenAt.get(to) ?? []).filter((e) => before(e, c.id)) }
+  /** the changes in effect that follow a change: they take the place it led to and have it, or an entry that is
+   *  the same change, before them. So one change that follows any of these entries follows the change. */
+  const follows = (c: Change): Change[] => {
+    const to = leadsTo(c)
+    if (to === undefined) return []
+    const made = counted.filter((x) => sameChange(c, x))
+    return (chosenAt.get(to) ?? []).filter((e) => made.some((x) => before(e, x.id)))
+  }
   const firsts = start === undefined ? [] : chosenAt.get(start) ?? []
   // A key is root if the genesis made it so and no change is in effect, or a change made it so that nothing
   // follows. So the changes are the edges of a graph over the keys, each read by its own past, and the roots are
-  // the keys an edge leads to and no edge leads on from; the last change of any branch has nothing after it, so
-  // there is always a root. A key that handed on along one branch and was made root again beside that is root.
+  // the keys an edge leads to and no edge leads on from. A key that handed on along one branch and was made root
+  // again beside that, by another change, is root.
   const roots = new Set<string>(); const handed = new Set<string>()
   if (firsts.length === 0) roots.add(root); else handed.add(root)
   for (const c of counted) (follows(c).length === 0 ? roots : handed).add(c.body.to)

@@ -17,6 +17,12 @@ edge leads to and none leads on from. So two branches that lead to one key give 
 which entries arrive changes nothing (but under the rule that asks for it), and there is always a root. A run
 over 300 logs written by chance holds these for every way.
 
+The same change made more than once, by devices apart on different pasts (the same writer, the same key, the
+same next), is one change: a rule picks it with all its entries, and one change that follows any of the entries
+follows it, whether the devices met before that change was written or after. Two different changes that make
+one key root are not read together: a key that handed on where it knew of one of them only is root still by the
+other (a limit of *both stand*, held as a run).
+
 ## Three ways
 
 | Way | Is the old secret rid of? |
@@ -54,7 +60,7 @@ it has, before the change, beside it and after it: nothing counts, on every repl
 entries arrive.
 
 Two devices that make the same committed change apart (the same key, the same next commitment) make one change:
-nothing is contested, and after the change that follows only the next key is root.
+nothing is contested, and after one change that follows either entry only the next key is root.
 
 Two limits:
 
@@ -101,11 +107,12 @@ none of the 12 000 entries written again.
 
 ## Falsified
 
-29 changes to `authority.ts`, each turns at least one run red: a change counts though nothing made its writer
+32 changes to `authority.ts`, each turns at least one run red: a change counts though nothing made its writer
 root before it; the digest is not compared; any key writes a committed change; a key that was root comes back;
 the first, the last and the first taken in exchanged; both stand takes one; a change after another is weighed
 like one beside it; the log is read once and not until nothing moves; a place is taken on every branch; a key
-that handed on anywhere is no root; an entry beside or after the change is the root's; the key of the genesis is
+that handed on anywhere is no root; the same change made twice is followed entry by entry; any change to a key
+is the same change; a rule picks an entry and not a change; an entry beside or after the change is the root's; the key of the genesis is
 root for good; a contested log is not seen; `undetermined` read as `yes`; all of the old log is carried;
 something is said without the heads; the directory's list is not asked; one continuation seen is hers; a
 stranger's may be hers; the writer of a continuation is weighed by another way than the roots; a genesis without
