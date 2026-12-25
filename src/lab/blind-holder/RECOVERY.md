@@ -39,6 +39,17 @@ the store: every entry of the directory and of every log, every message in its
 order (`lacks`). A log that was not found is missing, though the bench has it
 for the other side (`goOn` hides it from `recover`).
 
+Where each observation comes from:
+
+| Observation | Read from | Control |
+|---|---|---|
+| What the phone finds | the holder's entries, opened with the secret of recovery | the record above; with no log replica made the tests fail |
+| It goes on; no old device counts | all that was written in a log, judged as the other side does | the same without a recovery: the devices count, and what was written since stands (`untouched`) |
+| The removed device reads nothing new | the holder's entries at the place it knows | without a new place it reads on |
+| Sizes | the entries that lie at the holder | |
+| Who holds a control key, for the phone's first change | the bench's own record, not the log | none: a new phone holds none in any case |
+| Time | a simulation; no holder, no device | see there |
+
 ## A store that is behind
 
 All devices are lost, and the phone takes every device it finds as lost. It
@@ -105,11 +116,14 @@ the store. Guessing blindly is right in 1 of 100.
 | every hour, if there is anything new | 10 % | 100 % | 93 % |
 | every hour, always, the same size | 1 % | 1 % | 1 % |
 
+The last row is no finding: with every store written to every hour the model has
+nothing left to tell them apart. It says what the rule has to achieve.
+
 **Writing to the store when a message comes gives the operator the relations of
 a person**: all addresses that lead to one store. Collecting for an hour only
-delays it. Writing at fixed times whether needed or not prevents it in the
-simulation, and a phone that sleeps cannot do that. The other way is that mailbox
-and store have different operators; then the two have to work together.
+delays it. Writing at fixed times whether needed or not would prevent it, and a
+phone that sleeps cannot do that. The other way is that mailbox and store have
+different operators; then the two have to work together. Not simulated.
 
 ## Limits
 
@@ -122,7 +136,8 @@ and store have different operators; then the two have to work together.
   if nobody else had it. What it left there goes over too, junk included; the
   rules of the logs decide what counts.
 - A place has eight keys, one per device that ever wrote there.
-- The simulation takes fetching and arriving as one moment. That a device
+- In the simulation messages come evenly over the day and independently of each
+  other. Fetching and arriving are one moment. That a device
   fetches from many addresses at once already tells the operator of the mailboxes
   something, with or without a store. Not looked at.
 - That what the other side wrote comes back is not run: the logs here are the

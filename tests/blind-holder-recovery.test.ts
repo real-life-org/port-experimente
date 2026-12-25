@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { behind, brokenOff, cost, holders, listedOnly, managerMoved, ranOut, removedDevice, twoPhones, type Behind } from '../src/lab/blind-holder/recovery-cases'
+import { behind, brokenOff, cost, holders, listedOnly, managerMoved, ranOut, removedDevice, twoPhones, untouched, type Behind } from '../src/lab/blind-holder/recovery-cases'
 import type { Seen } from '../src/lab/blind-holder/cases'
 import { linkedByTime, type When } from '../src/lab/blind-holder/timing'
 import type { Way } from '../src/lab/log-many/many'
@@ -26,6 +26,15 @@ describe.each(WAYS)('a new phone and a store, %s', way => {
     expect(behind(way, what)).toEqual(atOnce)
     expect(behind(way, what, true)).toEqual(heard)
   }, LONG)
+  test.each(rows)('without a recovery the devices count, after: %s', what => {
+    const all = ['device M', 'device A', 'device B']
+    // (with a shared key a device that stays counts again once it has the change: ../src/lab/log-many/MANY.md)
+    const left = way === 'one shared key' ? all.slice(0, 1) : all.slice(0, 2)
+    expect(untouched(way, what)).toEqual({
+      counted: what === 'a removal' ? left : what === 'an admission' ? [...all, 'device C'] : all,
+      stood: what === 'a log' || what === 'a note' ? true : undefined
+    })
+  }, LONG)
   test('the store does not know that the managing moved, and the old manager is in other hands', () => {
     const [BESIDE, LATER, GOES] = ['what the old manager did beside the recovery is without effect', 'the old manager changes no keys afterwards', 'the new phone goes on']
     expect(managerMoved(way)).toEqual({ [BESIDE!]: 'no', [LATER!]: 'no', [GOES!]: 'yes' })
@@ -44,8 +53,8 @@ describe.each(WAYS)('a new phone and a store, %s', way => {
     })
   }, LONG)
   test('the saving breaks off anywhere', () => {
-    expect(Object.values(brokenOff(way))).toEqual(['yes'])
-    expect(Object.values(brokenOff(way, { logFirst: false }))).toEqual(['no'])
+    expect(Object.values(brokenOff(way))).toEqual(['yes', 'yes'])
+    expect(Object.values(brokenOff(way, { logFirst: false }))).toEqual(['no', 'yes'])
   }, LONG)
   test('a log that is listed and was not found is missing, and comes from nowhere else', () => {
     expect(listedOnly(way)).toEqual({ logsFound: 0, recovered: 0, missing: 1 })
@@ -86,6 +95,7 @@ describe('one operator for mailboxes and stores: does time connect an address wi
     expect(month).toBeGreaterThan(0.95)
   }, LONG)
   test('a message in ten days', () => { expect(right('hourly, if needed', 0.1, 30)).toBeGreaterThan(0.85) }, LONG)
+  // (so by construction: every store is written to in every hour, and the model has nothing left to tell them apart)
   test('written every hour whether needed or not: a guess', () => {
     for (const [perDay, days] of [[1, 7], [1, 30], [0.1, 30]] as const) expect(right('hourly, always', perDay, days)).toBeCloseTo(0.01, 6)
   }, LONG)

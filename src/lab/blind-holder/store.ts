@@ -48,8 +48,6 @@ export class Store {
   /** what each holder has at the current place */
   readonly #kept = new Map<Holder, Set<string>>()
   readonly texts = new Map<string, Text[]>()
-  /** what was sent to the holders, in characters of sealed entries */
-  sent = 0
   #n = 0
   constructor (readonly p: Person, readonly holders: readonly Holder[], recovery: string, rules: Partial<StoreRules> = {}) {
     this.rules = { ...STORE_RULES, ...rules }
@@ -84,7 +82,6 @@ export class Store {
     const sealed = seal(at.secret, items)
     const id = hash('entry', sealed)
     const by = key(at.shares[this.#slot(device)]!)
-    this.sent += sealed.length / 2 // hex
     return { id, answer: h.write(at.place, { id, sealed, cap: hash('cap', this.capOf(device, id)) }, { pub: by.pub, sig: by.sign(writeInput(at.place, id)) }) }
   }
   capOf (device: string, id: string): string { return hash('cap-of', device, id) }

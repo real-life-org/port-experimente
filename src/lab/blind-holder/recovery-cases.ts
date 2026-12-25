@@ -37,7 +37,23 @@ export type Behind = 'nothing' | 'a log' | 'a removal' | 'an admission' | 'a not
 export const BEHIND: readonly Behind[] = ['nothing', 'a log', 'a removal', 'an admission', 'a note']
 /** The store is behind by one thing that happened after the last saving. Then all devices are gone. */
 export function behind (way: Way, what: Behind, heard = false): Record<string, Seen> {
-  const { p, holders } = start(way)
+  const { p, holders, before, unsaved } = happened(way, what)
+  const found = fetchAll(SECRET, holders)
+  if (heard) p.logs.forEach((_, i) => { hear(p, found, i) })
+  goOn(p, found, N)
+  const said: Record<string, Seen> = unsaved === undefined ? {} : { 'what was written since stands': when(counts(p, unsaved.i, unsaved.id)) }
+  return { ...after(p, before), ...said }
+}
+/** The same without a recovery: which devices counted in every log, and whether what was written since stood. Without
+ *  this a device that never counted would pass for one that is shut out. */
+export function untouched (way: Way, what: Behind): { counted: string[]; stood: boolean | undefined } {
+  const { p, before, unsaved } = happened(way, what)
+  const stood = unsaved === undefined ? undefined : counts(p, unsaved.i, unsaved.id)
+  return { counted: before.filter(d => p.logs.every((_, i) => counts(p, i, note(p, d, i, `${d} writes`).id))), stood }
+}
+function happened (way: Way, what: Behind): Start & { before: string[]; unsaved: { i: number; id: string } | undefined } {
+  const s = start(way)
+  const { p } = s
   const before = [M, A, B]
   let unsaved: { i: number; id: string } | undefined
   if (what === 'a log') { const i = open(p, M); unsaved = { i, id: note(p, M, i, 'just met').id } }
@@ -48,11 +64,7 @@ export function behind (way: Way, what: Behind, heard = false): Record<string, S
     p.logs.forEach((_, i) => { syncLog(p, i, M, C) })
   }
   if (what === 'a note') unsaved = { i: 0, id: note(p, A, 0, 'the other side has read this').id }
-  const found = fetchAll(SECRET, holders)
-  if (heard) p.logs.forEach((_, i) => { hear(p, found, i) })
-  goOn(p, found, N)
-  const said: Record<string, Seen> = unsaved === undefined ? {} : { 'what was written since stands': when(counts(p, unsaved.i, unsaved.id)) }
-  return { ...after(p, before), ...said }
+  return { ...s, before, unsaved }
 }
 
 /** The managing moved from M to A (with the secret), the store does not know it, and A is in other hands. */
@@ -114,14 +126,16 @@ export function brokenOff (way: Way, rules: Partial<StoreRules> = {}): Record<st
   store.save(M, [h], 1)
   const n = h.read(store.epochs[0]!.place)!.entries.length
   let together = true
+  let last: string[] = []
   for (let cut = 1; cut <= n; cut++) {
     h.stale = cut
     const found = fetchAll(SECRET, [h])
+    last = lacks(p, store, M, found)
     if (found.dir === undefined) continue
     const listed = Object.entries(directoryOf(found.dir).settings).filter(([f]) => f.startsWith('log:')).map(([, v]) => v.value as string)
     if (listed.some(id => !found.logs.has(id))) together = false
   }
-  return { 'every log the directory lists is there': when(together) }
+  return { 'every log the directory lists is there': when(together), 'unbroken, all is found': when(last.length === 0) }
 }
 
 /** B is removed, the store goes on, and B does what it can with what it had. */
@@ -194,17 +208,19 @@ export function cost (way: Way, logs: number, length: number): Cost {
   talk(store, p)
   const clock = <T>(f: () => T): [number, T] => { const t = performance.now(); const r = f(); return [Math.round(performance.now() - t), r] }
   const [saveMs] = clock(() => { store.save(M) })
-  const stored = store.sent
-  const entries = h.read(store.epochs[0]!.place)!.entries.length
+  // (sizes are read at the holder, not taken from what the store says it sent)
+  const lies = (at: Holder, place: string): number => at.read(place)!.entries.reduce((n, e) => n + e.sealed.length / 2, 0)
+  const place = store.epochs[0]!.place
+  const stored = lies(h, place)
+  const entries = h.read(place)!.entries.length
   store.say(log(p, 0).id, 'one more message of an ordinary length, some eighty characters or a little more.')
   store.save(M)
-  const oneMore = store.sent - stored
+  const oneMore = lies(h, place) - stored
   const [readMs, found] = clock(() => fetchAll(SECRET, [h]))
   const lacking = lacks(p, store, M, found).length
   const [goOnMs, r] = clock(() => goOn(p, found, N))
   const { p: q, store: other } = ((): Start => { const x = person(way, [M, A, B], logs); const s = new Store(x, [new Holder({ limit: 100_000 })], SECRET); talk(s, x); s.save(M); return { p: x, store: s, holders: [] } })()
-  const until = other.sent
   remove(q, B)
   other.moveOn(M)
-  return { logs, entries, stored, saveMs, readMs, goOnMs, found: r.found.length, lacking, oneMore, carried: other.sent - until }
+  return { logs, entries, stored, saveMs, readMs, goOnMs, found: r.found.length, lacking, oneMore, carried: lies(other.holders[0]!, other.epochs.at(-1)!.place) }
 }
