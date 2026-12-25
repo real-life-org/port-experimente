@@ -143,4 +143,4 @@ wrong on purpose (`drops only the control keys it sees`) turns the third line in
 - A document that is too large for the recipient and is dropped there (measured at the mediator) is not
   modelled: every document here has the size that goes through.
 - What the carrier can read from times, and from the addresses of the relations the new device opens afterwards,
-  is not looked at.
+  is not looked at here. (For devices in use: `OPERATOR.md`.)
