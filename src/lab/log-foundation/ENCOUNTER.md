@@ -231,6 +231,52 @@ between acts, a device that starts over while it has documents it has not
 sent yet, and what starting over costs with a long log (it runs the whole
 log of that holder; with a holder per relation, the log of that relation).
 
+## Two devices acknowledge one document
+
+Two devices fetch the same message before either has heard of the other,
+and each acknowledges it (`RECEIVE.md` names the time windows). What does
+the friend get? (`tests/log-acks.test.ts`, real holders on both sides.)
+
+| Run | Documents that arrive at the friend | What the friend's holder says | What the friend's app is told |
+|---|---|---|---|
+| One device; the carrier delivers the message twice, taken in the way of the bench (`take`). The device knows the envelope from its log and acknowledges once. | 1 | new | once |
+| Apart from that way: a holder alone, asked twice with one envelope. It acknowledges twice, in two envelopes. | 2 | new, then `duplicate-known`; nothing more is kept | once |
+| Two devices, as the bench stands: two acknowledgements that are two documents. | 2 | new, and new again; an entry is kept for each | once |
+| Tried: the acknowledgement is made from the document alone. What the library draws while it takes the document in comes from the document and a secret of the person (`fromDocument`), and both devices take the same time. The two envelopes are the same, byte for byte. | 2 | new, then `duplicate-known`; nothing more is kept | once |
+| Either half alone (the same draws with different times; the same time with different draws). | 2 | new, and new again | once |
+
+Can the friend's side tell two devices from one?
+
+- The person behind the app: no, in every run. The app is told once.
+- Software on the friend's side, as the bench stands: yes. Two documents
+  arrive where one device gives one, and both are new to the holder.
+- With the acknowledgement made from the document: undetermined. Two
+  documents still arrive, so the number of arrivals differs from one
+  device. But the second is the first again, to the byte and in what the
+  holder says, and that is also what a carrier gives that delivers one
+  envelope twice (`named as a limit: …`). The bench cannot say how often
+  a carrier does that, so it cannot say what the second arrival tells.
+
+With the acknowledgement made from the document, the two devices also
+hold the same once they have met, without either starting over.
+
+What the tried way needs and the bench does not build:
+
+- **A time both devices take without asking each other.** The bench gives
+  both the same clock value. The library takes the time of taking in as an
+  argument; the document's own time is known only once it is opened. A
+  time from the document would need a change in the library.
+- **The secret.** What the library draws must not follow from the
+  envelope alone, or whoever saw the envelope could draw the same. The
+  bench mixes in the person's seed; no run here shows what happens without
+  it.
+
+- Not run: what the carrier's operator sees of two fetches and two
+  deposits (that is the operator's run), more than two devices, and an
+  acknowledgement that goes out after the devices have met (the second
+  device then knows the document and, on the log of the relation, does not
+  acknowledge again: `log-many/RELATION.md`).
+
 ## Two more limits, without any concurrency
 
 - **An entry with a time that is ahead moves the holder's time forward

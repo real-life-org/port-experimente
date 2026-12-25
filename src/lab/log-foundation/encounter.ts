@@ -126,6 +126,10 @@ export interface Device {
   /** the device starts its holder over also where an entry that came later stands before one it has run, so that
    *  its holder is always the log run in its order (tried in ENCOUNTER.md, "Two devices act apart") */
   inOrder?: boolean
+  /** what the library draws while it takes a document in comes from the document and a secret of the person (here
+   *  the person's seed), not from the entry: two devices that take the same document in at the same time then make
+   *  the same acknowledgement (tried in ENCOUNTER.md, "Two devices acknowledge one document") */
+  fromDocument?: boolean
   /** called after every entry the device applied (KEEPS.md: what a device notes of its tuples as the log goes) */
   seen?: (e: Entry) => Promise<void>
 }
@@ -146,7 +150,7 @@ export async function run (d: Device, e: Entry, wrong: Wrong): Promise<any[]> {
       // (a content that is no envelope is a document the library would not take, not an error of the device)
       let envelope: unknown
       try { envelope = JSON.parse(d.r.contents[e.content[0] as string] as string) } catch { envelope = undefined }
-      r = envelope === undefined ? { disposition: 'failed', reason: 'not an envelope' } : await seeded('took|' + e.id, () => d.e.h.receive(envelope, when))
+      r = envelope === undefined ? { disposition: 'failed', reason: 'not an envelope' } : await seeded('took|' + (d.fromDocument === true ? createHash('sha256').update(`${d.seed}|${e.content[0] as string}`).digest('hex') : e.id), () => d.e.h.receive(envelope, when))
     } else if (b.act === 'found') r = await seeded(b.seed, () => d.e.h.foundPersonalCommunity({ name: b.name }, o))
     else if (b.act === 'show') r = await seeded(b.seed, () => d.e.h.show({ ...o, name: b.name }))
     else if (b.act === 'scan') r = await seeded(b.seed, () => d.e.h.scan(b.card, { ...o, name: b.name }))
