@@ -125,6 +125,46 @@ describe('two devices that have met', () => {
   })
 })
 
+describe('what flows in one direction only', () => {
+  test('the first device learns what the second knows, the second nothing: the first replaces both versions, and the receiver ends at their list', async () => {
+    const { R, more, pool } = await begun(2, 20)
+    R.devices[0]!.admit(more[0]!); R.devices[1]!.admit(more[1]!)
+    for (const o of [...await issue(R, 0), ...await issue(R, 1)]) await deliver(R, o)
+    R.reports.length = 0
+    R.devices[0]!.learn(R.devices[1]!)
+    const joined = await issue(R, 0)
+    expect(joined).toHaveLength(1)
+    expect(await issue(R, 1)).toEqual([])
+    await deliver(R, joined[0]!)
+    expect(heads010(R)).toEqual(['010'])
+    expect(await R.receiver.shows(pool)).toEqual(expect.arrayContaining([more[0]!, more[1]!]))
+    // the second goes on from what it knows: its next version stands beside, until it has learned too
+    R.devices[1]!.admit(more[2]!)
+    for (const o of await issue(R, 1)) await deliver(R, o)
+    expect(heads010(R)).toEqual(['010', '010'])
+    expect(await agree(R, pool, true)).toBe(true)
+    R.devices[1]!.learn(R.devices[0]!)
+    for (const o of await issue(R, 1)) await deliver(R, o)
+    expect(heads010(R)).toEqual(['010'])
+    expect(await R.receiver.shows(pool)).toEqual(expect.arrayContaining([more[0]!, more[1]!, more[2]!]))
+  })
+})
+
+describe('the list of two devices', () => {
+  test('named limit of this bench: the list is joined by a count per anchor, not by what each removal had before it', async () => {
+    // Both hold X. The first removes X, meets X again and removes X again; the second removes X and meets X again
+    // without knowing of the first. By the rule decided for the library (a removal acts on what the device had
+    // before it) the second's meeting stays. The count here gives the first the last word.
+    const { R, base } = await begun(2, 20)
+    const x = base[0]!, [a, b] = R.devices as [Device, Device]
+    a.remove(x); a.admit(x); a.remove(x)
+    b.remove(x); b.admit(x)
+    meet(R)
+    expect(a.view()).not.toContain(x)
+    expect(b.view()).not.toContain(x)
+  })
+})
+
 describe('a device restored from a backup beside another', () => {
   async function restored (alone: boolean): Promise<{ R: Run, pool: string[], more: string[] }> {
     const { R, more, pool } = await begun(2, 20)
@@ -159,7 +199,7 @@ describe('a device restored from a backup beside another', () => {
 })
 
 describe('every order', () => {
-  /** One page near its limit, six contacts that come and go on any device, devices meet in pairs, any envelope
+  /** One page near its limit, six contacts that come and go on any device, devices meet in pairs or one learns from another, any envelope
    *  arrives at any time and again, receiver and first device backed up and restored. Then all meet and all arrives. */
   async function walk (seed: number, n: number, wrong: Wrong = {}, addsOnly = false): Promise<{ ok: boolean, why: string }> {
     const rnd = random(seed), { R, more, pool } = await begun(n, 27 + (seed % 5), wrong)
@@ -172,7 +212,8 @@ describe('every order', () => {
       else if (r < 0.75) { if (R.bag.length) await deliver(R, pick(R.bag)) }
       else if (r < 0.8) tell(R)
       else if (addsOnly) continue
-      else if (r < 0.9) { const i = any(), j = any(); if (i !== j) Device.meet(R.devices[i]!, R.devices[j]!) }
+      else if (r < 0.85) { const i = any(), j = any(); if (i !== j) Device.meet(R.devices[i]!, R.devices[j]!) }
+      else if (r < 0.9) { const i = any(), j = any(); if (i !== j) R.devices[i]!.learn(R.devices[j]!) }    // one direction only
       else if (r < 0.925) rb = R.receiver.backup()
       else if (r < 0.95) R.receiver.restore(rb)
       else if (r < 0.975) db = R.devices[0]!.backup()
