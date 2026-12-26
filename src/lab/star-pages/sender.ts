@@ -3,13 +3,15 @@
 // stands at, and of every version it issued the page, the anchors and what it replaced. A version is issued when the
 // page looks different from the version the device issued last, not from the one acknowledged last.
 import type { Envelope } from 'rltp-recognition'
-import { OVER_PLACES, SLOTS, START_BITS, buildVersion, overlap, ownOf, placeKeyOf, placeOf, sealVersion, type FormWrong, type Own, type Pair } from './form'
+import { MAX_BITS, OVER_PLACES, SLOTS, START_BITS, buildVersion, overlap, ownOf, placeKeyOf, placeOf, sealVersion, type FormWrong, type Own, type Pair } from './form'
 import type { Report } from './receiver'
 
 /** falsified rules: `namesNothing` a version replaces nothing; `noRepair` a version the receiver still holds is not
  *  named again; `quietAfterRestore` a restored device does not send again what it stands at; `onePlaceKey` every pair
  *  places by the same key */
 export interface SenderWrong extends FormWrong { namesNothing?: boolean, noRepair?: boolean, quietAfterRestore?: boolean, onePlaceKey?: boolean }
+/** `place`: for tests, where an anchor lies instead of by the key (MAX_BITS bits) */
+export interface SenderOptions { place?: (anchor: string) => string }
 interface Leaf { heads: string[], extra: string[], at: string | null }
 interface Issued { page: string, anchors: string[], over: string[] }
 interface PairState { pair: Pair, own: Own, placeKey: Uint8Array, leaves: Map<string, Leaf>, issued: Map<string, Issued>, again: boolean }
@@ -24,7 +26,8 @@ export class Device {
   readonly #pairs = new Map<string, PairState>()
   readonly #seed: Uint8Array
   readonly #wrong: SenderWrong
-  constructor (seed: Uint8Array, wrong: SenderWrong = {}) { this.#seed = new Uint8Array(seed); this.#wrong = wrong }
+  readonly #place: ((anchor: string) => string) | undefined
+  constructor (seed: Uint8Array, wrong: SenderWrong = {}, options: SenderOptions = {}) { this.#seed = new Uint8Array(seed); this.#wrong = wrong; this.#place = options.place }
 
   addPair (pair: Pair): void {
     const own = ownOf(this.#seed, pair), names = Array.from({ length: 1 << START_BITS }, (_, i) => i.toString(2).padStart(START_BITS, '0'))
@@ -40,7 +43,7 @@ export class Device {
   pages (recipient: string): string[] { return [...this.#of(recipient).leaves.keys()].sort() }
   /** the page an anchor lies on for this pair, and where it would lie at a given depth */
   pageOf (recipient: string, anchor: string, bits?: number): string {
-    const p = this.#of(recipient), place = placeOf(p.placeKey, anchor)
+    const p = this.#of(recipient), place = this.#place?.(anchor) ?? placeOf(p.placeKey, anchor)
     return bits === undefined ? [...p.leaves.keys()].find((n) => place.startsWith(n))! : place.slice(0, bits)
   }
   /** everything a version of this page stands on, from what the device issued */
@@ -50,13 +53,16 @@ export class Device {
     return seen
   }
   /** What is due for one pair: every page that looks different from the version issued last, the two halves of a
-   *  page that ran over, and after a restore once more what the device stands at. */
+   *  page that ran over, and after a restore once more what the device stands at. The device's state changes only
+   *  when all of it is built. */
   async issue (recipient: string): Promise<Outgoing[]> {
     const p = this.#of(recipient), leaves = new Map([...p.leaves].map(([n, l]) => [n, copyLeaf(l)])), issued = new Map(p.issued), out: Outgoing[] = []
-    const places = this.view(recipient).map((a) => [a, placeOf(p.placeKey, a)] as const)
+    const places = this.view(recipient).map((a) => [a, this.#place?.(a) ?? placeOf(p.placeKey, a)] as const)
     const on = (page: string): string[] => places.filter(([, place]) => place.startsWith(page)).map(([a]) => a).sort()
     for (let full; (full = [...leaves.keys()].find((n) => on(n).length > SLOTS)) !== undefined;) {
       const l = leaves.get(full)!
+      // named limit: more contacts on one place of MAX_BITS bits than a page holds. Nothing is sent and nothing changes
+      if (full.length >= MAX_BITS) throw new Error('star-pages: more contacts on one place than a page holds')
       leaves.delete(full)
       for (const half of [full + '0', full + '1']) leaves.set(half, { heads: [...l.heads], extra: [...l.extra], at: null })
     }

@@ -21,6 +21,8 @@ Run: `npx vitest run tests/star-pages.test.ts`
   named it. One rule decides whether a version is replaced, held or arriving: the pages that named it cover its page.
   A page that was split is therefore replaced when both halves are there. It shows the union of what it holds and
   tells the sender what it holds on a page when that is more than one version or when a replaced version arrives.
+  A version that waits for its other half is not told when that half's sibling arrives; it is told beside any other
+  arrival, and when a copy of it arrives.
 - **Sender:** issues a version when a page looks different from the version it issued last. `over` names what the
   page stands at. Told that the receiver still holds a version the sender knows as replaced, the next version names
   it again; told of a version it does not know (it was restored from a backup), the next version replaces it.
@@ -44,11 +46,16 @@ Code: `form.ts` (document, checks), `receiver.ts`, `sender.ts`, `run.ts` (what t
 | One device, nothing lost, in order: the sender is never told anything | yes |
 | The receiver is restored and the old copies are gone: it is level again without a change on that page | **no, named limit**: nothing travels, so nothing tells. With the next change of the page one report and one more version bring it level |
 | The receiver is restored to before a split: a change in one half brings both halves level | yes |
-| The sender is restored: it sends again what it stands at, learns what the receiver holds and replaces it (also across a split) | yes |
+| The sender is restored: it sends again what it stands at, learns what the receiver holds and replaces it; every envelope arrives once; also after a split whose halves both arrived (nine pages before, eight after) | yes |
+| The sender is restored while one half of a split is still on its way; every envelope arrives once | yes: the copy of the page from before the split is answered with the half held beside it |
+| The receiver is restored to between the two halves and the copies are gone: a change in the half it has brings the other level too | yes: it tells the page it still waits on, and the other half names it again |
+| Nothing is restored and every envelope arrives exactly once, in any order (60 generated orders): the receiver ends at the list | yes |
+| More than 32 contacts on one place of 16 bits | **no, named limit**: nothing is sent and nothing changes (the bench throws); with 32 the page is sent |
 | More versions to replace than a version has places for: a second version follows that replaces the first and the rest; both of the usual length; either order | yes |
 | The receiver can tell a filler from a contact it does not know | no |
 | Two contacts find a common contact on the same page | no: on the same page for 3 of 24 common contacts here, as chance has it with 8 pages |
 | Nothing that arrives makes the receiver throw; what is not a version of the contact changes nothing (26 broken arrivals, each with its reason) | yes |
+| The orders above with every envelope arriving again in every round stand for orders where each arrives once | no: checked apart, see the rows that say "arrives once" |
 | Two and three devices of one person; a version the device does not know on a page above its own | undetermined, second part |
 | How long the receiver remembers what was replaced, with a fixed bound per page | undetermined: it remembers everything here |
 | The report from receiver to sender as a sealed document, and what its length shows | undetermined: it is a plain value here |
@@ -76,6 +83,10 @@ version that waits for its other half.
    by every page below it.
 6. **The same state gives the same version** also inside a chain: the version issued may be among those still to
    name.
+7. **A version that waits for its other half is told** beside every arrival that is not that half's sibling, and
+   when a copy of it arrives. Found by the review: a sender restored while one half was on its way ended one contact
+   apart from the receiver with nothing left to tell, and a receiver restored to between the halves kept a removed
+   contact.
 
 ## Named limits
 

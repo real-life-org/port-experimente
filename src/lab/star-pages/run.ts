@@ -52,11 +52,12 @@ export function tell (R: Run): boolean {
   for (const r of R.reports.splice(0)) if (R.device.hears(R.to, r)) { changed = true; R.moved++ }
   return changed
 }
-/** Everything in the bag arrives, in the order given, until nothing moves. `quiet`: it came to rest. */
-export async function settle (R: Run, order: (bag: Outgoing[]) => Outgoing[] = (b) => b): Promise<{ quiet: boolean, rounds: number }> {
+/** Everything in the bag arrives, in the order given, until nothing moves. `quiet`: it came to rest. `again`: every
+ *  envelope arrives in every round once more; without it each arrives once and leaves the bag. */
+export async function settle (R: Run, order: (bag: Outgoing[]) => Outgoing[] = (b) => b, again = true): Promise<{ quiet: boolean, rounds: number }> {
   for (let round = 1; round <= 8; round++) {
     const out = await issue(R)
-    for (const o of order([...R.bag])) await deliver(R, o)
+    for (const o of order(again ? [...R.bag] : R.bag.splice(0))) await deliver(R, o)
     if (!tell(R) && out.length === 0) return { quiet: true, rounds: round }
   }
   return { quiet: false, rounds: 8 }

@@ -172,20 +172,57 @@ describe('after a restore', () => {
     expect(R.receiver.heads().map((h) => h.page).filter((p) => p.startsWith('010'))).toEqual(['0100', '0101'])
     expect(R.unclean).toEqual([])
   })
-  test('the sender is restored: it sends again what it stands at, learns what the receiver holds and replaces it', async () => {
+  test('the sender is restored: it sends again what it stands at, learns what the receiver holds and replaces it; every envelope arrives once', async () => {
     for (const split of [false, true]) {
       const { R, base, more, pool } = await onOnePage(split ? 32 : 20)
       const backup = R.device.backup()
-      R.device.admit(more[0]!); R.device.remove(base[0]!)
-      await settle(R)
-      R.bag.length = 0
+      R.device.admit(more[0]!)
+      await settle(R, undefined, false)
+      R.device.remove(base[0]!)
+      await settle(R, undefined, false)
+      expect(R.device.pages(R.to), 'split ' + split).toHaveLength(split ? 9 : 8)
+      expect(R.bag).toEqual([])
       R.device.restore(backup)
-      expect((await settle(R)).quiet).toBe(true)
+      expect(R.device.pages(R.to)).toHaveLength(8)
+      expect((await settle(R, undefined, false)).quiet).toBe(true)
       expect(await agree(R, pool), 'split ' + split).toBe(true)
       expect(await R.receiver.shows(pool)).toContain(base[0]!)
       expect(R.receiver.heads()).toHaveLength(8)
       expect(R.unclean).toEqual([])
     }
+  })
+  test('the sender is restored while one half of a split is still on its way; every envelope arrives once', async () => {
+    const { R, more, pool } = await onOnePage(32)
+    const backup = R.device.backup()
+    R.device.admit(more[0]!)
+    const [left, right] = await issue(R)
+    await deliver(R, left!)
+    R.bag.length = 0
+    R.device.restore(backup)
+    for (const o of await issue(R)) await deliver(R, o)        // the page from before the split is still held: a copy
+    await deliver(R, right!)                                    // the half that was on its way
+    R.bag.length = 0
+    expect((await settle(R, undefined, false)).quiet).toBe(true)
+    expect(await agree(R, pool)).toBe(true)
+    expect(await R.receiver.shows(pool)).not.toContain(more[0]!)
+    expect(R.unclean).toEqual([])
+  })
+  test('the receiver is restored to between the two halves and the copies are gone: a change in the half it has brings the other level too', async () => {
+    const { R, base, more, pool } = await onOnePage(32)
+    R.device.admit(more[0]!)
+    const [left, right] = await issue(R)
+    await deliver(R, left!)
+    const backup = R.receiver.backup()
+    await deliver(R, right!)
+    R.bag.length = 0
+    R.receiver.restore(backup)
+    const gone = base.find((a) => R.device.pageOf(R.to, a) === '0100')!
+    R.device.remove(gone)
+    expect((await settle(R, undefined, false)).quiet).toBe(true)
+    expect(await R.receiver.shows(pool)).not.toContain(gone)
+    expect(await agree(R, pool)).toBe(true)
+    expect(R.receiver.heads().map((h) => h.page).filter((p) => p.startsWith('010'))).toEqual(['0100', '0101'])
+    expect(R.unclean).toEqual([])
   })
   test('falsified, a restored sender stays quiet: the receiver keeps what the sender has forgotten', async () => {
     const { R, base, more, pool } = await onOnePage(20, { sender: { quietAfterRestore: true } })
@@ -264,6 +301,22 @@ describe('every order', () => {
     for (const seed of SEEDS.slice(0, 40)) if (!(await walk(seed, wrong)).ok) failed.push(seed)
     expect(failed.length).toBeGreaterThan(0)
   }, 240_000)
+  test('nothing is restored and every envelope arrives exactly once, in any order: the receiver ends at the list', async () => {
+    for (const seed of SEEDS.slice(0, 60)) {
+      const rnd = random(seed), { R, more, pool } = await onOnePage(29 + (seed % 4))
+      for (let step = 0; step < 24; step++) {
+        const r = rnd()
+        if (r < 0.4) { const a = more[Math.floor(rnd() * 6)]!; if (R.device.view().includes(a)) R.device.remove(a); else R.device.admit(a) }
+        else if (r < 0.65) await issue(R)
+        else if (r < 0.9) { if (R.bag.length) await deliver(R, R.bag.splice(Math.floor(rnd() * R.bag.length), 1)[0]!) }
+        else tell(R)
+      }
+      const end = await settle(R, (b) => shuffled(b, rnd), false)
+      expect(end.quiet, 'seed ' + seed).toBe(true)
+      expect(await agree(R, pool), 'seed ' + seed).toBe(true)
+      expect(R.unclean).toEqual([])
+    }
+  }, 240_000)
   test('one device, nothing lost, in order: the sender is never told anything', async () => {
     for (const seed of [1, 2, 3, 4, 5, 6]) {
       const rnd = random(seed), { R, more, pool } = await onOnePage(30)
@@ -276,6 +329,22 @@ describe('every order', () => {
       expect(R.told, 'seed ' + seed).toBe(0)
       expect(await agree(R, pool)).toBe(true)
     }
+  })
+})
+
+describe('more contacts on one place than a page holds', () => {
+  test('named limit: with 33 contacts on the same 16 bits nothing is sent and nothing changes; with 32 the page is sent', async () => {
+    const { pair, receiver } = await receiverFor(1, 1)
+    const device = new Device(seedOf(1), {}, { place: () => '0101010101010101' })
+    device.addPair(pair)
+    for (let i = 0; i < 33; i++) device.admit(anchor(i))
+    await expect(device.issue(pair.recipient)).rejects.toThrow('more contacts on one place than a page holds')
+    expect(device.pages(pair.recipient)).toHaveLength(8)
+    device.remove(anchor(32))
+    const out = await device.issue(pair.recipient)
+    expect(out).toHaveLength(8)
+    for (const o of out) expect((await receiver.take(o.envelope)).result).toBe('taken')
+    expect(await receiver.shows(Array.from({ length: 33 }, (_, i) => anchor(i)))).toHaveLength(32)
   })
 })
 
