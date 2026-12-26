@@ -18,7 +18,8 @@ export function world (): World {
 }
 
 /** a person on one holder; `stock` where the holder keeps its state as rows */
-export interface Person { h: any, name: string, stock?: any, wrong?: Wrong, mirror?: { rows: Map<string, string>, upTo: number, names: Map<string, { text: string, names: string[] }> } }
+/** `undelivered`: what A sent that none of the others took, or that was still on its way when the carrying gave up */
+export interface Person { h: any, name: string, stock?: any, wrong?: Wrong, undelivered?: string[], mirror?: { rows: Map<string, string>, upTo: number, names: Map<string, { text: string, names: string[] }> } }
 
 const portsOf = (seed: number, genesis: () => Promise<any>): any => {
   let lineage: any
@@ -58,12 +59,15 @@ export async function carry (W: World, A: Person, others: readonly Person[], out
   for (let round = 0; round < 30 && out.length; round++) {
     const back: any[] = []
     for (const o of out) {
+      let taken = false
       for (const B of others) {
         const got = await B.h.receive(o.envelope, W.tick())
         if (got.disposition === 'failed') continue
         back.push(...(got.outbound ?? []))
+        taken = true
         break
       }
+      if (!taken) (A.undelivered ??= []).push(short(o.type))
     }
     for (const B of others) {
       const p = (await B.h.prompts()).find((x: any) => x.kind === 'encounter-confirm')
@@ -72,6 +76,7 @@ export async function carry (W: World, A: Person, others: readonly Person[], out
     }
     out = await taken(W, A, back, calls)
   }
+  for (const o of out) (A.undelivered ??= []).push('still on its way: ' + short(o.type))
   return calls
 }
 /** A takes documents in, one call each, then resumes; returns what A sends */
@@ -82,11 +87,12 @@ export async function taken (W: World, A: Person, docs: any[], calls: Call[] = [
   return out
 }
 /** One round of letting what is on its way arrive: A resumes, and what it sends is carried. `quiet`: A's holder
- *  wrote nothing but the counters in it. */
+ *  wrote nothing but the counters in it, and everything A sent in it was taken by one of the others. */
 export async function round (W: World, A: Person, others: readonly Person[]): Promise<{ calls: Call[], quiet: boolean }> {
   const calls: Call[] = []
+  const lost = A.undelivered?.length ?? 0
   await carry(W, A, others, await taken(W, A, [], calls), calls)
-  return { calls, quiet: calls.every((c) => c.wrote.rows.every((r) => r.kind === 'counter')) }
+  return { calls, quiet: (A.undelivered?.length ?? 0) === lost && calls.every((c) => c.wrote.rows.every((r) => r.kind === 'counter')) }
 }
 /** Rounds until one is quiet. Returns the calls on the way, and whether it came to a quiet round. */
 export async function settle (W: World, A: Person, others: readonly Person[]): Promise<{ calls: Call[], quiet: boolean }> {
@@ -201,15 +207,31 @@ export type Kind =
   /** an entry that names contacts, or none */
   | 'entry'
 
-/** Where an entry says whose it is, beside its key: for each part of the state, the fields that hold a reference
- *  to a contact, a relationship or a tuple. Nothing else in a row's value counts: a card, a list of members or a
- *  text somebody wrote may contain a name without the row being that contact's. */
-export const REFERENCES: Readonly<Record<string, readonly string[]>> = {
-  acts: ['$.events[].contactId', '$.events[].relationshipId'],
-  effects: ['$.ack.recipient.contactId'],
-  outbox: ['$.recipient.contactId'],
-  'messages.inbox': ['$.tuple'],
-  'encounter.records': ['$.relId'],
+/** Where an entry says whose it is: for each part of the state, whether its key is a reference to a contact, a
+ *  relationship or a tuple (`key`: the first segment as a whole, or what follows its last colon, as in a duty,
+ *  which is keyed by its kind and whom it is for), and the fields of its value that hold such a reference.
+ *  Nothing else counts. A key the caller or the other side chose (the id of an act, of a message, of a document)
+ *  is no reference, and neither is a card, a list of members or a text somebody wrote, whatever it contains.
+ *  Every part of the state a run writes entries of stands here, those without a reference too (`{}`): an entry
+ *  of a part that is not listed is not read at all, `measure` refuses it. */
+export const REFERENCES: Readonly<Record<string, { readonly key?: 'whole' | 'after the last colon', readonly fields?: readonly string[] }>> = {
+  contacts: { key: 'whole' },
+  relationships: { key: 'whole' },
+  'messages.rates': { key: 'whole' },
+  'messages.records': { key: 'whole' },
+  'openings.led': { key: 'whole' },
+  'recognition.anchors': { key: 'whole' },
+  duties: { key: 'after the last colon' },
+  acts: { fields: ['$.events[].contactId', '$.events[].relationshipId'] },
+  effects: { fields: ['$.ack.recipient.contactId'] },
+  outbox: { fields: ['$.recipient.contactId'] },
+  'messages.inbox': { fields: ['$.tuple'] },
+  'encounter.records': { fields: ['$.relId'] },
+  // keyed by an address or a label of a tuple; a tuple that is no contact's yet has such entries too
+  'addresses.keys': { key: 'whole' },
+  'register.pairNonces': { key: 'whole' },
+  // no reference to a contact
+  'encounter.challenges': {},
 }
 /** every text of a value with the place it stands at: `$`, `.field` for a member, `[]` for an element */
 function leaves (v: unknown, at = '$', out: [string, string][] = []): [string, string][] {
@@ -242,6 +264,8 @@ function mapsOf (A: Person): Set<string> {
 export interface Wrong {
   /** a row is read by its key alone, not by its reference fields */
   keyOnly?: boolean
+  /** any segment of any key that is a name counts, and what follows any colon in it */
+  anyKey?: boolean
   /** a name anywhere in a row's text counts */
   anyText?: boolean
   /** rows that were removed are left out */
@@ -260,7 +284,10 @@ export async function measure (A: Person, run: () => Promise<void>, wrong: Wrong
   await run()
   const touchedKeys = new Set<string>(A.stock.calls.slice(mark).flatMap((c: any) => c.op === 'commit' ? [...c.put, ...c.del] : []))
   const before = new Map([...touchedKeys].filter((k) => kept.has(k)).map((k) => [k, kept.get(k)!]))
-  const who = { ...whoBefore, ...(await everyone(A)) }
+  // a contact's names before and after: a relationship the act took from a contact that stays is still its name
+  const whoAfter = await everyone(A)
+  const who: Record<string, string[]> = {}
+  for (const c of new Set([...Object.keys(whoBefore), ...Object.keys(whoAfter)])) who[c] = [...new Set([...(whoBefore[c] ?? []), ...(whoAfter[c] ?? [])])].sort()
   const after = A.mirror!.rows
   const commits = A.stock.calls.slice(mark).filter((c: any) => c.op === 'commit')
   const count = commits.length
@@ -277,9 +304,14 @@ export async function measure (A: Person, run: () => Promise<void>, wrong: Wrong
     if (!path) continue
     const gone = !after.has(key)
     if (gone && wrong.noRemoved) continue
-    // a segment of the key is a name, or ends in one after a colon (a duty is keyed by its kind and whom it is for)
-    const said = new Set<string>(path.slice(1).flatMap((seg) => [seg, ...seg.split(':').map((_, i, parts) => parts.slice(i).join(':'))]))
-    const fields = wrong.keyOnly ? [] : REFERENCES[path[0]!] ?? []
+    const ref = REFERENCES[path[0]!]
+    if (path.length > 1 && !ref) throw new Error(`an entry of ${path[0]}: the bench has no reading for that part of the state`)
+    const said = new Set<string>()
+    const first = path[1] ?? ''
+    if (ref?.key === 'whole') said.add(first)
+    if (ref?.key === 'after the last colon') said.add(first.slice(first.lastIndexOf(':') + 1))
+    if (wrong.anyKey) for (const seg of path.slice(1)) for (const [i] of seg.split(':').entries()) said.add(seg.split(':').slice(i).join(':'))
+    const fields = wrong.keyOnly ? [] : ref?.fields ?? []
     for (const text of [before.get(key), after.get(key)]) for (const [at, leaf] of leaves(parsed(text))) if (fields.includes(at)) said.add(leaf)
     const whole = wrong.anyText ? [before.get(key) ?? '', after.get(key) ?? ''].join('\n') : ''
     const kind: Kind = path.length > 1 ? 'entry' : COUNTERS.has(path[0]!) ? 'counter' : maps.has(path[0]!) && !wrong.markersAsSingle ? 'marker' : 'single'

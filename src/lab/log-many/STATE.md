@@ -24,18 +24,38 @@ are sorted:
 | entry | a row with a key, with the contacts it names |
 
 A contact's names are its id, the ids of its relationships, and the texts a tuple of the relationship carries at
-its top (its label, its address, the other side's anchor and key). An entry names a contact only by structure:
+its top (its label, its address, the other side's anchor and key), as they were before the call and as they are
+after it. So a relationship the call takes from a contact still names that contact. Run: a contact with two
+relationships loses one, and the removed row is that contact's.
 
-- a segment of its key is one of the names, or ends in one after a colon (a duty is keyed by its kind and whom it
-  is for);
-- or a reference field of its value, before or after the call, holds one. The reference fields are listed in
-  `REFERENCES`: `acts` `events[].contactId` and `events[].relationshipId`, `effects` `ack.recipient.contactId`,
-  `outbox` `recipient.contactId`, `messages.inbox` `tuple`, `encounter.records` `relId`.
+An entry names a contact only where the table `REFERENCES` says so for its kind of row. The table lists every
+kind of row the holder writes:
 
-Nothing else in a value counts. A message's text, a card, or the list of members a relationship tells its
-contact of may contain a name without the row being that contact's. Run: a message whose text contains another
-contact's id, or is that id, writes the same rows with the same names as any other message. A found name is
-certain. A name not found is not: the row may belong to the relationship in a way the list does not cover.
+| Kind of row | Where a reference stands |
+|---|---|
+| `contacts`, `relationships`, `messages.rates`, `messages.records`, `openings.led`, `recognition.anchors`, `addresses.keys`, `register.pairNonces` | the key as a whole |
+| `duties` | the key after its last colon (a duty is keyed by its kind and whom it is for) |
+| `acts` | `events[].contactId`, `events[].relationshipId` |
+| `effects` | `ack.recipient.contactId` |
+| `outbox` | `recipient.contactId` |
+| `messages.inbox` | `tuple` |
+| `encounter.records` | `relId` |
+| `encounter.challenges` | nowhere |
+
+A row of a kind the table does not list is refused: the measuring throws, and the run fails. No run writes
+`groups` or `recognition.register.pairs`, so the table has no line for them. Nothing else counts.
+The key of an `acts` row is the id the caller gave the act, so it is no reference; a message's text, a name, a
+card or the list of members a relationship tells its contact of may contain a name without the row being that
+contact's. Run: the id of the act, the name given to the contact, the text of a message and the name in the
+profile are each filled with another contact's id, as a whole and after a colon; every call writes the same rows
+with the same names and the same answer as with plain texts. A found name is certain. A name not found is not:
+the row may belong to the relationship in a way the table does not cover.
+
+What a person sends and none of the others takes is noted (`undelivered`), also what is still on its way when the
+carrying gives up. A round is quiet only if every call in it wrote nothing but counters and nothing was noted.
+Run: a message sent with nobody there is noted; the holder offers it again later, and each such round writes
+rows. In the runs so far no round wrote only counters and left something untaken, so the second condition has
+not yet decided a run.
 
 So "did the call stay inside the relationship" has three answers. `no`: it wrote a value of the holder, or an
 entry that names another contact. `undetermined`: neither, and it wrote an entry that names no contact. `yes`
@@ -89,8 +109,9 @@ together are 75 to 95 KB at 300 contacts. That is a calculation, not a measureme
 2. The two counters are the holder's. A log per relationship that needs an order across logs can take them as
    the device's counter (`STRANDS.md`), or each relationship needs counters of its own. That is the first
    question for the strands that own the state.
-3. Five values of the holder are written when a relationship is formed or removed, and four of them list every
-   relationship. Kept as one row each, they make forming a relationship cost in proportion to the number of
+3. Five values of the holder are written when a relationship is formed (`entryOrder.heads`, `messages.ready`,
+   `openings.count`, `recognition.register.facts`, `register.labels`) and two when it is removed
+   (`entryOrder.heads`, `recognition.register.facts`). Four of the five list every relationship. Kept as one row each, they make forming a relationship cost in proportion to the number of
    contacts, and they make two devices that form relationships apart write the same rows. Whether they can
    become entries per relationship is the second question.
 4. Some acts are about several relationships by what they are: the documents that follow trust, making two
@@ -106,16 +127,11 @@ together are 75 to 95 KB at 300 contacts. That is a calculation, not a measureme
 
 ## Falsified
 
-In the runs: rows read by their key alone (the message taken in names nobody), a name anywhere in a row's text
-counted (a message that mentions another contact is taken for that contact's too), removed rows left out (nothing
-goes with a removed contact), the row of an empty map taken as a value of the holder (giving trust writes one).
+In the runs: rows read by their key alone (the message taken in names nobody), any segment of a key and any
+ending after a colon counted (an act whose id is another contact's id is taken for that contact's too), a name
+anywhere in a row's text counted (a message that mentions another contact is taken for that contact's too),
+removed rows left out (nothing goes with a removed contact), the row of an empty map taken as a value of the
+holder (giving trust writes one).
 
-Twenty-nine changes to `state.ts`, each of which turns at least one run red: one counter only; no counters; a
-contact named by its id alone; by its id and relationships without the tuples; names taken only after the call;
-only before it; a row's value not read as it was before; not as it is after; any text of the value that is a name
-counted; no name after a colon in a key; each of the five parts of `REFERENCES` dropped; maps known only by the
-entries they have now; in "inside", values of the holder ignored; other contacts ignored; never `undetermined`;
-any named entry counted as the contact's own; an entry counted for another contact only when it names that one
-alone; calls read together with the first one winning; with only the last call; maps counted among the values of
-the holder; sizes not in bytes; a round always quiet; a round quiet if any call wrote only counters; the resume
-not measured; the rows not brought up to date.
+Forty-three changes to `state.ts`, each of which turns at least one run red. They are listed in the pull
+request.

@@ -11,6 +11,7 @@ async function begun (wrong?: Wrong): Promise<Begun> {
   const all = [B, C, D]
   const b = await meet(W, A, B), c = await meet(W, A, C, [B]), d = await meet(W, A, D, [B, C])
   expect(await quiet(W, A, all)).toBe(true)
+  expect(A.undelivered ?? []).toEqual([])
   if (wrong) A.wrong = wrong
   return { W, A, B, C, D, all, b, c, d, o: (id) => ({ when: W.tick(), actId: id }), bOfA: (await B.h.contacts())[0].id }
 }
@@ -80,6 +81,34 @@ describe('an act inside one relationship', () => {
     expect(seen[2]).toEqual(seen[0])
   }, 30_000)
 
+  test('whatever the caller may choose freely is no reference: an act id, a name, a message text that is or contains another contact\'s id give the rows, the names and the answer of the plain run', async () => {
+    const plain = await begun()
+    const filled = await begun()
+    const results: unknown[][] = []
+    for (const [x, on] of [[plain, false], [filled, true]] as const) {
+      const { W, A, B, all, b, c, o, bOfA } = x
+      // the free text is the other contact's id, or ends in it after a colon
+      const is = (n: string): string => on ? c : n
+      const has = (n: string): string => on ? `${n}:${c}` : n
+      const out: unknown[] = []
+      const note = (k: Call): void => { out.push([k.what, k.wrote.rows.filter((r) => r.kind === 'entry').map((r) => [r.path[0], r.names.map((n) => n === b ? 'b' : n === c ? 'c' : 'another')]), inside(k.wrote, b)]) }
+      note(one(await acts(W, A, all, 'send', () => A.h.sendMessage(b, is('hello'), o(is('send1')))), 'send'))
+      note(one(await acts(W, A, all, 'send', () => A.h.sendMessage(b, has('hello'), o(has('send2')))), 'send'))
+      note(one(await acts(W, A, all, 'rename', () => A.h.rename(b, is('Bea'), o(has('ren1')))), 'rename'))
+      note(one(await acts(W, A, all, 'rename', () => A.h.rename(b, has('Bee'), o(has('ren2')))), 'rename'))
+      note(one(await acts(W, A, all, 'trust', () => A.h.trust(b, o(has('trust')))), 'trust'))
+      note(one(await reaches(W, A, all, await B.h.sendMessage(bOfA, is('hi'), o('mb1'))), 'take message/0.1'))
+      note(one(await reaches(W, A, all, await B.h.sendMessage(bOfA, has('hi'), o('mb2'))), 'take message/0.1'))
+      note(one(await acts(W, A, all, 'profile', () => A.h.setProfile({ name: has('Al K') }, o(has('prof')))), 'profile'))
+      expect(A.undelivered ?? []).toEqual([])
+      results.push(out)
+    }
+    expect(results[1]).toEqual(results[0])
+    // and nothing in the plain run names anyone but this contact
+    expect(JSON.stringify(results[0])).not.toContain('"c"')
+    expect(JSON.stringify(results[0])).not.toContain('another')
+  }, 60_000)
+
   test('the acknowledgement of a sent message: the entry that keeps its effect names no contact, so the bench cannot say whose it is', async () => {
     const { W, A, all, b, o } = await begun()
     const calls = await acts(W, A, all, 'send', () => A.h.sendMessage(b, 'hello', o('m1')))
@@ -116,6 +145,11 @@ describe('values that stand once for the whole holder', () => {
     expect(inside(one(calls, 'scan').wrote, e)).toBe('no')
     expect(sorted(one(calls, 'scan').wrote, e).own).toBeGreaterThan(0)
     expect(one(calls, 'scan').wrote.rows.filter((r) => r.path[0] === 'encounter.records').map((r) => r.names)).toEqual([[e]])
+    // the entries an encounter writes under a key that is the relationship's: each names the new contact alone
+    for (const kind of ['openings.led', 'recognition.anchors', 'addresses.keys', 'register.pairNonces']) {
+      const named = calls.flatMap((k) => k.wrote.rows).filter((r) => r.path[0] === kind).map((r) => r.names.join(','))
+      expect([kind, [...new Set(named)]]).toEqual([kind, [e]])
+    }
     // a duty the scan opened is closed by a later call: read together, the row is gone
     const probes = (m: { rows: { path: string[], gone: boolean }[] }): boolean[] => m.rows.filter((r) => r.path[0] === 'duties' && r.path[1]?.startsWith('continuity:probe')).map((r) => r.gone)
     expect(probes(one(calls, 'scan').wrote)).toEqual([false])
@@ -175,11 +209,19 @@ describe('acts that write in other relationships', () => {
     expect(named([merge], 'relationships')).not.toContain(b)
     expect(inside(merge.wrote, c)).toBe('no')
     expect(sorted(merge.wrote, b).own).toBe(0)
+    // the contact that stays loses one of its two relationships: the row that goes is still that contact's
+    const kept = (await A.h.contacts()).map((x: any) => x.id).filter((id: string) => id !== b)
+    expect(kept).toHaveLength(1)
+    const rels = (await A.h.contact(kept[0])).relationships.map((r: any) => r.id)
+    expect(rels).toHaveLength(2)
+    const part = one(await acts(W, A, all, 'depart', () => A.h.depart(kept[0], { ...o('dp'), relationshipId: rels[1] })), 'depart')
+    expect((await A.h.contacts()).map((x: any) => x.id)).toContain(kept[0])
+    expect(part.wrote.rows.filter((r) => r.path[0] === 'relationships' && r.gone).map((r) => [r.path[1], r.names])).toEqual([[rels[1], [kept[0]]]])
   }, 30_000)
 })
 
 describe('the reading broken on purpose', () => {
-  test('rows read by their key alone: the message taken in names nobody; a name anywhere in a row\'s text counted: a message that mentions another contact is taken for that contact\'s too; removed rows left out: nothing goes with a removed contact; the row of an empty map taken as a value: giving trust writes a value of the holder', async () => {
+  test('rows read by their key alone: the message taken in names nobody; a name anywhere in a row\'s text counted: a message that mentions another contact is taken for that contact\'s too; a name in any key counted: an act whose id ends in another contact\'s id is taken for that contact\'s too; removed rows left out: nothing goes with a removed contact; the row of an empty map taken as a value: giving trust writes a value of the holder', async () => {
     const byKey = await begun({ keyOnly: true })
     const take = one(await reaches(byKey.W, byKey.A, byKey.all, await byKey.B.h.sendMessage(byKey.bOfA, 'hi', byKey.o('mb'))), 'take message/0.1')
     expect(sorted(take.wrote, byKey.b).unnamed).toEqual(['effects', 'messages.inbox'])
@@ -193,6 +235,11 @@ describe('the reading broken on purpose', () => {
     const told = one(await reaches(loose.W, loose.A, loose.all, await loose.B.h.sendMessage(loose.bOfA, `note ${loose.c} end`, loose.o('mb'))), 'take message/0.1')
     expect(told.wrote.rows.filter((r) => r.path[0] === 'messages.inbox' && r.kind === 'entry').map((r) => r.names)).toEqual([[loose.b, loose.c].sort()])
     expect(inside(told.wrote, loose.b)).toBe('no')
+
+    const keys = await begun({ anyKey: true })
+    const sent = one(await acts(keys.W, keys.A, keys.all, 'send', () => keys.A.h.sendMessage(keys.b, 'hello', keys.o('send:' + keys.c))), 'send')
+    expect(sent.wrote.rows.filter((r) => r.path[0] === 'acts').map((r) => r.names)).toEqual([[keys.b, keys.c].sort()])
+    expect(inside(sent.wrote, keys.b)).toBe('no')
 
     const flat = await begun({ markersAsSingle: true })
     const trust = one(await acts(flat.W, flat.A, flat.all, 'trust', () => flat.A.h.trust(flat.b, flat.o('t1'))), 'trust')
@@ -209,5 +256,22 @@ describe('quiet', () => {
     const rest = await settle(W, A, all)
     expect(rest.quiet).toBe(true)
     expect((await round(W, A, all)).quiet).toBe(true)
+  }, 30_000)
+
+  test('a document nobody takes is noted, and a round that offers it again is not quiet', async () => {
+    const { W, A, b, o } = await begun()
+    await acts(W, A, [], 'send', () => A.h.sendMessage(b, 'hello', o('m1')))
+    expect(A.undelivered).toEqual(['message/0.1'])
+    // the holder offers it again later; such a round writes rows and is not quiet
+    let again = 0
+    for (let n = 0; n < 12; n++) {
+      const before = A.undelivered!.length
+      const r = await round(W, A, [])
+      if (A.undelivered!.length === before) continue
+      again++
+      expect(r.quiet).toBe(false)
+    }
+    expect(again).toBeGreaterThan(0)
+    expect(new Set(A.undelivered)).toEqual(new Set(['message/0.1']))
   }, 30_000)
 })
