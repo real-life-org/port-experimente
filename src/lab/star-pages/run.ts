@@ -19,6 +19,8 @@ export interface Run {
   told: number
   /** reports that changed what the device issues next */
   moved: number
+  /** did the last `tell` leave a device with a new note of a version it does not know? */
+  noted: boolean
 }
 export const anchor = (i: number): string => 'did:key:z6MkLabStarPages' + String(i).padStart(6, '0')
 export const seedOf = (n: number): Uint8Array => new Uint8Array(32).fill(n)
@@ -33,7 +35,7 @@ export async function start (seed = 1, wrong: { sender?: SenderWrong, receiver?:
   const { pair, receiver } = await receiverFor(seed, 1, wrong.receiver)
   const devices = Array.from({ length: n }, (_, i) => new Device(seedOf(seed), wrong.sender?.deviceTag ? { ...wrong.sender, deviceTag: 'd' + i } : wrong.sender, { others: n - 1, name: 'd' + i }))
   for (const d of devices) d.addPair(pair)
-  return { devices, device: devices[0]!, receiver, pair, to: pair.recipient, bag: [], reports: [], taken: [], unclean: [], told: 0, moved: 0 }
+  return { devices, device: devices[0]!, receiver, pair, to: pair.recipient, bag: [], reports: [], taken: [], unclean: [], told: 0, moved: 0, noted: false }
 }
 /** device `i` issues what is due; `i` omitted: every device, one after the other */
 export async function issue (R: Run, i?: number): Promise<Outgoing[]> {
@@ -56,7 +58,9 @@ export async function deliver (R: Run, o: Outgoing): Promise<Taken> {
 /** hands every report to the device; whether one of them changed what it will issue */
 export function tell (R: Run): boolean {
   let changed = false
+  const notes = (): string => R.devices.map((d) => d.notes(R.to).join()).join('|'), before = notes()
   for (const r of R.reports.splice(0)) { let moved = false; for (const d of R.devices) moved = d.hears(R.to, r) || moved; if (moved) { changed = true; R.moved++ } }
+  R.noted = notes() !== before
   return changed
 }
 /** Everything in the bag arrives, in the order given, until nothing moves. `quiet`: it came to rest. `again`: every
@@ -67,7 +71,8 @@ export async function settle (R: Run, order: (bag: Outgoing[]) => Outgoing[] = (
     if (meeting) meet(R)
     const out = await issue(R)
     for (const o of order(again ? [...R.bag] : R.bag.splice(0))) await deliver(R, o)
-    if (!tell(R) && out.length === 0) return { quiet: true, rounds: round }
+    // a new note changes nothing yet; it does once the devices have learned of it, so another round is due
+    if (!tell(R) && out.length === 0 && !(meeting && R.noted)) return { quiet: true, rounds: round }
   }
   return { quiet: false, rounds: 8 }
 }

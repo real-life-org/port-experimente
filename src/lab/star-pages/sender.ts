@@ -19,7 +19,7 @@ interface Issued { page: string, anchors: string[], over: string[] }
  *  of each and which devices have looked since (bench names, never on the wire) */
 interface PairState { pair: Pair, own: Own, placeKey: Uint8Array, leaves: Map<string, Leaf>, issued: Map<string, Issued>, again: boolean, asked: Map<string, { page: string, seen: string[] }> }
 export interface Outgoing { id: string, page: string, envelope: Envelope }
-export interface DeviceBackup { view: [string, number][], pairs: [string, { leaves: [string, Leaf][], issued: [string, Issued][] }][] }
+export interface DeviceBackup { view: [string, number][], pairs: [string, { leaves: [string, Leaf][], issued: [string, Issued][], asked: [string, { page: string, seen: string[] }][] }][] }
 
 const uniq = (xs: readonly string[]): string[] => [...new Set(xs)].sort()
 const copyLeaf = (l: Leaf): Leaf => ({ heads: [...l.heads], extra: [...l.extra], at: l.at })
@@ -47,6 +47,8 @@ export class Device {
   admit (anchor: string): void { const n = this.#view.get(anchor) ?? 0; if (n % 2 === 0) this.#view.set(anchor, n + 1) }
   remove (anchor: string): void { const n = this.#view.get(anchor) ?? 0; if (n % 2 === 1) this.#view.set(anchor, n + 1) }
   view (recipient?: string): string[] { return [...this.#view].filter(([a, n]) => n % 2 === 1 && a !== recipient).map(([a]) => a).sort() }
+  /** the versions the device was told of, does not know and waits to hear of from the person's other devices */
+  notes (recipient: string): string[] { return [...this.#of(recipient).asked.keys()].sort() }
   pages (recipient: string): string[] { return [...this.#of(recipient).leaves.keys()].sort() }
   /** the page an anchor lies on for this pair, and where it would lie at a given depth */
   pageOf (recipient: string, anchor: string, bits?: number): string {
@@ -155,7 +157,7 @@ export class Device {
   /** two devices have learned from each other until both know the same */
   static meet (x: Device, y: Device): void { x.learn(y); y.learn(x); x.learn(y) }
   backup (): DeviceBackup {
-    return { view: [...this.#view], pairs: [...this.#pairs].map(([r, p]) => [r, { leaves: [...p.leaves].map(([n, l]) => [n, copyLeaf(l)]), issued: [...p.issued].map(([id, i]) => [id, { page: i.page, anchors: [...i.anchors], over: [...i.over] }]) }]) }
+    return { view: [...this.#view], pairs: [...this.#pairs].map(([r, p]) => [r, { leaves: [...p.leaves].map(([n, l]) => [n, copyLeaf(l)]), issued: [...p.issued].map(([id, i]) => [id, { page: i.page, anchors: [...i.anchors], over: [...i.over] }]), asked: [...p.asked].map(([id, a]) => [id, { page: a.page, seen: [...a.seen] }]) }]) }
   }
   /** back to a backup; what the device stands at then goes out once more with the next `issue` */
   restore (b: DeviceBackup): void {
@@ -163,6 +165,7 @@ export class Device {
     for (const [r, s] of b.pairs) {
       const p = this.#of(r)
       p.leaves = new Map(s.leaves.map(([n, l]) => [n, copyLeaf(l)])); p.issued = new Map(s.issued.map(([id, i]) => [id, { page: i.page, anchors: [...i.anchors], over: [...i.over] }])); p.again = !this.#wrong.quietAfterRestore
+      p.asked = new Map(s.asked.map(([id, a]) => [id, { page: a.page, seen: [...a.seen] }]))
     }
   }
 }

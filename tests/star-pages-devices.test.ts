@@ -1,8 +1,8 @@
 // A star in pages of fixed size, two and three devices of the sender (src/lab/star-pages/DEVICES.md).
 import { describe, expect, test } from 'vitest'
 import type { ReceiverWrong } from '../src/lab/star-pages/receiver'
-import { Device, type SenderWrong } from '../src/lab/star-pages/sender'
-import { agree, anchorsOn, deliver, issue, meet, random, settle, shuffled, start, tell, type Run } from '../src/lab/star-pages/run'
+import { Device, type Outgoing, type SenderWrong } from '../src/lab/star-pages/sender'
+import { agree, anchorsOn, deliver, issue, meet, random, seedOf, settle, shuffled, start, tell, type Run } from '../src/lab/star-pages/run'
 
 type Wrong = { sender?: SenderWrong, receiver?: ReceiverWrong }
 /** `n` devices that have met; page 010 holds `on` contacts and has arrived. `more`: further anchors on that page */
@@ -195,6 +195,46 @@ describe('a device restored from a backup beside another', () => {
     expect((await settle(R)).quiet).toBe(true)
     expect(await agree(R, pool)).toBe(true)
     expect(await R.receiver.shows(pool)).toContain(more[0]!)
+  })
+})
+
+describe('a version no device remembers', () => {
+  /** the first device issues a version and is restored before the second learns of it; both go on and meet */
+  async function forgotten (): Promise<{ R: Run, pool: string[], late: Outgoing }> {
+    const { R, more, pool } = await begun(2, 20)
+    const [a, b] = R.devices as [Device, Device], backup = a.backup()
+    a.admit(more[0]!)
+    const late = (await issue(R, 0))[0]!
+    a.restore(backup)
+    for (const o of await issue(R, 0)) await deliver(R, o)
+    b.admit(more[1]!)
+    for (const o of await issue(R, 1)) await deliver(R, o)
+    meet(R)
+    return { R, pool, late }
+  }
+  test('it arrives late: one settling ends at one version and the list', async () => {
+    const { R, pool } = await forgotten()
+    const end = await settle(R)
+    expect(end.quiet).toBe(true)
+    expect(heads010(R)).toEqual(['010'])
+    expect(await agree(R, pool)).toBe(true)
+    expect(R.devices.map((d) => d.notes(R.to))).toEqual([[], []])
+  })
+  test('the note of it is part of a backup: devices restored from it, the same or fresh ones, end alike', async () => {
+    for (const fresh of [false, true]) {
+      const { R, pool, late } = await forgotten()
+      await deliver(R, late)
+      expect(tell(R)).toBe(false)
+      expect(R.devices.map((d) => d.notes(R.to))).toEqual([[late.id], [late.id]])
+      const backups = R.devices.map((d) => d.backup())
+      if (fresh) { R.devices = R.devices.map((d) => { const n = new Device(seedOf(1), {}, { others: 1, name: d.name }); n.addPair(R.pair); return n }); R.device = R.devices[0]! }
+      R.devices.forEach((d, i) => d.restore(backups[i]!))
+      expect(R.devices.map((d) => d.notes(R.to)), 'fresh ' + fresh).toEqual([[late.id], [late.id]])
+      R.bag.length = 0
+      expect((await settle(R)).quiet).toBe(true)
+      expect(heads010(R), 'fresh ' + fresh).toEqual(['010'])
+      expect(await agree(R, pool), 'fresh ' + fresh).toBe(true)
+    }
   })
 })
 
