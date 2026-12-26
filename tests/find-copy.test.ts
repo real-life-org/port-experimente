@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { allAsleep, behind, keeperNewPhone, keeperSees, large, noteGone, oneAnswers, postSees, removedKeeper, renewed, saysKept, spoiled, stranger, twoPhones } from '../src/lab/find-copy/cases'
-import type { Way } from '../src/lab/find-copy/keepers'
+import { allAsleep, answerRanOut, behind, keeperNewPhone, keeperSees, large, lateKeeper, noteGone, oneAnswers, postSees, removedKeeper, renewed, saysKept, spoiled, stranger, twoPhones } from '../src/lab/find-copy/cases'
+import { Owner, PIECE, type Way } from '../src/lab/find-copy/keepers'
 
 // FIND.md: every device is gone, and the copy lies with contacts. Does a new phone find it?
 const BACK = 'the copy is back'
@@ -27,6 +27,10 @@ describe.each(WAYS)('the copy lies with three contacts, found by: %s', way => {
     expect(behind(way, false)).toEqual({ [BACK]: 'yes', 'the phone has a whole copy': 'yes', 'and it is the last one': 'yes' })
     expect(behind(way, true)).toEqual({ [BACK]: 'no', 'the phone has a whole copy': 'yes', 'and it is the last one': 'no' })
   })
+  test('a new keeper first fetches after eight days: the word that made him one is said again, and he keeps the copy', () => {
+    expect(lateKeeper(way, 6)).toEqual({ 'he keeps the copy': 'yes', 'pieces he has': 64 })
+    expect(lateKeeper(way, 8)).toEqual({ 'he keeps the copy': 'yes', 'pieces he has': 64 })
+  })
   test('the app says "kept" only on the word of the keeper', () => {
     expect(saysKept(way)).toEqual({ 'laid at the service, the keeper asleep': 'undetermined', 'the keeper has answered': 'yes', 'the keeper was removed': 'no' })
   })
@@ -39,6 +43,12 @@ describe.each(SERVED)('over the mailbox service, found by: %s', way => {
   test('without asking again the request has run out, and nothing comes', () => {
     expect(allAsleep(way, { repeat: false })).toEqual({ [BACK]: 'undetermined' })
   })
+  test('the answer ran out before the phone fetched: it asks again, says what it has, and the copy is back', () => {
+    expect(answerRanOut(way)).toEqual({ 'the copy is back after eight days': 'undetermined', 'and after it asked again': 'yes', 'times the keeper woke for that': 1 })
+  })
+  test('the same with more pieces than the service takes at once', () => {
+    expect(answerRanOut(way, 150 * PIECE)).toEqual({ 'the copy is back after eight days': 'undetermined', 'and after it asked again': 'yes', 'times the keeper woke for that': 2 })
+  }, LONG)
   test('rubbish under the names of the pieces is not taken', () => {
     expect(spoiled(way)).toEqual({ [BACK]: 'yes' })
     // (the rubbish also lies over the list of the pieces: the phone has no list any more)
@@ -96,6 +106,13 @@ describe('what a keeper sees, and what it costs', () => {
   test('without the steps he tells 50 relations from 60', () => {
     expect(keeperSees([50 * RELATION, 60 * RELATION], { steps: false })).toEqual({ pieces: [31, 36], tellsThemApart: 'yes' })
   }, LONG)
+  test('every piece has one length; a text that sealing would lengthen is not taken by the bench', () => {
+    const owner = new Owner('Anna', 'a secret', 'pickup')
+    owner.grow('Some words and 123 digits '.repeat(5000))
+    expect(new Set(owner.current.map(p => p.body.length)).size).toBe(1)
+    expect(() => owner.grow('she said "no"\n')).toThrow()
+    expect(() => owner.grow('für')).toThrow()
+  })
   test('a copy of 10.5 MB: the limit of the service makes a keeper wake twice to have it, and twice to hand it back', () => {
     expect(large(10_500_000)).toEqual({ pieces: 192, megabytes: 11.5, wakesToKeep: 2, wakesToHandBack: 2, back: 'yes' })
   }, LONG)

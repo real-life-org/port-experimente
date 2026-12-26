@@ -46,7 +46,8 @@ type Body =
   | { readonly t: 'now'; readonly ids: readonly string[] }
   | { readonly t: 'forget' }
   | { readonly t: 'ack'; readonly ids: readonly string[] }
-  | { readonly t: 'ask'; readonly reply: string; readonly sig: string }
+  /** `have`: the pieces the phone has already */
+  | { readonly t: 'ask'; readonly reply: string; readonly have: readonly string[]; readonly sig: string }
 const say = (b: Body): string => JSON.stringify(b)
 const read = (s: string): Body | undefined => { try { return JSON.parse(s) as Body } catch { return undefined } }
 
@@ -56,7 +57,7 @@ export function slot (recovery: string, i: number): { ask: Key; box: Key; boxSee
   const seed = hash('pickup', recovery, String(i))
   return { ask: key(hash('ask', seed)), box: key(hash('box', seed)), boxSeed: hash('box', seed) }
 }
-const askInput = (reply: string): string => JSON.stringify(['give me my copy at', reply])
+const askInput = (reply: string, have: readonly string[]): string => JSON.stringify(['give me my copy at', reply, 'I have', ...have])
 const copyKey = (recovery: string): string => hash('copy', recovery)
 const noteSecret = (recovery: string): string => hash('note', recovery)
 export const notePlace = (recovery: string): string => hash('place', noteSecret(recovery))
@@ -70,7 +71,9 @@ interface Relation { readonly mine: Key; readonly theirs: string }
 const relation = (owner: string, keeper: string, n: number): { owner: Key; keeper: Key } =>
   ({ owner: key(hash('relation', owner, keeper, String(n), 'owner')), keeper: key(hash('relation', owner, keeper, String(n), 'keeper')) })
 
-interface Kept { readonly keeper: Keeper; rel: Relation; n: number; readonly slot: number; acked: Set<string>; sentAt: number | undefined }
+interface Kept { readonly keeper: Keeper; rel: Relation; n: number; readonly slot: number; acked: Set<string>; sentAt: number | undefined
+  /** he has answered at this relation: he knows that he is a keeper */
+  answered: boolean }
 
 export class Owner {
   /** what the copy holds, in the clear: the bench's own record of it, which no party of the run reads */
@@ -101,8 +104,10 @@ export class Owner {
     return made
   }
 
-  /** She goes on living: the copy grows. */
+  /** She goes on living: the copy grows. The bench takes plain letters, digits and spaces only: with them a
+   *  character is a byte and sealing lengthens none, so every piece has one length (FIND.md, "Not checked"). */
   grow (text: string): void {
+    if (!/^[A-Za-z0-9 ]*$/.test(text)) throw new Error('the bench fills a piece up by characters and takes only letters, digits and spaces')
     this.data += text
     this.version++
     const real = Array.from({ length: Math.ceil(this.data.length / PIECE) }, (_, n) => this.#piece('r', n, this.data.slice(n * PIECE, (n + 1) * PIECE)))
@@ -116,7 +121,7 @@ export class Owner {
     const at = !this.rules.freshSlot && this.#free.length > 0 ? this.#free.shift()! : this.#slots++
     if (at >= SLOTS) throw new Error('no address left for another keeper')
     const r = relation(this.name, k.name, 0)
-    const kept: Kept = { keeper: k, rel: { mine: r.owner, theirs: r.keeper.pub }, n: 0, slot: at, acked: new Set(), sentAt: undefined }
+    const kept: Kept = { keeper: k, rel: { mine: r.owner, theirs: r.keeper.pub }, n: 0, slot: at, acked: new Set(), sentAt: undefined, answered: false }
     this.keepers.set(k.name, kept)
     k.meets(this.name, { mine: r.keeper, theirs: r.owner.pub })
     post.send(kept.rel.mine, kept.rel.theirs, this.#keep(at), this.line)
@@ -143,6 +148,7 @@ export class Owner {
     const r = relation(this.name, name, ++kept.n)
     kept.rel = { mine: r.owner, theirs: r.keeper.pub }
     kept.sentAt = undefined
+    kept.answered = false
     kept.keeper.meets(this.name, { mine: r.keeper, theirs: r.owner.pub })
     // (what made him a keeper is said again: he may not have fetched it at the old address)
     post.send(kept.rel.mine, kept.rel.theirs, this.#keep(kept.slot), this.line)
@@ -157,7 +163,9 @@ export class Owner {
       if (same(kept.acked, ids)) continue
       if (kept.sentAt !== undefined && post.now - kept.sentAt < KEEP) continue
       kept.sentAt = post.now
-      // (two are kept free: for the list of what counts now, and for the word that made him a keeper)
+      // (what made him a keeper is said with every batch until he has answered: the first word may have run out.
+      // Two of the limit are kept free: for that word, and for the list of what counts now)
+      if (!kept.answered) post.send(kept.rel.mine, kept.rel.theirs, this.#keep(kept.slot), this.line)
       for (const p of this.current.filter(p => !kept.acked.has(p.id)).slice(0, WAITING - 2)) {
         if (post.send(kept.rel.mine, kept.rel.theirs, say({ t: 'piece', ...p }), this.line) !== 'stored') break
       }
@@ -170,7 +178,7 @@ export class Owner {
     for (const kept of this.keepers.values()) {
       for (const d of post.fetch(kept.rel.mine, this.line)) {
         const b = d.from === kept.rel.theirs ? read(d.body) : undefined
-        if (b?.t === 'ack') { kept.acked = new Set(b.ids); kept.sentAt = undefined }
+        if (b?.t === 'ack') { kept.acked = new Set(b.ids); kept.sentAt = undefined; kept.answered = true }
       }
     }
   }
@@ -243,15 +251,16 @@ export class Keeper {
         if (b.t === 'now' && h.keeps) { for (const id of [...h.pieces.keys()]) if (!b.ids.includes(id)) h.pieces.delete(id); took = true }
         if (b.t === 'forget' && !this.keepsAnyway) { h.keeps = false; h.box = undefined; h.pieces.clear(); h.serving.clear() }
         // (ways `note` and `remember`: the request comes over the relation, and the relation says who asks)
-        if (b.t === 'ask' && h.keeps && h.box === undefined && !this.silent) h.serving.set(h.rel.theirs, h.serving.get(h.rel.theirs) ?? { from: h.rel.mine, sent: new Set() })
+        // (what the phone says it has is what counts as sent: an answer that ran out at the service is sent again)
+        if (b.t === 'ask' && h.keeps && h.box === undefined && !this.silent) h.serving.set(h.rel.theirs, { from: h.rel.mine, sent: new Set(b.have) })
       }
       if (took) post.send(h.rel.mine, h.rel.theirs, say({ t: 'ack', ids: [...h.pieces.keys()] }), this.line)
       if (h.box !== undefined) {
         for (const d of post.fetch(h.box, this.line)) {
           const b = read(d.body)
           if (b?.t !== 'ask' || this.silent) continue
-          if (this.rules.signed && !signed(b.sig, askInput(b.reply), h.ask)) continue
-          if (!h.serving.has(b.reply)) h.serving.set(b.reply, { from: h.box, sent: new Set() })
+          if (this.rules.signed && !signed(b.sig, askInput(b.reply, b.have), h.ask)) continue
+          h.serving.set(b.reply, { from: h.box, sent: new Set(b.have) })
         }
       }
       for (const [reply, s] of h.serving) {
@@ -297,12 +306,13 @@ export class Phone {
   /** It asks for the copy with what the secret gives it. */
   ask (post: Post, note?: Holder): void {
     this.#at = post.now
+    const have = [...this.got.keys()]
     if (this.way === 'pickup') {
       for (let i = 0; i < SLOTS; i++) {
         const reply = this.replies[i] ?? key(hash('reply', this.name, this.rules.freshSender ? String(i) : 'one for all'))
         this.replies[i] = reply
         const s = slot(this.recovery, i)
-        post.send(reply, s.box.pub, say({ t: 'ask', reply: reply.pub, sig: s.ask.sign(askInput(reply.pub)) }), this.line)
+        post.send(reply, s.box.pub, say({ t: 'ask', reply: reply.pub, have, sig: s.ask.sign(askInput(reply.pub, have)) }), this.line)
       }
       this.asked = SLOTS
     }
@@ -315,13 +325,13 @@ export class Phone {
       keepers.forEach((k, i) => {
         const mine = key(k.mine)
         this.replies[i] = mine
-        post.send(mine, k.theirs, say({ t: 'ask', reply: mine.pub, sig: '' }), this.line)
+        post.send(mine, k.theirs, say({ t: 'ask', reply: mine.pub, have, sig: '' }), this.line)
       })
       this.asked = keepers.length
     }
   }
 
-  /** A day before its request runs out at the service, it asks again. */
+  /** A day before its request runs out at the service, it asks again, and says what it has. */
   again (post: Post, note?: Holder): void {
     if (this.rules.repeat && this.#at !== undefined && post.now - this.#at >= KEEP - DAY) this.ask(post, note)
   }

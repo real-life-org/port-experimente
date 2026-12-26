@@ -76,6 +76,38 @@ export function allAsleep (way: Exclude<Way, 'remember'>, rules: Partial<Rules> 
   return { 'the copy is back': back(w, p.found()) }
 }
 
+/** The keeper answers at once, and the phone fetches nothing for eight days: the answer has run out. It asks again. */
+export function answerRanOut (way: Exclude<Way, 'remember'>, characters = 2 * PIECE + 100, rules: Partial<Rules> = {}): Record<string, Seen | number> {
+  const w = world(way, rules, characters, ['Ben'])
+  const p = phone(w)
+  p.ask(w.post, w.note)
+  w.keepers[0]!.wake(w.post)
+  w.post.now += 8 * DAY
+  p.collect(w.post)
+  const before = back(w, p.found())
+  let wakes = 0
+  while (back(w, p.found()) !== 'yes' && wakes < 10) {
+    p.again(w.post, w.note)
+    w.post.now += 1; w.keepers[0]!.wake(w.post); wakes++
+    w.post.now += 1; p.collect(w.post)
+  }
+  return { 'the copy is back after eight days': before, 'and after it asked again': back(w, p.found()), 'times the keeper woke for that': wakes }
+}
+
+/** A contact is made a keeper and first fetches eight days later: the word that made him one has run out. */
+export function lateKeeper (way: Way, days: number, rules: Partial<Rules> = {}): Record<string, Seen | number> {
+  const post = new Post()
+  const owner = new Owner('Anna', SECRET, way, rules)
+  const ben = new Keeper('Ben', rules)
+  owner.grow(text(PIECE))
+  owner.take(ben, post)
+  owner.lay(post)
+  post.now += days * DAY
+  const w: World = { post, note: new Holder({ limit: 1000 }), owner, keepers: [ben], way, rules }
+  settle(w, 3)
+  return { 'he keeps the copy': owner.kept('Ben'), 'pieces he has': ben.sees('Anna').pieces }
+}
+
 /** The only keeper who is awake has a new phone. `carried`: what he kept for others came along. */
 export function keeperNewPhone (way: Way, carried: boolean, rules: Partial<Rules> = {}): Record<string, Seen> {
   const w = world(way, rules)
@@ -166,7 +198,7 @@ export function stranger (rules: Partial<Rules> = {}): Record<string, Seen | num
   const w = world('pickup', rules)
   const s = key(hash('a stranger'))
   const box = slot(SECRET, 0).box.pub
-  w.post.send(s, box, JSON.stringify({ t: 'ask', reply: s.pub, sig: 'ff'.repeat(64) }), 'a stranger')
+  w.post.send(s, box, JSON.stringify({ t: 'ask', reply: s.pub, have: [], sig: 'ff'.repeat(64) }), 'a stranger')
   for (let i = 1; i < WAITING; i++) w.post.send(s, box, 'x', 'a stranger')
   const p = phone(w)
   ask(w, p, [w.keepers[0]!])

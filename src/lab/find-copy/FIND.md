@@ -24,6 +24,9 @@ a keeper, the new phone), `cases.ts`. Test: `tests/find-copy.test.ts`.
 
 Laying is the same in all three: pieces of one length over the relation to
 the keeper, one batch at a time, and the keeper answers with what he has.
+The word that makes a contact a keeper goes with every batch until he has
+answered. A request says which pieces the phone has; the keeper sends the
+rest, again if need be.
 
 ## What the runs show
 
@@ -31,6 +34,8 @@ the keeper, one batch at a time, and the keeper answers with what he has.
 |---|---|---|---|
 | One keeper is awake, two sleep | back | back | back |
 | All sleep for eight days, then one wakes | back | back | not run |
+| The keeper answers, the phone fetches after eight days and asks again | back | back | not run |
+| A new keeper first fetches after eight days | he keeps | he keeps | he keeps |
 | The keeper has a new phone, what he kept came along | back | back | back |
 | The keeper began anew | undetermined | undetermined | undetermined |
 | She met her keepers again before the loss | back | back | back |
@@ -84,6 +89,10 @@ nothing of what was laid for him in that time; it is laid again.
 
 ## Not checked
 
+- The copy of the bench is letters, digits and spaces: a character is a
+  byte, and sealing lengthens none. A piece is filled up by characters; with
+  other text the pieces would differ by a few bytes. A real copy has to be
+  filled up by the bytes it is sealed from.
 - No real service and no real phone: the limits of the mailbox service are
   the settings of the mediator that runs today; the largest document it
   takes was not measured, and a piece is 60,000 characters by assumption.
