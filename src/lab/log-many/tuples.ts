@@ -3,12 +3,13 @@
 // (side.ts, `SAYS`):
 //   `formed` {tuple, own, other}  the tuple came to be: its label and both anchors as formed
 //   `state` {tuple, to}           what the writing device's holder holds it as: `in use` or `set aside`
-//   `removed` {} or {tuples}      the person removed the contact; with `tuples` it names the tuples it reached
+//   `removed` {} or {tuples}      the person removed the contact; with `tuples` it names the tuples it reached,
+//                                 each with the `formed` entries of it that the device had
 //   `joined` {log, heads}         the tuples of another log of hers, up to these heads, belong to this
 //                                 relationship from here on (two contacts are one person)
 // Everything is read by what stands before an entry (`at`), or by all a replica has. Each answer about a tuple's
 // state is `in use`, `set aside`, `removed` or `undetermined`; each answer across logs says whether it is whole.
-import { closure, copy, heads, order, write, type Entry, type Replica } from '../log-foundation/graph'
+import { closure, copy, heads, join, order, write, type Entry, type Replica } from '../log-foundation/graph'
 import { side } from './side'
 
 export type State = 'in use' | 'set aside' | 'removed' | 'undetermined'
@@ -27,6 +28,8 @@ export interface Relationship { tuples: Tuple[], logs: string[], whole: boolean,
 type Logs = Record<string, Replica>
 type Formed = Entry & { body: { tuple: string, own: string, other: string } }
 type Joined = Entry & { body: { log: string, heads: string[] } }
+/** a tuple as a removal names it: the `formed` entries of it that the removing device had */
+export interface Named { log: string, label: string, formed: string[] }
 
 const within = (r: Replica, ids: Set<string>): Replica => ({ ...r, accepted: Object.fromEntries(Object.entries(r.accepted).filter(([id]) => ids.has(id))), held: {} })
 /** the entries in effect of a log as far as `ids` reach, in the order of the log; judged by these entries alone */
@@ -87,8 +90,9 @@ function collect (logs: Logs, home: string, ids: Set<string>, wrong?: Wrong): { 
  *  - A `removed` reaches every tuple of the relationship as it was read before that entry: the tuples of its own
  *    log formed before it, and those of every log a `joined` before it had brought in. A tuple is `removed` when
  *    every `formed` of it is reached. Its label, its anchors and its history stay.
- *  - A `removed` that names tuples reaches those, where they are tuples of the relationship as it is read, and no
- *    others: what the relationship was before it need not be read again.
+ *  - A `removed` that names tuples reaches the `formed` entries it names of those, where they are tuples of the
+ *    relationship as it is read, and no others: what the relationship was before it need not be read again. A
+ *    `formed` of the same label that the device did not have is not reached, as with a plain removal.
  *  - A `formed` beside a `removed` of its own log: the tuple stands (decided, rltp#25: an act reaches what the
  *    device had before it).
  *  - A `removed` in a log that was brought in reaches that log's tuples only.
@@ -105,7 +109,7 @@ export function relationship (logs: Logs, home: string, o: Reading = {}): Relati
   const missing = new Set(c.missing)
   const reached = new Map<string, string[]>()          // a `formed` entry → the removals that reach it
   const reach = (formed: string, by: string): void => { reached.set(formed, [...(reached.get(formed) ?? []), by]) }
-  const named: Array<{ by: string, tuples: Array<{ log: string, label: string }> }> = []
+  const named: Array<{ by: string, tuples: Named[] }> = []
   for (const [log, ids] of c.views) {
     const x = logs[log] as Replica
     const eff = inEffect(x, ids)
@@ -123,7 +127,7 @@ export function relationship (logs: Logs, home: string, o: Reading = {}): Relati
     }
     for (const e of eff) {
       if (e.kind !== 'removed') continue
-      const names = (e.body as { tuples?: Array<{ log: string, label: string }> } | null)?.tuples
+      const names = (e.body as { tuples?: Named[] } | null)?.tuples
       if (Array.isArray(names)) { named.push({ by: e.id, tuples: names }); continue }
       // all the relationship was before the removal, read from its own log
       // (what the relationship was then is a reading of its own: a log it needs and has not makes the whole
@@ -135,7 +139,7 @@ export function relationship (logs: Logs, home: string, o: Reading = {}): Relati
       if (o.wrong === 'a removal has what is formed beside it') for (const f of formed) if (!(before.get(f.id) as Set<string>).has(e.id) && !(before.get(e.id) as Set<string>).has(f.id)) reach(f.id, e.id)
     }
   }
-  for (const n of named) for (const t of out) if (n.tuples.some((x) => x.log === t.log && x.label === t.label)) for (const f of t.formed) reach(f, n.by)
+  for (const n of named) for (const t of out) for (const x of n.tuples) if (x.log === t.log && x.label === t.label) for (const f of t.formed) if (x.formed.includes(f)) reach(f, n.by)
   for (const t of out) {
     if (!t.formed.every((f) => reached.has(f))) continue
     t.removedBy = [...new Set(t.formed.flatMap((f) => reached.get(f) as string[]))].sort()
@@ -195,13 +199,15 @@ export function relationships (logs: Logs): Array<{ home: string, logs: string[]
  *  what the relationship is (a tuple more, another state, a removal that reaches a tuple). One `joined` each,
  *  in the home, naming the heads the device has. A log is of the relationship whichever log names which
  *  (`relationships`): a removal in a log that names one of ours is found by that, not by anything our logs say.
- *  Nothing is owed for entries that change nothing. `undetermined`: a log that is named is not here up to its
- *  heads; then nothing is written, because what is missing can change the answer.
+ *  Nothing is owed for entries that change nothing (a tuple formed again, or with other anchors, is a change).
+ *  `undetermined`: a log that is named, by the home or by any log of the relationship, is not here up to its
+ *  heads; then nothing is owed and nothing is written, because what is missing can change the answer. A home
+ *  with more heads than an entry can name has them joined first (`join`, which says nothing).
  *  `wrong`: `whenever a log has more` owes an entry for every log the home does not read to its heads;
  *  `only the logs the home names` does not look for logs that name ours. */
 export type Closing = 'whenever a log has more' | 'only the logs the home names'
 export interface Owed { home: string, log: string, heads: string[] }
-const told = (r: Relationship): string => JSON.stringify([r.whole, r.missing, r.tuples.map((t) => [t.log, t.label, t.state, t.removedBy]).sort()])
+const told = (r: Relationship): string => JSON.stringify([r.whole, r.missing, r.tuples.map((t) => [t.log, t.label, t.state, t.removedBy, [...t.formed].sort()]).sort()])
 export function owed (logs: Logs, device: string, wrong?: Closing): Owed[] | 'undetermined' {
   const out: Owed[] = []
   for (const g of relationships(logs)) {
@@ -214,8 +220,10 @@ export function owed (logs: Logs, device: string, wrong?: Closing): Owed[] | 'un
       const hs = heads(logs[log] as Replica)
       const before = relationship(mine, g.home)
       const trial: Logs = { ...mine, [g.home]: copy(mine[g.home] as Replica) }
+      join(trial[g.home] as Replica, device)
       write(trial[g.home] as Replica, device, 'joined', { log, heads: hs })
       const after = relationship(trial, g.home)
+      if (!after.whole) return 'undetermined'
       const more = wrong === 'whenever a log has more' ? (collectOf(mine, g.home).get(log)?.size ?? 0) < Object.keys((logs[log] as Replica).accepted).length : told(after) !== told(before)
       if (!more) continue
       mine[g.home] = trial[g.home] as Replica
@@ -226,14 +234,15 @@ export function owed (logs: Logs, device: string, wrong?: Closing): Owed[] | 'un
 }
 const collectOf = (logs: Logs, home: string): Map<string, Set<string>> => collect(logs, home, new Set(Object.keys((logs[home] as Replica).accepted))).views
 
-/** The device writes what it owes, and looks again, until nothing is owed. `settled`: it came to that. */
+/** The device writes what it owes, and looks again, until nothing is owed. `settled`: it came to that. Whether
+ *  anything is missing is found by `owed` before the first entry is written. */
 export function close (logs: Logs, device: string, wrong?: Closing): { written: Owed[], settled: boolean | 'undetermined' } {
   const written: Owed[] = []
   for (let round = 0; round < 8; round++) {
     const o = owed(logs, device, wrong)
     if (o === 'undetermined') return { written, settled: 'undetermined' }
     if (o.length === 0) return { written, settled: true }
-    for (const x of o) { write(logs[x.home] as Replica, device, 'joined', { log: x.log, heads: x.heads }); written.push(x) }
+    for (const x of o) { join(logs[x.home] as Replica, device); write(logs[x.home] as Replica, device, 'joined', { log: x.log, heads: x.heads }); written.push(x) }
   }
   return { written, settled: false }
 }

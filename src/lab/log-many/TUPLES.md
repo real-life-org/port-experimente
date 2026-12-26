@@ -13,7 +13,7 @@ Four kinds, by any key in use, judged like a note (`SAYS` in `side.ts`):
 |---|---|
 | `formed` {tuple, own, other} | the tuple came to be: its label and both anchors as formed |
 | `state` {tuple, to} | what the writing device's holder holds it as: `in use` or `set aside` |
-| `removed` {} or {tuples} | the person removed the contact; with `tuples` it names the tuples it reached (a log and a label each) |
+| `removed` {} or {tuples} | the person removed the contact; with `tuples` it names the tuples it reached (a log, a label and the `formed` entries of the tuple that the device had, each) |
 | `joined` {log, heads} | the tuples of another log of hers, up to these heads, belong to this relationship from here on |
 
 Which tuple is in use after a second encounter is not the person's to say; the library ranks. So the bench does
@@ -34,8 +34,10 @@ Everything is read at an entry (`at`: by what stands before it) or by all a repl
 - **Removing the contact** reaches every tuple the relationship had before that entry. The label, the anchors
   and the history of a removed tuple stay in the log and are read as before. A tuple formed after the removal is
   in use.
-- **A removal that names its tuples** reaches those and no others. What the relationship was before it need
-  not be read again: in the case below in which a plain removal needs a third log to say what it reached, the
+- **A removal that names its tuples** reaches the `formed` entries it names, each only as an entry of the tuple
+  it is named with, and no others. A tuple that another device formed again, not knowing of the removal, has a
+  `formed` the removal does not name, and stands: the same as with a plain removal (rltp#25), in one log and in
+  a log that was brought in. What the relationship was before it need not be read again: in the case below in which a plain removal needs a third log to say what it reached, the
   named one is whole without it.
 - **A tuple formed beside the removal** (one device removes, another meets the contact again, neither knowing)
   stands. Decided as a direction (rltp#25): an act reaches what its device had before it. Read the other way
@@ -100,7 +102,10 @@ write, `close` writes it, `held` reads as if it had been written.
 | An entry that changes nothing of the relationship (a note in the other log) | nothing is owed. A device that follows whenever a log has more (wrong on purpose) writes for it |
 | Three logs: the first and the third each brought the second in, the contact was removed in the third | reading the second log again finds nothing. The third log is found because it names the second (`relationships` goes by whichever log names which, as the person's directory lets a device do); one entry brings it in. Then the third log's tuple and the second's are removed, the first's stays |
 | The same on a device that follows only what its home names (wrong on purpose) | nothing owed; the removed tuple stays in use |
-| A log that is named is not here up to its heads | undetermined: nothing owed, nothing written, nothing held |
+| A log that is named is not here up to its heads, or not at all | undetermined: nothing owed, nothing written, nothing held |
+| The home names only heads that are here; another log of the relationship names heads of the same log that are not | undetermined too, and the home is as it was: every entry is tried on a copy, and a trial that is not whole is not written |
+| A tuple of a log that was brought in is formed again there, with the same anchors or with others | one entry is owed. With other anchors the device holds the anchors as `contested`, before it wrote and after |
+| The home has more heads than an entry can name (33 entries beside one another) | where the other log has nothing new: nothing owed, nothing breaks. Where it has: the heads are joined first (`join`, which says nothing), then the entry is written; no head is left out |
 
 The third limit below (a removal in a log this relationship does not name) is closed by this for a device that
 has the third log. A device that has not, reads as before.
@@ -144,5 +149,5 @@ whole; the effect judged by all the log has. In `side.ts`: a `formed` without an
 anything, a log joined to itself, a joining without heads. Five readings wrong on purpose are switches of the
 model (`Wrong`) and fail in the runs that name them.
 
-For the removal beside a joining and the removal that names its tuples: 21 further changes to `tuples.ts` and
+For the removal beside a joining and the removal that names its tuples: 29 further changes to `tuples.ts` and
 `side.ts`, each turns at least one run red. They are listed in the pull request.
