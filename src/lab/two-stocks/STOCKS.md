@@ -16,7 +16,7 @@ name, not judged here; see "Network and time".
 Code: `judge.ts` (takes a request apart, judges), `pws.ts` (the server, the
 adapter, the runs). Tests: `tests/two-stocks-judge.test.ts`,
 `tests/two-stocks-pws.test.ts`. The second needs Node 24 and is skipped below,
-as `tests/pws.test.ts` is; CI on 22 does not run it.
+as `tests/pws.test.ts` is.
 
 ## What is run
 
@@ -77,7 +77,7 @@ every run in which a value links.
 | With the adapter, Alice's two | no | no | no | no |
 | The same, Bob and Carol | no | no | no | no |
 
-As it is meant to be used, eight values link: the person's key, the device's
+As it is meant to be used, these values link: the person's key, the device's
 key, the title, the device's name, the key beside the seal, the sealed document
 (and its hash), and the end of the grant.
 
@@ -110,7 +110,7 @@ stock to keep.
 - **A token per person links.** The server can ask for a token before it opens a
   space. With its own check, one token for everybody, nothing links. With a token per
   person (its hook for a check of the operator's) the token links Alice's stocks at the
-  opening, on every rule. So the operator must not hand out accounts.
+  opening, with all ten rules kept. An operator who hands out accounts can link.
 - If objects are named by the kind of phone, and one other has the same kind: undetermined.
 
 ## Network and time
