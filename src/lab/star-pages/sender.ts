@@ -112,40 +112,41 @@ export class Device {
     }
     return changed
   }
-  /** Two devices of one person meet: both know afterwards what either knew. The list by the higher count per anchor;
-   *  what was issued together; the pages as the finer of the two; a page stands at what either stood at, without
-   *  what one of these versions replaced. Nothing here depends on what only one of them heard from the receiver
-   *  staying apart: what one was told to name again, both name. */
-  static meet (x: Device, y: Device): void {
-    const view = new Map(x.#view)
-    for (const [a, n] of y.#view) if (n > (view.get(a) ?? 0)) view.set(a, n)
-    for (const [r, px] of x.#pairs) {
-      const py = y.#pairs.get(r)
-      if (!py) continue
-      const issued = new Map([...px.issued, ...py.issued]), both = [...px.leaves, ...py.leaves]
+  /** This device learns what another device of the person knows (in the target design: it reads the other's entries
+   *  in the log). One direction only: the other learns nothing by it. Everything is a set of facts that grows: the
+   *  list by the higher count per anchor; what was issued; the pages as the finer of the two; a page stands at what
+   *  either stood at, without what one of these versions replaced; what either was told to name again. */
+  learn (from: Device): void {
+    for (const [a, n] of from.#view) if (n > (this.#view.get(a) ?? 0)) this.#view.set(a, n)
+    for (const [r, mine] of this.#pairs) {
+      const theirs = from.#pairs.get(r)
+      if (!theirs) continue
+      const issued = new Map([...mine.issued, ...theirs.issued]), both = [...mine.leaves, ...theirs.leaves]
       const names = uniq(both.map(([n]) => n)).filter((n, _, all) => !all.some((m) => m.length > n.length && m.startsWith(n)))
       const leaves = new Map<string, Leaf>()
       for (const page of names) {
-        const from = both.filter(([n]) => page.startsWith(n)).map(([, l]) => l), all = uniq(from.flatMap((l) => l.heads))
+        const src = both.filter(([n]) => page.startsWith(n)).map(([, l]) => l), all = uniq(src.flatMap((l) => l.heads))
         const below = new Set<string>(), todo = [...all]
         while (todo.length) for (const o of issued.get(todo.pop()!)?.over ?? []) if (!below.has(o)) { below.add(o); todo.push(o) }
-        const heads = all.filter((h) => !below.has(h)), extra = uniq(from.flatMap((l) => l.extra))
+        const heads = all.filter((h) => !below.has(h)), extra = uniq(src.flatMap((l) => l.extra))
         leaves.set(page, { heads, extra, at: heads.length === 1 && extra.length === 0 && issued.get(heads[0]!)?.page === page ? heads[0]! : null })
       }
-      // a version the receiver holds that neither knows: once every device has looked, all have forgotten it (it was
-      // issued by a device that was restored before it met another), and the pages it lies on replace it
+      // a version the receiver holds that a device does not know: each device that reads the note and does not know
+      // the version either says so. Once every device the person has has said so, all have forgotten it (it was
+      // issued by a device that was restored before another learned of it), and the pages it lies on replace it
       const asked = new Map<string, { page: string, seen: string[] }>()
-      for (const [id, a] of [...px.asked, ...py.asked]) {
+      for (const [id, a] of [...mine.asked, ...theirs.asked]) {
         if (issued.has(id) || [...issued.values()].some((i) => i.over.includes(id))) continue
-        const seen = uniq([...(asked.get(id)?.seen ?? []), ...a.seen, x.name, y.name])
-        if (seen.length <= Math.max(x.others, y.others)) { asked.set(id, { page: a.page, seen }); continue }
+        const seen = uniq([...(asked.get(id)?.seen ?? []), ...a.seen, this.name])
+        if (seen.length <= this.others) { asked.set(id, { page: a.page, seen }); continue }
         asked.delete(id)
         for (const [page, l] of leaves) if (overlap(page, a.page) && !l.heads.includes(id)) leaves.set(page, { heads: uniq([...l.heads, id]), extra: l.extra, at: null })
       }
-      for (const p of [px, py]) { p.leaves = new Map([...leaves].map(([n, l]) => [n, copyLeaf(l)])); p.issued = new Map(issued); p.again = px.again || py.again; p.asked = new Map([...asked].map(([id, a]) => [id, { page: a.page, seen: [...a.seen] }])) }
+      mine.leaves = leaves; mine.issued = issued; mine.again = mine.again || theirs.again; mine.asked = asked
     }
-    x.#view = new Map(view); y.#view = new Map(view)
   }
+  /** two devices have learned from each other until both know the same */
+  static meet (x: Device, y: Device): void { x.learn(y); y.learn(x); x.learn(y) }
   backup (): DeviceBackup {
     return { view: [...this.#view], pairs: [...this.#pairs].map(([r, p]) => [r, { leaves: [...p.leaves].map(([n, l]) => [n, copyLeaf(l)]), issued: [...p.issued].map(([id, i]) => [id, { page: i.page, anchors: [...i.anchors], over: [...i.over] }]) }]) }
   }
