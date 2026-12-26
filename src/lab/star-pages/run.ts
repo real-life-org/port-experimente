@@ -1,0 +1,84 @@
+// A star in pages (src/lab/star-pages/PAGES.md): one sender device, one receiver, and what travels between them.
+// Nothing travels by itself: a test issues, delivers an envelope (again, late, out of order) and hands a report on.
+import { pairContext } from 'rltp-recognition'
+import type { Pair } from './form'
+import { Receiver, type ReceiverWrong, type Report, type Taken } from './receiver'
+import { Device, type Outgoing, type SenderWrong } from './sender'
+
+export type Outcome = 'yes' | 'no' | 'undetermined'
+export interface Run {
+  device: Device, receiver: Receiver, pair: Pair, to: string
+  /** every envelope issued and not thrown away: each stays deliverable */
+  bag: Outgoing[]
+  reports: Report[]
+  /** every arrival, as the receiver answered it */
+  taken: Taken[]
+  /** arrivals after which the receiver held a version beside versions that replace it */
+  unclean: string[]
+  told: number
+  /** reports that changed what the device issues next */
+  moved: number
+}
+export const anchor = (i: number): string => 'did:key:z6MkLabStarPages' + String(i).padStart(6, '0')
+export const seedOf = (n: number): Uint8Array => new Uint8Array(32).fill(n)
+
+/** the receiver's side of a pair with the sender of `seed` */
+export async function receiverFor (seed: number, n: number, wrong: ReceiverWrong = {}): Promise<{ pair: Pair, receiver: Receiver }> {
+  const mine = await pairContext(seedOf(seed), new Uint8Array(32).fill(n)), theirs = await pairContext(seedOf(200 + n), new Uint8Array(32).fill(n))
+  const pair: Pair = { shared: new Uint8Array(32).fill(100 + n), sender: mine.anchor, recipient: theirs.anchor, recipientKeyAgreement: theirs.keyAgreement }
+  return { pair, receiver: new Receiver(pair, theirs.x.priv, wrong) }
+}
+export async function start (seed = 1, wrong: { sender?: SenderWrong, receiver?: ReceiverWrong } = {}): Promise<Run> {
+  const { pair, receiver } = await receiverFor(seed, 1, wrong.receiver)
+  const device = new Device(seedOf(seed), wrong.sender)
+  device.addPair(pair)
+  return { device, receiver, pair, to: pair.recipient, bag: [], reports: [], taken: [], unclean: [], told: 0, moved: 0 }
+}
+export async function issue (R: Run): Promise<Outgoing[]> {
+  const out = await R.device.issue(R.to)
+  R.bag.push(...out)
+  return out
+}
+export async function deliver (R: Run, o: Outgoing): Promise<Taken> {
+  const t = await R.receiver.take(o.envelope)
+  R.taken.push(t)
+  if (R.receiver.unclean().length) R.unclean.push(o.id)
+  if (t.result !== 'failed' && t.report) { R.reports.push(t.report); R.told++ }
+  return t
+}
+/** hands every report to the device; whether one of them changed what it will issue */
+export function tell (R: Run): boolean {
+  let changed = false
+  for (const r of R.reports.splice(0)) if (R.device.hears(R.to, r)) { changed = true; R.moved++ }
+  return changed
+}
+/** Everything in the bag arrives, in the order given, until nothing moves. `quiet`: it came to rest. */
+export async function settle (R: Run, order: (bag: Outgoing[]) => Outgoing[] = (b) => b): Promise<{ quiet: boolean, rounds: number }> {
+  for (let round = 1; round <= 8; round++) {
+    const out = await issue(R)
+    for (const o of order([...R.bag])) await deliver(R, o)
+    if (!tell(R) && out.length === 0) return { quiet: true, rounds: round }
+  }
+  return { quiet: false, rounds: 8 }
+}
+/** does the receiver find exactly the sender's contacts among `pool`? */
+export async function agree (R: Run, pool: readonly string[]): Promise<boolean> {
+  return (await R.receiver.shows(pool)).join() === R.device.view(R.to).filter((a) => pool.includes(a)).join()
+}
+/** `n` anchors that lie on `page` for this pair, from number `from` on */
+export function anchorsOn (R: Run, page: string, n: number, from = 0): string[] {
+  const found: string[] = []
+  for (let i = from; found.length < n; i++) if (R.device.pageOf(R.to, anchor(i), page.length) === page) found.push(anchor(i))
+  return found
+}
+export const sizeOf = (o: Outgoing): number => JSON.stringify(o.envelope).length
+/** a small generator with a seed, so that a failing order can be run again */
+export function random (seed: number): () => number {
+  let a = seed >>> 0
+  return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
+}
+export function shuffled<T> (xs: T[], rnd: () => number): T[] {
+  const a = [...xs]
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j]!, a[i]!] }
+  return a
+}
