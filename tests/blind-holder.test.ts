@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { HOSTILE, alone, comesBack, counts, gone, linked, mutual, orders, removal, replayed, stale, stranger, type Seen, type Setup } from '../src/lab/blind-holder/cases'
+import { HOSTILE, alone, comesBack, counts, gone, linked, mutual, orders, removal, replayed, stale, stranger, told, type Seen, type Setup } from '../src/lab/blind-holder/cases'
 import { PADDED, WAYS, type Way } from '../src/lab/blind-holder/group'
 
 // HOLDER.md, table "Results": the one place where what a way holds is written down.
@@ -79,6 +79,14 @@ describe('without the rule', () => {
   test('a person has other keys in every group', () => { expect(Object.values(linked('view-1', { group: { perGroup: false } }))).toEqual(['no']) }, LONG)
   test('a ticket is used once', () => { expect(Object.values(linked(W, { group: { ticketOnce: false } }))).toEqual(['no']) }, LONG)
 })
+
+test('the word of a removal shows by its length how many members there are, and grows with their square', () => {
+  const small = [4, 5, 6, 7, 8].map(told)
+  expect(small.map(t => t.keysListed)).toEqual(small.map(() => PADDED))
+  expect(small.map(t => t.bytes)).toEqual([1984, 2666, 3372, 4102, 4856])
+  // twice the members: nearly four times the bytes, where a linear cost would double
+  expect(told(200).bytes / told(100).bytes).toBeGreaterThan(3)
+}, LONG)
 
 test('every order, and the order within each side kept', () => {
   const list = orders(['a1', 'a2'], ['b1', 'b2', 'b3'])
