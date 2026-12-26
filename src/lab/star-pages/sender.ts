@@ -1,4 +1,4 @@
-// A star in pages (src/lab/star-pages/PAGES.md): one device of the sender.
+// A star in pages (src/lab/star-pages/PAGES.md, DEVICES.md): one device of the sender.
 // Per pair it keeps the pages it has (a page that ran over is split and never joined again), per page the versions it
 // stands at, and of every version it issued the page, the anchors and what it replaced. A version is issued when the
 // page looks different from the version the device issued last, not from the one acknowledged last.
@@ -12,37 +12,45 @@ import type { Report } from './receiver'
 export interface SenderWrong extends FormWrong { namesNothing?: boolean, noRepair?: boolean, quietAfterRestore?: boolean, onePlaceKey?: boolean }
 interface Leaf { heads: string[], extra: string[], at: string | null }
 interface Issued { page: string, anchors: string[], over: string[] }
-interface PairState { pair: Pair, own: Own, placeKey: Uint8Array, leaves: Map<string, Leaf>, issued: Map<string, Issued>, again: boolean }
+/** `asked`: versions the receiver holds that this device does not know, while the person has other devices: the page
+ *  of each and which devices have looked since (bench names, never on the wire) */
+interface PairState { pair: Pair, own: Own, placeKey: Uint8Array, leaves: Map<string, Leaf>, issued: Map<string, Issued>, again: boolean, asked: Map<string, { page: string, seen: string[] }> }
 export interface Outgoing { id: string, page: string, envelope: Envelope }
-export interface DeviceBackup { view: string[], pairs: [string, { leaves: [string, Leaf][], issued: [string, Issued][] }][] }
+export interface DeviceBackup { view: [string, number][], pairs: [string, { leaves: [string, Leaf][], issued: [string, Issued][] }][] }
 
 const uniq = (xs: readonly string[]): string[] => [...new Set(xs)].sort()
 const copyLeaf = (l: Leaf): Leaf => ({ heads: [...l.heads], extra: [...l.extra], at: l.at })
 
 export class Device {
-  #view = new Set<string>()
+  /** per anchor how often it was admitted or removed: odd, it is a contact. Two devices that meet keep the higher. */
+  #view = new Map<string, number>()
   readonly #pairs = new Map<string, PairState>()
   readonly #seed: Uint8Array
   readonly #wrong: SenderWrong
-  constructor (seed: Uint8Array, wrong: SenderWrong = {}) { this.#seed = new Uint8Array(seed); this.#wrong = wrong }
+  /** how many other devices the device believes the person has. With any, a version it does not know may be theirs. */
+  others: number
+  readonly name: string
+  constructor (seed: Uint8Array, wrong: SenderWrong = {}, others = 0, name = 'd0') { this.#seed = new Uint8Array(seed); this.#wrong = wrong; this.others = others; this.name = name }
 
   addPair (pair: Pair): void {
     const own = ownOf(this.#seed, pair), names = Array.from({ length: 1 << START_BITS }, (_, i) => i.toString(2).padStart(START_BITS, '0'))
     this.#pairs.set(pair.recipient, {
       pair: { ...pair, shared: new Uint8Array(pair.shared) }, own, placeKey: this.#wrong.onePlaceKey ? placeKeyOf(this.#seed) : placeKeyOf(own),
-      leaves: new Map(names.map((n) => [n, { heads: [], extra: [], at: null }])), issued: new Map(), again: false,
+      leaves: new Map(names.map((n) => [n, { heads: [], extra: [], at: null }])), issued: new Map(), again: false, asked: new Map(),
     })
   }
   #of (recipient: string): PairState { const p = this.#pairs.get(recipient); if (!p) throw new Error('star-pages: no such pair'); return p }
-  admit (anchor: string): void { this.#view.add(anchor) }
-  remove (anchor: string): void { this.#view.delete(anchor) }
-  view (recipient?: string): string[] { return [...this.#view].filter((a) => a !== recipient).sort() }
+  admit (anchor: string): void { const n = this.#view.get(anchor) ?? 0; if (n % 2 === 0) this.#view.set(anchor, n + 1) }
+  remove (anchor: string): void { const n = this.#view.get(anchor) ?? 0; if (n % 2 === 1) this.#view.set(anchor, n + 1) }
+  view (recipient?: string): string[] { return [...this.#view].filter(([a, n]) => n % 2 === 1 && a !== recipient).map(([a]) => a).sort() }
   pages (recipient: string): string[] { return [...this.#of(recipient).leaves.keys()].sort() }
   /** the page an anchor lies on for this pair, and where it would lie at a given depth */
   pageOf (recipient: string, anchor: string, bits?: number): string {
     const p = this.#of(recipient), place = placeOf(p.placeKey, anchor)
     return bits === undefined ? [...p.leaves.keys()].find((n) => place.startsWith(n))! : place.slice(0, bits)
   }
+  /** has the device issued this version, or one that replaces it? */
+  #knows (p: PairState, id: string): boolean { if (p.issued.has(id)) return true; for (const i of p.issued.values()) if (i.over.includes(id)) return true; return false }
   /** everything a version of this page stands on, from what the device issued */
   #below (p: PairState, heads: readonly string[]): Set<string> {
     const seen = new Set<string>(), todo = [...heads]
@@ -61,7 +69,7 @@ export class Device {
       for (const half of [full + '0', full + '1']) leaves.set(half, { heads: [...l.heads], extra: [...l.extra], at: null })
     }
     const send = async (page: string, anchors: string[], over: string[]): Promise<string> => {
-      const v = await buildVersion(p.pair, p.own, page, anchors, over, this.#wrong)
+      const v = await buildVersion(p.pair, p.own, page, anchors, over, this.#wrong)   // (no name of this device goes in)
       issued.set(v.id, { page, anchors, over })
       out.push({ id: v.id, page, envelope: await sealVersion(p.pair, v) })
       return v.id
@@ -86,7 +94,8 @@ export class Device {
    *  the next version of a page, if the report names what that page stands at (a late answer to an old copy does not,
    *  and changes nothing) or if the version is one of a page above it: a page from before a split, which every page
    *  below it has to name. A version the device does not know is replaced by the next version of the page it stands
-   *  beside: the device is the only one and has forgotten it. Returns whether it changed what the device issues next. */
+   *  beside, if the device is the only one: it has forgotten it. With other devices it may be theirs: the device
+   *  notes it and waits until it has met them (`meet`). Returns whether it changed what the device issues next. */
   hears (recipient: string, report: Report): boolean {
     const p = this.#of(recipient), said = new Set([report.to, ...report.beside.map((b) => b.id)])
     let changed = false
@@ -94,19 +103,55 @@ export class Device {
       const below = this.#below(p, l.heads), mine = l.heads.some((h) => said.has(h))
       const above = (q: string): boolean => q.length < page.length && page.startsWith(q)
       const stale = this.#wrong.noRepair ? [] : report.beside.filter((b) => below.has(b.id) && !l.extra.includes(b.id) && (mine || above(b.page))).map((b) => b.id)
-      const unknown = mine ? report.beside.filter((b) => overlap(b.page, page) && !p.issued.has(b.id) && !l.heads.includes(b.id)).map((b) => b.id) : []
+      const strange = mine ? report.beside.filter((b) => overlap(b.page, page) && !this.#knows(p, b.id) && !l.heads.includes(b.id)) : []
+      if (this.others > 0) for (const b of strange) if (!p.asked.has(b.id)) p.asked.set(b.id, { page: b.page, seen: [this.name] })
+      const unknown = this.others > 0 ? [] : strange.map((b) => b.id)
       if (stale.length + unknown.length === 0) continue
       p.leaves.set(page, { heads: uniq([...l.heads, ...unknown]), extra: uniq([...l.extra, ...stale]), at: null })
       changed = true
     }
     return changed
   }
+  /** Two devices of one person meet: both know afterwards what either knew. The list by the higher count per anchor;
+   *  what was issued together; the pages as the finer of the two; a page stands at what either stood at, without
+   *  what one of these versions replaced. Nothing here depends on what only one of them heard from the receiver
+   *  staying apart: what one was told to name again, both name. */
+  static meet (x: Device, y: Device): void {
+    const view = new Map(x.#view)
+    for (const [a, n] of y.#view) if (n > (view.get(a) ?? 0)) view.set(a, n)
+    for (const [r, px] of x.#pairs) {
+      const py = y.#pairs.get(r)
+      if (!py) continue
+      const issued = new Map([...px.issued, ...py.issued]), both = [...px.leaves, ...py.leaves]
+      const names = uniq(both.map(([n]) => n)).filter((n, _, all) => !all.some((m) => m.length > n.length && m.startsWith(n)))
+      const leaves = new Map<string, Leaf>()
+      for (const page of names) {
+        const from = both.filter(([n]) => page.startsWith(n)).map(([, l]) => l), all = uniq(from.flatMap((l) => l.heads))
+        const below = new Set<string>(), todo = [...all]
+        while (todo.length) for (const o of issued.get(todo.pop()!)?.over ?? []) if (!below.has(o)) { below.add(o); todo.push(o) }
+        const heads = all.filter((h) => !below.has(h)), extra = uniq(from.flatMap((l) => l.extra))
+        leaves.set(page, { heads, extra, at: heads.length === 1 && extra.length === 0 && issued.get(heads[0]!)?.page === page ? heads[0]! : null })
+      }
+      // a version the receiver holds that neither knows: once every device has looked, all have forgotten it (it was
+      // issued by a device that was restored before it met another), and the pages it lies on replace it
+      const asked = new Map<string, { page: string, seen: string[] }>()
+      for (const [id, a] of [...px.asked, ...py.asked]) {
+        if (issued.has(id) || [...issued.values()].some((i) => i.over.includes(id))) continue
+        const seen = uniq([...(asked.get(id)?.seen ?? []), ...a.seen, x.name, y.name])
+        if (seen.length <= Math.max(x.others, y.others)) { asked.set(id, { page: a.page, seen }); continue }
+        asked.delete(id)
+        for (const [page, l] of leaves) if (overlap(page, a.page) && !l.heads.includes(id)) leaves.set(page, { heads: uniq([...l.heads, id]), extra: l.extra, at: null })
+      }
+      for (const p of [px, py]) { p.leaves = new Map([...leaves].map(([n, l]) => [n, copyLeaf(l)])); p.issued = new Map(issued); p.again = px.again || py.again; p.asked = new Map([...asked].map(([id, a]) => [id, { page: a.page, seen: [...a.seen] }])) }
+    }
+    x.#view = new Map(view); y.#view = new Map(view)
+  }
   backup (): DeviceBackup {
     return { view: [...this.#view], pairs: [...this.#pairs].map(([r, p]) => [r, { leaves: [...p.leaves].map(([n, l]) => [n, copyLeaf(l)]), issued: [...p.issued].map(([id, i]) => [id, { page: i.page, anchors: [...i.anchors], over: [...i.over] }]) }]) }
   }
   /** back to a backup; what the device stands at then goes out once more with the next `issue` */
   restore (b: DeviceBackup): void {
-    this.#view = new Set(b.view)
+    this.#view = new Map(b.view)
     for (const [r, s] of b.pairs) {
       const p = this.#of(r)
       p.leaves = new Map(s.leaves.map(([n, l]) => [n, copyLeaf(l)])); p.issued = new Map(s.issued.map(([id, i]) => [id, { page: i.page, anchors: [...i.anchors], over: [...i.over] }])); p.again = !this.#wrong.quietAfterRestore
