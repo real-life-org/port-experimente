@@ -39,7 +39,7 @@ each other again in both directions?
 
 | Question | Outcome |
 |---|---|
-| After the second encounter: one relationship with both tuples on each side, one tuple in use, the same on both sides? | yes, in both rankings. Where the old tuple leads, each side refuses one `continuity-probe` that came on the new tuple; nothing else is refused |
+| After the second encounter: one relationship with both tuples on each side, one tuple in use, the same on both sides? | yes, in both rankings. Where the old tuple leads, each side refuses one `continuity-probe` that came on the new tuple; nothing else is refused. It is a repeated probe, overtaken by the mapping: the first one was already taken, the repeat arrives on a tuple that no longer leads (`RLTP-TRU-6240`), and nothing is lost |
 | Did the laptop's removal reach the old tuple only? | yes: it names one tuple, the one of the first encounter |
 | Before the removal is applied: do the phone and Ben write to each other? | yes, in both rankings |
 | Can the library's own removal take the old tuple and keep the new one, once the recognition has run? | **no**, in both rankings: the act names a relationship, the relationship holds both tuples, both leave. Ben is no contact any more (reading B) |
