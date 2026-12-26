@@ -29,7 +29,10 @@ export const SAYS: Record<string, (b: unknown, e: Entry) => boolean> = {
   // it as; the person removed the contact; the tuples of another log of hers belong to this relationship from here
   formed: (b, e) => isObj(b) && typeof b.tuple === 'string' && b.tuple !== '' && typeof b.own === 'string' && b.own !== '' && typeof b.other === 'string' && b.other !== '' && e.content.length === 0,
   state: (b, e) => isObj(b) && typeof b.tuple === 'string' && b.tuple !== '' && (b.to === 'in use' || b.to === 'set aside') && e.content.length === 0,
-  removed: (b, e) => isObj(b) && Object.keys(b).length === 0 && e.content.length === 0,
+  // (plain, or naming the tuples it reached: a list, not empty, of a log and a label each, none twice)
+  removed: (b, e) => isObj(b) && e.content.length === 0 && (Object.keys(b).length === 0 || (Object.keys(b).length === 1 && Array.isArray(b.tuples) && b.tuples.length > 0
+    && b.tuples.every((t: unknown) => isObj(t) && Object.keys(t).length === 2 && typeof t.log === 'string' && t.log !== '' && typeof t.label === 'string' && t.label !== '')
+    && new Set(b.tuples.map((t: any) => JSON.stringify([t.log, t.label]))).size === b.tuples.length)),
   joined: (b, e) => isObj(b) && typeof b.log === 'string' && b.log !== '' && e.log !== b.log && names(b.heads) && b.heads.length > 0 && e.content.length === 0,
   line: (b, e) => isObj(b) && isObj(b.via) && typeof b.via.domain === 'string' && typeof b.via.nonce === 'string' && typeof b.tuple === 'string' && b.tuple !== '' && typeof b.open === 'boolean' && e.content.length === 0,
 }
