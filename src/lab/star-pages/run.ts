@@ -1,5 +1,6 @@
 // A star in pages (src/lab/star-pages/PAGES.md): one sender device, one receiver, and what travels between them.
 // Nothing travels by itself: a test issues, delivers an envelope (again, late, out of order) and hands a report on.
+import { createHash } from 'node:crypto'
 import { pairContext } from 'rltp-recognition'
 import type { Pair } from './form'
 import { Receiver, type ReceiverWrong, type Report, type Taken } from './receiver'
@@ -25,8 +26,9 @@ export const seedOf = (n: number): Uint8Array => new Uint8Array(32).fill(n)
 
 /** the receiver's side of a pair with the sender of `seed` */
 export async function receiverFor (seed: number, n: number, wrong: ReceiverWrong = {}): Promise<{ pair: Pair, receiver: Receiver }> {
-  const mine = await pairContext(seedOf(seed), new Uint8Array(32).fill(n)), theirs = await pairContext(seedOf(200 + n), new Uint8Array(32).fill(n))
-  const pair: Pair = { shared: new Uint8Array(32).fill(100 + n), sender: mine.anchor, recipient: theirs.anchor, recipientKeyAgreement: theirs.keyAgreement }
+  const nonce = new Uint8Array(createHash('sha256').update('star-pages/nonce/' + n).digest())
+  const mine = await pairContext(seedOf(seed), nonce), theirs = await pairContext(new Uint8Array(createHash('sha256').update('star-pages/contact/' + n).digest()), nonce)
+  const pair: Pair = { shared: new Uint8Array(createHash('sha256').update('star-pages/shared/' + seed + '/' + n).digest()), sender: mine.anchor, recipient: theirs.anchor, recipientKeyAgreement: theirs.keyAgreement }
   return { pair, receiver: new Receiver(pair, theirs.x.priv, wrong) }
 }
 export async function start (seed = 1, wrong: { sender?: SenderWrong, receiver?: ReceiverWrong } = {}, n = 1): Promise<Run> {
