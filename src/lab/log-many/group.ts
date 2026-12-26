@@ -86,14 +86,17 @@ export async function arrive (to: Device, from: string, entries: readonly Envelo
 /** The device asks a contact for what it lacks, and one device of that contact answers from what it holds: the
  *  pages of `x-access-sync`, taken in as the library's membership layer does it. With `want`, parents are asked for
  *  by name, and what the last page did not bring is noted as lacking at that contact. `carried`: how many entries
- *  the answer brought; `applied`: which of them the device took in. */
-export async function asks (d: Device, contact: string, answering: GroupLog, want?: readonly string[]): Promise<{ applied: string[], carried: number }> {
+ *  the answer brought; `applied`: which of them the device took in; `pages`: in how many pages. `bound`: the
+ *  bytes a page may carry, where the library's own bound is not wanted. */
+export async function asks (d: Device, contact: string, answering: GroupLog, want?: readonly string[], bound?: number): Promise<{ applied: string[], carried: number, pages: number }> {
   const applied: string[] = []
   let carried = 0
+  let pages = 0
   const have = access.haveOf(await read(d.replica.log))
   let cursor: string | undefined
   for (;;) {
-    const page = access.pageOf(answering, { have, ...(want ? { want } : {}), ...(cursor ? { cursor } : {}) })
+    const page = access.pageOf(answering, { have, ...(want ? { want } : {}), ...(cursor ? { cursor } : {}) }, bound)
+    pages++
     const i = await access.intake(d.replica, page.entries, { source: contact, now: ++d.clock, answers: true }, S)
     d.replica = i.replica
     applied.push(...i.applied)
@@ -102,7 +105,7 @@ export async function asks (d: Device, contact: string, answering: GroupLog, wan
     cursor = page.next
   }
   if (want) d.replica = access.noteUnavailable(d.replica, contact, want)
-  return { applied, carried }
+  return { applied, carried, pages }
 }
 
 /** is the entry this device holds back kept from being dropped while its request runs (the library's repair reserve) */

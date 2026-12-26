@@ -51,7 +51,7 @@ counts, and the admitted person is no member.
 **An entry of one device does not reach the other by being passed on.** Who takes an entry in passes it to the
 members it invited or was invited by, and never back to the contact it came from. Both devices of a person are
 one contact. The laptop gets the phone's entry when it asks a contact for what it lacks: the answer carries it,
-and both devices stand the same.
+and both devices stand the same. An answer of five pages does the same: the laptop takes every page.
 
 **A request for a missing parent is answered by the device that lacks it.** A contact holds an entry of the
 laptop whose parent did not arrive, and asks the person for the parent by name. If the laptop answers, the parent
@@ -116,9 +116,10 @@ is written in the person's own log, and the group log has no entry for it.
 
 ## Falsified
 
-Sixteen changes to `group.ts`, each of which turns at least one run red: what stands before an entry read from
+Nineteen changes to `group.ts`, each of which turns at least one run red: what stands before an entry read from
 the direct parents only; beside itself for any author; beside read in one direction; never `undetermined` in
 either reading; any waiting entry counted for the member; a waiting entry read before the accepted ones; nothing
 noted after a last page; a page not taken as an answer; a request that names nothing it has; an entry written at
 the genesis; an entry not taken in by its own device; the source forgotten when passing on; an arrival taken as an
-answer; the reserve read at another time; the request read for another contact.
+answer; the reserve read at another time; the request read for another contact; only the first page of an answer taken; an own entry written as if a
+contact had sent it; what is held back left out of how a replica stands.

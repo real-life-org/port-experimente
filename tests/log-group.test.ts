@@ -197,7 +197,13 @@ describe('one device left the group, the other does not know yet', () => {
     const f = await person(0x60)
     const late = await admits(L, g, f)
     expect(late.verdict).toEqual({ kind: 'held', reason: 'ineligible' })
+    // what a device holds back of its own is kept apart from what a contact sent
+    expect(L.replica.log.held[late.entry.id]?.source).toBe('self')
     expect(kinds(await arrive(B, 'A', [late.entry]))).toEqual(['held: ineligible'])
+    expect(B.replica.log.held[late.entry.id]?.source).toBe('A')
+    // a replica that holds an entry back does not stand as one that does not
+    expect((await standing(B.replica.log)).held).toEqual([late.entry.id])
+    expect((await standing(T.replica.log)).held).toEqual([])
     expect((await read(B.replica.log)).members).not.toContain(f.anchor)
     expect(await isMember(B.replica.log, f)).toBe('undetermined')
   })
@@ -257,7 +263,21 @@ describe('how an entry of one device reaches the other', () => {
     const { g, T, L, B } = await begun()
     const p = await admits(T, g, await person(0x50))
     await arrive(B, 'A', [p.entry])
-    expect(await asks(L, 'B', B.replica.log)).toEqual({ applied: [p.entry.id], carried: 1 })
+    expect(await asks(L, 'B', B.replica.log)).toEqual({ applied: [p.entry.id], carried: 1, pages: 1 })
+    expect(await standing(L.replica.log)).toEqual(await standing(T.replica.log))
+  })
+
+  test('an answer longer than one page: the laptop takes every page and has all the phone wrote', async () => {
+    const { g, T, L, B } = await begun()
+    const written: Envelope[] = []
+    for (let k = 0; k < 5; k++) written.push((await admits(T, g, await person(0x40 + 2 * k))).entry)
+    await arrive(B, 'A', written)
+    // a page that carries one entry: the bound is the size of the largest of them
+    const bound = Math.max(...written.map((e) => access.envelopeBytes(e)))
+    const got = await asks(L, 'B', B.replica.log, undefined, bound)
+    expect(got.pages).toBe(5)
+    expect(got.carried).toBe(5)
+    expect(got.applied).toEqual(written.map((e) => e.id))
     expect(await standing(L.replica.log)).toEqual(await standing(T.replica.log))
   })
 })
@@ -283,14 +303,14 @@ describe('a contact lacks a parent of an entry and asks for it', () => {
     expect(reserved(B, q2.id)).toBe(true)
     // B names the phone's entry as what it has, the laptop does not know it: it sends the parent and the two
     // entries before it, which B holds already
-    expect(await asks(B, 'A', L.replica.log, want)).toEqual({ applied: [q1.id, q2.id], carried: 3 })
+    expect(await asks(B, 'A', L.replica.log, want)).toEqual({ applied: [q1.id, q2.id], carried: 3, pages: 1 })
     expect(Object.keys(B.replica.log.held)).toEqual([])
     expect(stillAsks(B, 'A')).toEqual([])
   })
 
   test('the phone answers, and it does not hold the parent: B notes that this contact lacks it and does not ask that contact for it again; the laptop\'s later entries are held back too', async () => {
     const { g, a, b, T, L, B, q1, q2, want } = await oneMissing()
-    expect(await asks(B, 'A', T.replica.log, want)).toEqual({ applied: [], carried: 0 })
+    expect(await asks(B, 'A', T.replica.log, want)).toEqual({ applied: [], carried: 0, pages: 1 })
     expect(stillAsks(B, 'A')).toEqual([])
     expect(reserved(B, q2.id)).toBe(false)
     expect(Object.keys(B.replica.log.held)).toEqual([q2.id])
