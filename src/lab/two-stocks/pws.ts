@@ -58,6 +58,8 @@ export interface Setup {
   readonly base?: Rules
   /** these have ten frames in every stock */
   readonly many?: readonly PersonName[]
+  /** the document these keep in every stock is 5000 characters long: more than one step of the filling up */
+  readonly long?: readonly PersonName[]
   /** these were given the same leaflet and keep it */
   readonly leaflet?: readonly PersonName[]
   /** the operator lets a space be opened only with a token */
@@ -154,7 +156,7 @@ export async function run (setup: Setup = {}): Promise<Run> {
 
       // ── writing ──
       const stockKey = randomBytes(32)
-      const texts = [`${who}'s card `.padEnd(has.doc, '.')]
+      const texts = [`${who}'s card `.padEnd(setup.long?.includes(who) ? 5000 : has.doc, '.')]
       if (setup.leaflet?.includes(who)) texts.push('a leaflet '.padEnd(2222, '.'))
       const frames = setup.many?.includes(who) ? 10 : has.frames
       for (let i = 1; i < frames; i++) texts.push(`${name}, note ${i} `.padEnd(100 * (STOCKS.indexOf(name) + 1) + i, '.'))

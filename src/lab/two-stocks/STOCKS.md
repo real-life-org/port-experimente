@@ -7,7 +7,7 @@ from what the protocol gives him, that they belong together?
 
 | Store | As it is meant to be used | With all an adapter can do |
 |---|---|---|
-| PWS (`was-teaching-server` 0.42.2, the real server, in process) | **linked** | **not linked**, by any value or size, while others have as many objects |
+| PWS (`was-teaching-server` 0.42.2, the real server, in process) | **linked** | **not linked** by any value; by size and number only while every object fits one step of 4096 bytes and the others have as many objects |
 | Data Rooms | not executable here | not executable here |
 
 What the operator can infer from network address and time is a limit with a
@@ -102,6 +102,11 @@ stock to keep.
 
 ## What the adapter cannot do
 
+- **Filling up leaves the step to be seen.** An object is filled up to a
+  multiple of 4096 bytes. If Alice alone keeps a document of 5000 characters
+  in both stocks, all six stocks having eight objects, the size of that object
+  and the bytes in all link her two stocks. Hidden is the size within a step,
+  not the step.
 - **Sizes and numbers are hidden only among others who have as many.** With
   sixteen objects in both stocks of Alice and eight in all others, the number links
   them. If Bob has sixteen too, it is undetermined.

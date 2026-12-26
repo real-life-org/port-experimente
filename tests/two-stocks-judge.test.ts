@@ -22,6 +22,13 @@ const stock = (...p: Parts[]) => ofRequests(p.map(request))
 const MARK = 'the-same-in-two-stocks'
 
 describe('the rule', () => {
+  test('a name three stocks have says nothing; if the third could not be read, it is not theirs alone either', () => {
+    const named = (): Parts => ({ body: { name: MARK } })
+    expect(judge(stock(named()), stock(named()), [stock(named())], 'value').seen).toBe('no')
+    const v = judge(stock(named()), stock(named()), [stock({ raw: '{"name": not json' })], 'value')
+    expect(v.seen).toBe('undetermined')
+    expect(v.why).toBe('something of the others could not be read')
+  })
   test('nothing in common', () => { expect(judge(stock({}), stock({}), [stock({})], 'value')).toEqual({ seen: 'no', links: [], narrows: [] }) })
   // wherever a value stands, it is found, and the place is named
   test.each<[string, (mark: string) => Parts]>([

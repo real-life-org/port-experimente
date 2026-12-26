@@ -144,6 +144,8 @@ export function judge (a: readonly Piece[], b: readonly Piece[], others: Readonl
   const say = (seen: Seen, why?: string): Verdict => ({ seen, links, narrows, ...(why === undefined ? {} : { why }) })
   if (ma.size === 0 || mb.size === 0) return say('undetermined', 'nothing was received for one of the two')
   if (others.length === 0) return say('undetermined', 'there is no other stock to compare with')
+  // (a value counts as theirs alone only if all of the others could be read: in what could not be read it may stand too)
+  if (kind === 'value' && links.length > 0 && others.some(o => o.some(p => p.kind === 'unreadable'))) return say('undetermined', 'something of the others could not be read')
   if (links.length > 0) return say('yes')
   if ([...a, ...b].some(p => p.kind === 'unreadable')) return say('undetermined', 'something could not be read')
   return narrows.length > 0 ? say('undetermined', 'some of the others have it too') : say('no')

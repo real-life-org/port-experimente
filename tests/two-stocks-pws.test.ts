@@ -97,6 +97,15 @@ d('two stocks of one person at one PWS server', () => {
       expect(seen(alice(r))).toEqual({ ...NOTHING, shape: 'yes', storedShape: 'yes' })
       expect(alice(r).shape.links).toContainEqual({ value: '16', places: ['number of objects'] })
     }, LONG)
+    test('she alone keeps a document of more than a step, the number of objects being the same for all: its size tells', async () => {
+      const r = await go({ long: ['alice'] })
+      expect(seen(alice(r))).toEqual({ ...NOTHING, shape: 'yes', storedShape: 'yes' })
+      expect(places(alice(r).shape).sort()).toEqual(['bytes in all', 'size of an object'])
+      expect(places(alice(r).storedShape)).toEqual(['file: size of an object'])
+      // (the others are now the group of those who have less: what two of them share, not all share)
+      expect(twoPersons(r).shape.seen).toBe('undetermined')
+      expect(twoPersons(r).shape.links).toEqual([])
+    }, LONG)
     test('one other has as many: undetermined', async () => {
       const r = await go({ many: ['alice', 'bob'] })
       expect(seen(alice(r))).toEqual({ ...NOTHING, shape: 'undetermined', storedShape: 'undetermined' })
