@@ -60,8 +60,9 @@ stands in every space, collection and object (`controller`, `createdBy`).
 
 One rule: what both stocks have and no other has links them (**yes**). What
 every stock has says nothing. What some of the others have too makes the
-group smaller: **undetermined**. The same if something could not be read or there is
-nobody to compare with. Values count wherever they stand, sizes and numbers only
+group smaller: **undetermined**. The same if there is nobody to compare with, or
+if one of the others has something that could not be read where the value
+or the number could stand too; a length measured from outside counts all the same. Values count wherever they stand, sizes and numbers only
 at their place. What is packed in base64 is unpacked, as the server could do.
 
 A second look knows no fields: it searches the raw text for stretches only

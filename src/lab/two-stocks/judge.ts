@@ -26,6 +26,9 @@ export interface Verdict {
   readonly links: readonly Link[]
   /** in both stocks and in some of the others, not in all: the two are among fewer */
   readonly narrows: readonly Link[]
+  /** in both stocks and in no other that could be read; but one of the others has something unreadable where it
+   *  could stand too. Only there if there is any. */
+  readonly unsure?: readonly Link[]
   readonly why?: string
 }
 
@@ -133,20 +136,25 @@ const byKey = (list: readonly Piece[], kind: Kind): Map<string, { value: string;
  *  and some have not makes the group smaller: undetermined. */
 export function judge (a: readonly Piece[], b: readonly Piece[], others: ReadonlyArray<readonly Piece[]>, kind: 'value' | 'shape'): Verdict {
   const [ma, mb, rest] = [byKey(a, kind), byKey(b, kind), others.map(o => byKey(o, kind))]
-  const links: Link[] = []; const narrows: Link[] = []
+  const links: Link[] = []; const narrows: Link[] = []; const unsure: Link[] = []
+  // (where one of the others could not be read. A value says the same wherever it stands, so it may stand in any
+  // unreadable part; a number counts at its place, so only in an unreadable part its place lies in. What is
+  // measured from outside, like the length of what was put, has no such place.)
+  const dark = others.flatMap(o => o.filter(p => p.kind === 'unreadable').map(p => p.place))
+  const hidden = (places: readonly string[]): boolean => kind === 'value' ? dark.length > 0 : places.some(p => dark.some(d => p === d || p.startsWith(`${d} `)))
   for (const [key, e] of ma) {
     const f = mb.get(key)
     if (f === undefined) continue
     const n = rest.filter(m => m.has(key)).length
     if (n === rest.length && n > 0) continue
-    ;(n === 0 ? links : narrows).push({ value: e.value, places: [...new Set([...e.places, ...f.places])].sort() })
+    const link = { value: e.value, places: [...new Set([...e.places, ...f.places])].sort() }
+    ;(n > 0 ? narrows : hidden(link.places) ? unsure : links).push(link)
   }
-  const say = (seen: Seen, why?: string): Verdict => ({ seen, links, narrows, ...(why === undefined ? {} : { why }) })
+  const say = (seen: Seen, why?: string): Verdict => ({ seen, links, narrows, ...(unsure.length === 0 ? {} : { unsure }), ...(why === undefined ? {} : { why }) })
   if (ma.size === 0 || mb.size === 0) return say('undetermined', 'nothing was received for one of the two')
   if (others.length === 0) return say('undetermined', 'there is no other stock to compare with')
-  // (a value counts as theirs alone only if all of the others could be read: in what could not be read it may stand too)
-  if (kind === 'value' && links.length > 0 && others.some(o => o.some(p => p.kind === 'unreadable'))) return say('undetermined', 'something of the others could not be read')
   if (links.length > 0) return say('yes')
+  if (unsure.length > 0) return say('undetermined', 'something of the others could not be read')
   if ([...a, ...b].some(p => p.kind === 'unreadable')) return say('undetermined', 'something could not be read')
   return narrows.length > 0 ? say('undetermined', 'some of the others have it too') : say('no')
 }

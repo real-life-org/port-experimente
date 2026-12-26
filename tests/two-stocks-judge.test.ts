@@ -28,6 +28,29 @@ describe('the rule', () => {
     const v = judge(stock(named()), stock(named()), [stock({ raw: '{"name": not json' })], 'value')
     expect(v.seen).toBe('undetermined')
     expect(v.why).toBe('something of the others could not be read')
+    expect(v.links).toEqual([])
+    expect(v.unsure).toEqual([{ value: MARK, places: ['body name'] }])
+  })
+  test('the same for a number in the body: three bodies of one length, the third unreadable', () => {
+    const body = (n: string): Parts => ({ raw: `{"name":"mark","n":${n}}` })
+    const [a, b] = [stock(body('7')), stock(body('7'))]
+    for (const kind of ['value', 'shape'] as const) expect(judge(a, b, [stock(body('7'))], kind).seen).toBe('no')
+    const shape = judge(a, b, [stock(body('?'))], 'shape')
+    expect(shape.seen).toBe('undetermined')
+    expect(shape.links).toEqual([])
+    expect(shape.unsure).toEqual([{ value: '7', places: ['body n'] }])
+    const value = judge(a, b, [stock(body('?'))], 'value')
+    expect(value.seen).toBe('undetermined')
+    expect(value.links).toEqual([])
+    // a third that can be read and has another name and number: theirs alone
+    expect(judge(a, b, [stock({ body: { name: 'other', n: 8 } })], 'shape').links).toContainEqual({ value: '7', places: ['body n'] })
+    expect(judge(a, b, [stock({ body: { name: 'other', n: 8 } })], 'value').seen).toBe('yes')
+  })
+  test('what is measured from outside counts beside an unreadable body: a length only the two have', () => {
+    const long = (): Parts => ({ raw: `{"name":"${'x'.repeat(40)}"}` })
+    const v = judge(stock(long()), stock(long()), [stock({ raw: '{"name": ?' })], 'shape')
+    expect(v.seen).toBe('yes')
+    expect(v.links.map(l => l.places)).toContainEqual(['size of an object'])
   })
   test('nothing in common', () => { expect(judge(stock({}), stock({}), [stock({})], 'value')).toEqual({ seen: 'no', links: [], narrows: [] }) })
   // wherever a value stands, it is found, and the place is named
