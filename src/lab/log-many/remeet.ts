@@ -79,8 +79,8 @@ export interface Scene {
   ranking: Ranking | null
   /** `early`: the documents of the recognition held back, by sender */
   held: { from: Person, doc: any }[]
-  /** the kinds of document of the second encounter a holder refused */
-  refused: string[]
+  /** every document of the second encounter a holder refused: who refused it, its kind, the rule the library names */
+  refused: Array<{ to: string, type: string, ref: string | undefined }>
 }
 export const SEED = 1
 const only = async (A: Person): Promise<string | undefined> => { const c = await A.h.contacts(); return c.length === 1 ? c[0].id : undefined }
@@ -108,7 +108,7 @@ export async function scene (how: { early?: boolean } = {}): Promise<Scene> {
   const held: Scene['held'] = []
   const route = (from: Person, doc: any): readonly Person[] => how.early && /continuity/.test(doc.type) ? (held.push({ from, doc }), []) : between(P, B)(from)
   const steps = await carried(W, { from: P, docs: scan.outbound }, route, [P, B])
-  const refused = [...new Set(steps.filter((s) => s.disposition === 'failed').map((s) => s.type))].sort()
+  const refused = steps.filter((s) => s.disposition === 'failed').map((s) => ({ to: s.to, type: s.type, ref: s.ref })).sort((a, b) => a.to < b.to ? -1 : a.to > b.to ? 1 : 0)
   const mine = tuplesOf(await stateOf(P)), bens = tuplesOf(await stateOf(B))
   if (mine.length !== 2 || bens.length !== 2 || removal.tuples.length !== 1) throw new Error(`after the second encounter the phone holds ${mine.length} tuples and Ben ${bens.length}; the removal reached ${removal.tuples.length}`)
   const o = mine.find((t) => t.label === removal.tuples[0]), n = mine.find((t) => t.label !== removal.tuples[0])
@@ -134,16 +134,21 @@ export async function writes (W: World, A: Person, to: Person, contact: string, 
   return { sent: true, taken: (await to.h.inbox()).some((x: any) => x.text === text), steps }
 }
 
-/** Do the person (on `A`) and Ben write to each other, each message taken by the other? */
-export async function bothWrite (W: World, A: Person, B: Person): Promise<Observed> {
+/** one direction of `bothWrite`: the holder sent it, the other has it to read, how many message documents failed */
+export interface Way { sent: boolean, taken: boolean, failed: number }
+/** Do the person (on `A`) and Ben write to each other, each message taken by the other? `out`: the person's
+ *  message to Ben, `back`: Ben's to the person; each direction by itself (not there where it is undetermined). */
+export async function bothWrite (W: World, A: Person, B: Person): Promise<Observed & { out?: Way, back?: Way }> {
   const [b, a] = [await only(A), await only(B)]
   if (b === undefined || a === undefined) return open('one side does not hold exactly one contact')
   const out = await writes(W, A, B, b, 'to Ben ' + W.n()), back = await writes(W, B, A, a, 'from Ben ' + W.n())
-  if (!out.sent || !back.sent) return open('a holder refused to send')
-  if (out.taken && back.taken) return yes('each message is taken by the other side')
   const failed = (x: { steps: Step[] }): number => x.steps.filter((s) => s.type.startsWith('message') && s.disposition === 'failed').length
-  return no([out.taken ? null : `Ben does not get the person\'s message (${failed(out)} failed)`, back.taken ? null : `the person does not get Ben\'s message (${failed(back)} failed)`].filter(Boolean).join('; '))
+  const ways = { out: { sent: out.sent, taken: out.taken, failed: failed(out) }, back: { sent: back.sent, taken: back.taken, failed: failed(back) } }
+  if (!out.sent || !back.sent) return { ...open('a holder refused to send'), ...ways }
+  if (out.taken && back.taken) return { ...yes('each message is taken by the other side'), ...ways }
+  return no2(ways, [out.taken ? null : `Ben does not get the person\'s message (${failed(out)} failed)`, back.taken ? null : `the person does not get Ben\'s message (${failed(back)} failed)`].filter(Boolean).join('; '))
 }
+const no2 = (ways: { out: Way, back: Way }, why: string): Observed & { out: Way, back: Way } => ({ ...no(why), ...ways })
 
 /** The phone after the removal reached it as reading A has it: the tuples the removal names are gone, the rest stays. */
 export const phoneAfter = async (s: Scene, wrong: Wrong = {}): Promise<Person | string> => stands(s.W, SEED, 'phone', withoutTuples(await stateOf(s.P), s.removal.tuples, wrong))

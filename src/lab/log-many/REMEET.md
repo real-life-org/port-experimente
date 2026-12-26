@@ -39,7 +39,7 @@ each other again in both directions?
 
 | Question | Outcome |
 |---|---|
-| After the second encounter: one relationship with both tuples on each side, one tuple in use, the same on both sides? | yes, in both rankings. Where the old tuple leads, each side refuses one `continuity-probe` that came on the new tuple; nothing else is refused. It is a repeated probe, overtaken by the mapping: the first one was already taken, the repeat arrives on a tuple that no longer leads (`RLTP-TRU-6240`), and nothing is lost |
+| After the second encounter: one relationship with both tuples on each side, one tuple in use, the same on both sides? | yes, in both rankings. Where the old tuple leads, each side refuses exactly one `continuity-probe`, under the rule the library names for an arrival on a tuple that does not lead (`RLTP-TRU-6240`); nothing else is refused (the run has who refused, the kind and the rule of every refusal). Not shown by a run here, told by the session that builds the recognition after looking into it: it is a repeated probe, overtaken by the mapping; the first one was already taken, and nothing is lost |
 | Did the laptop's removal reach the old tuple only? | yes: it names one tuple, the one of the first encounter |
 | Before the removal is applied: do the phone and Ben write to each other? | yes, in both rankings |
 | Can the library's own removal take the old tuple and keep the new one, once the recognition has run? | **no**, in both rankings: the act names a relationship, the relationship holds both tuples, both leave. Ben is no contact any more (reading B) |
@@ -47,11 +47,11 @@ each other again in both directions?
 | **The new tuple leads:** do the person and Ben write to each other? | yes |
 | **The old tuple leads:** do the person and Ben write to each other? | **no**: Ben gets the person's message (he takes it on the tuple he set aside), the person does not get Ben's. Ben's holder goes on sending on the old tuple, which the phone no longer holds; taking a message on the other tuple does not move it. A second round is no better |
 | The same, once Ben's holder lets go of its old tuple too | yes |
-| The laptop takes Ben over from the phone and keeps its own removal: does it stand as the phone does? | yes, in both rankings: it holds the new tuple only, shows Ben as the phone does, and is as well off toward Ben as the phone (writes both ways where the new tuple leads, one way where the old leads) |
+| The laptop takes Ben over from the phone and keeps its own removal: does it stand as the phone does? | yes, in both rankings: it holds the new tuple only, shows Ben as the phone does, and is as well off toward Ben as the phone: Ben gets its message in both rankings; Ben's message, sent, arrives where the new tuple leads and fails to be delivered where the old leads (each direction is checked by itself) |
 | The same with a laptop that forgets its removal when it takes over (wrong on purpose) | no: it holds the old tuple again |
 | The register goes on naming the old tuple; or the new tuple stays set aside (wrong on purpose) | no: the library refuses the state (`invariants broken`) |
-| The new tuple goes and the old one stays (wrong on purpose) | no: one tuple, the old one, and the two do not write to each other |
-| **The phone hears of the removal before the recognition has run** (it holds two relationships): can the library's own removal take the old one? | yes: the act names the old relationship. The person and Ben write to each other on the new one. Ben never recognises the two as one and holds the person twice; what he writes to the old one does not arrive, as after any removal today |
+| The new tuple goes and the old one stays (wrong on purpose) | no: one tuple, the old one. The mirror of the old tuple leading: Ben takes the person's message on the tuple he set aside; Ben's message, sent on the new one, does not arrive |
+| **The phone hears of the removal before the recognition has run** (it holds two relationships): can the library's own removal take the old one? | yes: the act names the old relationship. The person and Ben write to each other on the new one. Ben never recognises the two as one and holds the person twice; what he writes to the old one is sent and does not arrive, as after any removal today |
 
 ## What follows
 

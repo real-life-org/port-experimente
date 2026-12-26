@@ -18,8 +18,10 @@ describe('the laptop removes Ben, the phone meets Ben again; the recognition has
     expect(new Set(mine.map((t) => t.rel)).size).toBe(1)
     expect(new Set(bens.map((t) => t.rel)).size).toBe(1)
     expect(s.removal.tuples).toEqual([s.old.mine])
-    // where the old tuple leads, a probe sent on the new one is refused; nothing else is
-    expect(s.refused).toEqual(r === 'the old leads' ? ['continuity-probe/0.1'] : [])
+    // where the old tuple leads, each side refuses exactly one probe, under the library's rule for an arrival on
+    // a tuple that does not lead; nothing else is refused
+    const probe = (to: string): unknown => ({ to, type: 'continuity-probe/0.1', ref: 'RLTP-TRU-6240' })
+    expect(s.refused).toEqual(r === 'the old leads' ? [probe('Ben'), probe('phone')] : [])
     expect(await labels(s.L)).toEqual([])
     const inUse = r === 'the old leads' ? [s.old.mine, s.old.bens] : [s.fresh.mine, s.fresh.bens]
     expect([...mine, ...bens].filter((t) => t.inUse).map((t) => t.label).sort()).toEqual(inUse.sort())
@@ -55,10 +57,16 @@ describe('the laptop removes Ben, the phone meets Ben again; the recognition has
     const got = await bothWrite(s.W, P2, s.B)
     expect(got.outcome).toBe('no')
     expect(got.why).toMatch(/^the person does not get Ben's message \([1-9]\d* failed\)$/)
+    expect(got.out).toMatchObject({ sent: true, taken: true })
+    expect(got.back).toMatchObject({ sent: true, taken: false })
+    expect(got.back!.failed).toBeGreaterThan(0)
     // taking the person's message on the tuple set aside does not move Ben to it
     expect(tuplesOf(await stateOf(s.B)).filter((t) => t.inUse).map((t) => t.label)).toEqual([s.old.bens])
     // and it stays so: a second round is no better
-    expect((await bothWrite(s.W, P2, s.B)).outcome).toBe('no')
+    const again = await bothWrite(s.W, P2, s.B)
+    expect(again.out).toMatchObject({ sent: true, taken: true })
+    expect(again.back).toMatchObject({ sent: true, taken: false })
+    expect(again.back!.failed).toBeGreaterThan(0)
   }, 120_000)
 
   test('the old leads: once Ben\'s holder lets go of its old tuple too, both write to each other', async () => {
@@ -75,8 +83,13 @@ describe('the laptop removes Ben, the phone meets Ben again; the recognition has
     const c = (await P2.h.contacts())[0].id
     expect(await shown(L2, c)).not.toBeNull()
     expect(await shown(L2, c)).toEqual(await shown(P2, c))
-    // and the laptop is as well off toward Ben as the phone is
-    expect((await bothWrite(s.W, L2, s.B)).outcome).toBe(r === 'the new leads' ? 'yes' : 'no')
+    // and the laptop is as well off toward Ben as the phone is: Ben gets its message in both rankings; Ben's
+    // message, sent, reaches it only where the new tuple leads
+    const got = await bothWrite(s.W, L2, s.B)
+    expect(got.outcome).toBe(r === 'the new leads' ? 'yes' : 'no')
+    expect(got.out).toMatchObject({ sent: true, taken: true })
+    expect(got.back).toMatchObject({ sent: true, taken: r === 'the new leads' })
+    expect(got.back!.failed > 0).toBe(r === 'the old leads')
   }, 120_000)
 
   test('wrong on purpose: a laptop that forgets its removal holds the old tuple again', async () => {
@@ -95,7 +108,12 @@ describe('the laptop removes Ben, the phone meets Ben again; the recognition has
     const s = await ranked('the new leads')
     const P2 = holder(await phoneAfter(s, { takesTheOther: true }))
     expect(await labels(P2)).toEqual([s.old.mine])
-    expect((await bothWrite(s.W, P2, s.B)).outcome).toBe('no')
+    // the mirror of the old tuple leading: Ben takes the person's message, Ben's is sent and does not arrive
+    const got = await bothWrite(s.W, P2, s.B)
+    expect(got.outcome).toBe('no')
+    expect(got.out).toMatchObject({ sent: true, taken: true })
+    expect(got.back).toMatchObject({ sent: true, taken: false })
+    expect(got.back!.failed).toBeGreaterThan(0)
   }, 120_000)
 })
 
@@ -121,9 +139,14 @@ describe('the phone hears of the removal before the recognition has run', () => 
     expect(contacts.length).toBe(2)
     const of = (label: string): string => contacts.find((x: any) => x.relationships.some((r: any) => r.id === bens.find((t) => t.label === label)!.rel)).id
     const mine = (await s.P.h.contacts())[0].id
-    expect((await writes(s.W, s.P, s.B, mine, 'to Ben')).taken).toBe(true)
-    expect((await writes(s.W, s.B, s.P, of(s.fresh.bens), 'from Ben, new')).taken).toBe(true)
-    expect((await writes(s.W, s.B, s.P, of(s.old.bens), 'from Ben, old')).taken).toBe(false)
+    // (a holder that refuses to send is told apart from a message that does not arrive)
+    expect(await writes(s.W, s.P, s.B, 'no such contact', 'to nobody')).toMatchObject({ sent: false, taken: false })
+    expect(await writes(s.W, s.P, s.B, mine, 'to Ben')).toMatchObject({ sent: true, taken: true })
+    expect(await writes(s.W, s.B, s.P, of(s.fresh.bens), 'from Ben, new')).toMatchObject({ sent: true, taken: true })
+    // sent, and not delivered: the phone no longer holds that connection
+    const lost = await writes(s.W, s.B, s.P, of(s.old.bens), 'from Ben, old')
+    expect(lost).toMatchObject({ sent: true, taken: false })
+    expect(lost.steps.some((x) => x.to === 'phone' && x.disposition === 'failed')).toBe(true)
   }, 120_000)
 })
 
