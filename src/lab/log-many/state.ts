@@ -201,10 +201,29 @@ export type Kind =
   /** an entry that names contacts, or none */
   | 'entry'
 
+/** Where an entry says whose it is, beside its key: for each part of the state, the fields that hold a reference
+ *  to a contact, a relationship or a tuple. Nothing else in a row's value counts: a card, a list of members or a
+ *  text somebody wrote may contain a name without the row being that contact's. */
+export const REFERENCES: Readonly<Record<string, readonly string[]>> = {
+  acts: ['$.events[].contactId', '$.events[].relationshipId'],
+  effects: ['$.ack.recipient.contactId'],
+  outbox: ['$.recipient.contactId'],
+  'messages.inbox': ['$.tuple'],
+  'encounter.records': ['$.relId'],
+}
+/** every text of a value with the place it stands at: `$`, `.field` for a member, `[]` for an element */
+function leaves (v: unknown, at = '$', out: [string, string][] = []): [string, string][] {
+  if (typeof v === 'string') out.push([at, v])
+  else if (Array.isArray(v)) for (const x of v) leaves(x, at + '[]', out)
+  else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) leaves(x, `${at}.${k}`, out)
+  return out
+}
+const parsed = (text: string | undefined): unknown => { try { return text === undefined ? null : JSON.parse(text) } catch { return null } }
+
 export interface Written {
   path: Path
   kind: Kind
-  /** an entry: the contacts it names, in its key or in its text before or after the act */
+  /** an entry: the contacts it names, in its key or in a reference field of its value before or after the act */
   names: string[]
   /** put, or removed */
   gone: boolean
@@ -221,8 +240,10 @@ function mapsOf (A: Person): Set<string> {
   return maps
 }
 export interface Wrong {
-  /** a row is read by its key alone, not by its text */
+  /** a row is read by its key alone, not by its reference fields */
   keyOnly?: boolean
+  /** a name anywhere in a row's text counts */
+  anyText?: boolean
   /** rows that were removed are left out */
   noRemoved?: boolean
   /** a row that says a map is empty is taken as a value of the holder */
@@ -256,9 +277,13 @@ export async function measure (A: Person, run: () => Promise<void>, wrong: Wrong
     if (!path) continue
     const gone = !after.has(key)
     if (gone && wrong.noRemoved) continue
-    const text = [key.slice(ROW.length), JSON.stringify(path), ...(wrong.keyOnly ? [] : [before.get(key) ?? '', after.get(key) ?? ''])].join('\n')
+    // a segment of the key is a name, or ends in one after a colon (a duty is keyed by its kind and whom it is for)
+    const said = new Set<string>(path.slice(1).flatMap((seg) => [seg, ...seg.split(':').map((_, i, parts) => parts.slice(i).join(':'))]))
+    const fields = wrong.keyOnly ? [] : REFERENCES[path[0]!] ?? []
+    for (const text of [before.get(key), after.get(key)]) for (const [at, leaf] of leaves(parsed(text))) if (fields.includes(at)) said.add(leaf)
+    const whole = wrong.anyText ? [before.get(key) ?? '', after.get(key) ?? ''].join('\n') : ''
     const kind: Kind = path.length > 1 ? 'entry' : COUNTERS.has(path[0]!) ? 'counter' : maps.has(path[0]!) && !wrong.markersAsSingle ? 'marker' : 'single'
-    const names = kind === 'entry' ? Object.keys(who).filter((c) => who[c]!.some((n) => text.includes(n))).sort() : []
+    const names = kind === 'entry' ? Object.keys(who).filter((c) => who[c]!.some((n) => said.has(n) || (whole !== '' && whole.includes(n)))).sort() : []
     out.push({ path, kind, names, gone, bytes: gone ? 0 : Buffer.byteLength(after.get(key)!, 'utf8') })
   }
   out.sort((x, y) => JSON.stringify(x.path) < JSON.stringify(y.path) ? -1 : 1)

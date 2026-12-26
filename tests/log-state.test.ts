@@ -65,6 +65,21 @@ describe('an act inside one relationship', () => {
     expect(take.wrote.rows.filter((r) => r.kind === 'marker').every((r) => r.gone)).toBe(true)
   }, 30_000)
 
+  test('a message whose text names another contact is still this contact\'s: the same rows, the same names and the same answer as for any other text', async () => {
+    const { W, A, B, all, b, c, o, bOfA } = await begun()
+    const seen: unknown[] = []
+    for (const [n, text] of ['hello', `note ${c} end`, c].entries()) {
+      const take = one(await reaches(W, A, all, await B.h.sendMessage(bOfA, text, o('mb' + n))), 'take message/0.1')
+      const entries = take.wrote.rows.filter((r) => r.kind === 'entry')
+      expect((await A.h.inbox()).map((m: any) => m.text)).toContain(text)
+      expect(entries.filter((r) => r.path[0] === 'messages.inbox').map((r) => r.names)).toEqual([[b]])
+      expect(inside(take.wrote, b)).toBe('yes')
+      seen.push(entries.map((r) => [r.path[0], r.names]))
+    }
+    expect(seen[1]).toEqual(seen[0])
+    expect(seen[2]).toEqual(seen[0])
+  }, 30_000)
+
   test('the acknowledgement of a sent message: the entry that keeps its effect names no contact, so the bench cannot say whose it is', async () => {
     const { W, A, all, b, o } = await begun()
     const calls = await acts(W, A, all, 'send', () => A.h.sendMessage(b, 'hello', o('m1')))
@@ -100,6 +115,7 @@ describe('values that stand once for the whole holder', () => {
     expect(sorted(together(calls), e).single).toEqual(['entryOrder.heads', 'messages.ready', 'openings.count', 'recognition.register.facts', 'register.labels'])
     expect(inside(one(calls, 'scan').wrote, e)).toBe('no')
     expect(sorted(one(calls, 'scan').wrote, e).own).toBeGreaterThan(0)
+    expect(one(calls, 'scan').wrote.rows.filter((r) => r.path[0] === 'encounter.records').map((r) => r.names)).toEqual([[e]])
     // a duty the scan opened is closed by a later call: read together, the row is gone
     const probes = (m: { rows: { path: string[], gone: boolean }[] }): boolean[] => m.rows.filter((r) => r.path[0] === 'duties' && r.path[1]?.startsWith('continuity:probe')).map((r) => r.gone)
     expect(probes(one(calls, 'scan').wrote)).toEqual([false])
@@ -143,6 +159,10 @@ describe('acts that write in other relationships', () => {
     const resumes = of(calls, 'resume')
     expect(named(resumes, 'outbox')).toEqual([b, c, d].sort())
     expect(named(resumes, 'relationships')).toEqual([b, c, d].sort())
+    // each relationship's row is that contact's alone, though it lists the anchors of the others it tells of
+    const rel = calls.flatMap((k) => k.wrote.rows.filter((r) => r.path[0] === 'relationships'))
+    expect(rel.length).toBeGreaterThan(3)
+    for (const r of rel) expect(r.names).toHaveLength(1)
     expect(resumes.some((k) => inside(k.wrote, b) === 'no')).toBe(true)
   }, 30_000)
 
@@ -159,7 +179,7 @@ describe('acts that write in other relationships', () => {
 })
 
 describe('the reading broken on purpose', () => {
-  test('rows read by their key alone: the message taken in names nobody; removed rows left out: nothing goes with a removed contact; the row of an empty map taken as a value: giving trust writes a value of the holder', async () => {
+  test('rows read by their key alone: the message taken in names nobody; a name anywhere in a row\'s text counted: a message that mentions another contact is taken for that contact\'s too; removed rows left out: nothing goes with a removed contact; the row of an empty map taken as a value: giving trust writes a value of the holder', async () => {
     const byKey = await begun({ keyOnly: true })
     const take = one(await reaches(byKey.W, byKey.A, byKey.all, await byKey.B.h.sendMessage(byKey.bOfA, 'hi', byKey.o('mb'))), 'take message/0.1')
     expect(sorted(take.wrote, byKey.b).unnamed).toEqual(['effects', 'messages.inbox'])
@@ -168,6 +188,11 @@ describe('the reading broken on purpose', () => {
     const kept = await begun({ noRemoved: true })
     const gone = one(await acts(kept.W, kept.A, kept.all, 'depart', () => kept.A.h.depart(kept.b, kept.o('dp'))), 'depart')
     expect(gone.wrote.rows.filter((r) => r.gone)).toEqual([])
+
+    const loose = await begun({ anyText: true })
+    const told = one(await reaches(loose.W, loose.A, loose.all, await loose.B.h.sendMessage(loose.bOfA, `note ${loose.c} end`, loose.o('mb'))), 'take message/0.1')
+    expect(told.wrote.rows.filter((r) => r.path[0] === 'messages.inbox' && r.kind === 'entry').map((r) => r.names)).toEqual([[loose.b, loose.c].sort()])
+    expect(inside(told.wrote, loose.b)).toBe('no')
 
     const flat = await begun({ markersAsSingle: true })
     const trust = one(await acts(flat.W, flat.A, flat.all, 'trust', () => flat.A.h.trust(flat.b, flat.o('t1'))), 'trust')

@@ -23,10 +23,19 @@ are sorted:
 | marker | the row that says a map is empty: removed when the map's first entry comes, written when its last goes |
 | entry | a row with a key, with the contacts it names |
 
-An entry names a contact if its key or its text, before or after the call, contains the contact's id, the id of
-one of its relationships, or a text a tuple of the relationship carries at its top (its label, its address, the
-other side's anchor and key). A found name is certain. A name not found is not: the row may belong to the
-relationship in a way the bench does not see.
+A contact's names are its id, the ids of its relationships, and the texts a tuple of the relationship carries at
+its top (its label, its address, the other side's anchor and key). An entry names a contact only by structure:
+
+- a segment of its key is one of the names, or ends in one after a colon (a duty is keyed by its kind and whom it
+  is for);
+- or a reference field of its value, before or after the call, holds one. The reference fields are listed in
+  `REFERENCES`: `acts` `events[].contactId` and `events[].relationshipId`, `effects` `ack.recipient.contactId`,
+  `outbox` `recipient.contactId`, `messages.inbox` `tuple`, `encounter.records` `relId`.
+
+Nothing else in a value counts. A message's text, a card, or the list of members a relationship tells its
+contact of may contain a name without the row being that contact's. Run: a message whose text contains another
+contact's id, or is that id, writes the same rows with the same names as any other message. A found name is
+certain. A name not found is not: the row may belong to the relationship in a way the list does not cover.
 
 So "did the call stay inside the relationship" has three answers. `no`: it wrote a value of the holder, or an
 entry that names another contact. `undetermined`: neither, and it wrote an entry that names no contact. `yes`
@@ -70,7 +79,7 @@ together are 75 to 95 KB at 300 contacts. That is a calculation, not a measureme
 **Acts that write in other relationships.**
 
 - Two people trust each other. What follows writes the relationship and an outgoing document of every other
-  contact.
+  contact. Each of those rows names one contact.
 - Two contacts are made one. The act writes the entries of both, and no value of the holder.
 
 ## What follows
@@ -97,14 +106,16 @@ together are 75 to 95 KB at 300 contacts. That is a calculation, not a measureme
 
 ## Falsified
 
-In the runs: rows read by their key alone (the message taken in names nobody), removed rows left out (nothing
+In the runs: rows read by their key alone (the message taken in names nobody), a name anywhere in a row's text
+counted (a message that mentions another contact is taken for that contact's too), removed rows left out (nothing
 goes with a removed contact), the row of an empty map taken as a value of the holder (giving trust writes one).
 
-Twenty-two changes to `state.ts`, each of which turns at least one run red: one counter only; no counters; a
+Twenty-nine changes to `state.ts`, each of which turns at least one run red: one counter only; no counters; a
 contact named by its id alone; by its id and relationships without the tuples; names taken only after the call;
-only before it; a row's text not read as it was before; not as it is after; maps known only by the entries they
-have now; in "inside", values of the holder ignored; other contacts ignored; never `undetermined`; any named entry
-counted as the contact's own; an entry counted for another contact only when it names that one alone; calls read
-together with the first one winning; with only the last call; maps counted among the values of the holder; sizes
-not in bytes; a round always quiet; a round quiet if any call wrote only counters; the resume not measured; the
-rows not brought up to date.
+only before it; a row's value not read as it was before; not as it is after; any text of the value that is a name
+counted; no name after a colon in a key; each of the five parts of `REFERENCES` dropped; maps known only by the
+entries they have now; in "inside", values of the holder ignored; other contacts ignored; never `undetermined`;
+any named entry counted as the contact's own; an entry counted for another contact only when it names that one
+alone; calls read together with the first one winning; with only the last call; maps counted among the values of
+the holder; sizes not in bytes; a round always quiet; a round quiet if any call wrote only counters; the resume
+not measured; the rows not brought up to date.
