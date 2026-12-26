@@ -121,7 +121,9 @@ describe('what is owed to the outside', () => {
   const forBea = (s: Scene, docs: any[]): any[] => docs.filter((d: any) => d.recipient.contactId === s.b && d.type.endsWith('/message/0.1'))
   test('taken over with what is owed: a day later the laptop offers the phone\'s message too, the same bytes; Bea takes it once, and her receipt fits on the laptop', async () => {
     const { s, L2, sent } = await pending({})
-    const later = forBea(s, (await L2.h.resume(s.W.tick() + 86_400_000)).outbound)
+    // a day later on the clock all holders share
+    s.W.ahead(86_400_000)
+    const later = forBea(s, (await L2.h.resume(s.W.tick())).outbound)
     expect(later.map((d: any) => d.digest)).toEqual([sent.outbound[0].digest])
     const route = router([[L2, { [s.b]: [s.B] }], [s.P, { [s.b]: [s.B] }], [s.B, { [s.alOfB]: [L2, s.P] }]])
     const steps = await carried(s.W, { from: L2, docs: [...later, ...sent.outbound] }, route, [s.B])
@@ -131,7 +133,8 @@ describe('what is owed to the outside', () => {
   }, 30_000)
   test('taken over without what is owed: the laptop offers nothing of the phone\'s, and Bea\'s receipt for the phone\'s message does not fit on the laptop', async () => {
     const { s, L2, sent } = await pending({ withoutOwed: true })
-    expect(forBea(s, (await L2.h.resume(s.W.tick() + 86_400_000)).outbound)).toEqual([])
+    s.W.ahead(86_400_000)
+    expect(forBea(s, (await L2.h.resume(s.W.tick())).outbound)).toEqual([])
     const route = router([[s.P, { [s.b]: [s.B] }], [s.B, { [s.alOfB]: [L2] }]])
     const steps = told(await carried(s.W, { from: s.P, docs: sent.outbound }, route, [s.B]))
     expect(steps.slice(0, 2)).toEqual(['Bea: message/0.1 unique', 'laptop: delivery-ack/0.1 failed'])
@@ -157,6 +160,16 @@ describe('both devices go on in the same relationship, apart', () => {
     const P3 = await opened(SEED, 'phone', takeOver(sP, sL, s.b).state)
     const sP3 = await stateOf(P3)
     for (const kind of ['acts', 'outbox']) expect(own(sP3, kind).sort()).toEqual([...new Set([...own(sP, kind), ...own(sL, kind)])].sort())
+    // and each of them as its source has it, to the last step of its history: what the laptop holds as the laptop
+    // has it (for an entry both hold that is the phone's too), the rest as the phone had it
+    for (const kind of ['acts', 'outbox']) for (const k of own(sP3, kind)) expect([kind, k, JSON.stringify((sP3 as any)[kind][k])]).toEqual([kind, k, JSON.stringify(((own(sL, kind).includes(k) ? sL : sP) as any)[kind][k])])
+    const sentOf = (st: any, digest: string): string[] => st.outbox[digest].history.map((h: any) => h.state ?? h.to ?? h.trias ?? JSON.stringify(h))
+    expect(sentOf(sP3, l1.outbound[0].digest)).toEqual(sentOf(sL, l1.outbound[0].digest))
+    expect(sentOf(sP3, l1.outbound[0].digest).length).toBeGreaterThan(1)
+    // taking the same over once more changes nothing, the numbers of the openings included
+    const again = takeOver(sP3, sL, s.b).state
+    expect(JSON.stringify(again)).toBe(JSON.stringify(sP3))
+    expect(JSON.stringify(takeOver(sP3, sL, s.b, { renumbers: true }).state)).not.toBe(JSON.stringify(sP3))
     const next = await P3.h.sendMessage(s.b, 'p2', s.o('p2'))
     const route3 = router([[P3, { [s.b]: [s.B] }], [s.B, { [s.alOfB]: [P3] }]])
     expect(told(await carried(s.W, { from: P3, docs: next.outbound }, route3, [s.B])).slice(0, 2)).toEqual(['Bea: message/0.1 unique', 'phone: delivery-ack/0.1 unique'])

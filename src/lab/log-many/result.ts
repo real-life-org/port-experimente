@@ -70,6 +70,8 @@ export function entriesOf (state: State, contact: string): [string, string][] {
 export const OWED = ['outbox', 'duties', 'effects'] as const
 
 export interface Taking {
+  /** a tuple the device already holds gets new numbers at every taking over (wrong on purpose) */
+  renumbers?: boolean
   /** leave out what makes the holder send or answer: that stays with the device that acted */
   withoutOwed?: boolean
   /** broken on purpose: the lists of the whole holder are not brought up to date */
@@ -98,8 +100,12 @@ export function takeOver (to: State, from: State, contact: string, how: Taking =
     if (how.noRelationship && kind === 'relationships') continue
     let value = clone(at(from, kind)![key])
     // the numbers under which a tuple opened count the openings of one holder and mean nothing on another: the
-    // device that takes over gives them numbers of its own, after all it has
-    if (kind === 'openings.led' && !how.foreignNumbers) value = (value as number[]).map(() => ++state.openings.count)
+    // device that takes over keeps the numbers it already has for the tuple and gives every further one a number
+    // of its own, after all it has
+    if (kind === 'openings.led' && !how.foreignNumbers) {
+      const mine: number[] = how.renumbers ? [] : at(state, kind)?.[key] ?? []
+      value = (value as number[]).map((_, i) => mine[i] ?? ++state.openings.count)
+    }
     put(state, kind, key, value)
     done.push([kind, key])
   }

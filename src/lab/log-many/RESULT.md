@@ -27,7 +27,8 @@ Taking over (`takeOver`) works on the state as the stock joins it and changes no
   `register.labels`, `recognition.register.facts`) get what the other device has more for this contact;
 - the two counters and every other value of the holder stay the device's own;
 - the numbers under which a tuple opened (`openings.led`) count the openings of one holder: the device that takes
-  over gives them numbers of its own.
+  over keeps the numbers it already has for a tuple and gives every further one a number of its own, so taking the
+  same over twice changes nothing.
 
 The holder is then opened on that state with the library's own checks on (`invariants`). Documents are carried by
 the bench to the holders of the contact they name; a document offered to two devices of the person goes to the
@@ -92,4 +93,4 @@ In the runs: the numbers of the openings taken as the other device counted them 
 the lists of the whole holder not brought up to date (the holder does not open); the relationship itself left out
 (the library's check fails).
 
-Fourteen changes to `result.ts`, each of which turns at least one run red. They are listed in the pull request.
+Sixteen changes to `result.ts`, each of which turns at least one run red. They are listed in the pull request.
