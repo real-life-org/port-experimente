@@ -48,7 +48,7 @@ rest, again if need be.
 "Undetermined" is what the phone knows: nothing came, and a keeper who
 sleeps cannot be told from one who is gone.
 
-Seven rules, each with a run that takes it out and fails:
+Eight rules, each with a run that takes it out and fails:
 
 | Rule | Without it |
 |---|---|
@@ -58,6 +58,7 @@ Seven rules, each with a run that takes it out and fails:
 | `pickup`: a new keeper gets an address nobody had before | the removed keeper fetches the request first, and nothing comes |
 | `note`: the note is written anew when a relation to a keeper is renewed | the phone asks at dead addresses |
 | The phone takes a piece only if it is what its name says | a keeper's rubbish lies over the pieces of an honest one |
+| Asking again, the phone tells a keeper the pieces that came from him | a removed keeper, who is asked too, learns how far the phone is and the names of pieces he never had |
 | The number of pieces is filled up to a step | the keeper tells a person with 50 relations from one with 60 |
 
 ## What each party sees
@@ -69,8 +70,15 @@ level: a keeper fetches the address he is asked at on the connection on which
 he fetches all else, and the new phone asks all its keepers from one
 connection. With `pickup` the phone writes to eight addresses, used or not.
 
+A request that is repeated is as long as the list of pieces it names. The
+service carried these pieces to the same address before and can count them
+without the list.
+
 **The service of the note.** One place, written when a keeper changes, read
 once.
+
+**A removed keeper.** He is asked as long as he fetches his address: that a
+new phone asks, and when. Of what others handed over he is told nothing.
 
 **A keeper.** That she chose him, how many pieces, and when they change. With
 steps of 64 pieces (3.8 MB) he sees the step: 50 and 60 relations look the

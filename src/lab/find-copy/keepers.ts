@@ -30,8 +30,10 @@ export interface Rules {
   readonly rewrite: boolean
   /** the phone takes a piece only if it is what its name says */
   readonly checked: boolean
+  /** asking again, the phone tells a keeper the pieces that came from him, not those that came from others */
+  readonly ownHave: boolean
 }
-export const RULES: Rules = { freshSender: true, signed: true, freshSlot: true, repeat: true, steps: true, rewrite: true, checked: true }
+export const RULES: Rules = { freshSender: true, signed: true, freshSlot: true, repeat: true, steps: true, rewrite: true, checked: true, ownHave: true }
 
 /** keepers a person can have in her life with the way `pickup`: the phone asks at this many addresses */
 export const SLOTS = 8
@@ -46,7 +48,7 @@ type Body =
   | { readonly t: 'now'; readonly ids: readonly string[] }
   | { readonly t: 'forget' }
   | { readonly t: 'ack'; readonly ids: readonly string[] }
-  /** `have`: the pieces the phone has already */
+  /** `have`: the pieces the phone has from this keeper already */
   | { readonly t: 'ask'; readonly reply: string; readonly have: readonly string[]; readonly sig: string }
 const say = (b: Body): string => JSON.stringify(b)
 const read = (s: string): Body | undefined => { try { return JSON.parse(s) as Body } catch { return undefined } }
@@ -221,6 +223,8 @@ export class Keeper {
   keepsAnyway = false
   /** hostile: he fetches the requests and answers none */
   silent = false
+  /** what the requests he fetched said the phone has: what he learns from being asked */
+  readonly told: string[][] = []
   /** hostile: he answers with rubbish under the names of the pieces */
   spoils = false
 
@@ -258,7 +262,9 @@ export class Keeper {
       if (h.box !== undefined) {
         for (const d of post.fetch(h.box, this.line)) {
           const b = read(d.body)
-          if (b?.t !== 'ask' || this.silent) continue
+          if (b?.t !== 'ask') continue
+          this.told.push([...b.have])
+          if (this.silent) continue
           if (this.rules.signed && !signed(b.sig, askInput(b.reply, b.have), h.ask)) continue
           h.serving.set(b.reply, { from: h.box, sent: new Set(b.have) })
         }
@@ -290,6 +296,8 @@ export interface Found {
 
 export class Phone {
   readonly got = new Map<string, string>()
+  /** the pieces that came at each of its addresses */
+  readonly #cameAt = new Map<string, Set<string>>()
   readonly rules: Rules
   readonly line: string
   /** the addresses its answers come to */
@@ -306,12 +314,14 @@ export class Phone {
   /** It asks for the copy with what the secret gives it. */
   ask (post: Post, note?: Holder): void {
     this.#at = post.now
-    const have = [...this.got.keys()]
+    // (a keeper is told what came from him and nothing of what came from others: a removed keeper is asked too)
+    const cameAt = (reply: Key): string[] => this.rules.ownHave ? [...(this.#cameAt.get(reply.pub) ?? [])] : [...this.got.keys()]
     if (this.way === 'pickup') {
       for (let i = 0; i < SLOTS; i++) {
         const reply = this.replies[i] ?? key(hash('reply', this.name, this.rules.freshSender ? String(i) : 'one for all'))
         this.replies[i] = reply
         const s = slot(this.recovery, i)
+        const have = cameAt(reply)
         post.send(reply, s.box.pub, say({ t: 'ask', reply: reply.pub, have, sig: s.ask.sign(askInput(reply.pub, have)) }), this.line)
       }
       this.asked = SLOTS
@@ -325,6 +335,7 @@ export class Phone {
       keepers.forEach((k, i) => {
         const mine = key(k.mine)
         this.replies[i] = mine
+        const have = cameAt(mine)
         post.send(mine, k.theirs, say({ t: 'ask', reply: mine.pub, have, sig: '' }), this.line)
       })
       this.asked = keepers.length
@@ -340,7 +351,9 @@ export class Phone {
     for (const reply of new Set(this.replies)) {
       for (const d of post.fetch(reply, this.line)) {
         const b = read(d.body)
-        if (b?.t === 'piece' && (!this.rules.checked || hash('piece', b.body) === b.id)) this.got.set(b.id, b.body)
+        if (b?.t !== 'piece' || (this.rules.checked && hash('piece', b.body) !== b.id)) continue
+        this.got.set(b.id, b.body)
+        this.#cameAt.set(reply.pub, (this.#cameAt.get(reply.pub) ?? new Set()).add(b.id))
       }
     }
   }

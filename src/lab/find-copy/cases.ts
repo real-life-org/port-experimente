@@ -147,6 +147,30 @@ export function removedKeeper (way: Way, silent: boolean, rules: Partial<Rules> 
   return { 'the copy is back': back(w, p.found()) }
 }
 
+/** A removed keeper kept his address. The copy grew, the new keeper hands over a part, and the phone asks again.
+ *  What do the requests tell the removed one about pieces he never had? */
+export function removedIsTold (rules: Partial<Rules> = {}): Record<string, Seen | number> {
+  const w = world('pickup', rules, 100, ['Ben', 'Clara'])
+  const [ben, clara] = w.keepers
+  ben!.keepsAnyway = true
+  ben!.silent = true
+  const old = new Set(ben!.holds.get('Anna')!.pieces.keys())
+  w.owner.drop('Ben', w.post)
+  w.owner.grow(text(101 * PIECE, 'b'))
+  w.keepers = [clara!]
+  settle(w)
+  const p = phone(w)
+  p.ask(w.post)
+  w.post.now += 1; ben!.wake(w.post); clara!.wake(w.post)
+  w.post.now += 1; p.collect(w.post)
+  w.post.now += 6 * DAY
+  p.again(w.post)
+  w.post.now += 1; ben!.wake(w.post); clara!.wake(w.post)
+  w.post.now += 1; p.collect(w.post)
+  const news = new Set(ben!.told.flat().filter(id => !old.has(id)))
+  return { 'requests the removed keeper fetched': ben!.told.length, 'names of pieces he never had, told to him': news.size, 'the copy is back': back(w, p.found()) }
+}
+
 /** The place of the note has run out at the service. */
 export function noteGone (rules: Partial<Rules> = {}): Record<string, Seen | number> {
   const w = world('note', rules)

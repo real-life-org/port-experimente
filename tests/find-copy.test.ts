@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { allAsleep, answerRanOut, behind, keeperNewPhone, keeperSees, large, lateKeeper, noteGone, oneAnswers, postSees, removedKeeper, renewed, saysKept, spoiled, stranger, twoPhones } from '../src/lab/find-copy/cases'
+import { allAsleep, answerRanOut, behind, keeperNewPhone, keeperSees, large, lateKeeper, removedIsTold, noteGone, oneAnswers, postSees, removedKeeper, renewed, saysKept, spoiled, stranger, twoPhones } from '../src/lab/find-copy/cases'
 import { Owner, PIECE, type Way } from '../src/lab/find-copy/keepers'
 
 // FIND.md: every device is gone, and the copy lies with contacts. Does a new phone find it?
@@ -74,6 +74,15 @@ describe('found by an address that comes from the secret (pickup)', () => {
   test('a new keeper at the address of a removed one: the removed one takes the request, and nothing comes', () => {
     expect(removedKeeper('pickup', true, { freshSlot: false })).toEqual({ [BACK]: 'undetermined' })
   })
+  test('asking again, the phone tells a removed keeper nothing of what came from another', () => {
+    expect(removedIsTold()).toEqual({ 'requests the removed keeper fetched': 2, 'names of pieces he never had, told to him': 0, 'the copy is back': 'yes' })
+  }, LONG)
+  test('if it tells every keeper all it has, the removed one learns the names of new pieces', () => {
+    const told = removedIsTold({ ownHave: false })
+    expect(told['requests the removed keeper fetched']).toBe(2)
+    expect(told['names of pieces he never had, told to him']).toBeGreaterThan(0)
+    expect(told['the copy is back']).toBe('yes')
+  }, LONG)
   test('a stranger at the address is handed nothing and cannot keep the phone out', () => {
     expect(stranger()).toEqual({ 'the stranger is handed the sealed copy': 'no', 'pieces he was handed': 0, 'the copy is back all the same': 'yes' })
   })
