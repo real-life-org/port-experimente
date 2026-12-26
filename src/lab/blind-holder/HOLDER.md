@@ -6,7 +6,9 @@ refuse strangers and removed members **without knowing the members**?
 
 Answer of the model: yes. Of six ways, one passes every case: after every
 removal the group works at a **new place**, and at a place every member has a
-write key and a share of its own (`place-shares`).
+write key and a share of its own (`place-shares`). As built here the holder can
+still read the **number** of members from a length, and a removal costs too much
+in a large group: see "What a removal shows and costs".
 
 Code: `holder.ts` (what the holder checks), `group.ts` (the members' side),
 `cases.ts` (the cases). Test: `tests/blind-holder.test.ts`.
@@ -76,12 +78,30 @@ the next member who reads both makes the one without either.
 
 - Per place: eight keys, how many of them write, when, and how much; who
   shows the place's name to read.
-- Not: how many members there are, beyond how many write; that two places
-  belong to one group. No value is in both. Time and network address can
+- The number of members, by the length of the word of a removal (next section).
+- Not: that two places belong to one group. No value is in both. Time and network address can
   still tell, above all when one device reads both places in one session.
 - A ticket shown for two places connects them. The model uses each ticket
   once. That the issuer does not recognize its own tickets needs blind
   issuance (for instance Privacy Pass, RFC 9576 to 9578). **Not modelled.**
+
+## What a removal shows and costs
+
+One entry at the old place tells of the removal (`told`; names of equal length):
+
+| Members before | Bytes | Keys listed |
+|---|---|---|
+| 4 | 1,984 | 8 |
+| 8 | 4,856 | 8 |
+| 100 | 176,896 | 100 |
+| 500 | 3,286,496 | 500 |
+
+Every member who stays gets the new roster sealed for itself, and the roster has
+every member in it. So the entry grows with the square of the number of members,
+and its length gives the number away, also where the list of keys is padded to
+eight. Two changes would help, neither is run: the roster once, under the new
+secret, with only that secret sealed to each member; and lengths filled up to a
+few steps.
 
 ## The same for all ways
 
@@ -104,6 +124,6 @@ the next member who reads both makes the one without either.
   sealed under a secret he shares with the others; whether a statement of his
   still counts is for the group's rules, not for the holder.
 - History lies at several places. The cost of reading many places is not
-  measured, nor anything about time or size.
+  measured, nor anything about time. Of sizes only the word of a removal is.
 - Sealing to a member is modelled with a key both sides have. Which removal is
   valid is taken as given; the group's log decides that.

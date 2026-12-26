@@ -210,3 +210,16 @@ export function counts (way: Way): { places: number; keysListed: number; writers
   const auth = h.read(m('alice').epochs[0]!.place)!.auth
   return { places: new Set(h.seen.filter(s => s.op === 'open').map(s => s.place)).size, keysListed: auth.kind === 'turning' ? 1 : auth.keys.length, writersBefore: before.size, writersAfter: after.size, sameWriters: [...after].filter(w => before.has(w)).length }
 }
+
+/** What the word of a removal shows by its length, in a group of `members` whose names are equally long: the bytes of the
+ *  one entry left at the old place, and the keys listed there. */
+export function told (members: number): { bytes: number; keysListed: number } {
+  const h = new Holder()
+  const names = Array.from({ length: members }, (_, i) => String(i).padStart(3, '0'))
+  const m = new Group('garden', 'place-shares', [h], names).member(names[0]!)
+  const place = m.epochs[0]!.place
+  for (const s of m.remove([names[1]!])) if (s() !== 'stored') throw new Error('the removal did not get through')
+  const { auth, entries } = h.read(place)!
+  if (auth.kind !== 'fixed' || entries.length !== 1) throw new Error('one entry at a place with a fixed list was expected')
+  return { bytes: entries[0]!.sealed.length / 2, keysListed: auth.keys.length }
+}
