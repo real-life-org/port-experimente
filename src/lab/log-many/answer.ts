@@ -58,20 +58,35 @@ export function decision (r: Replica, request: string, wrong?: Wrong): Decision 
   return { request, stands, accepted, declined }
 }
 
+/** Who sends for an acceptance, by all the replica has: its writer while the writer's key is in use. Once that key
+ *  is dropped, the writer of the first `takeover` in effect for the acceptance that has the dropping before it (a
+ *  `takeover` written while the key was in use says nothing, then and later); once that one's key is dropped, the
+ *  next in the same way. `null`: the sending is with no device. */
+function sender (x: { eff: Entry[], before: Map<string, Set<string>>, dropped: Set<string> }, a: Entry, wrong?: Wrong): string | null {
+  const takeovers = x.eff.filter((e) => e.kind === 'takeover' && (e.body as { accepted: string }).accepted === a.id)
+  if (wrong === 'taking over needs no dropped key' && takeovers.length > 0) return takeovers[0]!.writer
+  let holder = a.writer
+  while (x.dropped.has(holder)) {
+    const drops = x.eff.filter((e) => e.kind === 'keys' && ((e.body as { drop?: string[] }).drop ?? []).includes(holder))
+    const at = takeovers.findIndex((t) => drops.some((d) => (x.before.get(t.id) as Set<string>).has(d.id)))
+    if (at < 0) return null
+    // (a taking over is followed once)
+    holder = takeovers.splice(at, 1)[0]!.writer
+  }
+  return holder
+}
+
 /** What a device has to send for a request, by its replica alone (so the same after it was started again): the
- *  answer document of every acceptance that counts and that is its own to send, unless an acknowledgement of
- *  that document is held down (`acked`). Its own: it wrote the acceptance; or the writer's key was dropped and
- *  the first `takeover` in effect for that acceptance is its own. No other device sends. `undetermined`: the entry is
+ *  answer document of every acceptance that counts and that is its own to send (`sender`), unless an
+ *  acknowledgement of that document is held down (`acked`). No other device sends. `undetermined`: the entry is
  *  here and its document is not. */
 export function sends (r: Replica, request: string, device: string, wrong?: Wrong): { documents: string[] } | 'undetermined' {
-  const { eff, dropped } = read(r)
+  const x = read(r)
   const d = decision(r, request, wrong)
-  const acked = new Set(eff.filter((e) => e.kind === 'acked').map((e) => (e.body as { doc: string }).doc))
+  const acked = new Set(x.eff.filter((e) => e.kind === 'acked').map((e) => (e.body as { doc: string }).doc))
   const out: string[] = []
   for (const a of d.accepted) {
-    const taker = eff.find((e) => e.kind === 'takeover' && (e.body as { accepted: string }).accepted === a.id && (wrong === 'taking over needs no dropped key' || dropped.has(a.writer)))
-    const sender = taker !== undefined ? taker.writer : dropped.has(a.writer) ? null : a.writer
-    if (wrong !== 'any device sends' && sender !== device) continue
+    if (wrong !== 'any device sends' && sender(x, a, wrong) !== device) continue
     const name = a.content[0] as string
     if (acked.has(name)) continue
     const text = r.contents[name]
@@ -81,9 +96,10 @@ export function sends (r: Replica, request: string, device: string, wrong?: Wron
   return { documents: out }
 }
 
-/** Is the sending of an acceptance that counts with no device (its writer's key was dropped and none took over)? */
+/** Is the sending of an acceptance that counts with no device (its writer's key was dropped and none took over,
+ *  or the one that took over was dropped too)? */
 export function unsent (r: Replica, request: string): string[] {
-  const { eff, dropped } = read(r)
-  const acked = new Set(eff.filter((e) => e.kind === 'acked').map((e) => (e.body as { doc: string }).doc))
-  return decision(r, request).accepted.filter((a) => dropped.has(a.writer) && !acked.has(a.content[0] as string) && !eff.some((e) => e.kind === 'takeover' && (e.body as { accepted: string }).accepted === a.id)).map((a) => a.id)
+  const x = read(r)
+  const acked = new Set(x.eff.filter((e) => e.kind === 'acked').map((e) => (e.body as { doc: string }).doc))
+  return decision(r, request).accepted.filter((a) => sender(x, a) === null && !acked.has(a.content[0] as string)).map((a) => a.id)
 }

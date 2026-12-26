@@ -152,6 +152,35 @@ describe('sending', () => {
     expect([out(r, 'q', 'd1'), out(r, 'q', 'd2')]).toEqual([[], [doc('q', 'd1')]])
     expect(unsent(r, 'q')).toEqual([])
   })
+  test('a taking over written while the key was in use, or beside its dropping, says nothing later either: once the key is dropped nobody sends until a device takes over that has the dropping. And where the device that took over is dropped too, nobody sends until the next takes over', () => {
+    const r = replica(genesis('c', 'side', { control: 'c', root: 'r-three', keys: ['d1', 'd2', 'd3'], enter: true }))
+    write(r, 'd1', 'asked', { request: 'q' })
+    const a = accept(r, 'd1', 'q')
+    write(r, 'd2', 'takeover', { accepted: a })
+    const beside = copy(r); write(beside, 'd3', 'takeover', { accepted: a })
+    write(r, 'c', 'keys', { drop: ['d1'], add: [] })
+    meet(r, beside)
+    const all = (x: Replica): unknown[] => ['d1', 'd2', 'd3'].map((d) => out(x, 'q', d))
+    expect(all(r)).toEqual([[], [], []])
+    expect(unsent(r, 'q')).toEqual([a])
+    expect(out(r, 'q', 'd2', 'taking over needs no dropped key')).toEqual([doc('q', 'd1')])
+    // the laptop takes over, having the dropping
+    write(r, 'd2', 'takeover', { accepted: a })
+    expect(all(r)).toEqual([[], [doc('q', 'd1')], []])
+    expect(unsent(r, 'q')).toEqual([])
+    // the laptop is dropped: a taking over of the third device from before that does not count for it
+    write(r, 'c', 'keys', { drop: ['d2'], add: [] })
+    expect(stands(r, 'q')).toBe('accepted')
+    expect(all(r)).toEqual([[], [], []])
+    expect(unsent(r, 'q')).toEqual([a])
+    write(r, 'd3', 'takeover', { accepted: a })
+    expect(all(r)).toEqual([[], [], [doc('q', 'd1')]])
+    expect(unsent(r, 'q')).toEqual([])
+    // with the acknowledgement held down nothing is left to send, also once nobody would send
+    const done = copy(r); write(done, 'd3', 'acked', { doc: contentId(doc('q', 'd1')) }); write(done, 'c', 'keys', { drop: ['d3'], add: [] })
+    write(r, 'c', 'keys', { drop: ['d3'], add: [] })
+    expect([unsent(r, 'q'), unsent(done, 'q')]).toEqual([[a], []])
+  })
 })
 
 describe('first of all: who may write (rltp#17)', () => {

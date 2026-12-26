@@ -1,6 +1,6 @@
 # Accepting a request on one device beside declining it on another
 
-Bench: `answer.ts`, runs in `tests/log-answer.test.ts` (14 runs). A model over the log of a relation
+Bench: `answer.ts`, runs in `tests/log-answer.test.ts` (15 runs). A model over the log of a relation
 (`log-foundation/graph.ts`, `side.ts`): no holder of the library writes or sends here.
 
 ## The question
@@ -25,7 +25,7 @@ is what is modelled here.
 | `asked` {request} | a device took the request in |
 | `accepted` {request}, the answer document as its one content | the person accepts. Writing the entry is the release: nothing is sent before the entry and its document are kept |
 | `declined` {request} | the person declines |
-| `takeover` {accepted} | a device takes over the sending of an acceptance whose writer's key was dropped |
+| `takeover` {accepted} | a device takes over the sending of an acceptance whose writer's key was dropped; it counts only if the dropping stands before it |
 
 ## How it is read
 
@@ -39,6 +39,8 @@ is what is modelled here.
   effect.
 - A device sends the document of an acceptance that counts if it wrote the acceptance, until the acknowledgement
   is held down. No other device sends for it. What a device sends is read from its replica alone.
+- Once the writer's key is dropped, the sending is with the writer of the first `takeover` that has the dropping
+  before it; once that key is dropped, with the next in the same way. Until there is one, with no device.
 
 ## What was found
 
@@ -56,6 +58,8 @@ is what is modelled here.
 | A device has the entry and not its document | undetermined: it knows the decision and cannot send |
 | Does another device send for the one that accepted? | no |
 | The accepting device's key is dropped afterwards | the request stays accepted; the sending is with no device (`unsent`) until another writes `takeover`, then that one sends the same document. A `takeover` while the key is in use, or for another acceptance, says nothing |
+| A `takeover` written while the key was in use, or beside its dropping; then the key is dropped | it says nothing later either: nobody sends until a device takes over that has the dropping |
+| The device that took over is dropped too | nobody sends (`unsent`) until the next takes over, having that dropping; an earlier `takeover` of a third device does not count for it |
 | The phone accepts beside a change that drops its key, the laptop declines | declined on both; nothing is to send. Until they meet the phone would send: the document may have gone out |
 
 ## What follows
@@ -78,5 +82,5 @@ is what is modelled here.
 
 ## Falsified
 
-23 changes to `answer.ts` and `side.ts`, each alone, each turns at least one run red. They are listed in the pull
+27 changes to `answer.ts` and `side.ts`, each alone, each turns at least one run red. They are listed in the pull
 request.
