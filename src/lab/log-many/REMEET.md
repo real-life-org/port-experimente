@@ -24,7 +24,8 @@ each other again in both directions?
   library's own act; the phone meets Ben again and the documents are carried until nothing moves.
 - The removal crosses as what it came to (`RESULT.md`), not as the act: `removedBy` reads from the laptop's state
   before and after which tuples it reached.
-- The library ranks the two tuples by values no run chooses. `sceneRanked` builds scenes until the ranking asked
+- The library ranks the two tuples by values no run chooses (read in its source, not run here: by the smaller of a
+  tuple's two anchors, compared as text; the tuple with the larger one leads; age plays no part). `sceneRanked` builds scenes until the ranking asked
   for comes up; a run that never sees it fails as undetermined.
 - `withoutTuples` takes the named tuples out of a relationship that keeps another one. The library has no act for
   that, so the bench does it on the state: the head moves by the library's own `lead`, the register forgets the
