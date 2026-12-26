@@ -2,7 +2,7 @@
 // key, and every device of the person derives it. Nothing here models the group log: the entries are written,
 // taken in, read and exchanged by the library's own functions (`access` of @real-life/trust-protocol). The bench
 // adds what the library has no word for: a device, which is a replica of its own together with the member's key,
-// and the reading of whether a member wrote beside itself.
+// and the reading of whether entries of one member stand beside each other.
 import { access, anchorOfEd, cardBody, diSignWith, digestDoc, edFromSeed, inviteCredentialBody, mkOfX, xFromSeed } from 'rltp-context'
 
 const S = globalThis.crypto.subtle
@@ -138,10 +138,12 @@ export function besideItself (log: GroupLog, author: string): [string, string][]
   return pairs
 }
 
-/** Can whoever holds this log tell that the member wrote from two places? `yes`: two accepted entries of the
- *  member stand beside each other. `undetermined`: none do, and an entry of the member waits here whose place is
- *  not known yet. `no` otherwise. Any member holds the log, so any member can read this. */
-export function showsTwoPlaces (log: GroupLog, author: string): Outcome {
+/** Does this log show entries of the member beside each other? `yes`: two accepted entries of the member stand
+ *  beside each other. `undetermined`: none do, and an entry of the member waits here whose place is not known
+ *  yet. `no` otherwise. Any member holds the log, so any member can read this. It is not proof of two devices: an
+ *  entry names at most `PREV_MAX` heads, so one device that writes on more heads than that can leave its own last
+ *  entry out (GROUP.md). */
+export function besideOwn (log: GroupLog, author: string): Outcome {
   if (besideItself(log, author).length > 0) return 'yes'
   return Object.values(log.held).some((h) => h.env.author === author) ? 'undetermined' : 'no'
 }

@@ -1,7 +1,7 @@
 // Two devices of one member in today's group log (src/lab/log-many/GROUP.md).
 import { describe, expect, test } from 'vitest'
 import { access } from 'rltp-context'
-import { admits, arrive, asks, besideItself, copyOf, device, documents, found, isMember, leaves, passesOn, person, read, reserved, showsTwoPlaces, standing, stillAsks, type Device, type Envelope, type Group, type Person } from '../src/lab/log-many/group'
+import { admits, arrive, asks, besideItself, copyOf, device, documents, found, isMember, leaves, passesOn, person, read, reserved, besideOwn, standing, stillAsks, type Device, type Envelope, type Group, type Person } from '../src/lab/log-many/group'
 
 /** A founded the group and admitted B and C from the phone; the laptop starts from all the phone holds. */
 async function begun (): Promise<{ g: Group, a: Person, b: Person, c: Person, T: Device, L: Device, B: Device, C: Device, first: Envelope[] }> {
@@ -62,7 +62,7 @@ describe('both devices write, neither knows of the other\'s entry', () => {
     expect(q.entry.id).toBe(p.entry.id)
     expect(kinds(await arrive(B, 'A', [p.entry]))).toEqual(['applied'])
     expect(kinds(await arrive(B, 'A', [q.entry]))).toEqual(['duplicate'])
-    expect(showsTwoPlaces(B.replica.log, a.anchor)).toBe('no')
+    expect(besideOwn(B.replica.log, a.anchor)).toBe('no')
   })
 
   test('the same documents from two places: beside each other both admissions count; written after the other, the second does not', async () => {
@@ -160,7 +160,7 @@ describe('any order', () => {
         expect(s.held).toEqual([])
         expect(s.members).toHaveLength(entries.length + 1)
         seen.push(s)
-        if (k === 0 && showsTwoPlaces(O.replica.log, a.anchor) === 'yes') beside++
+        if (k === 0 && besideOwn(O.replica.log, a.anchor) === 'yes') beside++
       }
       expect(seen[1]).toEqual(seen[0])
       expect(seen[2]).toEqual(seen[0])
@@ -301,8 +301,8 @@ describe('a contact lacks a parent of an entry and asks for it', () => {
     expect(stillAsks(B, 'A')).toEqual([])
     expect(Object.keys(B.replica.log.held).sort()).toEqual([q2.id, q3.id].sort())
     expect(await isMember(B.replica.log, a)).toBe('undetermined')
-    expect(showsTwoPlaces(B.replica.log, a.anchor)).toBe('undetermined')
-    expect(showsTwoPlaces(B.replica.log, b.anchor)).toBe('no')
+    expect(besideOwn(B.replica.log, a.anchor)).toBe('undetermined')
+    expect(besideOwn(B.replica.log, b.anchor)).toBe('no')
     // what heals it: B asks for all it lacks, not for the parent by name, and the laptop answers
     expect((await asks(B, 'A', L.replica.log)).applied.sort()).toEqual([q1.id, q2.id, q3.id].sort())
     expect(Object.keys(B.replica.log.held)).toEqual([])
@@ -310,33 +310,62 @@ describe('a contact lacks a parent of an entry and asks for it', () => {
 })
 
 describe('what the members read from the log', () => {
-  test('two entries of one member beside each other: every member who holds both can tell that the member wrote from two places, and from which entries', async () => {
+  test('two devices wrote apart: every member who holds both entries reads them as entries of one member beside each other, and which entries they are', async () => {
     const { g, a, b, T, L, B, C } = await begun()
     const p = await admits(T, g, await person(0x40))
     const q = await admits(L, g, await person(0x50))
     await arrive(B, 'A', [p.entry])
-    expect(showsTwoPlaces(B.replica.log, a.anchor)).toBe('no')
+    expect(besideOwn(B.replica.log, a.anchor)).toBe('no')
     await arrive(B, 'A', [q.entry])
     await arrive(C, 'B', [q.entry, p.entry])
     for (const x of [B, C]) {
-      expect(showsTwoPlaces(x.replica.log, a.anchor)).toBe('yes')
+      expect(besideOwn(x.replica.log, a.anchor)).toBe('yes')
       expect(besideItself(x.replica.log, a.anchor)).toEqual([[p.entry.id, q.entry.id].sort()])
-      expect(showsTwoPlaces(x.replica.log, b.anchor)).toBe('no')
+      expect(besideOwn(x.replica.log, b.anchor)).toBe('no')
     }
     // an entry of the member that waits here takes nothing from what the accepted ones show
     await admits(L, g, await person(0x60))
     const orphan = await admits(L, g, await person(0x70))
     expect(kinds(await arrive(B, 'A', [orphan.entry]))).toEqual(['held: missing-parent'])
-    expect(showsTwoPlaces(B.replica.log, a.anchor)).toBe('yes')
+    expect(besideOwn(B.replica.log, a.anchor)).toBe('yes')
   })
 
-  test('forty plays in which every member has one device: no log shows a member beside itself, in any order of arrival', async () => {
+  test('forty plays in which every member has one device and the log never has more than three heads: no log shows a member beside itself, in any order of arrival', async () => {
     for (let seed = 1; seed <= 40; seed++) {
       const { g, entries, a, b, c } = await played(seed, false)
       const O = device(g, b, 'B')
       await arrive(O, 'A', shuffled(entries, dice(seed * 104729)))
       expect(Object.keys(O.replica.log.held)).toEqual([])
-      for (const who of [a, b, c]) expect(showsTwoPlaces(O.replica.log, who.anchor)).toBe('no')
+      expect((await read(O.replica.log)).heads.length).toBeLessThanOrEqual(3)
+      for (const who of [a, b, c]) expect(besideOwn(O.replica.log, who.anchor)).toBe('no')
+    }
+  }, 60_000)
+
+  test('one device per member is enough for the sign once the log has more heads than an entry names: with thirty-two heads the device\'s next entry stands after its own, with thirty-three it leaves its own out and stands beside it', async () => {
+    for (const [members, shows] of [[32, 'no'], [33, 'yes']] as const) {
+      const a = await person(0x10)
+      const g = await found(a)
+      const T = device(g, a, 'A')
+      // the founder admits the others one after the other; each of them has one device that holds all of it
+      const people = [a]
+      for (let k = 1; k < members; k++) { const p = await person(0x10 + 2 * k); people.push(p); await admits(T, g, p) }
+      const start = Object.values(T.replica.log.accepted).filter((e) => e.op !== 'group.genesis')
+      const devices = [T]
+      for (const p of people.slice(1)) { const d = device(g, p, 'P'); await arrive(d, 'A', start); expect(Object.keys(d.replica.log.held)).toEqual([]); devices.push(d) }
+      // every member admits one person from the same place
+      const written: Envelope[] = []
+      for (const [k, d] of devices.entries()) written.push((await admits(d, g, await person(0x80 + 2 * k))).entry)
+      // the member whose entry sorts last takes all the others in and writes again
+      const last = devices[written.map((e) => e.id).indexOf([...written.map((e) => e.id)].sort().at(-1)!)]!
+      const own = written[devices.indexOf(last)]!
+      await arrive(last, 'P', written.filter((e) => e !== own))
+      expect((await read(last.replica.log)).heads).toHaveLength(members)
+      const next = await admits(last, g, await person(0xf0))
+      expect(next.verdict.kind).toBe('applied')
+      expect(next.entry.prev).toHaveLength(32)
+      expect(next.entry.prev.includes(own.id)).toBe(members === 32)
+      expect(besideOwn(last.replica.log, last.who.anchor)).toBe(shows)
+      expect(besideItself(last.replica.log, last.who.anchor)).toEqual(members === 32 ? [] : [[own.id, next.entry.id].sort()])
     }
   }, 60_000)
 

@@ -14,9 +14,9 @@ Nothing of the group log is modelled. Entries are signed, taken in, read and exc
 - the reading **beside itself**: two accepted entries of one author, neither of which stands before the other.
 
 Three answers where something is read: `yes`, `no`, `undetermined`. Whether a person is a member is
-`undetermined` while entries wait in the replica (one may be a leave or an admission). Whether a log shows a
-member in two places is `undetermined` where no two accepted entries of the member stand beside each other and
-an entry of the member waits.
+`undetermined` while entries wait in the replica (one may be a leave or an admission). Whether a log shows
+entries of a member beside each other is `undetermined` where no two accepted entries of the member stand beside
+each other and an entry of the member waits.
 
 ## What the log carries
 
@@ -62,10 +62,22 @@ answered by the laptop. Until then the contact cannot say whether the person is 
 
 ## What the members read
 
-Every member holds the log. Two accepted entries of one member beside each other show every member who holds both
-that the member wrote from two places, and which entries they are. In forty plays in which every member has one
-device, no log shows a member beside itself, in any order of arrival. So the sign is there exactly when two
-devices of a member wrote without knowing of each other, and it stays in the log.
+Every member holds the log. When two devices of a member wrote apart, every member who holds both entries reads
+them as entries of one member beside each other, and which entries they are. The sign stays in the log.
+
+It is a sign, not proof of two devices. An entry names at most thirty-two heads (`PREV_MAX`). A device that
+writes on a log with more heads than that names the first thirty-two in the order of their ids, and its own last
+entry may be the one left out. Run with one device per member, each of whom admits one person from the same
+place, after which the member whose entry sorts last takes all the others in and writes again:
+
+| Members, each with one device | Heads before it writes | Its own last entry among those it names | Its entries beside each other |
+|---|---|---|---|
+| 32 | 32 | yes | no |
+| 33 | 33 | no | yes |
+
+Below that the sign does not come from one device: in forty plays in which every member has one device and the
+log never has more than three heads, no log shows a member beside itself, in any order of arrival. A member who
+writes at an old place on purpose leaves the same sign.
 
 The log names one member. Nothing in an entry tells the devices apart: the author is the member's key and so is
 the one signature. An entry of a device the person has removed is therefore taken in like any other; the removal
@@ -75,9 +87,11 @@ is written in the person's own log, and the group log has no entry for it.
 
 1. Today's group log carries two devices of a member that write at the same time. No change to it is needed for
    that.
-2. Members of a group can tell that a member has more than one device, when two of them wrote beside each other.
-   They learn that there are at least two places, not which devices. (The member key is one per group, so the
-   sign does not reach across groups; that is not run here.) Devices are meant to be invisible to contacts; here they are not always. Two ways keep the sign
+2. Members of a group can see entries of one member beside each other. While the log has no more than
+   thirty-two heads, an honest member with one device does not leave that sign, so it points to a second device
+   (or to a member who wrote at an old place on purpose); with more heads it says nothing. It never says which
+   devices. (The member key is one per group, so the sign does not reach across groups; that is not run here.)
+   Devices are meant to be invisible to contacts; here they are not always. Two ways keep the sign
    rare, neither removes it: a device asks for what it lacks before it writes in a group, and the devices of a
    person tell each other their group entries. Whether the sign is acceptable while groups stay on this log is a
    question for the person who decides.
