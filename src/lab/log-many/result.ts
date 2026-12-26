@@ -34,7 +34,9 @@ export const stateOf = async (A: Person): Promise<State> => clone(await A.stock.
 export function namesOf (state: State, contact: string): string[] {
   const c = state.contacts?.[contact]
   if (!c) return []
-  const rels: string[] = c.relIds ?? []
+  // with the relationships united into its own (they stay in the state, emptied)
+  const own: string[] = c.relIds ?? []
+  const rels: string[] = [...own, ...Object.values(state.relationships ?? {}).filter((r: any) => own.includes(r.chainedInto)).map((r: any) => r.id)]
   const texts = rels.flatMap((r) => (state.relationships?.[r]?.tuples ?? []).flatMap((t: any) => Object.values(t)).filter((x: unknown) => typeof x === 'string')) as string[]
   return [...new Set([contact, ...rels, ...texts].filter((x) => x.length >= 16))].sort()
 }
@@ -124,12 +126,16 @@ export function takeOver (to: State, from: State, contact: string, how: Taking =
       }
       else if (theirs[k] && typeof theirs[k] === 'object') for (const [key, v] of Object.entries(theirs[k])) if (key.split('+').some((l) => names.has(l))) (mine[k] ??= {})[key] = clone(v)
     }
+    // what the register keeps for each pair of tuples it found to be one
+    const pairs = from.recognition.register.pairs ?? {}
+    for (const [key, v] of Object.entries(pairs)) if (key.split('+').some((l) => names.has(l))) (state.recognition.register.pairs ??= {})[key] = clone(v)
   }
   return { state, put: done }
 }
 
 /** one document on its way and what the receiver made of it */
-export interface Step { to: string, type: string, disposition: string, code?: string }
+/** `ref`: the rule a refused document failed, where the library names one */
+export interface Step { to: string, type: string, disposition: string, code?: string, ref?: string }
 
 /**
  * Carries documents until nothing moves. `route` says which holders may take a document sent by whom, in order:
@@ -147,7 +153,7 @@ export async function carried (W: World, first: { from: Person, docs: any[] }, r
       let last: Step | undefined
       for (const to of candidates) {
         const got = await to.h.receive(doc.envelope, W.tick())
-        last = { to: to.name, type: short(doc.type), disposition: got.disposition, ...(got.code ? { code: got.code } : {}) }
+        last = { to: to.name, type: short(doc.type), disposition: got.disposition, ...(got.code ? { code: got.code } : {}), ...(got.ref ? { ref: got.ref } : {}) }
         if (got.disposition === 'failed') continue
         for (const d of got.outbound ?? []) next.push({ from: to, doc: d })
         break
