@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest'
 import { copy, order, take, type Replica } from '../src/lab/log-foundation/graph'
 import { person, world, type Person, type World } from '../src/lab/log-many/state'
 import { carried, opened, shown, stateOf, type Step } from '../src/lab/log-many/result'
-import { afterLoss, broken, classDuty, factLog, factsOf, heard, issuedAgrees, issuedSince, lost, record, standing, standingHolder, withFacts, type Wrong } from '../src/lab/log-many/derive'
+import { afterLoss, arrivedFor, broken, classDuty, factLog, factsOf, heard, issuedAgrees, issuedSince, lost, record, standing, standingHolder, withFacts, type Wrong } from '../src/lab/log-many/derive'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -512,6 +512,37 @@ describe('a device loses what is not in the log: what it owed and what it had re
     await carried(s.W, { from: s.P, docs: out }, (from) => from === s.P ? [s.B] : [s.P], [s.P, s.B])
     expect((await beas(s)).displayName).toBe('New')
     expect(broken(await stateOf(s.P))).toEqual([])
+  }, 120_000)
+})
+describe('a receipt reaches the device that did not send', () => {
+  const messages = (st: any): string[] => Object.entries<any>(st.outbox).filter(([, o]) => String(o.type).includes('/message/')).map(([id]) => id)
+  test('the laptop refuses it and keeps nothing of it; the phone does not know its note arrived, sends it again when its time comes, and knows then; Bea has the note once', async () => {
+    const s = await scene()
+    const m = await s.P.h.sendMessage(s.bea, 'a note', s.o('write'))
+    const [id] = messages(await stateOf(s.P)) as [string]
+    const before = await stateOf(s.L)
+    // Bea takes the note; her receipt goes to the laptop only
+    const steps = await carried(s.W, { from: s.P, docs: m.outbound ?? [] }, (from) => from === s.P ? [s.B] : [s.L], [s.L, s.B])
+    expect(steps.filter((x) => x.to === 'Bea').map((x) => `${x.type} ${x.disposition}`)).toEqual(['message/0.1 unique'])
+    const atLaptop = steps.filter((x) => x.to === 'laptop' && x.type.startsWith('delivery-ack'))
+    expect(atLaptop.length).toBeGreaterThanOrEqual(1)
+    expect(atLaptop.filter((x) => x.disposition === 'unique')).toEqual([])
+    expect(atLaptop.some((x) => x.disposition === 'failed')).toBe(true)
+    const after = await stateOf(s.L)
+    expect(after.outbox).toEqual(before.outbox)
+    expect(arrivedFor(after, id)).toBe('no')
+    expect(arrivedFor(await stateOf(s.P), id)).toBe('undetermined')
+    expect((await s.B.h.inbox()).filter((x: any) => x.text === 'a note').length).toBe(1)
+    // the phone asks again until the note's time has come
+    let again: any[] = []
+    for (let i = 0; i < 12 && again.length === 0; i++) again = ((await s.P.h.resume(s.W.tick())).outbound ?? []).filter((x: any) => String(x.type).includes('/message/'))
+    expect(again.length).toBe(1)
+    const second = await carried(s.W, { from: s.P, docs: again }, (from) => from === s.P ? [s.B] : [s.P], [s.P, s.B])
+    expect(second.filter((x) => x.to === 'Bea' && x.type.startsWith('message')).map((x) => x.disposition)).toEqual(['duplicate-known'])
+    expect(arrivedFor(await stateOf(s.P), id)).toBe('yes')
+    expect((await s.B.h.inbox()).filter((x: any) => x.text === 'a note').length).toBe(1)
+    expect(broken(await stateOf(s.P))).toEqual([])
+    expect(broken(await stateOf(s.L))).toEqual([])
   }, 120_000)
 })
 const clone = <T>(v: T): T => structuredClone(v)
