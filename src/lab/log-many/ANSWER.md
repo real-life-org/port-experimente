@@ -59,6 +59,7 @@ is what is modelled here.
 | Does another device send for the one that accepted? | no |
 | The accepting device's key is dropped afterwards | the request stays accepted; the sending is with no device (`unsent`) until another writes `takeover`, then that one sends the same document. A `takeover` while the key is in use, or for another acceptance, says nothing |
 | A `takeover` written while the key was in use, or beside its dropping; then the key is dropped | it says nothing later either: nobody sends until a device takes over that has the dropping |
+| Two devices that each have the dropping take over, apart | named as a limit: until they hear of each other both send, the same document (the other person cannot tell it from a carrier that delivers twice); after that the first in the order of the log sends. "Only one device sends" holds between devices that have heard of each other, not at every moment |
 | The device that took over is dropped too | nobody sends (`unsent`) until the next takes over, having that dropping; an earlier `takeover` of a third device does not count for it |
 | The phone accepts beside a change that drops its key, the laptop declines | declined on both; nothing is to send. Until they meet the phone would send: the document may have gone out |
 
@@ -82,5 +83,5 @@ is what is modelled here.
 
 ## Falsified
 
-27 changes to `answer.ts` and `side.ts`, each alone, each turns at least one run red. They are listed in the pull
+28 changes to `answer.ts` and `side.ts`, each alone, each turns at least one run red. They are listed in the pull
 request.

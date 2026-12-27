@@ -176,6 +176,19 @@ describe('sending', () => {
     write(r, 'd3', 'takeover', { accepted: a })
     expect(all(r)).toEqual([[], [], [doc('q', 'd1')]])
     expect(unsent(r, 'q')).toEqual([])
+    // named as a limit: two devices that each have the dropping take over apart. Until they hear of each other
+    // both send, the same document; after that the first in the order of the log does
+    const x = replica(genesis('c', 'side', { control: 'c', root: 'r-apart', keys: ['d1', 'd2', 'd3'], enter: true }))
+    write(x, 'd1', 'asked', { request: 'q' }); const ax = accept(x, 'd1', 'q')
+    write(x, 'c', 'keys', { drop: ['d1'], add: [] })
+    const y = copy(x)
+    const t2 = write(x, 'd2', 'takeover', { accepted: ax }).id, t3 = write(y, 'd3', 'takeover', { accepted: ax }).id
+    expect([out(x, 'q', 'd2'), out(y, 'q', 'd3')]).toEqual([[doc('q', 'd1')], [doc('q', 'd1')]])
+    meet(x, y)
+    expect(all(x)).toEqual(all(y))
+    const ids = order(x).map((e) => e.id), first = ids.indexOf(t2) < ids.indexOf(t3) ? 'd2' : 'd3'
+    expect(all(x)).toEqual(['d1', 'd2', 'd3'].map((d) => d === first ? [doc('q', 'd1')] : []))
+    expect(unsent(x, 'q')).toEqual([])
     // with the acknowledgement held down nothing is left to send, also once nobody would send
     const done = copy(r); write(done, 'd3', 'acked', { doc: contentId(doc('q', 'd1')) }); write(done, 'c', 'keys', { drop: ['d3'], add: [] })
     write(r, 'c', 'keys', { drop: ['d3'], add: [] })
