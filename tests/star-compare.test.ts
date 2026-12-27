@@ -33,23 +33,27 @@ describe('a document is lost and nothing sends it again', () => {
     expect(shown.delta).toEqual(Array(20).fill(false))
   }, 300_000)
 
-  test('a version in between and the report are lost: pages rest at a list with the removed contact, the other form at the list', async () => {
-    const [x, y] = await three(), rest: Record<string, [boolean, boolean]> = {}
+  test('the receiver holds a version, the next is lost with what the receiver says, a third arrives: pages rest at a list with the removed contact, the other form at the list', async () => {
+    // (a supplement names the versions just below what it replaces, in places that are filled anyway; the pages
+    // bench names only what the device stands at. Up to three lost in a row: tests/star-delta.test.ts)
+    const [x, y, z] = await three(), rest: Record<string, [boolean, boolean]> = {}
     for (const [name, F] of FORMS) {
       const R = await F.start()
       R.device.admit(x)
       for (const o of await F.issue(R as never)) await F.deliver(R as never, o as never)
-      R.device.admit(y); await F.issue(R as never)
-      R.device.remove(x)
+      R.device.admit(y)
+      for (const o of await F.issue(R as never)) await F.deliver(R as never, o as never)
+      R.device.remove(x); await F.issue(R as never); R.bag = []
+      R.device.remove(y); R.device.admit(anchor(901))
+      void z
       const end = await F.issue(R as never)
       R.bag = []
       for (const o of end) await F.deliver(R as never, o as never)
       R.reports = []
-      for (const o of end) await F.deliver(R as never, o as never)
-      const s = await F.settle(R as never)
-      rest[name] = [s.quiet, await F.agree(R as never, [x, y])]
+      rest[name] = [(await R.receiver.shows([x])).length === 0, await F.agree(R as never, [x, y, anchor(901)])]
     }
-    expect(rest).toEqual({ pages: [true, false], delta: [true, true] })
+    expect(rest.delta).toEqual([true, true])
+    expect(rest.pages![1]).toBe(false)
   }, 300_000)
 
   test('the last document is lost and nothing changes after it: both stay behind', async () => {

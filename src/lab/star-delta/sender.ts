@@ -8,18 +8,20 @@ import { ownOf, type Own, type Pair } from '../star-pages/form'
 import { OVER_PLACES, buildBase, buildSupplement, sealVersion, type FormWrong, type Version } from './form'
 import type { Report } from './receiver'
 
-/** falsified rules: `namesNothing` a version replaces nothing; `noRepair` a version the receiver still holds is not
+/** falsified rules: `namesNothing` a version replaces nothing; `namesHeadsOnly` it names only what the device stands
+ *  at, not the versions below; `noRepair` a version the receiver still holds is not
  *  named again; `noBaseAgain` a base the receiver misses is not sent again; `quietAfterRestore` a restored device
  *  does not send again what it stands at */
-export interface SenderWrong extends FormWrong { namesNothing?: boolean, noRepair?: boolean, noBaseAgain?: boolean, quietAfterRestore?: boolean }
+export interface SenderWrong extends FormWrong { namesNothing?: boolean, namesHeadsOnly?: boolean, noRepair?: boolean, noBaseAgain?: boolean, quietAfterRestore?: boolean }
 export interface SenderOptions { others?: number, name?: string }
-interface Issued { anchors: string[], over: string[], base: string | null }
+/** `prev`: what the device stood at when it issued the version (the versions directly below it) */
+interface Issued { anchors: string[], over: string[], base: string | null, prev: string[] }
 interface PairState { pair: Pair, own: Own, heads: string[], extra: string[], at: string | null, issued: Map<string, Issued>, again: boolean, missed: string[], asked: Map<string, string[]> }
 export interface Outgoing { id: string, kind: 'base' | 'supplement', envelope: Envelope }
 export interface DeviceBackup { view: [string, number][], pairs: [string, { heads: string[], extra: string[], at: string | null, issued: [string, Issued][], asked: [string, string[]][] }][] }
 
 const uniq = (xs: readonly string[]): string[] => [...new Set(xs)].sort()
-const copyIssued = (m: Map<string, Issued>): Map<string, Issued> => new Map([...m].map(([id, i]) => [id, { anchors: [...i.anchors], over: [...i.over], base: i.base }]))
+const copyIssued = (m: Map<string, Issued>): Map<string, Issued> => new Map([...m].map(([id, i]) => [id, { anchors: [...i.anchors], over: [...i.over], base: i.base, prev: [...i.prev] }]))
 
 export class Device {
   /** per anchor how often it was admitted or removed: odd, it is a contact. Two devices that meet keep the higher. */
@@ -29,6 +31,9 @@ export class Device {
   readonly #wrong: SenderWrong
   others: number
   readonly name: string
+  /** an `issue` is under way: the bench hands a device one thing at a time, and the device refuses a second */
+  #busy = false
+  #idle (): void { if (this.#busy) throw new Error('star-delta: the device is issuing; one thing at a time') }
   constructor (seed: Uint8Array, wrong: SenderWrong = {}, options: SenderOptions = {}) { this.#seed = new Uint8Array(seed); this.#wrong = wrong; this.others = options.others ?? 0; this.name = options.name ?? 'd0' }
 
   addPair (pair: Pair): void {
@@ -54,10 +59,14 @@ export class Device {
   }
   /** What is due for one pair. The device's state changes only when all of it is built. */
   async issue (recipient: string): Promise<Outgoing[]> {
+    this.#idle(); this.#busy = true
+    try { return await this.#issue(recipient) } finally { this.#busy = false }
+  }
+  async #issue (recipient: string): Promise<Outgoing[]> {
     const p = this.#of(recipient), issued = copyIssued(p.issued), out: Outgoing[] = [], anchors = this.view(recipient)
     const again = async (id: string): Promise<void> => { const i = issued.get(id); if (i && !out.some((o) => o.id === id)) out.push({ id, kind: i.base === null ? 'base' : 'supplement', envelope: await sealVersion(p.pair, await this.#build({ ...p, issued }, i)) }) }
     const send = async (base: string | null, over: string[]): Promise<string> => {
-      const i: Issued = { anchors, over, base }, v = await this.#build({ ...p, issued }, i)
+      const i: Issued = { anchors, over, base, prev: [...p.heads] }, v = await this.#build({ ...p, issued }, i)
       issued.set(v.id, i)
       out.push({ id: v.id, kind: base === null ? 'base' : 'supplement', envelope: await sealVersion(p.pair, v) })
       return v.id
@@ -76,6 +85,15 @@ export class Device {
     const fits = b !== undefined && (await buildSupplement(p.pair, p.own, { id: on!, anchors: b.anchors, over: b.over }, anchors, [])) !== null
     const base = fits ? on : null
     let over = this.#wrong.namesNothing ? [] : uniq([...p.heads, ...p.extra]).filter((x) => x !== base)
+    // places left over name the versions just below, nearest first: a version that was lost on the way then does
+    // not leave the one before it standing (as many in a row as there are places)
+    if (!this.#wrong.namesNothing && !this.#wrong.namesHeadsOnly) {
+      for (let level = [...p.heads]; over.length < OVER_PLACES && level.length > 0;) {
+        const next = uniq(level.flatMap((h) => issued.get(h)?.prev ?? [])).filter((x) => issued.has(x) && !over.includes(x) && x !== base)
+        over = [...over, ...next.slice(0, OVER_PLACES - over.length)]
+        level = next
+      }
+    }
     while (over.length > OVER_PLACES) over = uniq([await send(base, over.slice(0, OVER_PLACES)), ...over.slice(OVER_PLACES)])
     const id = await send(base, over)
     p.heads = [id]; p.extra = []; p.at = id; p.issued = issued; p.again = false; p.missed = []
@@ -85,6 +103,7 @@ export class Device {
    *  replaced is named again by the next version, if the report names what the device stands at; a version it does
    *  not know is replaced if the device is the only one, else noted until it has met the others. */
   hears (recipient: string, report: Report): boolean {
+    this.#idle()
     const p = this.#of(recipient), said = new Set([report.to, ...report.beside])
     let changed = false
     if (report.missing !== undefined && p.issued.has(report.missing) && !p.missed.includes(report.missing)) { p.missed.push(report.missing); changed = true }
@@ -99,6 +118,7 @@ export class Device {
   }
   /** This device learns what another device of the person knows; one direction only. As in star-pages. */
   learn (from: Device): void {
+    this.#idle(); from.#idle()
     for (const [a, n] of from.#view) if (n > (this.#view.get(a) ?? 0)) this.#view.set(a, n)
     for (const [r, mine] of this.#pairs) {
       const theirs = from.#pairs.get(r)
@@ -124,6 +144,7 @@ export class Device {
     return { view: [...this.#view], pairs: [...this.#pairs].map(([r, p]) => [r, { heads: [...p.heads], extra: [...p.extra], at: p.at, issued: [...copyIssued(p.issued)], asked: [...p.asked].map(([id, s]) => [id, [...s]]) }]) }
   }
   restore (b: DeviceBackup): void {
+    this.#idle()
     this.#view = new Map(b.view)
     for (const [r, s] of b.pairs) {
       const p = this.#of(r)

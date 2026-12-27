@@ -1,7 +1,7 @@
 // A star as base and supplement (src/lab/star-delta/COMPARE.md).
 import { describe, expect, test } from 'vitest'
 import { anchor, random, shuffled } from '../src/lab/star-pages/run'
-import { ADDS, STEP, STRIKES, baseLength } from '../src/lab/star-delta/form'
+import { ADDS, MAX_LIST, STEP, STRIKES, baseLength } from '../src/lab/star-delta/form'
 import { agree, deliver, issue, meet, settle, sizeOf, start, tell } from '../src/lab/star-delta/run'
 
 const pool = (n: number): string[] => Array.from({ length: n }, (_, i) => anchor(i))
@@ -152,6 +152,98 @@ describe('two and three devices', () => {
   }, 300_000)
 })
 
+describe('limits and losses', () => {
+  test('named limit: a base beyond what one document holds is not issued, and nothing changes; the longest is', async () => {
+    const R = await start(), P = pool(MAX_LIST + ADDS + 1)
+    for (const a of P.slice(0, MAX_LIST)) R.device.admit(a)
+    const out = await issue(R)
+    expect(out.map((o) => o.kind)).toEqual(['base'])
+    expect((await deliver(R, out[0]!)).result).toBe('taken')
+    // as many more as a supplement adds: still a supplement
+    for (const a of P.slice(MAX_LIST, MAX_LIST + ADDS)) R.device.admit(a)
+    expect((await issue(R)).map((o) => o.kind)).toEqual(['supplement'])
+    R.device.admit(P[MAX_LIST + ADDS]!)
+    await expect(issue(R)).rejects.toThrow('more contacts than a base holds')
+    R.device.remove(P[MAX_LIST + ADDS]!)
+    expect(await issue(R)).toEqual([])
+  }, 300_000)
+
+  test('a new base is lost: the next supplement waits, the removed contact stays until what the receiver says reaches the sender', async () => {
+    const R = await start(), P = pool(ADDS + 10)
+    for (const a of P.slice(0, 3)) R.device.admit(a)
+    await settle(R)
+    for (const a of P.slice(3, 4 + ADDS)) R.device.admit(a)
+    R.device.remove(P[0]!)
+    expect((await issue(R)).map((o) => o.kind)).toEqual(['base'])
+    R.bag = []
+    // changes follow, each delivered; what the receiver says is lost
+    for (const a of P.slice(4 + ADDS, 7 + ADDS)) {
+      R.device.admit(a)
+      for (const o of await issue(R)) expect((await deliver(R, o)).result).toBe('waiting')
+      R.reports = []
+      expect(await R.receiver.shows([P[0]!])).toEqual([P[0]])
+    }
+    // one more, and this time the sender hears
+    R.device.admit(P[8 + ADDS]!)
+    for (const o of await issue(R)) await deliver(R, o)
+    R.bag = []
+    expect(tell(R)).toBe(true)
+    for (const o of await issue(R)) await deliver(R, o)
+    expect(await agree(R, P)).toBe(true)
+    expect(R.receiver.heads().length).toBe(1)
+  }, 300_000)
+
+  test('up to three versions lost in a row, and nothing the receiver says arrives: the next version replaces what stood before them; four, and it stays', async () => {
+    for (const [lost, agrees] of [[1, true], [3, true], [4, false]] as const) {
+      const R = await start(), P = pool(12)
+      R.device.admit(P[0]!); R.device.admit(P[1]!)
+      for (const o of await issue(R)) await deliver(R, o)
+      R.device.admit(P[2]!)
+      for (const o of await issue(R)) await deliver(R, o)           // a supplement the receiver holds
+      R.device.remove(P[0]!); await issue(R)                         // the removal, lost
+      for (let i = 1; i < lost; i++) { R.device.admit(P[3 + i]!); await issue(R) }
+      R.bag = []
+      R.device.admit(P[9]!)
+      for (const o of await issue(R)) await deliver(R, o)
+      R.reports = []
+      expect([lost, await agree(R, P), R.receiver.heads().length]).toEqual([lost, agrees, agrees ? 1 : 2])
+      // and once what the receiver says does arrive, a copy is enough to start the repair
+      R.reports = []
+      expect((await settle(R)).quiet).toBe(true)
+      expect([await agree(R, P), R.receiver.heads().length]).toEqual([true, 1])
+    }
+  }, 300_000)
+
+  test.each([1, 2])('the sender goes back and forth between backups (%i devices): what it sends again is answered with what stands beside it', async (n) => {
+    const R = await start(1, {}, n), P = pool(4), d = R.device
+    const empty = d.backup()
+    d.admit(P[0]!)
+    for (const o of await issue(R, 0)) await deliver(R, o)
+    const first = d.backup()
+    d.restore(empty); R.bag = []; R.reports = []
+    d.admit(P[1]!)
+    for (const o of await issue(R, 0)) await deliver(R, o)
+    tell(R)
+    d.restore(first); R.bag = []
+    expect(R.receiver.heads().length).toBe(2)
+    expect((await settle(R, (b) => b, false)).quiet).toBe(true)
+    expect([R.receiver.heads().length, await agree(R, P)]).toEqual([1, true])
+  }, 300_000)
+
+  test('a device does one thing at a time: while it issues, it refuses to hear, learn or issue', async () => {
+    const R = await start(1, {}, 2)
+    R.device.admit(anchor(1))
+    const under = R.device.issue(R.to)
+    expect(() => R.device.learn(R.devices[1]!)).toThrow('one thing at a time')
+    expect(() => R.devices[1]!.learn(R.device)).toThrow('one thing at a time')
+    expect(() => R.device.hears(R.to, { to: 'x', beside: [] })).toThrow('one thing at a time')
+    await expect(R.device.issue(R.to)).rejects.toThrow('one thing at a time')
+    expect(() => R.device.restore(R.devices[1]!.backup())).toThrow('one thing at a time')
+    expect((await under).length).toBe(1)
+    R.device.learn(R.devices[1]!)
+  })
+})
+
 describe('each rule, left out', () => {
   type Wrong = NonNullable<Parameters<typeof start>[1]>
   /** a supplement arrives before its base; what the receiver says goes back; one issue more */
@@ -178,6 +270,7 @@ describe('each rule, left out', () => {
     R.device.admit(P[2]!); await settle(R)
     const kept = R.receiver.backup()
     R.device.remove(P[0]!); await settle(R)
+    for (const a of P.slice(4, 8)) { R.device.admit(a); await settle(R) }
     R.device.remove(P[2]!); await settle(R)
     R.receiver.restore(kept); R.bag = []
     R.device.admit(P[3]!)
@@ -205,10 +298,36 @@ describe('each rule, left out', () => {
     const [s] = await issue(R); await deliver(R, s!)
     return b.ok && 'blinded' in b.body && R.receiver.struck()[0]!.every((v) => (b.body as { blinded: string[] }).blinded.includes(v))
   }
+  /** the receiver holds a base beside a newer base, the supplements in between lost; the sender is back at the
+   *  first and sends it again */
+  async function copyBeside (wrong: Wrong): Promise<boolean> {
+    const R = await start(1, wrong), P = pool(ADDS + 10)
+    R.device.admit(P[0]!)
+    const [first] = await issue(R); await deliver(R, first!)
+    const kept = R.device.backup()
+    for (const a of P.slice(1, 5)) { R.device.admit(a); await issue(R) }         // four supplements, lost
+    for (const a of P.slice(5, 6 + ADDS)) R.device.admit(a)
+    const [second] = await issue(R); await deliver(R, second!)                   // a new base that names the lost one
+    if (R.receiver.heads().length !== 2) return false
+    R.device.restore(kept); R.bag = []; R.reports = []
+    await settle(R, (b) => b, false)
+    return R.receiver.heads().length === 1 && await agree(R, P)
+  }
+  /** a version lost on the way, between two that arrive; nothing the receiver says arrives */
+  async function oneLost (wrong: Wrong): Promise<boolean> {
+    const R = await start(1, wrong), P = pool(6)
+    R.device.admit(P[0]!); for (const o of await issue(R)) await deliver(R, o)
+    R.device.admit(P[1]!); for (const o of await issue(R)) await deliver(R, o)
+    R.device.remove(P[0]!); await issue(R); R.bag = []
+    R.device.admit(P[2]!); for (const o of await issue(R)) await deliver(R, o)
+    return R.receiver.heads().length === 1 && await agree(R, P)
+  }
   const CASES: [string, (w: Wrong) => Promise<boolean>, Wrong][] = [
     ['a supplement without its base is taken', lateBase, { receiver: { showsWaiting: true } }],
     ['the receiver never tells', lateBase, { receiver: { silent: true } }],
     ['a base the receiver misses is not sent again', lateBase, { sender: { noBaseAgain: true } }],
+    ['a copy is never answered', copyBeside, { receiver: { quietCopy: true } }],
+    ['a version names only what the device stands at', oneLost, { sender: { namesHeadsOnly: true } }],
     ['a version replaces nothing', inOrder, { sender: { namesNothing: true } }],
     ['a version the receiver still holds is not named again', receiverBack, { sender: { noRepair: true } }],
     ['a restored device does not send again what it stands at', senderBack, { sender: { quietAfterRestore: true } }],

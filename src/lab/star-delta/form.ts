@@ -32,12 +32,17 @@ const overOf = async (own: Own, salt: string, over: readonly string[]): Promise<
 }
 /** how long the base of a list is: room for the list and for as many fillers as a supplement may have to strike */
 export const baseLength = (n: number): number => Math.ceil((n + STRIKES) / STEP) * STEP
+/** Named limit: a base is one document, and a document of the library carries 65,536 bytes. A list beyond this
+ *  many contacts has no base here (the library's star travels in chunks; chunks are not built in this bench). */
+export const MAX_BASE = 5 * STEP
+export const MAX_LIST = MAX_BASE - STRIKES
 const fillerOf = (own: Own, salt: string, i: number): Promise<string> => blindAnchor(hmac(own, 'fill/' + salt), 'fill/' + i)
 
 /** The whole list for one pair. Salt, fillers and with them the id follow from the anchors and what it replaces
  *  alone, under keys only the sender's devices hold: the same state gives the same document. */
 export async function buildBase (pair: Pair, own: Own, anchors: readonly string[], over: readonly string[]): Promise<Version> {
   if (over.length > OVER_PLACES || new Set(anchors).size !== anchors.length || new Set(over).size !== over.length) throw new Error('star-delta: more than a base holds, or one twice')
+  if (anchors.length > MAX_LIST) throw new Error('star-delta: more contacts than a base holds')
   const salt = baseSalt(own, anchors, over), k = await starKeyOf(pair.shared, pair.sender, pair.recipient, salt)
   const blinded = await Promise.all(anchors.map((a) => blindAnchor(k, a)))
   for (let i = 0, n = baseLength(anchors.length); blinded.length < n; i++) blinded.push(await fillerOf(own, salt, i))
