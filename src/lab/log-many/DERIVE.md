@@ -6,7 +6,7 @@ holder of the library has to stand: its own checks hold, nothing is owed that no
 the friend refuses, and the next real act goes through.
 
 Real holders of the library (`rltp-recognition`), opened on real state. The log of facts is the bench's
-(`log-foundation/graph.ts`). Code: `derive.ts`, runs: `tests/log-derive.test.ts` (30 runs).
+(`log-foundation/graph.ts`). Code: `derive.ts`, runs: `tests/log-derive.test.ts` (31 runs).
 
 ## What a device writes down
 
@@ -104,9 +104,27 @@ profile is owed again the same way, and Bea shows it.
 holds as issued, at a count the friend has reached, another document), `undetermined` (the friend has not
 reached the count yet). Documents are compared by what they hold, not by the order of their fields.
 
+## A receipt reaches the device that did not send
+
+The phone writes Bea a note. Bea takes it, and her receipt reaches the laptop only. The laptop refuses the
+receipt and keeps nothing of it: its outbox is as it was and its state names the note nowhere (`arrivedFor`,
+which looks at the outbox, says `no`). The phone has sent and has
+no receipt (`undetermined`). When the note's time comes the phone sends it again; Bea knows it, answers with a
+receipt again, and the phone knows (`yes`). Bea has the note once.
+
+So in this set-up a receipt that goes astray costs one more sending by the device that sent and one more
+receipt from the friend's device, and nothing from the person on either side. It does not carry over: if the
+phone were gone before that, the laptop would have neither the note nor the receipt.
+
+That is the set-up of this bench, not the limit of the library. The laptop here is a holder on a copy of the
+phone's state and is not admitted as a device to the person's own log. With that admission (`own-log`) the
+library holds a checked receipt that arrives early and matches it when the entry of the sending arrives, without
+the friend's device acting again (review, 27.12., own run; on the row store of 0.52.0 that run fails on a key
+length, which 0.53.0 changes). No run of this bench shows that yet.
+
 ## Checked the wrong way round
 
-Each rule was falsified once and at least one run turned red (47 falsifications). Taking facts over: the six
+Each rule was falsified once and at least one run turned red (50 falsifications). Taking facts over: the six
 kinds of fact not read off the act; the first entry of a fact standing instead of the last; the issued document
 ignored; the duty opened beside it; no duty opened at all; a block put whatever it names, not reported, never
 put; nothing following; name, class, profile not put; the profile duty missing, opened beside the class duty,
@@ -117,7 +135,8 @@ apart; apart though one knew the other; apart though the documents are the same;
 never taken over. Issuing again: none, both, the device that gave way, though above the count, though the class is off; the superseded mapping kept ready;
 everything ready for the friend dropped. Writing down: what was issued since not written; what the log has
 written again. Loss: what was owed and ready kept; nothing owed after it; the other device's mapping owed too;
-its own not owed. A run of its own shows that a copy handed out by the device that took the facts over is seen.
+its own not owed. Receipts: a document the device does not know counted as on its way; sent counted as arrived; arrival never
+known. A run of its own shows that a copy handed out by the device that took the facts over is seen.
 
 ## Not shown here
 
@@ -126,7 +145,16 @@ its own not owed. A run of its own shows that a copy handed out by the device th
 - A device that issued again after a loss, while the other device issued apart: the rule above for documents
   apart covers the counts, no run shows the two together.
 - That a document arrived is not a fact: after a loss a device issues again though the first had arrived.
-- A receipt that arrives before the outgoing document is known, and the removal of the device that founded a
-  relationship after another device went on: no run yet.
+- A device that takes over a note another device sent, with the receipt already gone astray: no run. Sent notes
+  on a second device are in `RELATION.md`.
+- The removal of the device that founded a relationship after another device went on: the devices of this bench
+  share one secret and are not admitted to the person's own log, so no run shows it. The change of authority
+  over a log is in `AUTHORITY.md`; that the remaining device's holder still works is not shown anywhere.
+- Two devices that change the profile apart issue the same revision with different content; the friend keeps
+  the first to arrive (review, 27.12., own run). The rule for documents apart is shown for the mapping only.
+- A note that was handed out and not delivered is lost with the outbox: it is no fact here, and no rule of this
+  bench brings it back (review, 27.12., own run).
+- `issuedAgrees` compares counts across all relationships of the friend, and `unready` clears by kind of
+  document and contact: with a second contact or a second channel both reach too far (review, 27.12.).
 - Two devices taking over apart after a removal: `ANSWER.md`.
 - One friend, one relationship, two devices.
