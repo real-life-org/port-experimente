@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest'
 import { copy, order, take, type Replica } from '../src/lab/log-foundation/graph'
 import { person, world, type Person, type World } from '../src/lab/log-many/state'
 import { carried, opened, shown, stateOf, type Step } from '../src/lab/log-many/result'
-import { broken, classDuty, factLog, factsOf, heard, issuedAgrees, record, standing, standingHolder, withFacts, type Wrong } from '../src/lab/log-many/derive'
+import { afterLoss, broken, classDuty, factLog, factsOf, heard, issuedAgrees, issuedSince, lost, record, standing, standingHolder, withFacts, type Wrong } from '../src/lab/log-many/derive'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -289,25 +289,207 @@ describe('removing Bea beside blocking her', () => {
   }, 120_000)
 })
 
-describe('NAMED LIMIT, trust given on both devices apart', () => {
+/** each device writes down what it issued since, forgets what it handed over, and the two hear of each other again */
+async function round (s: Scene, d: Both, wrong: Wrong = {}): Promise<Both> {
+  for (const [X, name] of [[d.P, 'phone'], [d.L, 'laptop']] as [Person, Dev][]) {
+    const facts = issuedSince(s.logs[name], await stateOf(X))
+    if (facts.length > 0) record(s.logs[name], name, facts)
+    s.issued[name] = []
+  }
+  s.P = d.P; s.L = d.L
+  return await both(s, wrong)
+}
+/** what the devices hand out and what Bea refuses over several rounds of asking, time going on between them */
+async function later (s: Scene, d: Both, rounds = 5): Promise<{ sent: Record<Dev, string[]>, refused: string[] }> {
+  const sent: Record<Dev, Set<string>> = { phone: new Set(), laptop: new Set() }, refused = new Set<string>()
+  for (let i = 0; i < rounds; i++) {
+    const out = await carriedOut(s, d)
+    for (const n of ['phone', 'laptop'] as Dev[]) for (const k of out.sent[n]) sent[n].add(k)
+    for (const r of out.refused) refused.add(r)
+  }
+  return { sent: { phone: [...sent.phone], laptop: [...sent.laptop] }, refused: [...refused] }
+}
+const countOf = async (X: Person, rel: string): Promise<string> => (await stateOf(X)).relationships[rel].tuples[0].mappingOut.rev
+
+describe('which issued document stands', () => {
+  const doc = (rev: string, body: unknown): any => [{ fact: 'out:r:t', value: { rev, body, underAnchor: null } }]
+  const at = (log: Replica): any => standing(log).get('out:r:t')
+  test('the highest count, though a lower one was written after it', () => {
+    const log = factLog()
+    record(log, 'phone', doc('2', { a: 1 })); record(log, 'laptop', doc('1', { a: 2 }))
+    expect(at(log)).toMatchObject({ value: { rev: '2' }, by: 'phone', apart: false })
+  })
+  test('two at one count, one written knowing the other: the later, and they are not apart', () => {
+    const log = factLog()
+    record(log, 'phone', doc('1', { a: 1 })); record(log, 'laptop', doc('1', { a: 2 }))
+    expect(at(log)).toMatchObject({ value: { body: { a: 2 } }, by: 'laptop', apart: false })
+  })
+  test('two at one count, written apart: apart where the documents differ, not where they are the same', () => {
+    for (const [other, apart] of [[{ a: 2 }, true], [{ a: 1 }, false]] as [unknown, boolean][]) {
+      const x = factLog(), y = copy(x)
+      record(x, 'phone', doc('1', { a: 1 })); record(y, 'laptop', doc('1', other))
+      heard(x, y)
+      expect(at(x)).toEqual(at(y))
+      expect(at(x).apart).toBe(apart)
+    }
+  })
+})
+
+describe('trust given on both devices apart: one of them issues again above the count', () => {
+  const apart = async (): Promise<{ s: Scene, by: Dev }> => {
+    const s = await scene()
+    expect(await acts(s, s.P, (h) => h.trust(s.bea, s.o('trust')))).toEqual(['class', 'out'])
+    expect(await acts(s, s.L, (h) => h.trust(s.bea, s.o('trust')))).toEqual(['class', 'out'])
+    heard(s.logs.phone, s.logs.laptop)
+    const at = [...standing(s.logs.phone)].find(([f]) => f.startsWith('out:'))?.[1]
+    expect(at?.apart).toBe(true)
+    expect([...standing(s.logs.laptop)].find(([f]) => f.startsWith('out:'))?.[1]).toEqual(at)
+    return { s, by: at?.by as Dev }
+  }
   for (const first of ['laptop', 'phone'] as Dev[]) {
-    test(`each issues the mapping under the same count; Bea takes the ${first}'s, which came first, and refuses the other; taking the facts does not mend it`, async () => {
-      const s = await scene()
-      expect(await acts(s, s.P, (h) => h.trust(s.bea, s.o('trust')))).toEqual(['class', 'out'])
-      expect(await acts(s, s.L, (h) => h.trust(s.bea, s.o('trust')))).toEqual(['class', 'out'])
+    test(`Bea takes the ${first}'s, which came first, and refuses the other; the device whose document stands in the log issues at the next count, Bea takes that, and all three agree`, async () => {
+      const { s, by } = await apart()
+      const other: Dev = by === 'laptop' ? 'phone' : 'laptop'
+      // each device has a note for Bea ready that has not gone out yet: it is not what gives way
+      for (const X of [s.P, s.L]) expect((await X.h.sendMessage(s.bea, 'note from the ' + X.name, s.o('write'))).ok).not.toBe(false)
       const d = await both(s)
-      expect(d.followed).toEqual({ phone: [], laptop: [] })
+      expect(d.followed[by]).toEqual([classDuty('anchorMapping', s.rel)])
+      expect(d.followed[other]).toEqual([])
+      // the other device holds the document that stands in place of its own
+      const stands: any = [...standing(s.logs.phone)].find(([f]) => f.startsWith('out:'))?.[1].value
+      expect((await stateOf(other === 'phone' ? d.P : d.L)).relationships[s.rel].tuples[0].mappingOut).toEqual(stands)
       const out = await carriedOut(s, d, first)
-      const other: Dev = first === 'laptop' ? 'phone' : 'laptop'
-      expect(out.took[first]).toEqual(['anchor-mapping/0.3'])
-      expect(out.refused).toEqual([`${other}: anchor-mapping/0.3 RLTP-TRU-6270`])
-      expect(await agrees(s, d)).toBe('no')
-      // what Bea sees is right all the same: the two documents differ in nothing but the time they were issued
+      // the two documents of count 1 were out before the devices heard of each other: one of them is refused
+      expect(out.refused).toEqual([`${first === 'laptop' ? 'phone' : 'laptop'}: anchor-mapping/0.3 RLTP-TRU-6270`])
+      expect([await countOf(by === 'phone' ? d.P : d.L, s.rel), await countOf(by === 'phone' ? d.L : d.P, s.rel)]).toEqual(['2', '1'])
+      const e = await round(s, d)
+      expect(e.followed).toEqual({ phone: [], laptop: [] })
+      // nothing of it goes out any more, however often the devices are asked
+      expect(await later(s, e)).toEqual({ refused: [], sent: { phone: [], laptop: [] } })
+      expect((await s.B.h.inbox()).map((x: any) => x.text).sort()).toEqual(['note from the laptop', 'note from the phone'])
+      expect([await countOf(e.P, s.rel), await countOf(e.L, s.rel)]).toEqual(['2', '2'])
+      expect(await agrees(s, e)).toBe('yes')
       expect((await beas(s)).trust.received).toBe(true)
-      const bodies = await Promise.all([d.P, d.L].map(async (X) => { const b = clone((await stateOf(X)).relationships[s.rel].tuples[0].mappingOut.body); delete b.issuedAt; return b }))
-      expect(bodies[0]).toEqual(bodies[1])
-      for (const X of [d.P, d.L]) expect(broken(await stateOf(X))).toEqual([])
+      for (const X of [e.P, e.L]) expect(broken(await stateOf(X))).toEqual([])
+      expect([...standing(s.logs.phone)].find(([f]) => f.startsWith('out:'))?.[1]).toMatchObject({ by, apart: false })
+      expect(await writesTo(s, e.P, 'from the phone')).toEqual({ sent: true, taken: true })
+      expect(await writesTo(s, e.L, 'from the laptop')).toEqual({ sent: true, taken: true })
+    }, 120_000)
+
+    test(`WRONG, none issues again (the ${first}'s came first): the devices agree with each other on the document that stands, and with Bea only where that happened to arrive first`, async () => {
+      const { s, by } = await apart()
+      const d = await both(s, { noneIssuesAgain: true })
+      expect(d.followed).toEqual({ phone: [], laptop: [] })
+      await carriedOut(s, d, first)
+      const e = await round(s, d, { noneIssuesAgain: true })
+      expect(await agrees(s, e)).toBe(first === by ? 'yes' : 'no')
+      for (const X of [e.P, e.L]) expect(broken(await stateOf(X))).toEqual([])
     }, 120_000)
   }
+
+  test('WRONG, the device that gave way keeps its own document ready: it goes on sending what Bea refuses', async () => {
+    const { s, by } = await apart()
+    const other: Dev = by === 'laptop' ? 'phone' : 'laptop'
+    const d = await both(s, { keepsItsOwnReady: true })
+    // Bea takes the document that stands first, so that the other device's is the one she refuses
+    await carriedOut(s, d, by)
+    const e = await round(s, d, { keepsItsOwnReady: true })
+    const out = await later(s, e, 8)
+    expect(out.sent[other]).toEqual(['anchor-mapping/0.3'])
+    expect(out.refused).toEqual([`${other}: anchor-mapping/0.3 RLTP-TRU-6270`])
+  }, 120_000)
+
+  test('WRONG, both issue again: two documents at count 2, Bea refuses one of them again', async () => {
+    const { s } = await apart()
+    const d = await both(s, { bothIssueAgain: true })
+    expect(d.followed).toEqual({ phone: [classDuty('anchorMapping', s.rel)], laptop: [classDuty('anchorMapping', s.rel)] })
+    const out = await carriedOut(s, d)
+    expect(out.refused).toEqual(['phone: anchor-mapping/0.3 RLTP-TRU-6270'])
+    expect(await agrees(s, d)).toBe('no')
+  }, 120_000)
+})
+
+describe('a device loses what is not in the log: what it owed and what it had ready to send', () => {
+  /** the laptop gives trust, issues, writes it down, and loses its outbox before anything reached Bea */
+  const run = async (): Promise<Scene> => {
+    const s = await scene()
+    await acts(s, s.L, (h) => h.trust(s.bea, s.o('trust')))
+    s.issued.laptop = []
+    return s
+  }
+  test('WRONG, it goes on as it is: the library\'s checks hold, it sends nothing whenever asked, and Bea never hears of the trust', async () => {
+    const s = await run()
+    s.L = await opened(SEED, 'laptop', lost(await stateOf(s.L)))
+    expect(broken(await stateOf(s.L))).toEqual([])
+    const d = await both(s)
+    const out = await carriedOut(s, d)
+    expect(out.sent).toEqual({ phone: [], laptop: [] })
+    expect((await carriedOut(s, d)).sent).toEqual({ phone: [], laptop: [] })
+    expect((await beas(s)).trust.received).toBe(false)
+    // nobody can tell: for all the devices know the document is on its way
+    expect(await agrees(s, d)).toBe('undetermined')
+  }, 120_000)
+
+  test('it owes again what is on: it issues the mapping at the next count, Bea takes it, the phone follows and sends nothing', async () => {
+    const s = await run()
+    const w = afterLoss(lost(await stateOf(s.L)), s.logs.laptop, 'laptop')
+    expect(w.owed).toEqual([classDuty('anchorMapping', s.rel)])
+    s.L = await opened(SEED, 'laptop', w.state)
+    const d = await both(s)
+    const out = await carriedOut(s, d)
+    expect(out).toEqual({ took: { phone: [], laptop: ['anchor-mapping/0.3'] }, refused: [], sent: { phone: [], laptop: ['anchor-mapping/0.3'] } })
+    expect((await beas(s)).trust.received).toBe(true)
+    const e = await round(s, await round(s, d))
+    expect(e.followed).toEqual({ phone: [], laptop: [] })
+    expect([await countOf(e.P, s.rel), await countOf(e.L, s.rel)]).toEqual(['2', '2'])
+    expect(await agrees(s, e)).toBe('yes')
+    for (const X of [e.P, e.L]) expect(broken(await stateOf(X))).toEqual([])
+    // every count is written down once, by the device that issued it: the phone holds the document and writes nothing
+    const written = order(s.logs.phone).filter((x) => x.kind === 'changed').flatMap((x: any) => x.body.facts.filter((f: any) => f.fact.startsWith('out:')).map((f: any) => `${x.writer} ${f.value.rev}`))
+    expect(written).toEqual(['laptop 1', 'laptop 2'])
+  }, 120_000)
+
+  test('the loss comes after Bea took the document: the laptop cannot tell and issues again, Bea takes the next count and refuses nothing', async () => {
+    const s = await scene()
+    await acts(s, s.L, (h) => h.trust(s.bea, s.o('trust')))
+    const d0 = await both(s)
+    expect((await carriedOut(s, d0)).took.laptop).toEqual(['anchor-mapping/0.3'])
+    s.P = d0.P; s.issued = { phone: [], laptop: [] }
+    const w = afterLoss(lost(await stateOf(d0.L)), s.logs.laptop, 'laptop')
+    expect(w.owed).toEqual([classDuty('anchorMapping', s.rel)])
+    s.L = await opened(SEED, 'laptop', w.state)
+    const d = await both(s)
+    expect(await carriedOut(s, d)).toMatchObject({ took: { phone: [], laptop: ['anchor-mapping/0.3'] }, refused: [] })
+    const e = await round(s, d)
+    expect([await countOf(e.P, s.rel), await countOf(e.L, s.rel)]).toEqual(['2', '2'])
+    expect(await agrees(s, e)).toBe('yes')
+  }, 120_000)
+
+  test('the phone, which holds the laptop\'s document as out, loses its own: it owes no mapping, that one is the laptop\'s to deliver', async () => {
+    const s = await scene()
+    await acts(s, s.L, (h) => h.trust(s.bea, s.o('trust')))
+    const d = await both(s)
+    const w = afterLoss(lost(await stateOf(d.P)), s.logs.phone, 'phone')
+    expect(w.owed).toEqual([])
+    expect(broken(w.state)).toEqual([])
+    // and the laptop, asked the same, owes it
+    expect(afterLoss(lost(await stateOf(d.L)), s.logs.laptop, 'laptop').owed).toEqual([classDuty('anchorMapping', s.rel)])
+  }, 120_000)
+
+  test('with the profile on for Bea and sent to nobody yet: after the loss the phone owes the profile again and Bea shows it', async () => {
+    const s = await scene()
+    await acts(s, s.P, (h) => h.setProfile({ name: 'New' }, s.o('profile')))
+    await acts(s, s.P, (h) => h.setClass(s.bea, 'profile', 'on', s.o('class')))
+    s.issued.phone = []
+    const gone = lost(await stateOf(s.P))
+    expect(broken(gone)).toEqual([])
+    const w = afterLoss(gone, s.logs.phone, 'phone')
+    expect(w.owed).toEqual([classDuty('profile', s.rel)])
+    s.P = await opened(SEED, 'phone', w.state)
+    const out = (await s.P.h.resume(s.W.tick())).outbound ?? []
+    await carried(s.W, { from: s.P, docs: out }, (from) => from === s.P ? [s.B] : [s.P], [s.P, s.B])
+    expect((await beas(s)).displayName).toBe('New')
+    expect(broken(await stateOf(s.P))).toEqual([])
+  }, 120_000)
 })
 const clone = <T>(v: T): T => structuredClone(v)

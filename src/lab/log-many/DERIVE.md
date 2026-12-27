@@ -6,7 +6,7 @@ holder of the library has to stand: its own checks hold, nothing is owed that no
 the friend refuses, and the next real act goes through.
 
 Real holders of the library (`rltp-recognition`), opened on real state. The log of facts is the bench's
-(`log-foundation/graph.ts`). Code: `derive.ts`, runs: `tests/log-derive.test.ts` (17 runs).
+(`log-foundation/graph.ts`). Code: `derive.ts`, runs: `tests/log-derive.test.ts` (29 runs).
 
 ## What a device writes down
 
@@ -22,6 +22,8 @@ After an act the device reads off its holder what changed (`factsOf`) and writes
 | `out:<relationship>:<tuple>` | the mapping the device issued for the friend: its count and the document |
 
 What each fact is now is what its last entry in the order of the log says (`standing`), the same on every device.
+An issued document goes by its count first: the highest count stands, and among entries at that count the last
+in the order. Two different documents at that count, written without knowledge of each other, are `apart`.
 
 ## What a device does with the facts of the other
 
@@ -58,13 +60,40 @@ devices go on acting.
 both devices send. Bea takes the second as a repeat: same revision, same body. The bench records this as what
 happens today, not as the rule to build.
 
-## Named limit: both devices issue apart
+## Both devices issue apart: one issues again
 
 Both give trust before they hear of each other. Each issues a mapping at count 1; the two differ only in the
-time of issue. Bea takes the one that arrives first and refuses the other. Taking the facts does not mend it: the
-device whose document was refused still holds it as issued (`issuedAgrees` says `no`). What Bea shows is right
-here, because the content is the same. It will not be where the content differs. A build has to settle it: one
-device per relationship issues, or the count is taken from the log and the later of two issues again above it.
+time of issue. Bea takes the one that arrives first and refuses the other (`RLTP-TRU-6270`). That much is done
+before the devices can know.
+
+When they hear of each other, the log has two documents at one count, apart. The device whose document stands
+opens the library's duty again, and the library issues at count 2; Bea takes that whichever of the two she had.
+The other device takes the standing document over its own and waits. Once the first has written down count 2,
+both hold it, and `issuedAgrees` says `yes`.
+
+Three wrong readings, each with a run:
+
+- **None issues again.** The devices agree with each other on the document that stands. They agree with Bea only
+  where that one happened to arrive first.
+- **Both issue again.** Two documents at count 2, and Bea refuses one again.
+- **The superseded mapping stays ready to send.** A mapping Bea refused stays in the outbox of its device and is
+  sent again whenever its time comes. A device whose mapping another document takes the place of (the other
+  device's, or its own at the next count) takes it out of its outbox. Other documents ready for Bea stay: a note
+  written before goes out and arrives.
+
+## A device loses what is not in the log
+
+The outbox, the duties and what the holder waits for are not facts. A laptop that gave trust, issued the mapping
+and lost its outbox before the mapping reached Bea goes on as if nothing had happened: the library's checks hold
+(the mapping counts as out), nothing is sent however often the holder is asked, and Bea never hears of the trust.
+`issuedAgrees` stays `undetermined`: for all the devices know the document is on its way.
+
+After such a loss the device owes again everything a class that is on delivers (`afterLoss`: the library's rule,
+run from all classes off). The library issues the mapping at the next count, Bea takes it, the laptop writes the
+count down and the phone follows without sending. The device cannot tell whether the lost document had arrived;
+where it had, Bea takes the next count all the same and refuses nothing. For a mapping the device owes again only
+what it issued itself or what nobody issued: a document another device issued is that device's to deliver. The
+profile is owed again the same way, and Bea shows it.
 
 `issuedAgrees` has three outcomes: `yes` (every device holds as issued what the friend took), `no` (a device
 holds as issued, at a count the friend has reached, another document), `undetermined` (the friend has not
@@ -72,20 +101,27 @@ reached the count yet). Documents are compared by what they hold, not by the ord
 
 ## Checked the wrong way round
 
-Each rule was falsified once and at least one run turned red (30 falsifications): the six kinds of fact not read
-off the act; the first entry of a fact standing instead of the last; the issued document ignored, put at an
-equal count, the duty opened beside it; no duty opened at all; a block put whatever it names, not reported, never
+Each rule was falsified once and at least one run turned red (45 falsifications). Taking facts over: the six
+kinds of fact not read off the act; the first entry of a fact standing instead of the last; the issued document
+ignored; the duty opened beside it; no duty opened at all; a block put whatever it names, not reported, never
 put; nothing following; name, class, profile not put; the profile duty missing, opened beside the class duty,
 opened with the class off, opened without a new revision; removed contacts staying; the four ways to get
-`issuedAgrees` wrong; the first hand-out of an opened holder dropped; the facts of an act written one by one; documents compared
-field order and all. A run of its own shows that a copy handed out by the device that took the facts over is
-seen.
+`issuedAgrees` wrong; documents compared field order and all; the first hand-out of an opened holder dropped; the
+facts of an act written one by one. Which document stands: the last in the order whatever its count; never
+apart; apart though one knew the other; apart though the documents are the same; a document at the same count
+never taken over. Issuing again: none, both, the device that gave way; the superseded mapping kept ready;
+everything ready for the friend dropped. Writing down: what was issued since not written; what the log has
+written again. Loss: what was owed and ready kept; nothing owed after it; the other device's mapping owed too;
+its own not owed. A run of its own shows that a copy handed out by the device that took the facts over is seen.
 
 ## Not shown here
 
 - Issued documents other than the mapping (the profile, receipts) are not written as facts; finding 5 is why it
   did not hurt in these runs.
-- A receipt that arrives before the outgoing document is known, the loss of the state that is not in the log,
-  and the removal of the device that founded a relationship after another device went on: no run yet.
+- A device that issued again after a loss, while the other device issued apart: the rule above for documents
+  apart covers the counts, no run shows the two together.
+- That a document arrived is not a fact: after a loss a device issues again though the first had arrived.
+- A receipt that arrives before the outgoing document is known, and the removal of the device that founded a
+  relationship after another device went on: no run yet.
 - Two devices taking over apart after a removal: `ANSWER.md`.
 - One friend, one relationship, two devices.
