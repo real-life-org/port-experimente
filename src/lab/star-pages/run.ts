@@ -7,7 +7,8 @@ import { Device, type Outgoing, type SenderWrong } from './sender'
 
 export type Outcome = 'yes' | 'no' | 'undetermined'
 export interface Run {
-  device: Device, receiver: Receiver, pair: Pair, to: string
+  /** the sender's devices; `device` is the first */
+  devices: Device[], device: Device, receiver: Receiver, pair: Pair, to: string
   /** every envelope issued and not thrown away: each stays deliverable */
   bag: Outgoing[]
   reports: Report[]
@@ -18,6 +19,8 @@ export interface Run {
   told: number
   /** reports that changed what the device issues next */
   moved: number
+  /** did the last `tell` leave a device with a new note of a version it does not know? */
+  noted: boolean
 }
 export const anchor = (i: number): string => 'did:key:z6MkLabStarPages' + String(i).padStart(6, '0')
 export const seedOf = (n: number): Uint8Array => new Uint8Array(32).fill(n)
@@ -28,16 +31,22 @@ export async function receiverFor (seed: number, n: number, wrong: ReceiverWrong
   const pair: Pair = { shared: new Uint8Array(32).fill(100 + n), sender: mine.anchor, recipient: theirs.anchor, recipientKeyAgreement: theirs.keyAgreement }
   return { pair, receiver: new Receiver(pair, theirs.x.priv, wrong) }
 }
-export async function start (seed = 1, wrong: { sender?: SenderWrong, receiver?: ReceiverWrong } = {}): Promise<Run> {
+export async function start (seed = 1, wrong: { sender?: SenderWrong, receiver?: ReceiverWrong } = {}, n = 1): Promise<Run> {
   const { pair, receiver } = await receiverFor(seed, 1, wrong.receiver)
-  const device = new Device(seedOf(seed), wrong.sender)
-  device.addPair(pair)
-  return { device, receiver, pair, to: pair.recipient, bag: [], reports: [], taken: [], unclean: [], told: 0, moved: 0 }
+  const devices = Array.from({ length: n }, (_, i) => new Device(seedOf(seed), wrong.sender?.deviceTag ? { ...wrong.sender, deviceTag: 'd' + i } : wrong.sender, { others: n - 1, name: 'd' + i }))
+  for (const d of devices) d.addPair(pair)
+  return { devices, device: devices[0]!, receiver, pair, to: pair.recipient, bag: [], reports: [], taken: [], unclean: [], told: 0, moved: 0, noted: false }
 }
-export async function issue (R: Run): Promise<Outgoing[]> {
-  const out = await R.device.issue(R.to)
+/** device `i` issues what is due; `i` omitted: every device, one after the other */
+export async function issue (R: Run, i?: number): Promise<Outgoing[]> {
+  const out: Outgoing[] = []
+  for (const d of i === undefined ? R.devices : [R.devices[i]!]) out.push(...await d.issue(R.to))
   R.bag.push(...out)
   return out
+}
+/** all devices of the sender meet, until each knows what every other knew */
+export function meet (R: Run): void {
+  for (let round = 0; round < 2; round++) for (let i = 1; i < R.devices.length; i++) Device.meet(R.devices[i - 1]!, R.devices[i]!)
 }
 export async function deliver (R: Run, o: Outgoing): Promise<Taken> {
   const t = await R.receiver.take(o.envelope)
@@ -49,22 +58,28 @@ export async function deliver (R: Run, o: Outgoing): Promise<Taken> {
 /** hands every report to the device; whether one of them changed what it will issue */
 export function tell (R: Run): boolean {
   let changed = false
-  for (const r of R.reports.splice(0)) if (R.device.hears(R.to, r)) { changed = true; R.moved++ }
+  const notes = (): string => R.devices.map((d) => d.notes(R.to).join()).join('|'), before = notes()
+  for (const r of R.reports.splice(0)) { let moved = false; for (const d of R.devices) moved = d.hears(R.to, r) || moved; if (moved) { changed = true; R.moved++ } }
+  R.noted = notes() !== before
   return changed
 }
 /** Everything in the bag arrives, in the order given, until nothing moves. `quiet`: it came to rest. `again`: every
- *  envelope arrives in every round once more; without it each arrives once and leaves the bag. */
-export async function settle (R: Run, order: (bag: Outgoing[]) => Outgoing[] = (b) => b, again = true): Promise<{ quiet: boolean, rounds: number }> {
+ *  envelope arrives in every round once more; without it each arrives once and leaves the bag. `meeting`: the
+ *  sender's devices meet before each round. */
+export async function settle (R: Run, order: (bag: Outgoing[]) => Outgoing[] = (b) => b, again = true, meeting = true): Promise<{ quiet: boolean, rounds: number }> {
   for (let round = 1; round <= 8; round++) {
+    if (meeting) meet(R)
     const out = await issue(R)
     for (const o of order(again ? [...R.bag] : R.bag.splice(0))) await deliver(R, o)
-    if (!tell(R) && out.length === 0) return { quiet: true, rounds: round }
+    // a new note changes nothing yet; it does once the devices have learned of it, so another round is due
+    if (!tell(R) && out.length === 0 && !(meeting && R.noted)) return { quiet: true, rounds: round }
   }
   return { quiet: false, rounds: 8 }
 }
-/** does the receiver find exactly the sender's contacts among `pool`? */
-export async function agree (R: Run, pool: readonly string[]): Promise<boolean> {
-  return (await R.receiver.shows(pool)).join() === R.device.view(R.to).filter((a) => pool.includes(a)).join()
+/** does the receiver find exactly the sender's contacts among `pool`? (`union`: those of any of its devices) */
+export async function agree (R: Run, pool: readonly string[], union = false): Promise<boolean> {
+  const list = [...new Set((union ? R.devices : [R.device]).flatMap((d) => d.view(R.to)))].sort()
+  return (await R.receiver.shows(pool)).join() === list.filter((a) => pool.includes(a)).join()
 }
 /** `n` anchors that lie on `page` for this pair, from number `from` on */
 export function anchorsOn (R: Run, page: string, n: number, from = 0): string[] {

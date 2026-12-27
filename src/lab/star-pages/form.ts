@@ -48,14 +48,15 @@ export function covers (by: readonly string[], page: string): boolean {
 const idOf = async (body: PageBody): Promise<string> => 'sha256:' + await digestBytes(utf8(jcs(body)))
 const macOf = (k: Uint8Array, body: PageBody): string => u(hmac(k, jcs(body)))
 
-/** `fillFromPair`: a falsified form, the fillers come from what the recipient holds too */
-export interface FormWrong { fillFromPair?: boolean }
+/** falsified forms: `fillFromPair` the fillers come from what the recipient holds too; `deviceTag` the name of the
+ *  device goes into the salt */
+export interface FormWrong { fillFromPair?: boolean, deviceTag?: string }
 
 /** One version of a page for one pair. Salt, fillers and with them the id follow from the page, its anchors and the
  *  versions it replaces alone, under keys only the sender's devices hold: the same state gives the same document. */
 export async function buildVersion (pair: Pair, own: Own, page: string, anchors: readonly string[], over: readonly string[], wrong: FormWrong = {}): Promise<Version> {
   if (anchors.length > SLOTS || over.length > OVER_PLACES || new Set(anchors).size !== anchors.length || new Set(over).size !== over.length) throw new Error(`star-pages: more than a version holds (${anchors.length} anchors, ${over.length} to replace, or one twice)`)
-  const salt = u(hmac(own, 'salt/' + jcs([page, [...anchors].sort(), [...over].sort()])))
+  const salt = u(hmac(own, 'salt/' + jcs([page, [...anchors].sort(), [...over].sort()]) + (wrong.deviceTag ?? '')))
   const k = await starKeyOf(pair.shared, pair.sender, pair.recipient, salt)
   const fillKey = wrong.fillFromPair ? k : hmac(own, 'fill/' + salt)
   const blinded = await Promise.all(anchors.map((a) => blindAnchor(k, a)))
