@@ -35,6 +35,13 @@ export const SAYS: Record<string, (b: unknown, e: Entry) => boolean> = {
     && b.tuples.every((t: unknown) => isObj(t) && Object.keys(t).length === 3 && typeof t.log === 'string' && t.log !== '' && typeof t.label === 'string' && t.label !== '' && names(t.formed) && t.formed.length > 0)
     && new Set(b.tuples.map((t: any) => JSON.stringify([t.log, t.label]))).size === b.tuples.length)),
   joined: (b, e) => isObj(b) && typeof b.log === 'string' && b.log !== '' && e.log !== b.log && names(b.heads) && b.heads.length > 0 && e.content.length === 0,
+  // answering a request to become contacts (answer.ts): the request as a device took it in; the person accepts,
+  // and the entry holds the one answer document as its content, so it is the release to send; she declines; a
+  // device takes the sending over
+  asked: (b, e) => isObj(b) && Object.keys(b).length === 1 && typeof b.request === 'string' && b.request !== '' && e.content.length === 0,
+  accepted: (b, e) => isObj(b) && Object.keys(b).length === 1 && typeof b.request === 'string' && b.request !== '' && e.content.length === 1,
+  declined: (b, e) => isObj(b) && Object.keys(b).length === 1 && typeof b.request === 'string' && b.request !== '' && e.content.length === 0,
+  takeover: (b, e) => isObj(b) && Object.keys(b).length === 1 && typeof b.accepted === 'string' && b.accepted !== '' && e.content.length === 0,
   line: (b, e) => isObj(b) && isObj(b.via) && typeof b.via.domain === 'string' && typeof b.via.nonce === 'string' && typeof b.tuple === 'string' && b.tuple !== '' && typeof b.open === 'boolean' && e.content.length === 0,
 }
 const says = (kind: string): boolean => Object.hasOwn(SAYS, kind)
