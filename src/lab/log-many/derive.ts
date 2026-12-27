@@ -90,6 +90,8 @@ export interface Wrong {
   noneIssuesAgain?: boolean
   /** of two documents issued apart, the device whose document does not stand issues again as well */
   bothIssueAgain?: boolean
+  /** the device issues again though the class is off by now */
+  againThoughOff?: boolean
   /** a device whose mapping another document takes the place of keeps it ready to send */
   keepsItsOwnReady?: boolean
 }
@@ -126,9 +128,9 @@ export function withFacts (state: State, log: Replica, wrong: Wrong = {}, device
       const t = s.relationships[a]?.tuples.find((x: any) => x.ownPairLabel === b)
       if (t === undefined) { without.push(fact); continue }
       const rev = BigInt((value as any).rev), own = BigInt(t.mappingOut.rev), theirs = !same((value as any).body, t.mappingOut.body)
-      // issued apart at one count: the device whose document stands (it holds it: the count is its own) issues
-      // again above it, the other waits for that
-      if (apart === true && !wrong.noneIssuesAgain && (by === device || wrong.bothIssueAgain === true)) { again.push({ rel: a, contact: (entryOf(s as any, s.relationships[a]) as any).id }); unready(a) }
+      // issued apart at one count: the device whose document stands issues again above it, the other waits for
+      // that. A device that is above that count already has done so and has not written it down yet: nothing more.
+      if (apart === true && rev === own && !wrong.noneIssuesAgain && (by === device || wrong.bothIssueAgain === true)) { again.push({ rel: a, contact: (entryOf(s as any, s.relationships[a]) as any).id }); unready(a) }
       if (rev > own || (rev === own && theirs && by !== device)) {
         t.mappingOut = clone(value); issued.add(a)
         unready(a)
@@ -160,7 +162,11 @@ export function withFacts (state: State, log: Replica, wrong: Wrong = {}, device
     if (d.id === classOnId('anchorMapping', (d as any).relId) && issued.has((d as any).relId)) continue
     next.duties[d.id] = clone(d); followed.push(d.id)
   }
-  for (const { rel, contact } of again) for (const d of classOnDuty(next as any, contact, rel, 'anchorMapping')) { next.duties[d.id] = clone(d); followed.push(d.id) }
+  for (const { rel, contact } of again) {
+    // (only where the class is on for the relationship now: trust taken back since owes no mapping)
+    if (!wrong.againThoughOff && !onFor(next as any, next.relationships[rel], 'anchorMapping')) continue
+    for (const d of classOnDuty(next as any, contact, rel, 'anchorMapping')) { next.duties[d.id] = clone(d); followed.push(d.id) }
+  }
   if (next.profile.revision !== state.profile.revision && next.profile.body !== null) {
     for (const id of Object.keys(next.relationships).sort()) {
       const r = next.relationships[id]

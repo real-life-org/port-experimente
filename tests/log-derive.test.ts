@@ -299,16 +299,14 @@ async function round (s: Scene, d: Both, wrong: Wrong = {}): Promise<Both> {
   s.P = d.P; s.L = d.L
   return await both(s, wrong)
 }
-/** what the devices hand out and what Bea refuses over several rounds of asking, time going on between them */
-async function later (s: Scene, d: Both, rounds = 5): Promise<{ sent: Record<Dev, string[]>, refused: string[] }> {
-  const sent: Record<Dev, Set<string>> = { phone: new Set(), laptop: new Set() }, refused = new Set<string>()
-  for (let i = 0; i < rounds; i++) {
-    const out = await carriedOut(s, d)
-    for (const n of ['phone', 'laptop'] as Dev[]) for (const k of out.sent[n]) sent[n].add(k)
-    for (const r of out.refused) refused.add(r)
-  }
-  return { sent: { phone: [...sent.phone], laptop: [...sent.laptop] }, refused: [...refused] }
+/** What the devices hand out and what Bea refuses in each of several rounds of asking, time going on between
+ *  them: one entry per round. */
+async function later (s: Scene, d: Both, rounds = 5): Promise<Array<{ sent: Record<Dev, string[]>, refused: string[] }>> {
+  const out: Array<{ sent: Record<Dev, string[]>, refused: string[] }> = []
+  for (let i = 0; i < rounds; i++) { const o = await carriedOut(s, d); out.push({ sent: o.sent, refused: o.refused }) }
+  return out
 }
+const QUIET = { refused: [], sent: { phone: [], laptop: [] } }
 const countOf = async (X: Person, rel: string): Promise<string> => (await stateOf(X)).relationships[rel].tuples[0].mappingOut.rev
 
 describe('which issued document stands', () => {
@@ -362,10 +360,20 @@ describe('trust given on both devices apart: one of them issues again above the 
       // the two documents of count 1 were out before the devices heard of each other: one of them is refused
       expect(out.refused).toEqual([`${first === 'laptop' ? 'phone' : 'laptop'}: anchor-mapping/0.3 RLTP-TRU-6270`])
       expect([await countOf(by === 'phone' ? d.P : d.L, s.rel), await countOf(by === 'phone' ? d.L : d.P, s.rel)]).toEqual(['2', '1'])
+      // taking the same facts again, before the new count is written down, changes nothing: the count stays, the
+      // new document stays ready where it has not arrived, no duty opens
+      const B = by === 'phone' ? d.P : d.L
+      const ready = async (X: Person): Promise<string[]> => Object.entries<any>((await stateOf(X)).outbox).filter(([, o]) => String(o.type).includes('anchor-mapping')).map(([id]) => id).sort()
+      const [was, wasReady] = [await countOf(B, s.rel), await ready(B)]
+      const once = await standingHolder(s.W, SEED, B, s.logs[by])
+      if (typeof once === 'string') throw new Error(once)
+      expect(once.followed).toEqual([])
+      expect([await countOf(once.holder, s.rel), await ready(once.holder)]).toEqual([was, wasReady])
+      expect(was).toBe('2')
       const e = await round(s, d)
       expect(e.followed).toEqual({ phone: [], laptop: [] })
       // nothing of it goes out any more, however often the devices are asked
-      expect(await later(s, e)).toEqual({ refused: [], sent: { phone: [], laptop: [] } })
+      expect(await later(s, e)).toEqual([QUIET, QUIET, QUIET, QUIET, QUIET])
       expect((await s.B.h.inbox()).map((x: any) => x.text).sort()).toEqual(['note from the laptop', 'note from the phone'])
       expect([await countOf(e.P, s.rel), await countOf(e.L, s.rel)]).toEqual(['2', '2'])
       expect(await agrees(s, e)).toBe('yes')
@@ -394,9 +402,23 @@ describe('trust given on both devices apart: one of them issues again above the 
     // Bea takes the document that stands first, so that the other device's is the one she refuses
     await carriedOut(s, d, by)
     const e = await round(s, d, { keepsItsOwnReady: true })
-    const out = await later(s, e, 8)
-    expect(out.sent[other]).toEqual(['anchor-mapping/0.3'])
-    expect(out.refused).toEqual([`${other}: anchor-mapping/0.3 RLTP-TRU-6270`])
+    // not once: in round after round, whenever the document's time comes
+    const out = await later(s, e, 12)
+    const again = out.filter((r) => r.sent[other].includes('anchor-mapping/0.3') && r.refused.includes(`${other}: anchor-mapping/0.3 RLTP-TRU-6270`))
+    expect(again.length).toBeGreaterThanOrEqual(2)
+    for (const r of out) expect(r.sent[by]).toEqual([])
+  }, 120_000)
+
+  test('the device that would issue again took its trust back in the meantime: it owes no mapping and the library\'s checks hold', async () => {
+    const { s, by } = await apart()
+    const X = by === 'phone' ? s.P : s.L
+    expect(await acts(s, X, (h) => h.setClass(s.bea, 'anchorMapping', 'off', s.o('off')))).toContain('class')
+    const w = withFacts(await stateOf(X), s.logs[by], {}, by)
+    expect(w.followed).toEqual([])
+    expect(broken(w.state)).toEqual([])
+    const wrong = withFacts(await stateOf(X), s.logs[by], { againThoughOff: true }, by)
+    expect(wrong.followed).toEqual([classDuty('anchorMapping', s.rel)])
+    expect(broken(wrong.state)).toEqual([expect.stringMatching(/the class anchorMapping is off/)])
   }, 120_000)
 
   test('WRONG, both issue again: two documents at count 2, Bea refuses one of them again', async () => {

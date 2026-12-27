@@ -6,7 +6,7 @@ holder of the library has to stand: its own checks hold, nothing is owed that no
 the friend refuses, and the next real act goes through.
 
 Real holders of the library (`rltp-recognition`), opened on real state. The log of facts is the bench's
-(`log-foundation/graph.ts`). Code: `derive.ts`, runs: `tests/log-derive.test.ts` (29 runs).
+(`log-foundation/graph.ts`). Code: `derive.ts`, runs: `tests/log-derive.test.ts` (30 runs).
 
 ## What a device writes down
 
@@ -71,13 +71,18 @@ opens the library's duty again, and the library issues at count 2; Bea takes tha
 The other device takes the standing document over its own and waits. Once the first has written down count 2,
 both hold it, and `issuedAgrees` says `yes`.
 
+Two conditions keep that from running away. A device that is above the count already has issued again and has
+not written it down yet: taking the same facts once more opens no duty, leaves the count and leaves the new
+document ready to send. And the duty opens only where the class is on for the relationship now: a device that
+took its trust back in the meantime owes no mapping (opened anyway, the library's check 6410 fails).
+
 Three wrong readings, each with a run:
 
 - **None issues again.** The devices agree with each other on the document that stands. They agree with Bea only
   where that one happened to arrive first.
 - **Both issue again.** Two documents at count 2, and Bea refuses one again.
 - **The superseded mapping stays ready to send.** A mapping Bea refused stays in the outbox of its device and is
-  sent again whenever its time comes. A device whose mapping another document takes the place of (the other
+  sent again whenever its time comes, round after round. A device whose mapping another document takes the place of (the other
   device's, or its own at the next count) takes it out of its outbox. Other documents ready for Bea stay: a note
   written before goes out and arrives.
 
@@ -101,7 +106,7 @@ reached the count yet). Documents are compared by what they hold, not by the ord
 
 ## Checked the wrong way round
 
-Each rule was falsified once and at least one run turned red (45 falsifications). Taking facts over: the six
+Each rule was falsified once and at least one run turned red (47 falsifications). Taking facts over: the six
 kinds of fact not read off the act; the first entry of a fact standing instead of the last; the issued document
 ignored; the duty opened beside it; no duty opened at all; a block put whatever it names, not reported, never
 put; nothing following; name, class, profile not put; the profile duty missing, opened beside the class duty,
@@ -109,7 +114,7 @@ opened with the class off, opened without a new revision; removed contacts stayi
 `issuedAgrees` wrong; documents compared field order and all; the first hand-out of an opened holder dropped; the
 facts of an act written one by one. Which document stands: the last in the order whatever its count; never
 apart; apart though one knew the other; apart though the documents are the same; a document at the same count
-never taken over. Issuing again: none, both, the device that gave way; the superseded mapping kept ready;
+never taken over. Issuing again: none, both, the device that gave way, though above the count, though the class is off; the superseded mapping kept ready;
 everything ready for the friend dropped. Writing down: what was issued since not written; what the log has
 written again. Loss: what was owed and ready kept; nothing owed after it; the other device's mapping owed too;
 its own not owed. A run of its own shows that a copy handed out by the device that took the facts over is seen.
