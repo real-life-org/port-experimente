@@ -4,8 +4,8 @@
 // taken over from anybody: no device wrote it down, because on no device the facts had met.
 //
 // Real holders of the library; the log of facts is the bench's (log-foundation/graph.ts).
-import { classOnId, entryOf, followClasses, onFor, profileDutyId, stateViolations } from 'rltp-recognition/internal'
-import { genesis, order, replica, take, write, type Entry, type Replica } from '../log-foundation/graph'
+import { ANCHOR_MAPPING_TYPE, classOnDuty, classOnId, entryOf, followClasses, onFor, profileDutyId, stateViolations } from 'rltp-recognition/internal'
+import { closure, genesis, order, replica, take, write, type Entry, type Replica } from '../log-foundation/graph'
 import { opened, stateOf, type State } from './result'
 import type { Person, World } from './state'
 
@@ -53,13 +53,28 @@ export const record = (log: Replica, device: string, facts: readonly Fact[]): st
 export const heard = (x: Replica, y: Replica): void => { for (const e of order(y)) take(x, e); for (const e of order(x)) take(y, e) }
 
 /** What each fact is, by all the log has: what the last entry of the fact in the order of the log says. Where
- *  two devices changed the same fact apart, that is the later of the two in the order (the same on every device). `by`: the device that wrote it; `entry`: where. */
-export function standing (log: Replica): Map<string, { value: unknown, by: string, entry: string }> {
+ *  two devices changed the same fact apart, that is the later of the two in the order (the same on every device).
+ *  An issued document (`out:`) goes by its count first: the highest count has it, and among entries at that count
+ *  the last in the order. `apart`: two devices issued different documents at that count without knowing of each
+ *  other. `by`: the device that wrote it; `entry`: where. */
+export function standing (log: Replica): Map<string, { value: unknown, by: string, entry: string, apart?: boolean }> {
   const all = order(log).filter((e) => e.kind === 'changed')
   const said = (e: Entry): Fact[] => (e.body as { facts: Fact[] }).facts
-  const out = new Map<string, { value: unknown, by: string, entry: string }>()
+  const out = new Map<string, { value: unknown, by: string, entry: string, apart?: boolean }>()
+  const top = new Map<string, Array<{ e: Entry, value: any }>>()
   // (the order of the log puts an entry after all it had before it: the last entry of a fact in the order is it)
-  for (const e of all) for (const f of said(e)) out.set(f.fact, { value: f.value, by: e.writer, entry: e.id })
+  for (const e of all) {
+    for (const f of said(e)) {
+      if (!f.fact.startsWith('out:')) { out.set(f.fact, { value: f.value, by: e.writer, entry: e.id }); continue }
+      const had = top.get(f.fact) ?? [], rev = BigInt((f.value as any).rev), at = had.length > 0 ? BigInt(had[0]!.value.rev) : -1n
+      if (rev > at) top.set(f.fact, [{ e, value: f.value }]); else if (rev === at) had.push({ e, value: f.value })
+    }
+  }
+  for (const [fact, had] of top) {
+    const last = had[had.length - 1]!
+    const before = closure(log, last.e.prev)
+    out.set(fact, { value: last.value, by: last.e.writer, entry: last.e.id, apart: had.some((x) => x.e.id !== last.e.id && !before.has(x.e.id) && !same(x.value.body, last.value.body)) })
+  }
   return out
 }
 
@@ -71,6 +86,14 @@ export interface Wrong {
   whateverItNames?: boolean
   /** what a device issued is its own affair: the other device issues the document again, by its own count */
   eachIssuesItsOwn?: boolean
+  /** two documents issued apart at one count are left as they are */
+  noneIssuesAgain?: boolean
+  /** of two documents issued apart, the device whose document does not stand issues again as well */
+  bothIssueAgain?: boolean
+  /** the device issues again though the class is off by now */
+  againThoughOff?: boolean
+  /** a device whose mapping another document takes the place of keeps it ready to send */
+  keepsItsOwnReady?: boolean
 }
 
 /**
@@ -84,17 +107,34 @@ export interface Wrong {
  *    another revision than before opens a duty on every relationship its class is on for (the rule of the
  *    library's act that sets the profile, 6455). These duties stood in no device's state.
  */
-export function withFacts (state: State, log: Replica, wrong: Wrong = {}): { state: State, gone: string[], without: string[], followed: string[] } {
+export function withFacts (state: State, log: Replica, wrong: Wrong = {}, device = ''): { state: State, gone: string[], without: string[], followed: string[] } {
   const s = clone(state)
   const gone: string[] = [], without: string[] = [], issued = new Set<string>()
-  for (const [fact, { value }] of standing(log)) {
+  const again: Array<{ rel: string, contact: string }> = []
+  // A mapping of this device for the friend that another document takes the place of (the other device's, or
+  // its own at the next count) will not be taken any more: it leaves the outbox.
+  const unready = (rel: string): void => {
+    if (wrong.keepsItsOwnReady) return
+    const contact = (entryOf(s as any, s.relationships[rel]) as any).id
+    for (const [id, o] of Object.entries<any>(s.outbox)) {
+      if (o.type === ANCHOR_MAPPING_TYPE && o.recipient?.contactId === contact) delete s.outbox[id]
+    }
+  }
+  for (const [fact, { value, by, apart }] of standing(log)) {
     const [kind, a = ''] = fact.split(':') as [string, string]
     const b = fact.slice(kind.length + a.length + 2)
     if (kind === 'out') {
       if (wrong.eachIssuesItsOwn) continue
       const t = s.relationships[a]?.tuples.find((x: any) => x.ownPairLabel === b)
       if (t === undefined) { without.push(fact); continue }
-      if (BigInt((value as any).rev) > BigInt(t.mappingOut.rev)) { t.mappingOut = clone(value); issued.add(a) }
+      const rev = BigInt((value as any).rev), own = BigInt(t.mappingOut.rev), theirs = !same((value as any).body, t.mappingOut.body)
+      // issued apart at one count: the device whose document stands issues again above it, the other waits for
+      // that. A device that is above that count already has done so and has not written it down yet: nothing more.
+      if (apart === true && rev === own && !wrong.noneIssuesAgain && (by === device || wrong.bothIssueAgain === true)) { again.push({ rel: a, contact: (entryOf(s as any, s.relationships[a]) as any).id }); unready(a) }
+      if (rev > own || (rev === own && theirs && by !== device)) {
+        t.mappingOut = clone(value); issued.add(a)
+        unready(a)
+      }
       continue
     }
     if (kind === 'profile') { s.profile = clone(value); continue }
@@ -122,6 +162,11 @@ export function withFacts (state: State, log: Replica, wrong: Wrong = {}): { sta
     if (d.id === classOnId('anchorMapping', (d as any).relId) && issued.has((d as any).relId)) continue
     next.duties[d.id] = clone(d); followed.push(d.id)
   }
+  for (const { rel, contact } of again) {
+    // (only where the class is on for the relationship now: trust taken back since owes no mapping)
+    if (!wrong.againThoughOff && !onFor(next as any, next.relationships[rel], 'anchorMapping')) continue
+    for (const d of classOnDuty(next as any, contact, rel, 'anchorMapping')) { next.duties[d.id] = clone(d); followed.push(d.id) }
+  }
   if (next.profile.revision !== state.profile.revision && next.profile.body !== null) {
     for (const id of Object.keys(next.relationships).sort()) {
       const r = next.relationships[id]
@@ -140,7 +185,7 @@ export const broken = (state: State): string[] => stateViolations(state as any).
  *  contact the log says is gone is removed with the library's removal. `first`: what the holder handed out when
  *  it was opened. The reason where the library refuses. */
 export async function standingHolder (W: World, seed: number, A: Person, log: Replica, wrong: Wrong = {}): Promise<{ holder: Person, without: string[], followed: string[], first: any[] } | string> {
-  const w = withFacts(await stateOf(A), log, wrong)
+  const w = withFacts(await stateOf(A), log, wrong, A.name)
   try {
     const X = await opened(seed, A.name, w.state)
     // (the library checks its invariants on the first thing it does; what that hands out is the device's to send)
@@ -148,6 +193,41 @@ export async function standingHolder (W: World, seed: number, A: Person, log: Re
     for (const c of w.gone) { const r = await X.h.depart(c, { when: W.tick(), actId: `gone-${c}-${W.n()}` }); if (r.ok === false) return `the library refuses the removal: ${r.code}` }
     return { holder: X, without: w.without, followed: w.followed, first }
   } catch (e: any) { return String(e.message) }
+}
+
+/** What the device issued and the log does not say yet: its mappings at a higher count than the log has. The
+ *  device writes them down (`record`) once its holder has issued. */
+export function issuedSince (log: Replica, state: State): Fact[] {
+  const has = standing(log), out: Fact[] = []
+  for (const [id, r] of Object.entries<any>(state.relationships)) {
+    for (const t of r.tuples) {
+      const fact = `out:${id}:${t.ownPairLabel}`, at = has.get(fact)
+      if (t.mappingOut.body !== null && (at === undefined || BigInt(t.mappingOut.rev) > BigInt((at.value as any).rev))) out.push({ fact, value: clone(t.mappingOut) })
+    }
+  }
+  return out
+}
+
+/** the state of a holder that lost what is not in the log and not a fact: what it owed, what it had ready to
+ *  send, what it was waiting for */
+export function lost (state: State): State {
+  const s = clone(state)
+  for (const k of ['outbox', 'duties', 'effects']) s[k] = Array.isArray(s[k]) ? [] : {}
+  return s
+}
+/** After such a loss the device cannot tell what of its own reached the friend. It owes again everything a class
+ *  that is on delivers (the library's rule, run from all classes off), but for a mapping only where the document
+ *  that stands in the log is its own or there is none: what another device issued is that device's to deliver. */
+export function afterLoss (state: State, log: Replica, device: string): { state: State, owed: string[] } {
+  const off = clone(state)
+  for (const c of Object.values<any>(off.contacts)) for (const cls of Object.keys(c.settings)) c.settings[cls] = 'off'
+  const has = standing(log), next = clone(state), owed: string[] = []
+  next.duties = { ...next.duties }
+  for (const d of followClasses(off as any, clone(state) as any).duties as any[]) {
+    if (d.id === classOnId('anchorMapping', d.relId) && [...has].some(([fact, at]) => fact.startsWith(`out:${d.relId}:`) && at.by !== device)) continue
+    next.duties[d.id] = clone(d); owed.push(d.id)
+  }
+  return { state: next, owed }
 }
 
 /** Do the person's devices and the friend agree on the mapping that is out? `yes`: every device holds as issued
