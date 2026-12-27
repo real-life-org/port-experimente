@@ -21,14 +21,14 @@ export type Own = Uint8Array
 export interface PageBody { type: string, page: string, salt: string, blinded: string[], over: string[] }
 export interface Version { id: string, body: PageBody, document: Record<string, unknown> }
 
-const utf8 = (s: string): Uint8Array => new TextEncoder().encode(s)
-const hmac = (key: Uint8Array, msg: string): Uint8Array => new Uint8Array(createHmac('sha256', key).update(msg).digest())
-const u = (b: Uint8Array): string => 'u' + Buffer.from(b).toString('base64url')
+export const utf8 = (s: string): Uint8Array => new TextEncoder().encode(s)
+export const hmac = (key: Uint8Array, msg: string): Uint8Array => new Uint8Array(createHmac('sha256', key).update(msg).digest())
+export const u = (b: Uint8Array): string => 'u' + Buffer.from(b).toString('base64url')
 const ID = /^sha256:[A-Za-z0-9_-]{20,90}$/, U = /^u[A-Za-z0-9_-]{43}$/, PAGE = /^[01]+-*$/
 /** a page name as it travels: always of one length, whatever the depth of the page */
 const written = (page: string): string => page.padEnd(MAX_BITS, '-')
 const read = (page: string): string => page.replace(/-+$/, '')
-const ascending = (xs: readonly string[]): boolean => xs.every((x, i) => i === 0 || xs[i - 1]! < x)
+export const ascending = (xs: readonly string[]): boolean => xs.every((x, i) => i === 0 || xs[i - 1]! < x)
 
 export const ownOf = (seed: Uint8Array, pair: Pick<Pair, 'sender' | 'recipient'>): Own => hmac(seed, 'star-page/own/' + pair.sender + '/' + pair.recipient)
 /** the first `bits` bits of where an anchor lies for this pair */
@@ -74,8 +74,8 @@ export async function documentOf (pair: Pair, body: { salt: string }, type = DOC
 export const sealVersion = (pair: Pair, v: Version): Promise<Envelope> => seal(v.document as never, pair.recipientKeyAgreement)
 
 export type Checked = { ok: true, id: string, body: PageBody, k: Uint8Array } | { ok: false, reason: 'unreadable' | 'malformed' | 'not-from-the-contact' | 'unsupported' }
-const strings = (x: unknown): x is string[] => Array.isArray(x) && x.every((v) => typeof v === 'string')
-const only = (o: unknown, keys: readonly string[]): o is Record<string, unknown> => typeof o === 'object' && o !== null && !Array.isArray(o) && Object.keys(o).sort().join() === [...keys].sort().join()
+export const strings = (x: unknown): x is string[] => Array.isArray(x) && x.every((v) => typeof v === 'string')
+export const only = (o: unknown, keys: readonly string[]): o is Record<string, unknown> => typeof o === 'object' && o !== null && !Array.isArray(o) && Object.keys(o).sort().join() === [...keys].sort().join()
 
 /** Opens and checks what arrived for this pair. Never throws; `unsupported` is said only of a document that is the
  *  contact's and whose envelope is in order. */
