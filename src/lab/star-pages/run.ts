@@ -26,12 +26,17 @@ export interface Run {
 export const anchor = (i: number): string => 'did:key:z6MkLabStarPages' + String(i).padStart(6, '0')
 export const seedOf = (n: number): Uint8Array => new Uint8Array(32).fill(n)
 
-/** the receiver's side of a pair with the sender of `seed` */
-export async function receiverFor (seed: number, n: number, wrong: ReceiverWrong = {}): Promise<{ pair: Pair, receiver: Receiver }> {
+/** a pair of the sender of `seed` with contact `n`, and the contact's key to open what arrives */
+export async function pairFor (seed: number, n: number): Promise<{ pair: Pair, xPriv: CryptoKey }> {
   const nonce = new Uint8Array(createHash('sha256').update('star-pages/nonce/' + n).digest())
   const mine = await pairContext(seedOf(seed), nonce), theirs = await pairContext(new Uint8Array(createHash('sha256').update('star-pages/contact/' + n).digest()), nonce)
   const pair: Pair = { shared: new Uint8Array(createHash('sha256').update('star-pages/shared/' + seed + '/' + n).digest()), sender: mine.anchor, recipient: theirs.anchor, recipientKeyAgreement: theirs.keyAgreement }
-  return { pair, receiver: new Receiver(pair, theirs.x.priv, wrong) }
+  return { pair, xPriv: theirs.x.priv }
+}
+/** the receiver's side of a pair with the sender of `seed` */
+export async function receiverFor (seed: number, n: number, wrong: ReceiverWrong = {}): Promise<{ pair: Pair, receiver: Receiver }> {
+  const { pair, xPriv } = await pairFor(seed, n)
+  return { pair, receiver: new Receiver(pair, xPriv, wrong) }
 }
 export async function start (seed = 1, wrong: { sender?: SenderWrong, receiver?: ReceiverWrong } = {}, n = 1): Promise<Run> {
   const { pair, receiver } = await receiverFor(seed, 1, wrong.receiver)
