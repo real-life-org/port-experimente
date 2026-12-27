@@ -107,13 +107,20 @@ reached the count yet). Documents are compared by what they hold, not by the ord
 ## A receipt reaches the device that did not send
 
 The phone writes Bea a note. Bea takes it, and her receipt reaches the laptop only. The laptop refuses the
-receipt and keeps nothing of it: it does not know the note (`arrivedFor` says `no`). The phone has sent and has
+receipt and keeps nothing of it: its outbox is as it was and its state names the note nowhere (`arrivedFor`,
+which looks at the outbox, says `no`). The phone has sent and has
 no receipt (`undetermined`). When the note's time comes the phone sends it again; Bea knows it, answers with a
 receipt again, and the phone knows (`yes`). Bea has the note once.
 
-So a receipt that goes astray costs one more sending by the device that sent, and nothing from the person on
-either side. It does not carry over: if the phone were gone before that, the laptop would have neither the note
-nor the receipt.
+So in this set-up a receipt that goes astray costs one more sending by the device that sent and one more
+receipt from the friend's device, and nothing from the person on either side. It does not carry over: if the
+phone were gone before that, the laptop would have neither the note nor the receipt.
+
+That is the set-up of this bench, not the limit of the library. The laptop here is a holder on a copy of the
+phone's state and is not admitted as a device to the person's own log. With that admission (`own-log`) the
+library holds a checked receipt that arrives early and matches it when the entry of the sending arrives, without
+the friend's device acting again (review, 27.12., own run; on the row store of 0.52.0 that run fails on a key
+length, which 0.53.0 changes). No run of this bench shows that yet.
 
 ## Checked the wrong way round
 
@@ -140,7 +147,14 @@ known. A run of its own shows that a copy handed out by the device that took the
 - That a document arrived is not a fact: after a loss a device issues again though the first had arrived.
 - A device that takes over a note another device sent, with the receipt already gone astray: no run. Sent notes
   on a second device are in `RELATION.md`.
-- The removal of the device that founded a relationship after another device went on: the library has no key
-  per device, so this bench cannot show it. The change of authority over a log is in `AUTHORITY.md`.
+- The removal of the device that founded a relationship after another device went on: the devices of this bench
+  share one secret and are not admitted to the person's own log, so no run shows it. The change of authority
+  over a log is in `AUTHORITY.md`; that the remaining device's holder still works is not shown anywhere.
+- Two devices that change the profile apart issue the same revision with different content; the friend keeps
+  the first to arrive (review, 27.12., own run). The rule for documents apart is shown for the mapping only.
+- A note that was handed out and not delivered is lost with the outbox: it is no fact here, and no rule of this
+  bench brings it back (review, 27.12., own run).
+- `issuedAgrees` compares counts across all relationships of the friend, and `unready` clears by kind of
+  document and contact: with a second contact or a second channel both reach too far (review, 27.12.).
 - Two devices taking over apart after a removal: `ANSWER.md`.
 - One friend, one relationship, two devices.

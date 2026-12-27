@@ -250,7 +250,8 @@ export function issuedAgrees (devices: readonly State[], friend: State): 'yes' |
   return open ? 'undetermined' : 'yes'
 }
 
-/** Does this device know that the document it sent arrived? `yes`: the friend's receipt reached it. `undetermined`:
+/** Does this device's outbox know that the document it sent arrived? (The outbox only: a receipt the library
+ *  holds for a device admitted to the person's own log is not looked at here.) `yes`: the friend's receipt reached it. `undetermined`:
  *  it sent the document and has no receipt (the document or the receipt may be on its way, or lost). `no`: the
  *  device does not know the document at all, so a receipt for it tells it nothing. */
 export function arrivedFor (state: State, document: string): 'yes' | 'no' | 'undetermined' {
