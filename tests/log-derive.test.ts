@@ -47,19 +47,26 @@ async function both (s: Scene, wrong: Wrong = {}): Promise<Both> {
 }
 /** Everything the devices have for Bea is carried to her, the named device's first: what each issued with its
  *  acts, what its holder handed out when it took the facts, and what it hands out when asked again. `took`: the
- *  kinds of document Bea took from each device; `refused`: what she refused, with the rule. */
-async function carriedOut (s: Scene, d: Both, first: Dev = 'laptop'): Promise<{ took: Record<Dev, string[]>, refused: string[] }> {
+ *  kinds of document Bea took from each device; `refused`: what she refused, with the rule; `sent`: every kind
+ *  of document a device handed out for her or that reached her from it, whatever she made of it (a second copy
+ *  she knows already counts; receipts of delivery do not). */
+async function carriedOut (s: Scene, d: Both, first: Dev = 'laptop', more: Partial<Record<Dev, any[]>> = {}): Promise<{ took: Record<Dev, string[]>, refused: string[], sent: Record<Dev, string[]> }> {
   const took: Record<Dev, string[]> = { phone: [], laptop: [] }, refused = new Set<string>()
+  const sent: Record<Dev, string[]> = { phone: [], laptop: [] }
+  const kind = (t: string): string => t.slice(t.lastIndexOf('/spec/') + 1).replace(/^spec\//, '')
   for (const name of (first === 'laptop' ? ['laptop', 'phone'] : ['phone', 'laptop']) as Dev[]) {
     const X = name === 'phone' ? d.P : d.L
-    const docs = [...s.issued[name], ...d.first[name], ...((await X.h.resume(s.W.tick())).outbound ?? [])]
+    const docs = [...s.issued[name], ...d.first[name], ...(more[name] ?? []), ...((await X.h.resume(s.W.tick())).outbound ?? [])]
+    const kinds = new Set<string>(docs.map((x: any) => kind(String(x.type))))
     const steps = await carried(s.W, { from: X, docs }, (from) => from === X ? [s.B] : [X], [X, s.B])
     for (const x of steps.filter((x) => x.to === 'Bea' && !x.type.startsWith('delivery-ack'))) {
       if (x.disposition === 'unique') took[name].push(x.type)
       if (x.disposition === 'failed') refused.add(`${name}: ${x.type} ${x.ref}`)
+      kinds.add(x.type)
     }
+    sent[name] = [...kinds].filter((k) => !k.startsWith('delivery-ack')).sort()
   }
-  return { took, refused: [...refused].sort() }
+  return { took, refused: [...refused].sort(), sent }
 }
 /** a real act on the holder: it writes to Bea and Bea takes it */
 async function writesTo (s: Scene, A: Person, text: string): Promise<{ sent: boolean, taken: boolean }> {
@@ -87,6 +94,9 @@ describe('a name beside trust: two facts of one contact, changed apart', () => {
       expect(out.took[trusting]).toEqual(['anchor-mapping/0.3'])
       expect(out.took[R.name as Dev]).toEqual([])
       expect(out.refused).toEqual([])
+      // the device that took the facts over hands out nothing for Bea, not a copy either
+      expect(out.sent[trusting]).toEqual(['anchor-mapping/0.3'])
+      expect(out.sent[R.name as Dev]).toEqual([])
       expect(await agrees(s, d)).toBe('yes')
       expect((await beas(s)).trust.received).toBe(true)
       for (const X of [d.P, d.L]) expect(broken(await stateOf(X))).toEqual([])
@@ -96,6 +106,30 @@ describe('a name beside trust: two facts of one contact, changed apart', () => {
       expect(await writesTo(s, d.L, 'from the laptop')).toEqual({ sent: true, taken: true })
     }, 120_000)
   }
+
+  test('a copy of the issued mapping handed out by the device that took it over is seen, though Bea knows it already', async () => {
+    const s = await scene()
+    await acts(s, s.P, (h) => h.rename(s.bea, 'Bea B.', s.o('rename')))
+    await acts(s, s.L, (h) => h.trust(s.bea, s.o('trust')))
+    const d = await both(s)
+    const copyOf = s.issued.laptop.filter((x: any) => String(x.type).includes('anchor-mapping'))
+    expect(copyOf.length).toBe(1)
+    const out = await carriedOut(s, d, 'laptop', { phone: copyOf })
+    expect(out.took.phone).toEqual([])
+    expect(out.refused).toEqual([])
+    expect(out.sent.phone).toEqual(['anchor-mapping/0.3'])
+  }, 120_000)
+
+  test('the comparison with the friend does not hang on the order of a document\'s fields', async () => {
+    const s = await scene()
+    await acts(s, s.L, (h) => h.trust(s.bea, s.o('trust')))
+    const d = await both(s)
+    await carriedOut(s, d)
+    const bea = await stateOf(s.B)
+    const turned = (v: any): any => Array.isArray(v) ? v.map(turned) : (v !== null && typeof v === 'object') ? Object.fromEntries(Object.entries(v).reverse().map(([k, x]) => [k, turned(x)])) : v
+    for (const r of Object.values<any>(bea.relationships)) for (const t of r.tuples) t.mappingIn.body = turned(t.mappingIn.body)
+    expect(issuedAgrees([await stateOf(d.P), await stateOf(d.L)], bea)).toBe('yes')
+  }, 120_000)
 
   test('WRONG, each device issues its own: the phone issues the mapping again under the same count, Bea refuses it, and the phone holds as issued what Bea never took', async () => {
     const s = await scene()
@@ -184,7 +218,7 @@ describe('a new profile beside turning the profile on for Bea: what is owed foll
     expect([kinds(d.first.phone).length, kinds(d.first.laptop).length]).toEqual([1, 1])
     const out = await carriedOut(s, d)
     // both devices send it: the same profile at the same revision, which Bea takes as a repeat
-    expect(out).toEqual({ took: { phone: ['profile/0.1'], laptop: ['profile/0.1'] }, refused: [] })
+    expect(out).toEqual({ took: { phone: ['profile/0.1'], laptop: ['profile/0.1'] }, refused: [], sent: { phone: ['profile/0.1'], laptop: ['profile/0.1'] } })
     expect((await beas(s)).displayName).toBe('New')
     for (const X of [d.P, d.L]) expect(Object.keys((await stateOf(X)).duties)).toEqual([])
     // taking the facts again owes nothing anew
@@ -199,7 +233,7 @@ describe('a new profile beside turning the profile on for Bea: what is owed foll
     await acts(s, s.P, (h) => h.setClass(s.bea, 'profile', 'on', s.o('class')))
     const d = await both(s)
     expect(d.followed).toEqual({ phone: [], laptop: [classDuty('profile', s.rel)] })
-    expect(await carriedOut(s, d, 'phone')).toEqual({ took: { phone: ['profile/0.1'], laptop: ['profile/0.1'] }, refused: [] })
+    expect(await carriedOut(s, d, 'phone')).toMatchObject({ took: { phone: ['profile/0.1'], laptop: ['profile/0.1'] }, refused: [] })
     expect((await beas(s)).displayName).toBe('New')
     for (const X of [d.P, d.L]) expect(broken(await stateOf(X))).toEqual([])
   }, 120_000)
@@ -209,7 +243,7 @@ describe('a new profile beside turning the profile on for Bea: what is owed foll
     await acts(s, s.P, (h) => h.setProfile({ name: 'New' }, s.o('profile')))
     const d = await both(s)
     expect(d.followed).toEqual({ phone: [], laptop: [] })
-    expect(await carriedOut(s, d)).toEqual({ took: { phone: [], laptop: [] }, refused: [] })
+    expect(await carriedOut(s, d)).toEqual({ took: { phone: [], laptop: [] }, refused: [], sent: { phone: [], laptop: [] } })
     expect((await stateOf(d.L)).profile).toEqual((await stateOf(d.P)).profile)
     for (const X of [d.P, d.L]) expect(broken(await stateOf(X))).toEqual([])
   }, 120_000)

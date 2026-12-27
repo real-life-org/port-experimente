@@ -12,7 +12,9 @@ import type { Person, World } from './state'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 const clone = <T>(v: T): T => structuredClone(v)
-const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
+/** a value as text, whatever order its fields were put in */
+const canon = (v: unknown): string => JSON.stringify(v, (_k, x) => (x !== null && typeof x === 'object' && !Array.isArray(x)) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a < b ? -1 : 1)) : x)
+const same = (a: unknown, b: unknown): boolean => canon(a) === canon(b)
 
 /** One thing two devices can change apart from each other, and what it is now.
  *  `name:<contact>` the name the person gave · `class:<contact>:<class>` what she set a class to (trust is the

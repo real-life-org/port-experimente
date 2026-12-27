@@ -6,7 +6,7 @@ holder of the library has to stand: its own checks hold, nothing is owed that no
 the friend refuses, and the next real act goes through.
 
 Real holders of the library (`rltp-recognition`), opened on real state. The log of facts is the bench's
-(`log-foundation/graph.ts`). Code: `derive.ts`, runs: `tests/log-derive.test.ts` (15 runs).
+(`log-foundation/graph.ts`). Code: `derive.ts`, runs: `tests/log-derive.test.ts` (17 runs).
 
 ## What a device writes down
 
@@ -42,7 +42,9 @@ Bea never hears of the profile.
 takes only "trust is on", the library's rule opens the duty there as well, the phone issues its own mapping at
 count 1, and Bea refuses it (`RLTP-TRU-6270`: same count, another document). The phone then holds as issued what
 Bea never took, and the library's checks on either device see nothing wrong. With the issued document as a fact
-the phone holds the laptop's mapping as out, owes nothing, sends nothing, and Bea refuses nothing.
+the phone holds the laptop's mapping as out, owes nothing, and Bea refuses nothing. The phone hands out no
+mapping at all: the runs look at every document a device hands out for Bea (with the act, when its holder is
+opened on the facts, when asked again) and at every one that reaches her, a copy she knows already included.
 
 **3. The facts of an act arrive together.** The class and the issued document are one entry. Written one by one,
 a device that has the first without the second issues again (finding 2).
@@ -66,16 +68,18 @@ device per relationship issues, or the count is taken from the log and the later
 
 `issuedAgrees` has three outcomes: `yes` (every device holds as issued what the friend took), `no` (a device
 holds as issued, at a count the friend has reached, another document), `undetermined` (the friend has not
-reached the count yet).
+reached the count yet). Documents are compared by what they hold, not by the order of their fields.
 
 ## Checked the wrong way round
 
-Each rule was falsified once and at least one run turned red (29 falsifications): the six kinds of fact not read
+Each rule was falsified once and at least one run turned red (30 falsifications): the six kinds of fact not read
 off the act; the first entry of a fact standing instead of the last; the issued document ignored, put at an
 equal count, the duty opened beside it; no duty opened at all; a block put whatever it names, not reported, never
 put; nothing following; name, class, profile not put; the profile duty missing, opened beside the class duty,
 opened with the class off, opened without a new revision; removed contacts staying; the four ways to get
-`issuedAgrees` wrong; the first hand-out of an opened holder dropped; the facts of an act written one by one.
+`issuedAgrees` wrong; the first hand-out of an opened holder dropped; the facts of an act written one by one; documents compared
+field order and all. A run of its own shows that a copy handed out by the device that took the facts over is
+seen.
 
 ## Not shown here
 
