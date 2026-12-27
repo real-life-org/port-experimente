@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest'
 import { copy, order, take, type Replica } from '../src/lab/log-foundation/graph'
 import { person, world, type Person, type World } from '../src/lab/log-many/state'
 import { carried, opened, shown, stateOf, type Step } from '../src/lab/log-many/result'
-import { afterLoss, arrivedFor, broken, classDuty, factLog, factsOf, heard, issuedAgrees, issuedSince, lost, record, standing, standingHolder, withFacts, type Wrong } from '../src/lab/log-many/derive'
+import { afterLoss, arrivedFor, broken, classDuty, factLog, factsOf, heard, issuedAgrees, issuedSince, lost, profileAgrees, record, standing, standingHolder, withFacts, type Wrong } from '../src/lab/log-many/derive'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -553,5 +553,211 @@ describe('a receipt reaches the device that did not send', () => {
     expect(broken(await stateOf(s.P))).toEqual([])
     expect(broken(await stateOf(s.L))).toEqual([])
   }, 120_000)
+})
+/** A person with several devices and several friends. The first device met every friend; the others are holders
+ *  with the same secret on a copy of its state. Each device has the log of facts. */
+interface Device { name: string, X: Person, log: Replica, issued: any[], first: any[] }
+interface House { W: World, o: (id: string) => any, devices: Device[], friends: Person[], contact: Record<string, string>, rel: Record<string, string> }
+async function house (deviceNames: string[], friendNames: string[], before: (h: any, contact: Record<string, string>, o: (id: string) => any) => Promise<void> = async () => {}): Promise<House> {
+  const W = world()
+  const o = (id: string): any => ({ when: W.tick(), actId: id + '-' + W.n() })
+  const P = await person(W, SEED, deviceNames[0] as string)
+  const friends: Person[] = [], contact: Record<string, string> = {}, rel: Record<string, string> = {}
+  for (const [i, name] of friendNames.entries()) {
+    const F = await person(W, 2 + i, name)
+    const card = (await F.h.show({ ...o('show'), name })).events.find((e: any) => e.type === 'encounter.shown').card
+    const steps = await carried(W, { from: P, docs: (await P.h.scan(card, { ...o('scan'), name: 'Al' })).outbound }, (from) => from === P ? [F, ...friends] : [P], [P, F, ...friends])
+    expect(steps.filter((x) => x.disposition === 'failed' || x.to === 'nobody')).toEqual([])
+    const c = (await P.h.contacts()).find((x: any) => !Object.values(contact).includes(x.id))
+    contact[name] = c.id; rel[name] = c.relationships[0].id
+    friends.push(F)
+  }
+  await before(P.h, contact, o)
+  const settled = [...((await P.h.resume(W.tick())).outbound ?? [])]
+  await carried(W, { from: P, docs: settled }, (from) => from === P ? friends : [P], [P, ...friends])
+  const log = factLog()
+  const devices: Device[] = [{ name: P.name, X: P, log, issued: [], first: [] }]
+  for (const name of deviceNames.slice(1)) devices.push({ name, X: await opened(SEED, name, await stateOf(P)), log: copy(log), issued: [], first: [] })
+  return { W, o, devices, friends, contact, rel }
+}
+const dev = (H: House, name: string): Device => H.devices.find((d) => d.name === name) as Device
+/** a device acts, issues what the act owes, and writes down in one entry the facts the act changed */
+async function does (H: House, d: Device, run: (h: any) => Promise<any>): Promise<void> {
+  const before = await stateOf(d.X)
+  const r = await run(d.X.h)
+  expect(r.ok).not.toBe(false)
+  d.issued.push(...(r.outbound ?? []), ...((await d.X.h.resume(H.W.tick())).outbound ?? []))
+  record(d.log, d.name, factsOf(before, await stateOf(d.X)))
+}
+/** every device hears of every other and takes the facts; what its holder hands out when opened is kept */
+async function meetAll (H: House, wrong: Wrong = {}): Promise<Record<string, string[]>> {
+  for (const a of H.devices) for (const b of H.devices) if (a !== b) heard(a.log, b.log)
+  const followed: Record<string, string[]> = {}
+  for (const d of H.devices) {
+    const r = await standingHolder(H.W, SEED, d.X, d.log, wrong)
+    if (typeof r === 'string') throw new Error(`${d.name}: ${r}`)
+    d.X = r.holder; d.first = r.first; followed[d.name] = r.followed
+  }
+  return followed
+}
+/** Everything a device has for its friends is carried, each document to the friend whose connection it is sealed
+ *  to, the named device's first. Per device and friend: the kinds of document that reached her and what she made
+ *  of each (receipts of delivery left out). */
+async function carryAll (H: House, firstName?: string): Promise<Record<string, string[]>> {
+  const out: Record<string, string[]> = {}
+  const order = firstName === undefined ? H.devices : [dev(H, firstName), ...H.devices.filter((d) => d.name !== firstName)]
+  for (const d of order) {
+    const ends = new Map<string, Person>()
+    for (const F of H.friends) for (const r of Object.values<any>((await stateOf(F)).relationships)) for (const t of r.tuples) ends.set(t.rkid, F)
+    const docs = [...d.issued, ...d.first, ...((await d.X.h.resume(H.W.tick())).outbound ?? [])]
+    d.issued = []; d.first = []
+    const steps = await carried(H.W, { from: d.X, docs }, (from, doc) => from === d.X ? [ends.get(doc.envelope.rkid)].filter((x): x is Person => x !== undefined) : [d.X], [d.X, ...H.friends])
+    out[d.name] = steps.filter((x) => x.to !== d.name && !x.type.startsWith('delivery-ack')).map((x) => `${x.to}: ${x.type} ${x.disposition}${x.ref ? ' ' + x.ref : ''}`)
+  }
+  return out
+}
+/** each device writes down what it put out since, then all meet again */
+async function again (H: House, wrong: Wrong = {}): Promise<Record<string, string[]>> {
+  for (const d of H.devices) { const facts = issuedSince(d.log, await stateOf(d.X)); if (facts.length > 0) record(d.log, d.name, facts) }
+  return await meetAll(H, wrong)
+}
+const states = async (H: House): Promise<any[]> => await Promise.all(H.devices.map(async (d) => await stateOf(d.X)))
+const sees = async (F: Person): Promise<unknown> => (await F.h.contacts())[0]?.profile ?? null
+
+describe('the profile changed on two devices apart, with a third device and a second friend', () => {
+  /** phone, laptop and tablet; Bea gets the profile, Cy does not. Phone and laptop change the profile apart. */
+  const apart = async (): Promise<{ H: House, by: string, other: string, chosen: string }> => {
+    const H = await house(['phone', 'laptop', 'tablet'], ['Bea', 'Cy'], async (h, contact, o) => { expect((await h.setClass(contact.Bea, 'profile', 'on', o('on'))).ok).not.toBe(false) })
+    await does(H, dev(H, 'phone'), (h) => h.setProfile({ name: 'by phone' }, H.o('profile')))
+    await does(H, dev(H, 'laptop'), (h) => h.setProfile({ name: 'by laptop' }, H.o('profile')))
+    for (const a of H.devices) for (const b of H.devices) if (a !== b) heard(a.log, b.log)
+    const at: any = standing(dev(H, 'tablet').log).get('profile')
+    expect(at).toMatchObject({ apart: true, value: { revision: '1' } })
+    for (const d of H.devices) expect(standing(d.log).get('profile')).toEqual(at)
+    return { H, by: at.by, other: at.by === 'phone' ? 'laptop' : 'phone', chosen: at.value.body.name }
+  }
+  for (const first of ['phone', 'laptop']) {
+    test(`Bea takes the ${first}'s profile first and refuses the other; the device whose profile stands puts it out under the next revision, all three devices and Bea end with it, the repair ends, and Cy hears nothing`, async () => {
+      const { H, by, other, chosen } = await apart()
+      const [Bea, Cy] = H.friends as [Person, Person]
+      const cyBefore = (await stateOf(Cy)).relationships
+      const followed = await meetAll(H)
+      // only the device whose profile stands owes it anew; the tablet, which had none, owes what stands
+      expect(followed[by]).toEqual([`profile:${H.rel.Bea}`])
+      expect(followed[other]).toEqual([])
+      expect(followed.tablet).toEqual([`profile:${H.rel.Bea}`])
+      expect((await states(H)).map((s) => [s.profile.revision, s.profile.body.name])).toEqual(H.devices.map((d) => [d.name === by ? '2' : '1', chosen]))
+      // reading the log again before anything is written down changes nothing: the device that is above the
+      // revision of the log stays there
+      for (const d of H.devices) expect(withFacts(await stateOf(d.X), d.log, {}, d.name).state.profile).toEqual((await stateOf(d.X)).profile)
+      // Bea has not heard yet, Cy never will, and somebody the person never met has nothing to compare
+      expect(profileAgrees(await states(H), await stateOf(Bea))).toBe('undetermined')
+      expect(profileAgrees(await states(H), await stateOf(await person(H.W, 9, 'Dee')))).toBe('undetermined')
+      expect(issuedAgrees(await states(H), await stateOf(Cy))).toBe('undetermined')
+      const one = await carryAll(H, first)
+      // the two profiles of revision 1 were out before the devices heard of each other: Bea refuses the second,
+      // as another body under her revision, or, where revision 2 reached her before it, as an older revision
+      expect(one[first]).toContain('Bea: profile/0.1 unique')
+      expect((one[first === 'phone' ? 'laptop' : 'phone'] as string[])[0]).toBe(`Bea: profile/0.1 failed ${first === by ? 'RLTP-TRU-6460' : 'RLTP-TRU-6270'}`)
+      expect(one[by]).toContain('Bea: profile/0.1 unique')
+      expect(Object.values(one).flat().filter((x) => x.startsWith('Cy:') && x.includes('profile'))).toEqual([])
+      expect(await sees(Bea)).toEqual({ revision: '2', name: chosen })
+      // the device that put it out writes it down; the others take revision 2 and send it, which Bea knows
+      expect(await again(H)).toEqual({ [by]: [], [other]: [`profile:${H.rel.Bea}`], tablet: [`profile:${H.rel.Bea}`] })
+      const two = await carryAll(H)
+      expect(Object.values(two).flat().filter((x) => x.includes('failed'))).toEqual([])
+      expect((await states(H)).map((s) => [s.profile.revision, s.profile.body.name])).toEqual(H.devices.map(() => ['2', chosen]))
+      expect(profileAgrees(await states(H), await stateOf(Bea))).toBe('yes')
+      expect(await sees(Bea)).toEqual({ revision: '2', name: chosen })
+      // the repair ends: nothing follows any more, nothing goes out, round after round
+      for (let i = 0; i < 4; i++) {
+        expect(await again(H)).toEqual({ phone: [], laptop: [], tablet: [] })
+        expect(Object.values(await carryAll(H)).flat()).toEqual([])
+      }
+      expect([...standing(dev(H, 'tablet').log)].find(([f]) => f === 'profile')?.[1]).toMatchObject({ by, apart: false, value: { revision: '2' } })
+      // each profile that went out is in the log once: the two of revision 1 and the one of revision 2
+      for (const d of H.devices) expect(order(d.log).filter((e) => e.kind === 'changed').flatMap((e: any) => e.body.facts.filter((f: any) => f.fact === 'profile').map((f: any) => `${e.writer as string} ${f.value.revision as string}`)).sort()).toEqual(['laptop 1', 'phone 1', `${by} 2`].sort())
+      expect(profileAgrees(await states(H), await stateOf(Cy))).toBe('undetermined')
+      for (const s of await states(H)) { expect(broken(s)).toEqual([]); expect(Object.keys(s.duties)).toEqual([]) }
+      // Cy, for whom the profile is off, is as she was
+      expect(await sees(Cy)).toBe(null)
+      expect((await stateOf(Cy)).relationships).toEqual(cyBefore)
+      // and each device goes on writing to Bea
+      for (const d of H.devices) {
+        const m = await d.X.h.sendMessage(H.contact.Bea, 'from the ' + d.name, H.o('write'))
+        await carried(H.W, { from: d.X, docs: m.outbound ?? [] }, (from) => from === d.X ? [Bea] : [d.X], [d.X, Bea])
+      }
+      expect((await Bea.h.inbox()).map((x: any) => x.text).sort()).toEqual(['from the laptop', 'from the phone', 'from the tablet'])
+    }, 180_000)
+
+    test(`WRONG, none puts it out again (the ${first}'s came first): the devices agree on the profile that stands, Bea shows it only where that one happened to arrive first`, async () => {
+      const { H, by, chosen } = await apart()
+      const Bea = H.friends[0] as Person
+      await meetAll(H, { noneIssuesAgain: true })
+      await carryAll(H, first)
+      for (let i = 0; i < 3; i++) { await again(H, { noneIssuesAgain: true }); await carryAll(H) }
+      expect((await states(H)).map((s) => [s.profile.revision, s.profile.body.name])).toEqual(H.devices.map(() => ['1', chosen]))
+      expect(profileAgrees(await states(H), await stateOf(Bea))).toBe(first === by ? 'yes' : 'no')
+      expect((await sees(Bea) as any).name).toBe('by ' + first)
+      for (const s of await states(H)) expect(broken(s)).toEqual([])
+    }, 180_000)
+  }
+
+  test('both put it out again: no harm with the profile, since both put out the content that stands under the same revision; it costs a second document, which is why one device does it', async () => {
+    const { H, chosen } = await apart()
+    const Bea = H.friends[0] as Person
+    const followed = await meetAll(H, { bothIssueAgain: true })
+    expect([followed.phone, followed.laptop]).toEqual([[`profile:${H.rel.Bea}`], [`profile:${H.rel.Bea}`]])
+    expect((await states(H)).map((s) => [s.profile.revision, s.profile.body.name])).toEqual([['2', chosen], ['2', chosen], ['1', chosen]])
+    const one = await carryAll(H)
+    // no second body under revision 2: Bea takes revision 2 from both
+    expect(Object.values(one).flat().filter((x) => x.includes('RLTP-TRU-6270'))).toEqual([])
+    // the tablet is behind Bea with the same content: not a disagreement, it has not caught up
+    expect(profileAgrees(await states(H), await stateOf(Bea))).toBe('undetermined')
+    expect([one.phone, one.laptop].map((x) => (x as string[]).filter((y) => y === 'Bea: profile/0.1 unique').length).sort()).toEqual([1, 2])
+    await again(H, { bothIssueAgain: true }); await carryAll(H)
+    expect(await again(H, { bothIssueAgain: true })).toEqual({ phone: [], laptop: [], tablet: [] })
+    expect(Object.values(await carryAll(H)).flat()).toEqual([])
+    expect(profileAgrees(await states(H), await stateOf(Bea))).toBe('yes')
+    expect(await sees(Bea)).toEqual({ revision: '2', name: chosen })
+    expect([...standing(dev(H, 'tablet').log)].find(([f]) => f === 'profile')?.[1]).toMatchObject({ apart: false, value: { revision: '2' } })
+  }, 180_000)
+})
+
+describe('trust given to Bea on two devices apart, while the phone has a mapping ready for Cy', () => {
+  /** the phone trusts Bea and Cy, the laptop trusts Bea; what the phone sent to Cy is lost on the way */
+  const apart = async (wrong: Wrong = {}): Promise<{ H: House, Bea: Person, Cy: Person, ready: () => Promise<string[]> }> => {
+    const H = await house(['phone', 'laptop'], ['Bea', 'Cy'])
+    const [Bea, Cy] = H.friends as [Person, Person]
+    await does(H, dev(H, 'phone'), (h) => h.trust(H.contact.Bea, H.o('trust')))
+    await does(H, dev(H, 'phone'), (h) => h.trust(H.contact.Cy, H.o('trust')))
+    await does(H, dev(H, 'laptop'), (h) => h.trust(H.contact.Bea, H.o('trust')))
+    dev(H, 'phone').issued = dev(H, 'phone').issued.filter((o) => o.recipient.contactId !== H.contact.Cy)
+    const ready = async (): Promise<string[]> => Object.values<any>((await stateOf(dev(H, 'phone').X)).outbox).filter((o) => o.type.includes('anchor-mapping')).map((o) => o.recipient.contactId === H.contact.Cy ? 'Cy' : 'Bea').sort()
+    expect(await ready()).toEqual(['Bea', 'Cy'])
+    await meetAll(H, wrong)
+    return { H, Bea, Cy, ready }
+  }
+  test('whichever of the two stands for Bea, the phone clears what it had ready for Bea and keeps what it has ready for Cy; Cy takes it when its time comes, and all agree with each friend', async () => {
+    const { H, Bea, Cy, ready } = await apart()
+    expect((await ready()).filter((x) => x === 'Cy')).toEqual(['Cy'])
+    const out: string[] = []
+    for (let i = 0; i < 12; i++) { out.push(...Object.values(await carryAll(H)).flat()); await again(H) }
+    expect(out.filter((x) => x.startsWith('Cy: anchor-mapping/0.3 unique')).length).toBe(1)
+    expect(issuedAgrees(await states(H), await stateOf(Cy))).toBe('yes')
+    expect(issuedAgrees(await states(H), await stateOf(Bea))).toBe('yes')
+    expect((await Cy.h.contacts())[0].trust.received).toBe(true)
+    for (const s of await states(H)) expect(broken(s)).toEqual([])
+  }, 240_000)
+  test('WRONG, what gives way is cleared on every connection: the phone holds as issued for Cy what it will never send, and Cy never hears of the trust', async () => {
+    const { H, Cy, ready } = await apart({ unreadyOnAnyConnection: true })
+    expect(await ready()).not.toContain('Cy')
+    const out: string[] = []
+    for (let i = 0; i < 12; i++) { out.push(...Object.values(await carryAll(H)).flat()); await again(H, { unreadyOnAnyConnection: true }) }
+    expect(out.filter((x) => x.startsWith('Cy:'))).toEqual([])
+    expect(issuedAgrees(await states(H), await stateOf(Cy))).toBe('undetermined')
+    expect((await Cy.h.contacts())[0].trust.received).not.toBe(true)
+    for (const s of await states(H)) expect(broken(s)).toEqual([])
+  }, 240_000)
 })
 const clone = <T>(v: T): T => structuredClone(v)

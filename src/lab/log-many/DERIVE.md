@@ -86,6 +86,39 @@ Three wrong readings, each with a run:
   device's, or its own at the next count) takes it out of its outbox. Other documents ready for Bea stay: a note
   written before goes out and arrives.
 
+## The profile changed apart, with a third device and a second friend
+
+The same rule carries the profile. A phone, a laptop and a tablet; Bea gets the profile, Cy does not. Phone and
+laptop change the profile before they hear of each other: two profiles under revision 1 with different names.
+The profile is a fact with a count like the issued mapping: the highest revision has it, and at one revision the
+last in the order, `apart` where the content differs.
+
+Bea takes the one that arrives first. The other she refuses: as other content under her revision
+(`RLTP-TRU-6270`), or, where revision 2 reached her before it, as an older revision (`RLTP-TRU-6460`). When the
+devices hear of each other, the device whose profile stands puts it out under revision 2. The other device and
+the tablet take the standing profile and wait; once revision 2 is written down they take that and send it, which
+Bea knows already. Then nothing follows and nothing goes out, round after round; the three devices and Bea hold
+the same profile at revision 2 (`profileAgrees`: `yes`), each device goes on writing to Bea, and Cy is as she
+was: no document, no change.
+
+- **None puts it out again.** The devices agree on the profile that stands; Bea shows it only where that one
+  happened to arrive first (`profileAgrees`: `no` otherwise).
+- **Both put it out again.** No harm here, unlike the mapping: both put out the content that stands, under the
+  same revision, and Bea takes it from both. It costs a second document; that is all the rule saves.
+
+`profileAgrees` says `undetermined` while the friend and a device are at different revisions, and for somebody
+the person holds no connection with.
+
+## A second friend: what gives way on one connection stays ready on the other
+
+The phone trusts Bea and Cy, the laptop trusts Bea; what the phone sent Cy is lost on the way, so its mapping for
+Cy is in the outbox only. Whichever document stands for Bea, the phone clears the mapping it had ready on the
+connection to Bea and keeps the one for Cy; Cy takes it when its time comes, and the devices agree with each
+friend. `issuedAgrees` compares each connection of a device with the friend's end of that connection.
+
+- **What gives way is cleared on every connection.** The phone holds as issued for Cy what it will never send;
+  Cy never hears of the trust, and the library's checks find nothing.
+
 ## A device loses what is not in the log
 
 The outbox, the duties and what the holder waits for are not facts. A laptop that gave trust, issued the mapping
@@ -124,7 +157,7 @@ length, which 0.53.0 changes). No run of this bench shows that yet.
 
 ## Checked the wrong way round
 
-Each rule was falsified once and at least one run turned red (50 falsifications). Taking facts over: the six
+Each rule was falsified once and at least one run turned red (70 falsifications). Taking facts over: the six
 kinds of fact not read off the act; the first entry of a fact standing instead of the last; the issued document
 ignored; the duty opened beside it; no duty opened at all; a block put whatever it names, not reported, never
 put; nothing following; name, class, profile not put; the profile duty missing, opened beside the class duty,
@@ -133,15 +166,18 @@ opened with the class off, opened without a new revision; removed contacts stayi
 facts of an act written one by one. Which document stands: the last in the order whatever its count; never
 apart; apart though one knew the other; apart though the documents are the same; a document at the same count
 never taken over. Issuing again: none, both, the device that gave way, though above the count, though the class is off; the superseded mapping kept ready;
-everything ready for the friend dropped. Writing down: what was issued since not written; what the log has
+documents of any kind cleared with it; cleared on every connection. Writing down: what was issued since not written; what the log has
 written again. Loss: what was owed and ready kept; nothing owed after it; the other device's mapping owed too;
 its own not owed. Receipts: a document the device does not know counted as on its way; sent counted as arrived; arrival never
-known. A run of its own shows that a copy handed out by the device that took the facts over is seen.
+known. The profile: the last in the order whatever its revision; none, both, the device that gave way putting it
+out again, though above the revision; its own kept ready when put out again and when given way; never taken at
+the same revision, always taken; put out again under the same revision; not written down, written down again.
+Agreement with a friend: any end of the friend compared; nothing compared counted as agreement; the five ways
+to get `profileAgrees` wrong. A run of its own shows that a copy handed out by the device that took the facts over is seen.
 
 ## Not shown here
 
-- Issued documents other than the mapping (the profile, receipts) are not written as facts; finding 5 is why it
-  did not hurt in these runs.
+- Receipts are not written as facts.
 - A device that issued again after a loss, while the other device issued apart: the rule above for documents
   apart covers the counts, no run shows the two together.
 - That a document arrived is not a fact: after a loss a device issues again though the first had arrived.
@@ -150,11 +186,11 @@ known. A run of its own shows that a copy handed out by the device that took the
 - The removal of the device that founded a relationship after another device went on: the devices of this bench
   share one secret and are not admitted to the person's own log, so no run shows it. The change of authority
   over a log is in `AUTHORITY.md`; that the remaining device's holder still works is not shown anywhere.
-- Two devices that change the profile apart issue the same revision with different content; the friend keeps
-  the first to arrive (review, 27.12., own run). The rule for documents apart is shown for the mapping only.
+- After a loss, which connection of a relationship the standing mapping belongs to: the rule looks at any
+  connection of the relationship. A relationship with two connections (met again) is not run here.
+- The profile changed apart for a friend who gets it on two connections, and a profile changed again while the
+  repair is under way: no run.
 - A note that was handed out and not delivered is lost with the outbox: it is no fact here, and no rule of this
   bench brings it back (review, 27.12., own run).
-- `issuedAgrees` compares counts across all relationships of the friend, and `unready` clears by kind of
-  document and contact: with a second contact or a second channel both reach too far (review, 27.12.).
 - Two devices taking over apart after a removal: `ANSWER.md`.
-- One friend, one relationship, two devices.
+- One relationship per friend; three devices and two friends at most.
