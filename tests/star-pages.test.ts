@@ -119,7 +119,7 @@ describe('a page that runs over', () => {
     const { R, more } = await onOnePage(32)
     R.device.admit(more[0]!)
     const halves = await issue(R)
-    R.device.admit(anchor(900_000))
+    R.device.admit(anchorsOn(R, '000', 1, 900_000)[0]!)                   // a contact on a page that was never split
     const plain = (await issue(R)).find((o) => o.page.length === 3)
     expect(plain).toBeDefined()
     expect(sizeOf(halves[0]!)).toBe(sizeOf(plain!))
