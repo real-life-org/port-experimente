@@ -33,6 +33,10 @@ test.runIf(process.env.MEASURE === '1').each([30, 100, 300])('a person with %i c
   const before = [...contacts], [fresh, tPair] = await ms(() => add(n))
   contacts.push(fresh)
   const [own, tOwn] = await ms(() => round([fresh]))
+  expect(own[0]!.map((o) => o.page).sort()).toEqual(device.pages(fresh.to))
+  for (const o of own[0]!) expect((await fresh.receiver.take(o.envelope)).result).toBe('taken')
+  expect(fresh.receiver.heads().map((h) => h.page)).toEqual(device.pages(fresh.to))
+  expect(await fresh.receiver.shows(anchors())).toEqual(others(fresh))
   const [admit, tAdmit] = await ms(() => round(before))
   expect(admit.every((o) => o.length === 1 || o.length === 2)).toBe(true)
   const splits = admit.filter((o) => o.length === 2).length
