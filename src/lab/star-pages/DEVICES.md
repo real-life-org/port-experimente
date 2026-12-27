@@ -47,6 +47,8 @@ Annotated by the session that designs several devices (2026-12-26); assumptions,
 | A device restored from a backup that knows of the other: the receiver keeps what the other sent | yes |
 | The same, but the device believes it is the only one | **no, named limit**: it replaces what the other sent; after the two have met the receiver shows the list again |
 | A device issues a version and is restored before it meets another: the version, which no device remembers, is replaced | yes, once every device has looked (see below) |
+| That version arrives late, after the devices have met: one settling ends at one version and the list | yes |
+| The note of such a version is part of a device's backup: the same devices and fresh ones restored from it end alike | yes |
 | The list of two devices follows the rule decided for the library (a removal acts on what the device had before it) | **no, limit of this bench**: the list is joined by a count per anchor as a stand-in. In the target design the list follows from the connections in the logs of the relationships; the pages do not depend on how it is joined |
 | A device that issued a version is lost or removed: the version is replaced | undetermined, not built: the rule counts the devices the person has now, and without that it waits for ever |
 | Acknowledgements; "issued" and "owes delivery" as two facts; a device that is added | undetermined, not built |

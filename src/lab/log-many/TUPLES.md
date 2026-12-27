@@ -13,7 +13,7 @@ Four kinds, by any key in use, judged like a note (`SAYS` in `side.ts`):
 |---|---|
 | `formed` {tuple, own, other} | the tuple came to be: its label and both anchors as formed |
 | `state` {tuple, to} | what the writing device's holder holds it as: `in use` or `set aside` |
-| `removed` {} | the person removed the contact |
+| `removed` {} or {tuples} | the person removed the contact; with `tuples` it names the tuples it reached (a log, a label and the `formed` entries of the tuple that the device had, each) |
 | `joined` {log, heads} | the tuples of another log of hers, up to these heads, belong to this relationship from here on |
 
 Which tuple is in use after a second encounter is not the person's to say; the library ranks. So the bench does
@@ -34,9 +34,14 @@ Everything is read at an entry (`at`: by what stands before it) or by all a repl
 - **Removing the contact** reaches every tuple the relationship had before that entry. The label, the anchors
   and the history of a removed tuple stay in the log and are read as before. A tuple formed after the removal is
   in use.
-- **A tuple formed beside the removal** (one device removes, another meets the contact again, neither knowing):
-  the bench reads it both ways, `the tuple stands` or `the removal has it`. The log holds what either needs.
-  Which it is, is a decision about what a person sees and is not taken here.
+- **A removal that names its tuples** reaches the `formed` entries it names, each only as an entry of the tuple
+  it is named with, and no others. A tuple that another device formed again, not knowing of the removal, has a
+  `formed` the removal does not name, and stands: the same as with a plain removal (rltp#25), in one log and in
+  a log that was brought in. What the relationship was before it need not be read again: in the case below in which a plain removal needs a third log to say what it reached, the
+  named one is whole without it.
+- **A tuple formed beside the removal** (one device removes, another meets the contact again, neither knowing)
+  stands. Decided as a direction (rltp#25): an act reaches what its device had before it. Read the other way
+  (wrong on purpose) the removal has it. With the real library: `REMEET.md`.
 - **Entries that have not the form of their kind** are kept and say nothing.
 
 ## Two contacts are one person
@@ -82,6 +87,29 @@ is written in the log that takes the other in, not in the other; so if a third l
 the contact was removed there, a device that joins the second log to the first without knowing the third reads
 the tuple as in use, and the reading as whole.
 
+## A removal beside a joining: the device that has both writes it down
+
+Decided as a direction (rltp#26): only the removed connection goes, and by itself. One device removes a contact,
+another joins that contact to a second one, apart. `owed` says what a device that has the logs has still to
+write, `close` writes it, `held` reads as if it had been written.
+
+| Question | Outcome |
+|---|---|
+| Two logs. Before a device has both: is anything owed? | no |
+| The device that has both: what does it owe, and what is read after it wrote? | one `joined` in the home, naming the heads it has of the other log. After it only the removed tuple is gone. Asked again it owes nothing |
+| Does the device hold the tuple as removed before it has written? | yes (`held`): from the moment it has the removal |
+| Two devices close apart and then meet | both read the same; neither owes anything more (two entries were written, one each) |
+| An entry that changes nothing of the relationship (a note in the other log) | nothing is owed. A device that follows whenever a log has more (wrong on purpose) writes for it |
+| Three logs: the first and the third each brought the second in, the contact was removed in the third | reading the second log again finds nothing. The third log is found because it names the second (`relationships` goes by whichever log names which, as the person's directory lets a device do); one entry brings it in. Then the third log's tuple and the second's are removed, the first's stays |
+| The same on a device that follows only what its home names (wrong on purpose) | nothing owed; the removed tuple stays in use |
+| A log that is named is not here up to its heads, or not at all | undetermined: nothing owed, nothing written, nothing held |
+| The home names only heads that are here; another log of the relationship names heads of the same log that are not | undetermined too, and the home is as it was: every entry is tried on a copy, and a trial that is not whole is not written |
+| A tuple of a log that was brought in is formed again there, with the same anchors or with others | one entry is owed. With other anchors the device holds the anchors as `contested`, before it wrote and after |
+| The home has more heads than an entry can name (33 entries beside one another) | where the other log has nothing new: nothing owed, nothing breaks. Where it has: the heads are joined first (`join`, which says nothing), then the entry is written; no head is left out |
+
+The third limit below (a removal in a log this relationship does not name) is closed by this for a device that
+has the third log. A device that has not, reads as before.
+
 ## What follows
 
 - With the history as entries, what a tuple was at any entry is read from the log, on every device the same,
@@ -90,17 +118,20 @@ the tuple as in use, and the reading as whole.
   another device's statement that disagrees. Until then the state reads `undetermined`.
 - Joining is a step that is taken again, like bringing a log in line after a removal: one entry does not cover
   what another device writes in the other log afterwards.
-- Two questions touch what a person sees and are not decided by the bench: whether a tuple formed beside the
-  removal of the contact stands; and what a person is shown between a removal on one device and a joining on
-  another.
+- What a person is shown between a removal on one device and a joining on another is `held`: the removed
+  connection is gone as soon as the device has the removal.
+- A removal should name its tuples. Then it says the same on every device whatever was joined beside it, and
+  the library's removal can take one connection out of a relationship that holds two (`REMEET.md`).
 
 ## Not modelled
 
 - The library: no holder writes these entries here, and no run checks that what a holder holds is what the log
   says.
 - That the other log is one of the person's own (her directory lists it) and that she holds its keys.
-- Which log the devices write in after a joining; `relationships` names the log to go on in, no run writes there
-  by that rule.
+- Which log the devices write in after a joining: only the follow-up entries of `close` are written in the log
+  `relationships` names.
+- Two devices that close apart each write an entry; nothing here keeps the second from being written.
+- More than one relationship owing at once, and a home that changes while a device closes.
 - An identifier and its carrying over (`opened`, `heard`, `settled` in `KEEPS.md`); only the question they ask
   of the history (`ofOne`).
 
@@ -117,3 +148,6 @@ joined logs stay apart; the home is the lowest id; the home is the first unnamed
 whole; the effect judged by all the log has. In `side.ts`: a `formed` without anchors, a `state` that says
 anything, a log joined to itself, a joining without heads. Five readings wrong on purpose are switches of the
 model (`Wrong`) and fail in the runs that name them.
+
+For the removal beside a joining and the removal that names its tuples: 29 further changes to `tuples.ts` and
+`side.ts`, each turns at least one run red. They are listed in the pull request.

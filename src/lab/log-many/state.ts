@@ -11,10 +11,11 @@ import { InMemoryStore, createLogicalHolder, memoryLog } from 'rltp-recognition/
 
 export type Outcome = 'yes' | 'no' | 'undetermined'
 
-export interface World { tick: () => number, n: () => number }
+/** `ahead`: the clock all holders share moves on by so many milliseconds */
+export interface World { tick: () => number, n: () => number, ahead: (ms: number) => void }
 export function world (): World {
   let clock = Date.parse('2026-10-15T09:00:00Z'), acts = 0
-  return { tick: () => (clock += 10_000), n: () => ++acts }
+  return { tick: () => (clock += 10_000), n: () => ++acts, ahead: (ms) => { clock += ms } }
 }
 
 /** a person on one holder; `stock` where the holder keeps its state as rows */
