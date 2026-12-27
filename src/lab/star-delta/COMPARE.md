@@ -12,8 +12,9 @@ sequences. Nothing here is in the library.
   supplement holds the list.
 - A strike that strikes nothing names a filler of the base.
 - A difference of more than 32 additions or 32 strikes: a new base.
-- A version names what it replaces and, in the places left, the versions just below: up to three versions lost in
-  a row do not leave an older one standing.
+- A version names what it replaces and, in the places left, the versions just below. In a line of versions (one
+  device, or devices that have met and issued since) up to three lost in a row do not leave an older one standing.
+  Where the versions of several devices were joined, the places do not reach every branch.
 - A copy of a version that is held beside others is answered with what stands beside it.
 - Versions replace the versions they name (4 places), as in the pages. Two devices that send without knowing of each
   other stand side by side at the receiver; the receiver shows what either says.
@@ -30,8 +31,8 @@ Each is a test in `tests/star-compare.test.ts` or `tests/star-delta.test.ts`. ye
 |---|---|---|
 | A change sends one document of fixed length to each contact | yes, while no page runs over; a page that passes 32 contacts goes out as its two halves | yes, while the difference from the base fits (32 additions, 32 strikes); the 33rd of a kind sends the whole list to each |
 | Removing costs as little as adding | yes | yes (same limit) |
-| The removal is lost, nothing sends it again, changes follow elsewhere: the removed contact goes away | **no** (20 changes on another page, still shown) | **yes** with the next change, if at most three versions in a row were lost and the removal needed no new base |
-| The same, more than three versions lost in a row | no | no, until something the receiver says reaches the sender (it says it again at every arrival and every copy) |
+| The removal is lost, nothing sends it again, changes follow elsewhere: the removed contact goes away | **no** (20 changes on another page, still shown) | **yes** with the next change, in a line of versions with the base there: at most three versions in a row lost, and the removal needed no new base |
+| The same, more than three versions lost in a row, or the lost version joined the versions of two devices | no | no, until something the receiver says reaches the sender (it says it again at every arrival and every copy) |
 | The same, and the lost removal was a new base | does not arise | no: the next supplements wait for the base, the removed contact stays until what the receiver says reaches the sender and the base is sent again |
 | The receiver holds a version, the next is lost with what the receiver says, a third arrives: the receiver shows the list | **no** (a page names only what the device stands at; it could name more, not built) | **yes** (a supplement names the versions just below, in places that are filled anyway) |
 | The last document is lost and nothing changes after it: the receiver shows the list | no | no |

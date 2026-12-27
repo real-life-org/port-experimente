@@ -65,8 +65,8 @@ export class Device {
   async #issue (recipient: string): Promise<Outgoing[]> {
     const p = this.#of(recipient), issued = copyIssued(p.issued), out: Outgoing[] = [], anchors = this.view(recipient)
     const again = async (id: string): Promise<void> => { const i = issued.get(id); if (i && !out.some((o) => o.id === id)) out.push({ id, kind: i.base === null ? 'base' : 'supplement', envelope: await sealVersion(p.pair, await this.#build({ ...p, issued }, i)) }) }
-    const send = async (base: string | null, over: string[]): Promise<string> => {
-      const i: Issued = { anchors, over, base, prev: [...p.heads] }, v = await this.#build({ ...p, issued }, i)
+    const send = async (base: string | null, over: string[], prev: string[]): Promise<string> => {
+      const i: Issued = { anchors, over, base, prev }, v = await this.#build({ ...p, issued }, i)
       issued.set(v.id, i)
       out.push({ id: v.id, kind: base === null ? 'base' : 'supplement', envelope: await sealVersion(p.pair, v) })
       return v.id
@@ -84,18 +84,21 @@ export class Device {
     const b = on === null ? undefined : issued.get(on)!
     const fits = b !== undefined && (await buildSupplement(p.pair, p.own, { id: on!, anchors: b.anchors, over: b.over }, anchors, [])) !== null
     const base = fits ? on : null
-    let over = this.#wrong.namesNothing ? [] : uniq([...p.heads, ...p.extra]).filter((x) => x !== base)
-    // places left over name the versions just below, nearest first: a version that was lost on the way then does
-    // not leave the one before it standing (as many in a row as there are places)
+    // what the version replaces directly. More than a version has places for: a version follows that replaces the
+    // one before and the rest
+    let direct = this.#wrong.namesNothing ? [] : uniq([...p.heads, ...p.extra]).filter((x) => x !== base)
+    while (direct.length > OVER_PLACES) direct = uniq([await send(base, direct.slice(0, OVER_PLACES), direct.slice(0, OVER_PLACES)), ...direct.slice(OVER_PLACES)])
+    // places left over name the versions just below, nearest first: a version lost on the way then does not leave
+    // the one before it standing, as far as the places reach (a line of versions: three in a row)
+    let over = direct
     if (!this.#wrong.namesNothing && !this.#wrong.namesHeadsOnly) {
-      for (let level = [...p.heads]; over.length < OVER_PLACES && level.length > 0;) {
+      for (let level = direct; over.length < OVER_PLACES && level.length > 0;) {
         const next = uniq(level.flatMap((h) => issued.get(h)?.prev ?? [])).filter((x) => issued.has(x) && !over.includes(x) && x !== base)
         over = [...over, ...next.slice(0, OVER_PLACES - over.length)]
         level = next
       }
     }
-    while (over.length > OVER_PLACES) over = uniq([await send(base, over.slice(0, OVER_PLACES)), ...over.slice(OVER_PLACES)])
-    const id = await send(base, over)
+    const id = await send(base, over, direct)
     p.heads = [id]; p.extra = []; p.at = id; p.issued = issued; p.again = false; p.missed = []
     return out
   }

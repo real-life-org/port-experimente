@@ -230,6 +230,45 @@ describe('limits and losses', () => {
     expect([R.receiver.heads().length, await agree(R, P)]).toEqual([1, true])
   }, 300_000)
 
+  test('versions of two devices that met, then three lost in a row: the places do not reach both branches, one stays until what the receiver says arrives', async () => {
+    const R = await start(1, {}, 2), P = pool(10), [a, b] = R.devices
+    for (const d of R.devices) d.admit(P[0]!)
+    await settle(R, (x) => x, true, false)
+    a!.admit(P[1]!); b!.admit(P[2]!)
+    for (const o of await issue(R)) await deliver(R, o)
+    R.reports = []
+    a!.learn(b!)
+    a!.remove(P[1]!); a!.remove(P[2]!); await issue(R, 0)                     // the version that joins them, lost
+    for (const x of [P[3]!, P[4]!]) { a!.admit(x); await issue(R, 0) }        // and two more
+    R.bag = []
+    a!.admit(P[5]!)
+    for (const o of await issue(R, 0)) await deliver(R, o)
+    R.reports = []
+    expect(R.receiver.heads().length).toBe(2)
+    expect((await R.receiver.shows(P)).filter((x) => x === P[1] || x === P[2]).length).toBe(1)
+    // what the receiver says arrives: repaired
+    expect((await settle(R)).quiet).toBe(true)
+    expect([R.receiver.heads().length, await agree(R, P)]).toEqual([1, true])
+  }, 300_000)
+
+  test('five devices met, two versions follow; the second is lost: the next version replaces the first of them', async () => {
+    const R = await start(1, {}, 5), P = pool(12), a = R.devices[0]!
+    for (const d of R.devices) d.admit(P[0]!)
+    await settle(R, (x) => x, true, false)
+    R.devices.forEach((d, i) => d.admit(P[1 + i]!))
+    for (const o of await issue(R)) await deliver(R, o)
+    R.reports = []; R.bag = []
+    for (const d of R.devices.slice(1)) a.learn(d)
+    const two = await issue(R, 0)
+    expect(two.length).toBe(2)
+    await deliver(R, two[0]!)                                                  // the version in between; the closing one is lost
+    R.reports = []; R.bag = []
+    a.remove(P[1]!); a.admit(P[7]!)
+    for (const o of await issue(R, 0)) await deliver(R, o)
+    expect(R.receiver.heads().length).toBe(1)
+    expect(await R.receiver.shows(P)).toEqual(a.view())
+  }, 300_000)
+
   test('a device does one thing at a time: while it issues, it refuses to hear, learn or issue', async () => {
     const R = await start(1, {}, 2)
     R.device.admit(anchor(1))
