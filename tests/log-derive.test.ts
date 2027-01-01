@@ -710,6 +710,36 @@ describe('the profile changed on two devices apart, with a third device and a se
       expect((one.tablet as string[])[0]).toBe('Bea: profile/0.1 failed RLTP-TRU-6460')
     }, 180_000)
 
+    test(`the tablet holds an older profile that never reached Bea (the ${first}'s came first): it waits and sends nothing of it, and all end with the next revision`, async () => {
+      for (const wrong of [false, true]) {
+        const H = await house(['phone', 'laptop', 'tablet'], ['Bea', 'Cy'], async (h, contact, o) => { expect((await h.setClass(contact.Bea, 'profile', 'on', o('on'))).ok).not.toBe(false) })
+        const Bea = H.friends[0] as Person
+        await does(H, dev(H, 'phone'), (h) => h.setProfile({ name: 'the first' }, H.o('profile')))
+        await meetAll(H)
+        expect((await states(H)).map((s) => s.profile.revision)).toEqual(['1', '1', '1'])
+        // what the devices handed out of it is lost on the way; their holders still owe it
+        for (const d of H.devices) { d.issued = []; d.first = [] }
+        await does(H, dev(H, 'phone'), (h) => h.setProfile({ name: 'by phone' }, H.o('profile')))
+        await does(H, dev(H, 'laptop'), (h) => h.setProfile({ name: 'by laptop' }, H.o('profile')))
+        H.W.ahead(1_000_000)
+        await meetAll(H, { waitsWithTheOldReady: wrong })
+        expect((await stateOf(dev(H, 'tablet').X)).profile.revision).toBe('1')
+        const one = await carryAll(H, first)
+        if (wrong) {
+          // WRONG, it keeps the old one ready: the repetition that is due goes out, and Bea refuses it
+          expect(new Set(one.tablet)).toEqual(new Set(['Bea: profile/0.1 failed RLTP-TRU-6460']))
+          continue
+        }
+        expect(one.tablet).toEqual([])
+        await again(H)
+        const two = await carryAll(H)
+        expect(Object.values(two).flat().filter((x) => x.includes('failed'))).toEqual([])
+        expect((await states(H)).map((s) => s.profile.revision)).toEqual(['3', '3', '3'])
+        expect(profileAgrees(await states(H), await stateOf(Bea))).toBe('yes')
+        for (const s of await states(H)) expect(broken(s)).toEqual([])
+      }
+    }, 240_000)
+
     test(`WRONG, none puts it out again (the ${first}'s came first): the two devices agree on the profile that stands, Bea shows it only where that one happened to arrive first, and the tablet never comes to a profile`, async () => {
       const { H, by, chosen } = await apart()
       const Bea = H.friends[0] as Person

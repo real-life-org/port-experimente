@@ -101,6 +101,8 @@ export interface Wrong {
   unreadyOnAnyConnection?: boolean
   /** a device below a revision that two devices put different content under takes it and sends it on */
   takesWhatIsContested?: boolean
+  /** a device that waits below the contested revision keeps the profile it holds ready to send */
+  waitsWithTheOldReady?: boolean
   /** the device issues again though the class is off by now */
   againThoughOff?: boolean
   /** a device whose mapping another document takes the place of keeps it ready to send */
@@ -156,7 +158,9 @@ export function withFacts (state: State, log: Replica, wrong: Wrong = {}, device
       if (apart === true && rev === own && !wrong.noneIssuesAgain && (by === device || wrong.bothIssueAgain === true)) { profileAgain = true; unready(PROFILE_TYPE) }
       // a device below that revision waits: what it took now it would send, and the friend, who has one of the
       // two already, would refuse it. It takes the next revision once that stands
-      if (apart === true && rev > own && !wrong.takesWhatIsContested) continue
+      // (and what it still has ready of the profile it holds goes: Bea would refuse it as soon as she has either
+      // of the two)
+      if (apart === true && rev > own && !wrong.takesWhatIsContested) { if (!wrong.waitsWithTheOldReady) unready(PROFILE_TYPE); continue }
       if (rev > own || (rev === own && theirs && by !== device)) { s.profile = clone(value); unready(PROFILE_TYPE) }
       continue
     }

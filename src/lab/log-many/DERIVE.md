@@ -104,6 +104,10 @@ was: no document, no change.
 
 - **None puts it out again.** The devices agree on the profile that stands; Bea shows it only where that one
   happened to arrive first (`profileAgrees`: `no` otherwise).
+A device that waits may still hold an older profile that never reached Bea, with its repetition due. It sends
+nothing of it while it waits: what it has ready of the profile leaves the outbox. (Kept ready, the repetition
+goes out after the conflict is known and Bea refuses it, `RLTP-TRU-6460`.) All three end with the next revision.
+
 - **A device below the contested revision takes it.** The tablet sends revision 1 after the conflict was known,
   and Bea refuses it (`RLTP-TRU-6460`).
 - **Both put it out again.** No harm here, unlike the mapping: both put out the content that stands, under the
@@ -162,7 +166,7 @@ length, which 0.53.0 changes). No run of this bench shows that yet.
 
 ## Checked the wrong way round
 
-Each rule was falsified once and at least one run turned red (76 falsifications). Taking facts over: the six
+Each rule was falsified once and at least one run turned red (78 falsifications). Taking facts over: the six
 kinds of fact not read off the act; the first entry of a fact standing instead of the last; the issued document
 ignored; the duty opened beside it; no duty opened at all; a block put whatever it names, not reported, never
 put; nothing following; name, class, profile not put; the profile duty missing, opened beside the class duty,
