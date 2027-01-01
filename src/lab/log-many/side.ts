@@ -42,6 +42,9 @@ export const SAYS: Record<string, (b: unknown, e: Entry) => boolean> = {
   accepted: (b, e) => isObj(b) && Object.keys(b).length === 1 && typeof b.request === 'string' && b.request !== '' && e.content.length === 1,
   declined: (b, e) => isObj(b) && Object.keys(b).length === 1 && typeof b.request === 'string' && b.request !== '' && e.content.length === 0,
   takeover: (b, e) => isObj(b) && Object.keys(b).length === 1 && typeof b.accepted === 'string' && b.accepted !== '' && e.content.length === 0,
+  // what a device's holder holds of the relationship after an act or after taking it over (opener.ts): the
+  // contact, and the holder's state as the entry's one content
+  held: (b, e) => isObj(b) && Object.keys(b).length === 1 && typeof b.contact === 'string' && b.contact !== '' && e.content.length === 1,
   line: (b, e) => isObj(b) && isObj(b.via) && typeof b.via.domain === 'string' && typeof b.via.nonce === 'string' && typeof b.tuple === 'string' && b.tuple !== '' && typeof b.open === 'boolean' && e.content.length === 0,
 }
 const says = (kind: string): boolean => Object.hasOwn(SAYS, kind)
