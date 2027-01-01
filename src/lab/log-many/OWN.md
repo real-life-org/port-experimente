@@ -7,8 +7,10 @@ and if there is no receipt, can the note still be handed to Bea again?
 Real holders of the library (0.52.0), with its stock of the person's own devices (`takeOwn`, `ownSent`,
 experimental there). Code: `own.ts`, runs: `tests/log-own.test.ts`.
 
-Every question has three answers. `receiptFor(holder, act)`: `yes`, the stock holds Bea's receipt for what the
-act sent; `undetermined`, the stock knows the act and has no receipt for it; `no`, it does not know the act.
+Every question has three answers. `receiptFor(holder, device, act)`: `yes`, the stock holds Bea's receipt for
+what that device sent by that act; `undetermined`, the stock knows it and has no receipt for it; `no`, it does
+not know it. The stock keeps a row for each device and act. Laptop and tablet each write a note by an act of the
+same name and only the laptop's reaches Bea: `yes` for the laptop's, `undetermined` for the tablet's.
 
 ## The receipt comes first
 
@@ -28,8 +30,10 @@ record and the original later it knows the note and not that Bea has it: `undete
 ## How long an early receipt is kept
 
 The sent record comes 29 days after the receipt: `yes`. It comes 31 days after: `undetermined`. The phone then
-does not know that Bea has the note, although she gave her receipt. Handing the original to Bea again (below)
-brings a new receipt.
+does not know that Bea has the note, although she gave her receipt, and it does not come to know: handed the
+original again, Bea knows the note (`duplicate-known`) and gives the same receipt as before, which the phone
+knows too (`duplicate-known`). The answer stays `undetermined`, also after the phone is opened anew. (Where the
+phone never saw the first receipt, the repetition helps: below.)
 
 ## The rows format cannot store the early receipt
 
@@ -57,8 +61,8 @@ the phone meanwhile lost what is not in the log (what it owed and had ready, `lo
 
 ## Checked
 
-Nine runs. Eleven falsifications of `own.ts` each turn at least one run red: the three answers of `receiptFor`
-(four ways), `original` (two ways), a reopening that loses the kept receipts or the kept envelopes, a sent record
+Ten runs. Thirteen falsifications of `own.ts` each turn at least one run red: the three answers of `receiptFor`
+(four ways), asking by the act or the device alone, `original` (two ways), a reopening that loses the kept receipts or the kept envelopes, a sent record
 that names another envelope or another act, and an admission the device signs itself.
 
 ## Not shown

@@ -44,20 +44,20 @@ describe('the receipt reaches the phone before anything else of the laptop\'s no
     const { disposition, receipt } = await beaTakes(s, s.out.envelope)
     expect(disposition).toBe('unique')
     // the one receipt Bea gives goes to the phone, which knows nothing of the note
-    expect(await receiptFor(P, 'writing-1')).toBe('no')
+    expect(await receiptFor(P, s.a.device, 'writing-1')).toBe('no')
     expect((await P.h.receive(receipt.envelope, s.W.tick())).disposition).toBe('unique')
     expect(await acks(P)).toBe(1)
-    expect(await receiptFor(P, 'writing-1')).toBe('no')
+    expect(await receiptFor(P, s.a.device, 'writing-1')).toBe('no')
     // the laptop is never asked again; the phone is opened anew over what it stored
     P = await reopened(P)
     expect(await acks(P)).toBe(1)
     expect(outcomes(await P.h.takeOwn({ records: [s.record] }, { when: s.W.tick() }))).toEqual(['kept'])
     // the sent record alone does not say it: the receipt names the envelope, and the phone has not got it yet
-    expect(await receiptFor(P, 'writing-1')).toBe('undetermined')
+    expect(await receiptFor(P, s.a.device, 'writing-1')).toBe('undetermined')
     expect(outcomes(await P.h.takeOwn({ envelopes: [s.out.envelope] }, { when: s.W.tick() }))).toEqual(['kept'])
-    expect(await receiptFor(P, 'writing-1')).toBe('yes')
+    expect(await receiptFor(P, s.a.device, 'writing-1')).toBe('yes')
     P = await reopened(P)
-    expect(await receiptFor(P, 'writing-1')).toBe('yes')
+    expect(await receiptFor(P, s.a.device, 'writing-1')).toBe('yes')
     // the phone made no outbox item of the laptop's note: asked by the outbox, it does not know the document
     expect(arrivedFor(await P.read(), s.out.digest)).toBe('no')
     expect(await notes(s.B)).toEqual(['hello'])
@@ -71,11 +71,11 @@ describe('the receipt reaches the phone before anything else of the laptop\'s no
     const s = await scene()
     let P = await phone(s)
     expect(outcomes(await P.h.takeOwn({ records: [s.a.record, s.record], envelopes: [s.out.envelope] }, { when: s.W.tick() }))).toEqual(['kept', 'kept', 'kept'])
-    expect(await receiptFor(P, 'writing-1')).toBe('undetermined')
+    expect(await receiptFor(P, s.a.device, 'writing-1')).toBe('undetermined')
     const { receipt } = await beaTakes(s, s.out.envelope)
     P = await reopened(P)
     expect((await P.h.receive(receipt.envelope, s.W.tick())).disposition).toBe('unique')
-    expect(await receiptFor(P, 'writing-1')).toBe('yes')
+    expect(await receiptFor(P, s.a.device, 'writing-1')).toBe('yes')
   }, 120_000)
 
   test('the phone has not admitted the laptop: it refuses the receipt and keeps nothing of it; with the sent record and the original later, it knows the note and not that Bea has it', async () => {
@@ -85,7 +85,7 @@ describe('the receipt reaches the phone before anything else of the laptop\'s no
     expect((await P.h.receive(receipt.envelope, s.W.tick())).disposition).toBe('failed')
     expect(await acks(P)).toBe(0)
     await P.h.takeOwn({ records: [s.a.record, s.record], envelopes: [s.out.envelope] }, { when: s.W.tick() })
-    expect(await receiptFor(P, 'writing-1')).toBe('undetermined')
+    expect(await receiptFor(P, s.a.device, 'writing-1')).toBe('undetermined')
   }, 120_000)
 
   test('the sent record comes 29 days after the receipt: the receipt is found; 31 days after: it is not, and the phone does not know that Bea has the note', async () => {
@@ -98,8 +98,35 @@ describe('the receipt reaches the phone before anything else of the laptop\'s no
       s.W.ahead(days * DAY)
       await P.h.resume(s.W.tick())
       await P.h.takeOwn({ records: [s.record], envelopes: [s.out.envelope] }, { when: s.W.tick() })
-      expect([days, await receiptFor(P, 'writing-1')]).toEqual([days, found])
+      expect([days, await receiptFor(P, s.a.device, 'writing-1')]).toEqual([days, found])
+      if (days < 30) continue
+      // Handing the original to Bea again does not help here: she knows the note and gives the receipt she gave
+      // before, and the phone knows that receipt. It stays undetermined, also after the phone is opened anew.
+      let Q = P
+      const again = await beaTakes(s, original(await Q.read(), s.key))
+      expect(again.disposition).toBe('duplicate-known')
+      expect(again.receipt.digest).toBe(receipt.digest)
+      expect((await Q.h.receive(again.receipt.envelope, s.W.tick())).disposition).toBe('duplicate-known')
+      expect(await receiptFor(Q, s.a.device, 'writing-1')).toBe('undetermined')
+      Q = await reopened(Q)
+      expect(await receiptFor(Q, s.a.device, 'writing-1')).toBe('undetermined')
     }
+  }, 120_000)
+
+  test('laptop and tablet each write a note by an act of the same name, and only the laptop\'s reaches Bea: yes for the laptop\'s, undetermined for the tablet\'s, no for a device that wrote nothing', async () => {
+    const s = await scene()
+    const b = await admits(s.W, s.T, 'tablet')
+    const Tab = await opened(SEED, 'tablet', await stateOf(s.T))
+    const other = await writes(s.W, Tab, b, s.bea, 'from the tablet', 'writing-1')
+    const P = await phone(s)
+    expect(outcomes(await P.h.takeOwn({ records: [s.a.record, b.record, s.record, other.record], envelopes: [s.out.envelope, other.out.envelope] }, { when: s.W.tick() }))).toEqual(['kept', 'kept', 'kept', 'kept', 'kept', 'kept'])
+    expect([await receiptFor(P, s.a.device, 'writing-1'), await receiptFor(P, b.device, 'writing-1')]).toEqual(['undetermined', 'undetermined'])
+    const { receipt } = await beaTakes(s, s.out.envelope)
+    expect((await P.h.receive(receipt.envelope, s.W.tick())).disposition).toBe('unique')
+    expect([await receiptFor(P, s.a.device, 'writing-1'), await receiptFor(P, b.device, 'writing-1')]).toEqual(['yes', 'undetermined'])
+    expect(await receiptFor(P, 'another device', 'writing-1')).toBe('no')
+    expect(await receiptFor(P, s.a.device, 'writing-2')).toBe('no')
+    expect(await notes(s.B)).toEqual(['hello'])
   }, 120_000)
 
   test('on the rows format of 0.52.0 the phone cannot store the early receipt: the holder throws, and the admission alone is kept', async () => {
@@ -119,7 +146,7 @@ describe('no receipt: the laptop is gone and nobody knows whether Bea has the no
       let P = await phone(s)
       await P.h.takeOwn({ records: [s.a.record, s.record], envelopes: [s.out.envelope] }, { when: s.W.tick() })
       P = await reopened(P)
-      expect(await receiptFor(P, 'writing-1')).toBe('undetermined')
+      expect(await receiptFor(P, s.a.device, 'writing-1')).toBe('undetermined')
       // whenever the holder is asked, over a month: nothing of the laptop's note
       for (let i = 0; i < 31; i++) {
         s.W.ahead(DAY)
@@ -132,7 +159,7 @@ describe('no receipt: the laptop is gone and nobody knows whether Bea has the no
       expect(again.disposition).toBe(had ? 'duplicate-known' : 'unique')
       expect(await notes(s.B)).toEqual(['hello'])
       expect((await P.h.receive(again.receipt.envelope, s.W.tick())).disposition).toBe('unique')
-      expect(await receiptFor(P, 'writing-1')).toBe('yes')
+      expect(await receiptFor(P, s.a.device, 'writing-1')).toBe('yes')
     }, 120_000)
   }
 })

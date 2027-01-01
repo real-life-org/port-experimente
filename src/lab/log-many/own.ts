@@ -68,11 +68,12 @@ export async function writes (W: World, L: Person, a: Admission, contact: string
   return { out, record }
 }
 
-/** Does this holder's stock say the counterpart has what the act sent? `yes`: the stock holds the counterpart's
- *  receipt for the act's document. `undetermined`: it knows the act and has no receipt for it. `no`: it does
- *  not know the act. */
-export async function receiptFor (P: Person, act: string): Promise<Outcome> {
-  const row = (await P.h.ownSent()).sent.find((s: any) => s.act === act)
+/** Does this holder's stock say the counterpart has what this device sent by this act? The stock keeps a row
+ *  for each device and act: two devices may name an act alike. `yes`: the stock holds the counterpart's receipt
+ *  for the document of that row. `undetermined`: it knows the row and has no receipt for it. `no`: it does not
+ *  know it. */
+export async function receiptFor (P: Person, device: string, act: string): Promise<Outcome> {
+  const row = (await P.h.ownSent()).sent.find((s: any) => s.device === device && s.act === act)
   if (row === undefined) return 'no'
   return row.acknowledged === true ? 'yes' : 'undetermined'
 }
