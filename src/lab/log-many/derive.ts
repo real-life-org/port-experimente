@@ -7,6 +7,7 @@
 import { ANCHOR_MAPPING_TYPE, classOnDuty, classOnId, entryOf, followClasses, onFor, profileDutyId, stateViolations } from 'rltp-recognition/internal'
 import { closure, genesis, order, replica, take, write, type Entry, type Replica } from '../log-foundation/graph'
 import { opened, stateOf, type State } from './result'
+import { withoutTuples } from './remeet'
 import type { Person, World } from './state'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -18,9 +19,14 @@ const same = (a: unknown, b: unknown): boolean => canon(a) === canon(b)
 
 /** One thing two devices can change apart from each other, and what it is now.
  *  `name:<contact>` the name the person gave · `class:<contact>:<class>` what she set a class to (trust is the
- *  class `anchorMapping` set to `on`) · `blocked:<relationship>` whether she blocked it · `profile` her profile
- *  with its revision · `gone:<contact>` she removed the contact (the relationships it had on that device) */
+ *  class `anchorMapping` set to `on`) · `blocked:<relationship>` whether she blocked it, and the connections the
+ *  relationship had on that device then · `profile` her profile with its revision · `gone:<contact>` she removed
+ *  the contact: the relationships and the connections it had on that device. A removal and a block reach the
+ *  connections they name, as the device had them (rltp#25, rltp#26), and no connection made beside them. */
 export interface Fact { fact: string, value: unknown }
+
+/** the connections of a relationship, by the labels the person's devices share */
+const labels = (r: any): string[] => (r?.tuples ?? []).map((t: any) => t.ownPairLabel as string)
 
 /** the facts an act changed, read off the holder's state before and after it */
 export function factsOf (before: State, after: State): Fact[] {
@@ -30,10 +36,10 @@ export function factsOf (before: State, after: State): Fact[] {
     if (!same(was?.petname, c.petname)) out.push({ fact: `name:${id}`, value: c.petname ?? null })
     for (const [cls, v] of Object.entries(c.settings ?? {})) if (was?.settings?.[cls] !== v) out.push({ fact: `class:${id}:${cls}`, value: v })
   }
-  for (const [id, c] of Object.entries<any>(before.contacts ?? {})) if (!Object.hasOwn(after.contacts ?? {}, id)) out.push({ fact: `gone:${id}`, value: { relationships: [...c.relIds] } })
+  for (const [id, c] of Object.entries<any>(before.contacts ?? {})) if (!Object.hasOwn(after.contacts ?? {}, id)) out.push({ fact: `gone:${id}`, value: { relationships: [...c.relIds], tuples: c.relIds.flatMap((r: string) => labels(before.relationships?.[r])) } })
   const b0: string[] = before.messages?.blocked ?? [], b1: string[] = after.messages?.blocked ?? []
-  for (const r of b1) if (!b0.includes(r)) out.push({ fact: `blocked:${r}`, value: true })
-  for (const r of b0) if (!b1.includes(r) && Object.hasOwn(after.relationships ?? {}, r)) out.push({ fact: `blocked:${r}`, value: false })
+  for (const r of b1) if (!b0.includes(r)) out.push({ fact: `blocked:${r}`, value: { on: true, tuples: labels(after.relationships?.[r]) } })
+  for (const r of b0) if (!b1.includes(r) && Object.hasOwn(after.relationships ?? {}, r)) out.push({ fact: `blocked:${r}`, value: { on: false, tuples: labels(after.relationships?.[r]) } })
   if (!same(before.profile, after.profile)) out.push({ fact: 'profile', value: clone(after.profile) })
   for (const [id, r] of Object.entries<any>(after.relationships ?? {})) {
     for (const t of r.tuples) {
@@ -103,6 +109,10 @@ export interface Wrong {
   takesWhatIsContested?: boolean
   /** a device that waits below the contested revision keeps the profile it holds ready to send */
   waitsWithTheOldReady?: boolean
+  /** a removal that reaches some connections of a relationship takes the whole contact (reading B of rltp#25) */
+  removalTakesTheContact?: boolean
+  /** a block goes by the name of the relationship it was put on, whatever connections that relationship has now */
+  blockByItsName?: boolean
   /** the device issues again though the class is off by now */
   againThoughOff?: boolean
   /** a device whose mapping another document takes the place of keeps it ready to send */
@@ -121,7 +131,7 @@ export interface Wrong {
  *    library's act that sets the profile, 6455). These duties stood in no device's state.
  */
 export function withFacts (state: State, log: Replica, wrong: Wrong = {}, device = ''): { state: State, gone: string[], without: string[], followed: string[] } {
-  const s = clone(state)
+  let s = clone(state)
   const gone: string[] = [], without: string[] = [], issued = new Set<string>()
   const again: Array<{ rel: string, contact: string }> = []
   // A document of this device that another takes the place of (the other device's, or its own at the next count)
@@ -134,6 +144,7 @@ export function withFacts (state: State, log: Replica, wrong: Wrong = {}, device
     }
   }
   let profileAgain = false
+  const removals: string[][] = [], blocks: Array<{ fact: string, rel: string, on: boolean, tuples: string[] }> = []
   for (const [fact, { value, by, apart }] of standing(log)) {
     const [kind, a = ''] = fact.split(':') as [string, string]
     const b = fact.slice(kind.length + a.length + 2)
@@ -164,20 +175,46 @@ export function withFacts (state: State, log: Replica, wrong: Wrong = {}, device
       if (rev > own || (rev === own && theirs && by !== device)) { s.profile = clone(value); unready(PROFILE_TYPE) }
       continue
     }
-    if (kind === 'gone') { if (Object.hasOwn(s.contacts, a)) gone.push(a); continue }
-    if (kind === 'blocked') {
-      const there = Object.hasOwn(s.relationships, a)
-      if (!there && !wrong.whateverItNames) { without.push(fact); continue }
-      const set = new Set<string>(s.messages.blocked)
-      if (value === true) set.add(a); else set.delete(a)
-      s.messages.blocked = [...set].sort()
-      continue
-    }
+    if (kind === 'gone') { removals.push((value as any).tuples); continue }
+    if (kind === 'blocked') { blocks.push({ fact, rel: a, on: (value as any).on, tuples: (value as any).tuples }); continue }
     const c = s.contacts[a]
     if (c === undefined) { without.push(fact); continue }
     if (kind === 'name') { if (value === null) delete c.petname; else c.petname = value }
     if (kind === 'class') c.settings[b] = value
   }
+  // A removal reaches the connections it names. Where that is all a contact has, the contact goes, by the
+  // library's own removal (`gone`). Where a relationship keeps a connection the removal does not name (made
+  // beside it on another device), only the named ones go and the rest stays in use; the library has no act
+  // for that, the bench does it on the state (`withoutTuples`, REMEET.md).
+  const had = new Map<string, string[]>(Object.entries<any>(s.relationships).map(([id, r]) => [id, labels(r)]))
+  for (const named of removals) {
+    const reached = Object.entries<any>(s.relationships).filter(([, r]) => labels(r).some((l) => named.includes(l)))
+    const whole = reached.filter(([, r]) => wrong.removalTakesTheContact === true || labels(r).every((l) => named.includes(l)))
+    const owners = whole.map(([, r]) => (entryOf(s as any, r) as any).id as string)
+    for (const [, r] of reached) if (!whole.some(([, w]) => w === r) && owners.includes((entryOf(s as any, r) as any).id)) throw new Error('a contact with one relationship that goes and one that keeps a connection is not handled')
+    for (const c of owners) if (!gone.includes(c)) gone.push(c)
+    if (whole.length < reached.length) s = withoutTuples(s, named)
+  }
+  // A block reaches the relationship that holds a connection it names: the one it was put on, or the one that
+  // took it in (the library's rule for a union, Message Tasks 6030). A relationship whose named connections
+  // were all removed is not blocked by it, as with the library's removal on one device.
+  const set = new Set<string>(s.messages.blocked)
+  for (const b of blocks) {
+    if (wrong.blockByItsName === true || wrong.whateverItNames === true) {
+      if (!Object.hasOwn(s.relationships, b.rel) && !wrong.whateverItNames) { without.push(b.fact); continue }
+      if (b.on) set.add(b.rel); else set.delete(b.rel)
+      continue
+    }
+    if (![...had.values()].some((ls) => b.tuples.some((l) => ls.includes(l)))) without.push(b.fact)
+  }
+  if (wrong.blockByItsName !== true && wrong.whateverItNames !== true) {
+    for (const [id, r] of Object.entries<any>(s.relationships)) {
+      const said = blocks.filter((b) => b.tuples.some((l) => (had.get(id) ?? []).includes(l)))
+      if (said.length === 0) continue
+      if (said.some((b) => b.on && b.tuples.some((l) => labels(r).includes(l)))) set.add(id); else set.delete(id)
+    }
+  }
+  s.messages.blocked = [...set].sort()
   if (profileAgain) s.profile = { ...s.profile, revision: String(BigInt(s.profile.revision) + 1n) }
   if (wrong.nothingFollows) return { state: s, gone, without, followed: [] }
   const f = followClasses(state as any, s as any)

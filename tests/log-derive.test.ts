@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest'
 import { copy, order, take, type Replica } from '../src/lab/log-foundation/graph'
 import { person, world, type Person, type World } from '../src/lab/log-many/state'
-import { carried, opened, shown, stateOf, type Step } from '../src/lab/log-many/result'
+import { carried, opened, shown, stateOf, takeOver, type Step } from '../src/lab/log-many/result'
 import { afterLoss, arrivedFor, broken, classDuty, factLog, factsOf, heard, issuedAgrees, issuedSince, lost, profileAgrees, record, standing, standingHolder, withFacts, type Wrong } from '../src/lab/log-many/derive'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -817,6 +817,197 @@ describe('trust given to Bea on two devices apart, while the phone has a mapping
     expect(issuedAgrees(await states(H), await stateOf(Cy))).toBe('undetermined')
     expect((await Cy.h.contacts())[0].trust.received).not.toBe(true)
     for (const s of await states(H)) expect(broken(s)).toEqual([])
+  }, 240_000)
+})
+
+/** Phone and laptop hold Ben, and Cy, whom the person blocked before the log of facts began. Apart from each
+ *  other the laptop acts and the phone meets Ben again. */
+interface Again { H: House, Ben: Person, ben: string, cy: string, old: string, fresh: string, leads: 'old' | 'new' | 'both', held: Array<{ from: Person, doc: any }>, kept: any[] }
+type Want = 'the old leads' | 'the new leads' | 'not recognised yet'
+async function metAgain (want: Want, laptopActs: Array<(h: any, ben: string, o: (id: string) => any) => Promise<any>>, tries = 24): Promise<Again> {
+  for (let i = 0; i < tries; i++) {
+    const H = await house(['phone', 'laptop'], ['Ben', 'Cy'], async (h, contact, o) => { expect((await h.block(contact.Cy, o('block'))).ok).not.toBe(false) })
+    const Ben = H.friends[0] as Person, P = dev(H, 'phone'), ben = H.contact.Ben as string, cy = H.contact.Cy as string
+    const old = (await stateOf(P.X)).relationships[H.rel.Ben as string].tuples[0].ownPairLabel as string
+    for (const act of laptopActs) await does(H, dev(H, 'laptop'), (h) => act(h, ben, H.o))
+    const before = await stateOf(P.X)
+    const card = (await Ben.h.show({ ...H.o('show-again'), name: 'Ben' })).events.find((e: any) => e.type === 'encounter.shown').card
+    const held: Again['held'] = []
+    const route = (from: Person, doc: any): readonly Person[] => want === 'not recognised yet' && /continuity/.test(doc.type) ? (held.push({ from, doc }), []) : from === Ben ? [P.X] : [Ben]
+    await carried(H.W, { from: P.X, docs: (await P.X.h.scan(card, { ...H.o('scan-again'), name: 'Al' })).outbound }, route, [P.X, Ben])
+    // a note written on the phone before it hears of the laptop, and not carried yet
+    const note = await P.X.h.sendMessage(ben, 'before', H.o('write'))
+    expect(note.ok).not.toBe(false)
+    record(P.log, P.name, factsOf(before, await stateOf(P.X)))
+    const ts = Object.entries<any>((await stateOf(P.X)).relationships).filter(([id]) => id !== H.rel.Cy).flatMap(([, r]) => r.tuples)
+    expect(ts.length).toBe(2)
+    const o = ts.find((t) => t.ownPairLabel === old), n = ts.find((t) => t.ownPairLabel !== old)
+    const leads = o.deactivated !== true && n.deactivated !== true ? 'both' : o.deactivated !== true ? 'old' : 'new'
+    if ((want === 'not recognised yet' && leads === 'both') || (want === 'the old leads' && leads === 'old') || (want === 'the new leads' && leads === 'new')) return { H, Ben, ben, cy, old, fresh: n.ownPairLabel, leads, held, kept: note.outbound ?? [] }
+  }
+  throw new Error(`undetermined: the ranking "${want}" never came up in ${tries} scenes`)
+}
+/** the connections a device holds with Ben */
+const tuplesHeld = async (X: Person, a: Again): Promise<string[]> => Object.entries<any>((await stateOf(X)).relationships).filter(([id]) => id !== a.H.rel.Cy).flatMap(([, r]) => r.tuples.map((t: any) => `${t.ownPairLabel as string}${t.deactivated === true ? ' aside' : ''}`)).sort()
+
+/** a note from one holder to a contact of its, carried between the two; `acked`: the writer took the receipt */
+async function note (W: World, from: Person, to: Person, contact: string, text: string): Promise<{ sent: boolean, code?: string, taken: boolean, acked: boolean }> {
+  const m = await from.h.sendMessage(contact, text, { when: W.tick(), actId: 'note-' + W.n() })
+  if (m.ok === false) return { sent: false, code: m.code, taken: false, acked: false }
+  const steps = await carried(W, { from, docs: m.outbound ?? [] }, (x) => x === from ? [to] : [from], [from, to])
+  return { sent: true, taken: (await to.h.inbox()).some((x: any) => x.text === text), acked: steps.some((x) => x.to === from.name && x.type.startsWith('delivery-ack') && x.disposition === 'unique') }
+}
+/** the phone hears of the laptop and takes the facts; what it had held back and what it hands out is carried */
+async function phoneHears (a: Again, wrong: Wrong = {}, upTo?: number): Promise<{ X: Person, without: string[], steps: string[] }> {
+  const P = dev(a.H, 'phone'), L = dev(a.H, 'laptop')
+  const theirs = order(L.log).filter((e) => e.writer === 'laptop')
+  for (const e of order(L.log)) if (upTo === undefined || e.writer !== 'laptop' || theirs.indexOf(e) < upTo) take(P.log, e)
+  const r = await standingHolder(a.H.W, SEED, P.X, P.log, wrong)
+  if (typeof r === 'string') throw new Error(r)
+  P.X = r.holder
+  const between = (from: Person): readonly Person[] => from === a.Ben ? [P.X] : [a.Ben]
+  const steps: Step[] = []
+  if (upTo === undefined) {
+    steps.push(...await carried(a.H.W, { from: a.Ben, docs: a.held.filter((x) => x.from === a.Ben).map((x) => x.doc) }, between, [P.X, a.Ben]))
+    let docs = [...r.first, ...a.kept, ...a.held.filter((x) => x.from !== a.Ben).map((x) => x.doc)]
+    a.kept = []; a.held = []
+    for (let i = 0; i < 6; i++) { steps.push(...await carried(a.H.W, { from: P.X, docs }, between, [P.X, a.Ben])); docs = (await P.X.h.resume(a.H.W.tick())).outbound ?? [] }
+  }
+  return { X: P.X, without: r.without, steps: steps.map((x) => `${x.to}: ${x.type} ${x.disposition}${x.ref ? ' ' + x.ref : ''}`) }
+}
+/** what a device holds as blocked of Ben: how many relationships, and each contact that stands for him. Cy, whom
+ *  no fact of the log speaks of, is blocked as she was, whatever the device took. */
+const blockedOf = async (X: Person, a: Again): Promise<{ relationships: number, contacts: boolean[] }> => {
+  const st = await stateOf(X), all = await X.h.contacts()
+  expect(st.messages.blocked).toContain(a.H.rel.Cy)
+  expect(all.find((c: any) => c.id === a.cy)?.blocked).toBe(true)
+  return { relationships: st.messages.blocked.length - 1, contacts: all.filter((c: any) => c.id !== a.cy).map((c: any) => c.blocked as boolean) }
+}
+const bens = async (X: Person, a: Again): Promise<any[]> => (await X.h.contacts()).filter((c: any) => c.id !== a.cy)
+const WANTS: Want[] = ['the old leads', 'the new leads', 'not recognised yet']
+
+describe('the laptop removes Ben while the phone meets him again: only the connection the removal reached goes', () => {
+  for (const want of WANTS) {
+    test(`${want}: the phone keeps the new connection and Ben, what it had ready goes out, it writes on, and taking the facts again changes nothing`, async () => {
+      const a = await metAgain(want, [(h, ben, o) => h.depart(ben, o('remove'))])
+      const had = await stateOf(dev(a.H, 'phone').X)
+      expect([...standing(dev(a.H, 'laptop').log)].find(([f]) => f.startsWith('gone:'))?.[1].value).toMatchObject({ tuples: [a.old] })
+      const { X, without, steps } = await phoneHears(a)
+      expect(await tuplesHeld(X, a)).toEqual([a.fresh])
+      expect(await blockedOf(X, a)).toEqual({ relationships: 0, contacts: [false] })
+      expect(without).toEqual([])
+      expect(broken(await stateOf(X))).toEqual([])
+      // the note written before the phone heard was Ben's to get, and he gets it
+      expect(steps).toContain('Ben: message/0.1 unique')
+      expect((await a.Ben.h.inbox()).map((x: any) => x.text)).toEqual(['before'])
+      // Where that note went out on the connection that is gone now, the phone refuses Ben's receipt for it and
+      // goes on sending the note, which Ben knows. Where it went out on the one that stayed, the receipt is taken
+      // (so that note never counts as arrived on the phone)
+      const open = Object.values<any>((await stateOf(X)).outbox).filter((o) => o.type.includes('/message/') && !o.history.some((h: any) => h.status === 'delivered')).length
+      expect([steps.includes('phone: delivery-ack/0.1 failed'), open]).toEqual(want === 'the new leads' ? [false, 0] : [true, 1])
+      // taking the same facts once more, and opening anew, changes nothing
+      const again = withFacts(await stateOf(X), dev(a.H, 'phone').log, {}, 'phone')
+      expect([again.gone, again.without, again.followed]).toEqual([[], [], []])
+      expect(again.state.relationships).toEqual((await stateOf(X)).relationships)
+      const once = await standingHolder(a.H.W, SEED, X, dev(a.H, 'phone').log)
+      if (typeof once === 'string') throw new Error(once)
+      expect(await tuplesHeld(once.holder, a)).toEqual([a.fresh])
+      // the phone writes to Ben, Ben has it, and the phone learns that he has
+      const me = (await bens(X, a))[0].id
+      expect(await note(a.H.W, X, a.Ben, me, 'after')).toEqual({ sent: true, taken: true, acked: true })
+      // an act of the person after it: trust, which Ben comes to hold where his holder takes it
+      expect((await X.h.trust(me, a.H.o('trust'))).ok).not.toBe(false)
+      const tr = await carried(a.H.W, { from: X, docs: (await X.h.resume(a.H.W.tick())).outbound ?? [] }, (from) => from === a.Ben ? [X] : [a.Ben], [X, a.Ben])
+      // (where the old connection leads on Ben's side, his holder refuses what arrives on the one it set aside: the
+      // gap REMEET.md names reaches the person's trust too, not only Ben's notes)
+      expect(tr.filter((x) => x.type.startsWith('anchor-mapping')).map((x) => `${x.to}: ${x.disposition}${x.ref ? ' ' + x.ref : ''}`)[0]).toBe(want === 'the old leads' ? 'Ben: failed RLTP-TRU-6240' : 'Ben: unique')
+      expect((await a.Ben.h.contacts()).some((c: any) => c.trust.received === true)).toBe(want !== 'the old leads')
+      if (want === 'not recognised yet') return
+      // Ben to the person: it arrives where Ben's holder sends on the connection that stayed. Where the old one
+      // leads on his side nothing tells his holder, and his note does not arrive (REMEET.md, the open gap)
+      const back = await note(a.H.W, a.Ben, X, (await a.Ben.h.contacts())[0].id, 'from Ben')
+      expect([back.sent, back.taken]).toEqual([true, want === 'the new leads'])
+      // the laptop takes Ben over from the phone as the phone had him, and its own removal holds for what it reached
+      const L = dev(a.H, 'laptop')
+      heard(L.log, dev(a.H, 'phone').log)
+      const took = await opened(SEED, 'laptop', takeOver(await stateOf(L.X), had, a.ben).state)
+      expect((await tuplesHeld(took, a)).length).toBe(2)
+      const l = await standingHolder(a.H.W, SEED, took, L.log)
+      if (typeof l === 'string') throw new Error(l)
+      expect(await tuplesHeld(l.holder, a)).toEqual([a.fresh])
+      expect(broken(await stateOf(l.holder))).toEqual([])
+    }, 240_000)
+  }
+  for (const want of ['the old leads', 'the new leads'] as Want[]) {
+    test(`WRONG, ${want}: the removal takes the contact with all it has now, and Ben, whom the person just met again, is gone from the phone`, async () => {
+      const a = await metAgain(want, [(h, ben, o) => h.depart(ben, o('remove'))])
+      const { X } = await phoneHears(a, { removalTakesTheContact: true })
+      expect(await tuplesHeld(X, a)).toEqual([])
+      expect(await bens(X, a)).toEqual([])
+      expect(broken(await stateOf(X))).toEqual([])
+    }, 240_000)
+  }
+})
+
+describe('the laptop blocks Ben while the phone meets him again: the block covers the relationship the new connection is united with', () => {
+  for (const want of WANTS) {
+    test(`${want}: the phone holds Ben as blocked like a phone that blocked him itself, refuses to write, shows nothing of his, and the laptop's unblocking opens both again`, async () => {
+      const a = await metAgain(want, [(h, ben, o) => h.block(ben, o('block'))])
+      // a phone that does the laptop's act itself, on the state the phone had
+      const twin = await opened(SEED, 'twin', await stateOf(dev(a.H, 'phone').X))
+      expect((await twin.h.block(a.ben, a.H.o('block'))).ok).not.toBe(false)
+      const { X, without, steps } = await phoneHears(a)
+      expect(without).toEqual([])
+      expect(broken(await stateOf(X))).toEqual([])
+      // (where the two are not recognised as one yet, the twin was asked before the union and the phone after)
+      if (want !== 'not recognised yet') expect((await stateOf(X)).messages.blocked).toEqual((await stateOf(twin)).messages.blocked)
+      // once the two connections are one relationship, that one is blocked: one contact, blocked
+      expect(await tuplesHeld(X, a)).toHaveLength(2)
+      expect(await blockedOf(X, a)).toEqual({ relationships: 1, contacts: [true] })
+      // the note written before the phone heard of the block was out of the person's hands and goes
+      expect(steps).toContain('Ben: message/0.1 unique')
+      const me = (await bens(X, a))[0].id, ben = (await a.Ben.h.contacts())[0].id
+      expect(await note(a.H.W, X, a.Ben, me, 'after')).toMatchObject({ sent: false, code: 'blocked' })
+      expect(await note(a.H.W, a.Ben, X, ben, 'from Ben')).toMatchObject({ sent: true, taken: false })
+      // opened anew on the same facts: still blocked, and nothing of Ben's comes up
+      const once = await standingHolder(a.H.W, SEED, X, dev(a.H, 'phone').log)
+      if (typeof once === 'string') throw new Error(once)
+      expect(await blockedOf(once.holder, a)).toEqual({ relationships: 1, contacts: [true] })
+      expect(await once.holder.h.inbox()).toEqual([])
+      // the laptop, which knows of nothing but its own block, takes it back
+      await does(a.H, dev(a.H, 'laptop'), (h) => h.unblock(a.ben, a.H.o('unblock')))
+      dev(a.H, 'phone').X = once.holder
+      const open = await phoneHears(a)
+      expect(await blockedOf(open.X, a)).toEqual({ relationships: 0, contacts: [false] })
+      expect(await note(a.H.W, open.X, a.Ben, me, 'again')).toEqual({ sent: true, taken: true, acked: true })
+      expect(await note(a.H.W, a.Ben, open.X, ben, 'from Ben again')).toMatchObject({ sent: true, taken: true })
+    }, 240_000)
+  }
+})
+
+describe('the laptop blocks Ben and then removes him, while the phone meets him again', () => {
+  for (const want of WANTS) {
+    for (const how of ['both at once', 'the block first, the removal later']) {
+      test(`${want}, ${how}: the old connection goes with its block, the new one stays and is open, as after the same acts on one device`, async () => {
+        const a = await metAgain(want, [(h, ben, o) => h.block(ben, o('block')), (h, ben, o) => h.depart(ben, o('remove'))])
+        if (how !== 'both at once') {
+          const first = await phoneHears(a, {}, 1)
+          expect((await blockedOf(first.X, a)).relationships).toBe(1)
+        }
+        const { X } = await phoneHears(a)
+        expect(await tuplesHeld(X, a)).toEqual([a.fresh])
+        expect(await blockedOf(X, a)).toEqual({ relationships: 0, contacts: [false] })
+        expect(broken(await stateOf(X))).toEqual([])
+        expect(await note(a.H.W, X, a.Ben, (await bens(X, a))[0].id, 'after')).toEqual({ sent: true, taken: true, acked: true })
+      }, 240_000)
+    }
+  }
+  test('WRONG, a block goes by the name of its relationship: whether the new connection is blocked hangs on whether the two were recognised as one before the phone heard', async () => {
+    const acts = [(h: any, ben: string, o: any) => h.block(ben, o('block')), (h: any, ben: string, o: any) => h.depart(ben, o('remove'))]
+    const late = await metAgain('the new leads', acts), early = await metAgain('not recognised yet', acts)
+    const l = await phoneHears(late, { blockByItsName: true }), e = await phoneHears(early, { blockByItsName: true })
+    expect([await tuplesHeld(l.X, late), await tuplesHeld(e.X, early)]).toEqual([[late.fresh], [early.fresh]])
+    expect([await blockedOf(l.X, late), await blockedOf(e.X, early)]).toEqual([{ relationships: 1, contacts: [true] }, { relationships: 0, contacts: [false] }])
   }, 240_000)
 })
 const clone = <T>(v: T): T => structuredClone(v)
