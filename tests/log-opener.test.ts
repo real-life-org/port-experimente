@@ -302,7 +302,7 @@ describe('the phone accepted Bea\'s request and is removed before its answer rea
     const log: Record<string, Replica> = { laptop, tablet }, state: Record<string, State> = {}, waiting: Record<string, string> = {}
     for (const name of ['laptop', 'tablet']) {
       const P = must(await holderFor(1, name, s.base, log[name]!, s.contact, s.request))
-      // (one attempt each: a holder of 0.52.0 offers a document five times and then no more)
+      // (one attempt each, close together: a holder of 0.52.0 gives a document up seven days after its first attempt)
       s.W.ahead(600_000)
       expect(((await P.h.resume(s.W.tick())).outbound ?? []).filter((d: any) => d.digest === answer.digest).map((d: any) => text(d.envelope))).toEqual([original])
       // each also has a note of its own waiting for Bea

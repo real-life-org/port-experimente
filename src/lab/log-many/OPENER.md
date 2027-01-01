@@ -83,8 +83,10 @@ Bea's receipt is written down, neither offers it, opened again on its own state,
 `held` shows an empty outbox. The device whose sending it is, opened on what the log has, offers the original all
 the same: the answer comes from the acceptance, not from the last state.
 
-A holder of 0.52.0 offers a document five times and then no more. A device that takes the sending over after
-that has an item its holder does not offer again; who repeats it then is not looked at here.
+A holder of 0.52.0 repeats a document for seven days from its first attempt and then gives it up (in the run,
+with the clock moved on between attempts, that was after the fifth). A device that takes the sending over later
+has an item its holder does not offer again; who repeats it then is not looked at here. Putting the item in anew
+must not start that time over.
 
 **An answer of its own.** A device that took the relationship over holds no request: it cannot answer again. A
 tablet opened on the phone's whole state can, and makes other bytes. Bea takes both answers as new and has one
