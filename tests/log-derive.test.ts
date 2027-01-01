@@ -1011,3 +1011,33 @@ describe('the laptop blocks Ben and then removes him, while the phone meets him 
   }, 240_000)
 })
 const clone = <T>(v: T): T => structuredClone(v)
+
+describe('the laptop removed a contact the phone has a note waiting for', () => {
+  test('the phone hears of it with the repetition of its notes due: the library\'s removal does not take the waiting note back, it leaves with the next repetition and Ben takes it; the note for Cy is untouched', async () => {
+    const H = await house(['phone', 'laptop'], ['Ben', 'Cy'])
+    const [Ben, Cy] = H.friends as [Person, Person], P = dev(H, 'phone')
+    const ends = async (F: Person): Promise<string[]> => Object.values<any>((await stateOf(F)).relationships).flatMap((r) => r.tuples.map((t: any) => t.rkid as string))
+    const bens = await ends(Ben), cys = await ends(Cy)
+    // two notes handed out and lost on the way; the phone's holder owes their repetition
+    for (const name of ['Ben', 'Cy']) expect((await P.X.h.sendMessage(H.contact[name], 'for ' + name, H.o('write'))).ok).not.toBe(false)
+    await does(H, dev(H, 'laptop'), (h) => h.depart(H.contact.Ben, H.o('remove')))
+    H.W.ahead(3_600_000)
+    heard(P.log, dev(H, 'laptop').log)
+    const r = await standingHolder(H.W, SEED, P.X, P.log)
+    if (typeof r === 'string') throw new Error(r)
+    expect((await r.holder.h.contacts()).map((c: any) => c.id)).toEqual([H.contact.Cy])
+    // what the holder hands out from here on, the removal done
+    const after: any[] = []
+    for (let i = 0; i < 3; i++) { H.W.ahead(3_600_000); after.push(...((await r.holder.h.resume(H.W.tick())).outbound ?? [])) }
+    const notesTo = (docs: any[], rkids: string[]): number => docs.filter((d: any) => rkids.includes(d.envelope.rkid) && String(d.type).includes('/message/')).length
+    expect(notesTo(r.first, cys)).toBe(1)
+    expect(notesTo([...r.first, ...after], bens)).toBeGreaterThan(0)
+    expect(notesTo(after, bens)).toBeGreaterThan(0)
+    const steps = await carried(H.W, { from: r.holder, docs: [...r.first, ...after] }, (from, doc) => from !== r.holder ? [r.holder] : bens.includes(doc.envelope.rkid) ? [Ben] : cys.includes(doc.envelope.rkid) ? [Cy] : [], [r.holder, Ben, Cy])
+    expect((await Cy.h.inbox()).map((x: any) => x.text)).toEqual(['for Cy'])
+    expect((await Ben.h.inbox()).map((x: any) => x.text)).toEqual(['for Ben'])
+    // Ben's receipt finds no connection on the phone
+    expect(steps.filter((x) => x.to === 'phone' && x.disposition === 'failed').length).toBeGreaterThan(0)
+    expect(broken(await stateOf(r.holder))).toEqual([])
+  }, 120_000)
+})

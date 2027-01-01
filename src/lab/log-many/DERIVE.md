@@ -178,6 +178,12 @@ Assumption of the session, not decided: a block reaches the relationship that ho
 ends for a relationship once every connection it named there is removed. The other reading (a block follows the
 person through a removal) is not run.
 
+**A note that waits for a contact the other device removed.** The phone wrote Ben and Cy a note each; both were
+lost on the way and their repetition is due. The laptop removed Ben. The phone takes the removal with the
+library's own removal, and the waiting note for Ben leaves with the next repetition all the same: Ben takes it,
+and his receipt finds no connection on the phone. The note for Cy is untouched. The library's removal does not
+take a waiting note back, and this bench adds no rule that does; whether it should is not decided here.
+
 ## A device loses what is not in the log
 
 The outbox, the duties and what the holder waits for are not facts. A laptop that gave trust, issued the mapping
