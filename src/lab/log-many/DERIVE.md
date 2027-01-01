@@ -222,7 +222,7 @@ length, which 0.53.0 changes). No run of this bench shows that yet.
 
 ## Checked the wrong way round
 
-Each rule was falsified once and at least one run turned red (94 falsifications). Taking facts over: the six
+Each rule was falsified once and at least one run turned red (90 falsifications). Taking facts over: the six
 kinds of fact not read off the act; the first entry of a fact standing instead of the last; the issued document
 ignored; the duty opened beside it; no duty opened at all; a block put whatever it names, not reported, never
 put; nothing following; name, class, profile not put; the profile duty missing, opened beside the class duty,
