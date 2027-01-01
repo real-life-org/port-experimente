@@ -14,7 +14,10 @@ export interface DeviceEntry {
   kind: string, up: number, at: number, process: string, pid: number, state: State
   run?: string, scene?: string, outcome?: 'yes' | 'no' | 'open', why?: string, code?: string
   dueUp?: number, count?: number, ids?: string[], postedAt?: number, system?: System, net?: 'open' | 'blocked' | 'none', importance?: number
+  slot?: number, attached?: boolean, notices?: string[], unknown?: number, says?: Says
 }
+/** What the device says at the end of a look with a pickup key. "no-look": it could not find out. */
+export type Says = 'mail' | 'none' | 'no-look'
 /** Which system the app ran on; a result holds for this one only. `flavor`, `build`: names of the build, not of the
  *  device. `webview`: package and version, which tells a system with a WebView of its own from the maker's. */
 export interface System { android: string, sdk: number, flavor: string, build: string, emulator: boolean, webview: string }
@@ -27,7 +30,18 @@ export interface Sample { kind: 'sample', scene: string, from: number, up: numbe
  *  `again`: the account was asked for a second time, after a network error. `broke`: the driver could not finish the
  *  scene; what it has of it says nothing. */
 export type LaptopEntry = Sample | { kind: 'deposit', scene: string, up: number, id: string } | { kind: 'watched', scene: string, up: number }
-  | { kind: 'again', scene: string, why: string } | { kind: 'broke', scene: string, why: string }
+  | { kind: 'again', scene: string, why: string } | { kind: 'broke', scene: string, why: string } | AccountEntry
+/** What the accounts themselves saw at the mediator, in the scenes with a pickup key. `up`: not before it was so.
+ *  `grant`: what the mediator lists for the account number `account`, naming the key of the same number. `taken`: how many
+ *  waited once the account had taken everything. `notice`: the mediator's message that there are grants, opened with the
+ *  account's key. `ended`: what the mediator lists later. `left`: what waits after the run. `kept`: when the test message
+ *  expires and whether it was handed over, before and after the run. `stored`: of what the mediator stores, how many
+ *  records name each account or its key, and how many identifiers the two sides share. `wires`: on how many connections
+ *  each key was seen, and how many carried both. */
+export type AccountEntry = { kind: 'grant', scene: string, up: number, account: number, state: 'active' | 'none' | 'unsupported' | 'other' } | { kind: 'taken', scene: string, up: number, count: number }
+  | { kind: 'notice', scene: string, up: number, id: string } | { kind: 'ended', scene: string, up: number, state: 'expired' | 'gone' | 'other' } | { kind: 'left', scene: string, up: number, ids: string[] }
+  | { kind: 'kept', scene: string, up: number, before: Kept, after: Kept } | { kind: 'stored', scene: string, up: number, records: number[], shared: number } | { kind: 'wires', scene: string, up: number, keys: number[], shared: number }
+export interface Kept { expires: number | null, handed: boolean }
 
 export interface Log { device: DeviceEntry[], laptop: LaptopEntry[] }
 export type Verdict = 'yes' | 'no' | 'undetermined'
@@ -51,7 +65,14 @@ interface Situation {
   control?: { stage: number, code: string }
   /** The system starts no job here while the situation lasts. */
   held?: true
+  /** The device holds no key of the account, but one of its own that the account lets look. */
+  pickup?: Pickup
 }
+/** `as`: the situation the driver brings about. `keys`: how many pickup keys the device holds, each let look by the account
+ *  of the same number; the device asks with `asks` for the account `of`. `grant`: what the mediator has listed for every
+ *  account, `ended`: and for the one asked for before the job starts. `mail`: a test message waits for every account.
+ *  `countAll`: the device takes every message for mail, and a notification is posted where none should be. */
+export interface Pickup { as: string, keys: number, asks: number, of: number, grant: 'active' | 'none' | 'unsupported', ended?: 'expired' | 'gone', mail: boolean, countAll?: true }
 type Seen = Situation['seen']
 type Said = Situation['said']
 const allSeen = (...f: Seen[]): Seen => (s, p, w) => { for (const g of f) { const off = g(s, p, w); if (off) return off } return null }
@@ -72,7 +93,7 @@ const background = {
   said: allSaid(saidNotOpen, (e, j) => (e.process === j.process && e.pid === j.pid ? null : 'another process than the one in the background')),
 }
 const inLock = { seen: allSeen(notOpen, locked), said: allSaid(saidNotOpen, saidLocked) }
-export const SITUATIONS: Record<string, Situation> = {
+const OWN_KEY: Record<string, Situation> = {
   background: { title: 'app in the background', ...background },
   killed: { title: 'process ended', seen: allSeen(notOpen, newProcess), once: wentAway, said: allSaid(saidNotOpen, saidNewProcess) },
   locked: { title: 'device locked', ...inLock },
@@ -98,6 +119,20 @@ export const SITUATIONS: Record<string, Situation> = {
   'any-network': { title: 'control: device locked, and the job does not ask for the network', ...inLock, control: { stage: 5, code: 'net-blocked' } },
 }
 
+const withKey = (as: string, o: Partial<Pickup> = {}, title = OWN_KEY[as]!.title, code?: string): Situation => ({ ...OWN_KEY[as]!, title: `pickup key: ${title}`, pickup: { as, keys: 1, asks: 0, of: 0, grant: 'active', mail: true, ...o }, ...(code ? { control: { stage: 6, code } } : {}) })
+export const SITUATIONS: Record<string, Situation> = {
+  ...OWN_KEY,
+  ...Object.fromEntries(Object.keys(OWN_KEY).filter((s) => !OWN_KEY[s]!.control).map((s) => [`pickup-${s}`, withKey(s)])),
+  'pickup-two': withKey('locked', { keys: 2, asks: 1, of: 1 }, 'two accounts, each with its own'),
+  'pickup-notice': withKey('locked', { mail: false }, 'control: only a message of the mediator waits', 'only-notice'),
+  'pickup-count': withKey('locked', { mail: false, countAll: true }, 'control: a message of the mediator is taken for mail', 'false-mail'),
+  'pickup-expired': withKey('locked', { ended: 'expired' }, 'control: the grant has expired', 'no-grant'),
+  'pickup-revoked': withKey('locked', { ended: 'gone' }, 'control: the grant was taken back', 'no-grant'),
+  'pickup-none': withKey('locked', { grant: 'none' }, 'control: no grant', 'no-grant'),
+  'pickup-crossed': withKey('locked', { keys: 2, asks: 0, of: 1 }, 'control: the key of one account asks for another', 'no-grant'),
+  'pickup-no-mux': withKey('locked', { grant: 'unsupported' }, 'control: a mediator without multiplexing', 'no-mux'),
+}
+
 /** How long after its due time a job must have been watched for before "it did not start" is said. The alarm that ends
  *  a job's delay does not wake the device (JobScheduler's TimeController, Android 16), so a job may be minutes late in
  *  any situation. Where the system holds jobs back altogether, less is enough. */
@@ -109,7 +144,12 @@ type Finding = [Verdict, string, string?]
 const undetermined = (why: string): Finding => ['undetermined', why]
 const notRun = (why: string) => undetermined(`not run: ${why}`)
 
-export interface SceneResult { scene: string, title: string, runs: number, system: System | null, again: string | null, net: string[], newProcess: boolean | null, lateMs: number | null, stages: Stage[] }
+export interface SceneResult { scene: string, title: string, runs: number, system: System | null, again: string | null, net: string[], newProcess: boolean | null, lateMs: number | null, stages: Stage[], claims: Claim[], ways: Ways | null }
+/** What else a scene with a pickup key shows, apart from the stages. */
+export interface Claim { what: string, verdict: Verdict, why: string }
+/** The two ways to tell mail from the mediator's own messages, side by side: the count, and how many waited once the
+ *  account had taken everything; and the envelopes. */
+export interface Ways { count: number, taken: number | null, mail: number, notices: number, deposited: number }
 
 /** Whether the situation held from the scheduling through the run (or through the wait for a job that did not start).
  *  null where samples and entries show it; else the reason, and then no stage gets a yes or a no. */
@@ -163,7 +203,7 @@ export function judgeScene(log: Log, scene: string): SceneResult {
     const off = situation(s, job, run, samples, until)
     if (off) return Array.from({ length: 7 }, () => undetermined(`the situation is not shown: ${off}`))
     if (!start) return [['no', `no start within ${Math.round((until - job.dueUp) / 1000)} s after the due time`, 'no-start'], ...Array.from({ length: 6 }, () => notRun('the job did not start'))]
-    return [said('start'), said('key'), said('js'), said('webcrypto'), said('signin'), seen(), posted(start)]
+    return [said('start'), said('key'), said('js'), said('webcrypto'), said('signin'), ...(s.pickup ? withPickupKey(s.pickup, start) : [seen(), posted(start)])]
   }
   /** The run's one entry of this kind, or why there is none to read. */
   const read = (kind: string): DeviceEntry | Finding => {
@@ -195,6 +235,58 @@ export function judgeScene(log: Log, scene: string): SceneResult {
     if (!deposits.length) return count === 0 ? ['no', 'nothing was deposited, and the mailbox is empty', 'empty'] : notRun('no deposit for this scene is recorded')
     return deposits.every((d) => ids.includes(d.id)) ? ['yes', ''] : ['no', 'the message of this scene is not among those named', 'missing']
   }
+  const accountSaw = <K extends AccountEntry['kind']>(kind: K) => laptop.filter((e): e is Extract<AccountEntry, { kind: K }> => e.kind === kind), notice = accountSaw('notice').at(-1)
+  /** What the accounts must have seen before the start, or the look says nothing about the grant; null where they did. */
+  const lacking = (p: Pickup, start: DeviceEntry): string | null => {
+    const grants = accountSaw('grant'), ended = accountSaw('ended').at(-1)
+    if (start.slot !== p.asks) return 'the device did not ask with the key meant for it'
+    for (let i = 0; i < p.keys; i++) if (!grants.some((g) => g.account === i && g.state === p.grant && g.up <= start.up)) return `it is not shown that the grant of account ${i} was "${p.grant}"`
+    if (p.ended && !(ended?.state === p.ended && ended.up <= start.up)) return `it is not shown that the grant was "${p.ended}" before the start`
+    if (p.grant === 'active' && !(notice && notice.up <= start.up)) return 'it is not shown that a message of the mediator waited'
+    return deposits.length === (p.mail ? p.keys : 0) ? null : `${deposits.length} deposits are recorded`
+  }
+  /** What the device found with its pickup key, and what it has to say then; null where an entry is missing. */
+  const found = (p: Pickup): [Finding, Says | null] => {
+    const ended = (kind: string): [Finding, Says | null] => [said(kind), Array.isArray(read(kind)) ? null : 'no-look']
+    for (const kind of ['mux', 'status']) if (said(kind)[0] !== 'yes') return ended(kind)
+    const { count } = read('status') as DeviceEntry
+    if (count === 0) return [['no', 'the mailbox is empty', 'empty'], 'none']
+    if (said('delivery')[0] !== 'yes') return ended('delivery')
+    const { ids, notices, unknown } = read('delivery') as DeviceEntry
+    if (typeof count !== 'number' || !Array.isArray(ids) || !Array.isArray(notices) || typeof unknown !== 'number') return [undetermined('an answer without its count or ids'), 'no-look']
+    const says = ids.length ? 'mail' : notices.length === count ? 'none' : 'no-look', own = deposits.at(p.of)
+    if (ids.length + notices.length + unknown !== count) return [undetermined(`the status counts ${count}, the delivery names ${ids.length + notices.length + unknown}`), says]
+    if (notice && ids.includes(notice.id)) return [['no', 'the message of the mediator is named as mail', 'foreign'], says]
+    if (notice && !notices.includes(notice.id)) return [undetermined('the message of the mediator is not among those named'), says]
+    if (ids.some((x) => x !== own?.id)) return [['no', 'mail is named that was not put there for this account', 'foreign'], says]
+    if (!p.mail) return [['no', 'only messages of the mediator wait', 'only-notice'], says]
+    return [own && ids.includes(own.id) ? ['yes', ''] : ['no', 'the message of this scene is not among those named', 'missing'], says]
+  }
+  const withPickupKey = (p: Pickup, start: DeviceEntry): Finding[] => {
+    const lack = lacking(p, start)
+    if (lack) return [notRun(lack), notRun('stage 6 is not shown')]
+    let [six, due] = found(p)
+    const word = read('says')
+    if (Array.isArray(word)) six = word
+    else if (due && word.says !== due) six = ['no', `the device says "${word.says}" where it has to say "${due}"`, word.says === 'mail' ? 'false-mail' : 'wrong-word']
+    const seven = posted(start)
+    return [six, six[0] === 'no' && seven[0] === 'yes' ? ['no', 'a notification, though no mail was shown', 'false-alarm'] : seven]
+  }
+  const claims = (p: Pickup): Claim[] => {
+    const over = end?.up ?? Infinity, claim = (what: string, known: boolean, yes: boolean, why: string): Claim => ({ what, verdict: !known ? 'undetermined' : yes ? 'yes' : 'no', why: known ? why : 'not recorded after the run' })
+    const left = accountSaw('left').find((e) => e.up >= over), put = [...deposits.filter((_, i) => i === p.of).map((d) => d.id), ...(notice ? [notice.id] : [])]
+    const gone = put.filter((x) => !left?.ids.includes(x)).length, all = [claim('everything still waits for the account', !!left && put.length > 0, !gone, `${put.length - gone} of ${put.length} messages`)]
+    if (p.keys < 2 || p.asks !== p.of) return all   // where the look is refused, nothing is handed over
+    const kept = accountSaw('kept').find((e) => e.up >= over), stored = accountSaw('stored').find((e) => e.up >= over), wires = accountSaw('wires').find((e) => e.up >= over)
+    return [...all,
+      claim('being handed over does not change how long a message is kept', typeof kept?.before.expires === 'number' && typeof kept.after.expires === 'number' && !kept.before.handed && kept.after.handed, kept?.before.expires === kept?.after.expires, `its expiry moved by ${(kept?.after.expires ?? 0) - (kept?.before.expires ?? 0)} s`),
+      claim('what the mediator stores for the two accounts shares no identifier', stored?.records.length === 2 && stored.records.every((n) => n > 0), stored?.shared === 0, `${stored?.shared} shared, in ${stored?.records.join(' and ')} records`),
+      claim('no connection of the device carried both keys', wires?.keys.length === 2 && wires.keys.every((n) => n > 0), wires?.shared === 0, `${wires?.shared} carried both, of ${wires?.keys.join(' and ')}`)]
+  }
+  const ways = (): Ways | null => {
+    const n = run.find((e) => e.kind === 'status')?.count, d = run.find((e) => e.kind === 'delivery')
+    return s.pickup && typeof n === 'number' && d?.ids && d.notices ? { count: n, taken: accountSaw('taken').at(-1)?.count ?? null, mail: d.ids.length, notices: d.notices.length, deposited: s.pickup.mail ? 1 : 0 } : null
+  }
   const posted = (start: DeviceEntry): Finding => {
     const own = said('notified'), e = read('notified')
     if (own[0] !== 'yes' || Array.isArray(e)) return own
@@ -208,18 +300,24 @@ export function judgeScene(log: Log, scene: string): SceneResult {
     net: run.filter((e) => e.kind === 'net').map((e) => e.net ?? 'not known'),
     newProcess: start && job ? start.process !== job.process : null, lateMs: start && typeof job?.dueUp === 'number' ? start.up - job.dueUp : null,
     stages: stages().map(([verdict, why, code], i) => ({ stage: i + 1, verdict, why, ...(code ? { code } : {}) })),
+    claims: s.pickup && start ? claims(s.pickup) : [], ways: ways(),
   }
 }
 
 /** What a scene comes to. A situation: the first stage that is not a yes decides. A control "failed as it should" only
- *  where every stage before the named one is a yes, that one is the named no, and nothing after it is a yes or a no. */
+ *  where every stage before the named one is a yes, that one is the named no, and nothing after it is a yes or a no;
+ *  with `countAll` the notification that should not be there has to be there. A claim that is no yes takes a yes away. */
 export function conclude(r: SceneResult): { verdict: Verdict, text: string } {
+  const c = concludeStages(r), less = c.verdict === 'yes' ? r.claims.find((x) => x.verdict === 'no') ?? r.claims.find((x) => x.verdict === 'undetermined') : undefined
+  return less ? { verdict: less.verdict, text: `${c.text}; but "${less.what}": ${less.verdict}, ${less.why}` } : c
+}
+function concludeStages(r: SceneResult): { verdict: Verdict, text: string } {
   const first = r.stages.find((x) => x.verdict !== 'yes'), at = first ? `stage ${first.stage}, ${STAGES[first.stage]}: ${first.verdict}, ${first.why}` : ''
-  const control = SITUATIONS[r.scene]?.control
+  const control = SITUATIONS[r.scene]?.control, alarm = SITUATIONS[r.scene]?.pickup?.countAll === true
   if (!control) return first ? { verdict: first.verdict, text: at } : { verdict: 'yes', text: 'all seven stages' }
   if (first?.verdict === 'undetermined') return { verdict: 'undetermined', text: at }
   if (!first) return { verdict: 'no', text: 'passed, although it was made wrong' }
   const rest = r.stages.slice(first.stage)
-  if (first.stage === control.stage && first.code === control.code && rest.every((x) => x.verdict === 'undetermined')) return { verdict: 'yes', text: `failed as it should, ${at}` }
+  if (first.stage === control.stage && first.code === control.code && rest.every((x) => (alarm ? x.code === 'false-alarm' : x.verdict === 'undetermined'))) return { verdict: 'yes', text: `failed as it should, ${at}` }
   return { verdict: 'no', text: `failed, but not as it should, ${at}` }
 }

@@ -50,6 +50,8 @@ final class Keys {
     }
 
     static byte[] read(Context c) throws Exception { return read(c, ""); }
+    /** The one with this number. */
+    static byte[] readOne(Context c, int i) throws Exception { return read(c, "-" + i); }
 
     static byte[][] read(Context c, int n) throws Exception {
         byte[][] seeds = new byte[n][];

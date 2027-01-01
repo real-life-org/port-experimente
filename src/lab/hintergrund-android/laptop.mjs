@@ -5,6 +5,11 @@
 //   MEDIATOR_DID=did:peer:2… node laptop.mjs run --base http://10.0.2.2:7037 [--device <serial>] [scene …]
 //   node laptop.mjs judge <file>       the same reading again, of a file under runs/
 //
+// Without a scene: all of those in which the device holds the account's own key. "pickup" stands for all in which it holds
+// a pickup key instead; the accounts' keys are then on the laptop. They need a mediator with multiplexing on, and:
+// --plain-base and PLAIN_MEDIATOR_DID, one without; REDIS, the command that asks the mediator's Redis (store.mjs). If
+// --base is http://10.0.2.2 with a port that is not the mediator's, the driver passes it on and notes who shares a connection.
+//
 // Environment: ADB (default "adb"), PROBE_PIN (types the PIN of an emulator; a phone is unlocked by hand), RUNS (the
 // folder for the logs, default runs/).
 // The run changes three things on the device: it makes Android believe the battery is unplugged, it forces Doze, and it
@@ -28,9 +33,11 @@ import { SITUATIONS, STAGES, conclude, judgeScene, patienceOf } from './judge.ts
 import { PACKAGE, readSample, sampler } from './sample.ts'
 import { holdDevice, noWeek } from './device.mjs'
 import { deposit, freshSender } from './deposit.mjs'
+import { openAccount } from './owner.mjs'
+import { apart, kept } from './store.mjs'
 import { assertAddress, localMediator } from './wire.ts'
 
-const { values: opt, positionals: [command, ...rest] } = parseArgs({ allowPositionals: true, options: { base: { type: 'string' }, device: { type: 'string' } } })
+const { values: opt, positionals: [command, ...rest] } = parseArgs({ allowPositionals: true, options: { base: { type: 'string' }, 'plain-base': { type: 'string' }, device: { type: 'string' } } })
 const at = (p) => fileURLToPath(new URL(p, import.meta.url))
 const pause = (ms) => new Promise((r) => setTimeout(r, ms))
 let broken = null
@@ -54,12 +61,15 @@ function tell(action, extras = {}) {
 /** The app's log as it is now. A line that is not whole yet is left for the next time. */
 const deviceLog = () => shell(`run-as ${PACKAGE} cat files/log.jsonl 2>/dev/null`).split('\n').flatMap((l) => { try { return [JSON.parse(l)] } catch { return [] } })
 
+/** Which DID was named on which connection that was passed on; kept here and never written down. */
+const named = []
 /** Passes connections to `base` on to the mediator, which listens on the loopback address only. Needed where `base` is
  *  an address of this machine; an emulator reaches the loopback address itself, as 10.0.2.2. */
 async function passOn(base, mediator) {
-  const { hostname, port } = new URL(base)
-  if (!Object.values(networkInterfaces()).flat().some((i) => i.address === hostname)) return null
-  const server = new Worker(new URL('./pass-on.mjs', import.meta.url), { workerData: { host: hostname, port: Number(port), to: Number(new URL(mediator.restEndpoint).port) } })
+  const { hostname, port } = new URL(base), to = Number(new URL(mediator.restEndpoint).port), emulated = hostname === '10.0.2.2' && Number(port) !== to
+  if (!emulated && !Object.values(networkInterfaces()).flat().some((i) => i.address === hostname)) return null
+  const server = new Worker(new URL('./pass-on.mjs', import.meta.url), { workerData: { host: emulated ? '127.0.0.1' : hostname, port: Number(port), to, watch: true } })
+  server.on('message', (m) => { if (m.did) named.push(m) })
   await new Promise((ok, no) => { server.on('error', (e) => { broken ??= `the way to the mediator broke: ${e.message}`; no(e) }); server.once('message', ok) })
   return server
 }
@@ -100,7 +110,9 @@ function openSampler() {
 
 async function run(scenes) {
   assertAddress(opt.base ?? '', true)
-  const mediator = await localMediator(process.env.MEDIATOR_DID ?? '')
+  const mediator = await localMediator(process.env.MEDIATOR_DID ?? ''), unsupported = scenes.some((s) => SITUATIONS[s].pickup?.grant === 'unsupported')
+  if (unsupported) assertAddress(opt['plain-base'] ?? '', true)
+  const plain = unsupported ? await localMediator(process.env.PLAIN_MEDIATOR_DID ?? '') : null
   // the probe is one package: installing or removing it would end a week
   holdDevice(adb)
   noWeek(adb)
@@ -120,7 +132,7 @@ async function run(scenes) {
     await sleep(0)
     const pin = process.env.PROBE_PIN
     if (pin && !/ranchu|goldfish/.test(shell('getprop ro.hardware'))) throw new Error('PROBE_PIN is for an emulator only; unlock a phone by hand')
-    await playAll(log, save, mediator, pin)
+    await playAll(log, save, mediator, plain, pin)
   } catch (e) { broken ??= e.message } finally {
     for (const scene of scenes) if (!log.laptop.some((e) => e.scene === scene && (e.kind === 'watched' || e.kind === 'broke'))) log.laptop.push({ kind: 'broke', scene, why: `not reached: ${broken}` })
     save()
@@ -136,7 +148,7 @@ async function run(scenes) {
 }
 
 /** Plays every scene of `log`, each with samples of its own, and hands the log to `save` after each. */
-async function playAll(log, save, mediator, pin) {
+async function playAll(log, save, main, plain, pin) {
   const { laptop } = log
   let read = 0, samples = null
   /** Takes over the lines that came since; the last one belongs to `scene` as well. */
@@ -175,33 +187,77 @@ async function playAll(log, save, mediator, pin) {
   let most = 0   // the longest log seen: a shorter answer is no answer
   const readLog = () => { const l = deviceLog(); most = Math.max(most, l.length); return l }
   const old = readLog().length
+  /** The accounts of a scene with pickup keys, one for each of `keys`: each signs its grant, takes what waits, signs in
+   *  anew, so that a message of the mediator waits, and lets the grant end where the scene asks for it. */
+  const openAccounts = async (scene, p, near, keys) => {
+    const accounts = [], say = async (kind, fields) => laptop.push({ kind, scene, up: (await sample(scene)).from, ...fields })
+    for (const [i, key] of keys.entries()) {
+      const a = await openAccount(near), listed = async (g) => { const all = await a.grants(), [one] = all; return !all.length ? null : all.length === 1 && one.grantId === g?.grantId && one.key === key && String(one.scope) === 'pickup' ? one.state : 'other' }
+      let grant = null, state = null
+      if (p.grant !== 'none') try { grant = await a.grant(key, p.ended === 'expired' ? 20 : 3600) } catch (e) { if (e.problem !== 'e.p.unsupportedType') throw e; state = 'unsupported' }
+      await say('grant', { account: i, state: state ?? await listed(grant) ?? 'none' })
+      accounts.push(a)
+      const taken = await a.take()
+      if (i === p.of) await say('taken', { count: taken })
+      if (!grant) continue
+      await a.again()
+      const id = await a.notice()
+      if (i !== p.of) continue
+      await say('notice', { id })
+      if (p.ended === 'gone') await a.revoke(grant.grantId)
+      if (p.ended === 'expired') await sleep(Math.max(0, grant.exp * 1000 - Date.now()) + 1500)
+      if (p.ended) await say('ended', { state: await listed(grant) ?? 'gone' })
+    }
+    return accounts
+  }
+  /** What the accounts, the mediator's store and the connections show after the run. */
+  const lookBack = async (scene, p, accounts, keys, before) => {
+    const own = accounts[p.of], { from: up } = await sample(scene)
+    await own.again()
+    laptop.push({ kind: 'left', scene, up, ids: await own.ids() })
+    if (p.keys < 2 || p.asks !== p.of) return
+    if (process.env.REDIS) {
+      laptop.push({ kind: 'kept', scene, up, before, after: await kept(laptop.filter((e) => e.kind === 'deposit' && e.scene === scene)[p.of].id, own.did) })
+      const { records, shared, registers } = await apart(accounts.map((a, i) => [a.did, keys[i]]), main.did)
+      console.log(`  in the mediator's store both accounts stand together only in its registers: ${registers.join(', ') || 'none'}`)
+      laptop.push({ kind: 'stored', scene, up, records, shared })
+    }
+    const on = keys.map((k) => new Set(named.filter((x) => x.did === k).map((x) => x.connection)))
+    laptop.push({ kind: 'wires', scene, up, keys: on.map((x) => x.size), shared: [...on[0]].filter((c) => on[1].has(c)).length })
+  }
   const play = async (scene) => {
+    const { pickup: p } = SITUATIONS[scene], as = p?.as ?? scene, mediator = p?.grant === 'unsupported' ? plain : main, base = mediator === plain ? opt['plain-base'] : opt.base
+    const near = { mediatorDid: mediator.did, base: new URL(mediator.restEndpoint).origin }
     calm(); shell('input keyevent KEYCODE_WAKEUP')
     if (pin && (await sample(scene)).locked) { shell('wm dismiss-keyguard'); await sleep(1500); shell(`input text ${q(pin)}; input keyevent KEYCODE_ENTER`) }
     if (!await until(scene, (e) => !e.locked, pin ? null : 'unlock the device', 300_000)) throw new Error('the device stayed locked')
     if (!pin) console.log('  >> leave the device alone until asked')
     shell(`am start -W -n ${PACKAGE}/.MainActivity`)
     const before = readLog().length, own = () => readLog().slice(before).filter((e) => e.scene === scene)
-    const account = () => { tell('account', { scene, mediator: mediator.did, base: opt.base }); return own().findLast((e) => e.kind === 'account' || e.kind === 'page') }
+    let keys = []
+    const account = () => { tell('account', { scene, mediator: mediator.did, base, ...(p ? { keys: p.keys } : {}) }); const es = own().filter((e) => e.kind === 'account' || e.kind === 'page').slice(-(p?.keys ?? 1)); keys = es.map((e) => e.did); return es.find((e) => !e.did) ?? es.at(-1) }
     let made = account()
     // once more after a network error, and it is written down; the job itself never tries again
     if (made?.code === 'net') { console.log(`  no account: ${made.why}; asking once more`); laptop.push({ kind: 'again', scene, why: made.why }); await sleep(0); made = account() }
     const did = made?.did
-    if (!did) throw new Error(`the app made no account: ${made?.why ?? 'no reason'}; is the mediator reachable from the device at ${opt.base}?`)
-    if (scene !== 'no-mail') {
+    if (!did) throw new Error(`the app made no account: ${made?.why ?? 'no reason'}; is the mediator reachable from the device at ${base}?`)
+    const accounts = p ? await openAccounts(scene, p, near, keys) : null
+    for (const to of accounts ? (p.mail ? accounts.map((a) => a.did) : []) : scene === 'no-mail' ? [] : [did]) {
       const { up } = await sample(scene)
-      laptop.push({ kind: 'deposit', scene, up, id: (await deposit({ mediatorDid: mediator.did, base: new URL(mediator.restEndpoint).origin }, freshSender(), did)).id })
+      laptop.push({ kind: 'deposit', scene, up, id: (await deposit(near, freshSender(), to)).id })
     }
-    tell('schedule', { scene, delay: DELAY_S, network: scene === 'any-network' ? 'any' : 'connected', mediator: mediator.did, base: opt.base })
+    const fresh = p?.keys > 1 && process.env.REDIS ? await kept(laptop.filter((e) => e.kind === 'deposit' && e.scene === scene)[p.of].id, accounts[p.of].did) : null
+    tell('schedule', { scene, delay: DELAY_S, network: scene === 'any-network' ? 'any' : 'connected', mediator: mediator.did, base, ...(p ? { of: accounts[p.of].did, slot: p.asks, 'count-all': p.countAll ? 1 : 0 } : {}) })
     const { dueUp } = own().find((e) => e.kind === 'scheduled')
     await sample(scene)   // one with the app as it was when it scheduled the job
-    await enter[scene](scene)
+    await enter[as](scene)
     const ended = () => { const es = own(); return es.some((e) => e.kind === 'end' && es.some((x) => x.kind === 'start' && x.run === e.run)) }
     for (let now = await sample(scene), opened = false; now.up < dueUp + patienceOf(scene) + 10_000 && !ended(); now = await sample(scene)) {
-      if (scene === 'window' && !opened && now.up > dueUp + 5_000) { shell('dumpsys deviceidle step'); opened = true }
+      if (as === 'window' && !opened && now.up > dueUp + 5_000) { shell('dumpsys deviceidle step'); opened = true }
     }
     const { up } = await sample(scene)
     laptop.push({ kind: 'watched', scene, up })
+    if (p) await lookBack(scene, p, accounts, keys, fresh)
   }
   for (const scene of log.scenes) {
     if (broken) return
@@ -232,7 +288,9 @@ function report(file) {
     console.log(`\n${r.title}: ${c.verdict.toUpperCase()}, ${c.text}`)
     console.log(`  runs ${r.runs}, new process ${r.newProcess ?? '-'}, after the due time ${r.lateMs === null ? '-' : `${(r.lateMs / 1000).toFixed(1)} s`}, network ${r.net.join(', then ') || '-'}`)
     if (r.again) console.log(`  the account was asked for a second time; the first answer: ${r.again}`)
+    if (r.ways) console.log(`  counted ${r.ways.count}, and ${r.ways.taken ?? '?'} after the account had taken everything; by the envelopes ${r.ways.mail} of mail and ${r.ways.notices} of the mediator; deposited ${r.ways.deposited}`)
     for (const s of r.stages) console.log(`  ${s.stage} ${STAGES[s.stage].padEnd(26)} ${s.verdict}${s.why ? ` (${s.why})` : ''}`)
+    for (const k of r.claims) console.log(`  - ${k.what}: ${k.verdict} (${k.why})`)
   }
   if (all.some((c) => SITUATIONS[c.scene].control && c.verdict === 'no')) return 1
   return !all.length || all.some((c) => c.verdict === 'undetermined') ? 3 : 0
@@ -241,9 +299,9 @@ function report(file) {
 try {
   if (command === 'judge') process.exitCode = report(rest[0])
   else if (command === 'run') {
-    const unknown = rest.find((s) => !Object.hasOwn(SITUATIONS, s))
+    const chosen = rest.flatMap((s) => (s === 'pickup' ? Object.keys(SITUATIONS).filter((x) => SITUATIONS[x].pickup) : [s])), unknown = chosen.find((s) => !Object.hasOwn(SITUATIONS, s))
     if (unknown) throw new Error(`no scene "${unknown}"; there are ${Object.keys(SITUATIONS).join(', ')}`)
-    const code = report(await run([...new Set(rest.length ? rest : Object.keys(SITUATIONS))]))
+    const code = report(await run([...new Set(chosen.length ? chosen : Object.keys(SITUATIONS).filter((s) => !SITUATIONS[s].pickup))]))
     process.exitCode ??= code
   } else throw new Error('run or judge')
 } catch (e) { console.error(`no result: ${e.message}`); process.exitCode = 2 }

@@ -47,15 +47,18 @@ public final class Control extends BroadcastReceiver {
                 WorkManager.getInstance(app).cancelUniqueWork("look").getResult().get();
                 Run run = new Run(scene);
                 run.add("system", new JSONObject().put("system", system()));
-                Keys.create(app);
+                int keys = in.getIntExtra("keys", 0);   // pickup keys, each made known on its own; 0: the account's own key
+                if (keys > 0) Keys.create(app, keys); else Keys.create(app);
                 try (Net net = Net.open(app, run)) {
-                    new Page(run, "account", in.getStringExtra("mediator"), in.getStringExtra("base"), Keys.read(app)).show(app, ACCOUNT_MS);
+                    for (int i = 0; i < keys; i++) new Page(run, "account", in.getStringExtra("mediator"), in.getStringExtra("base"), Keys.readOne(app, i)).apart(i).show(app, ACCOUNT_MS);
+                    if (keys == 0) new Page(run, "account", in.getStringExtra("mediator"), in.getStringExtra("base"), Keys.read(app)).show(app, ACCOUNT_MS);
                 } finally { run.add("end", "yes", null); }
                 return "ok";   // whether there is an account is in the log
             }
             case "schedule": {
                 long delay = in.getIntExtra("delay", 60) * 1000L;
-                Data data = new Data.Builder().putString("scene", scene).putString("mediator", in.getStringExtra("mediator")).putString("base", in.getStringExtra("base")).build();
+                Data data = new Data.Builder().putString("scene", scene).putString("mediator", in.getStringExtra("mediator")).putString("base", in.getStringExtra("base"))
+                    .putString("of", in.getStringExtra("of")).putInt("slot", in.getIntExtra("slot", 0)).putBoolean("countAll", in.getIntExtra("count-all", 0) == 1).build();
                 Probe.log().add("scheduled", new JSONObject().put("scene", scene).put("dueUp", SystemClock.elapsedRealtime() + delay));
                 // "any": the control, a job that does not tell the system that it needs the network
                 Constraints network = new Constraints.Builder().setRequiredNetworkType("any".equals(in.getStringExtra("network")) ? NetworkType.NOT_REQUIRED : NetworkType.CONNECTED).build();

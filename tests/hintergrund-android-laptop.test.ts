@@ -122,6 +122,11 @@ describe('background probe: the driver leaves the device as it was', () => {
     expect(out).toMatch(/no result: .*ENOENT/)   // before anything was changed
     expect([code, await connects()]).toEqual([2, false])
   }, 30_000)
+  it('when the scenes ask for a mediator without multiplexing and none is named: before anything was changed', async () => {
+    const { code, out } = await drive({}, undefined, ['pickup'])
+    expect(out).toMatch(/no result: not an address of the local test mediator/)
+    expect([code, left(), calls()]).toEqual([2, ['unplugged', 'forced', 'installed'], ''])
+  }, 30_000)
   it('types no PIN into a phone', async () => {
     const { code, out } = await drive({ PROBE_PIN: '1234' })
     expect(out).toContain('PROBE_PIN is for an emulator only')
