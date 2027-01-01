@@ -6,10 +6,11 @@
 //   `held` {contact}   what a device's holder holds of the relationship, after an act or after taking it over;
 //                      the holder's state is the entry's one content
 // and the entries of answer.ts for a request the person accepted (`asked`, `accepted`, `takeover`, `acked`): the
-// `accepted` entry holds the answer document as the holder handed it out.
+// `accepted` entry holds the answer as the accepting holder kept it in its outbox (`Answer`).
+// What a holder has ready to send is not copied from another device's state: it is brought in line with the log.
 import { order, take, takeContent, write, type Replica } from '../log-foundation/graph'
 import { FELL, side } from './side'
-import { sends } from './answer'
+import { decision, sends } from './answer'
 import { opened, takeOver, type State } from './result'
 import type { Person } from './state'
 
@@ -22,8 +23,12 @@ export interface Wrong {
   whatFellCounts?: boolean
   /** the first `held` in the order of the log has it, not the last */
   theFirstHasIt?: boolean
-  /** a device takes what is owed for the relationship, whether or not the sending is its own */
+  /** a device has the answer in its outbox, whether or not the sending is its own */
   takesWhatIsOwedAnyway?: boolean
+  /** a device that is not the sender keeps the answer its outbox already had */
+  keepsWhatItHad?: boolean
+  /** the sender's outbox item is put anew from the log though its holder has one */
+  putsItAnew?: boolean
 }
 
 /** a value as text, whatever order its fields were put in */
@@ -50,21 +55,45 @@ export function relationshipOf (r: Replica, contact: string, wrong: Wrong = {}):
   return { stands: 'yes', by: e.writer, entry: e.id, state: JSON.parse(t) as State }
 }
 
+/** The answer an acceptance holds: the document's digest and the outbox item as the accepting holder kept it
+ *  (the envelope as handed out, the recipient, the thread). Written by the device that accepts. */
+export interface Answer { digest: string, item: any }
+export const answerText = (digest: string, item: unknown): string => text({ digest, item })
+
 /**
- * The holder of a device that has the log: opened on the device's own state (`base`) with the relationship as
- * the log has it. What is owed for the relationship (the answer document in the outbox) it takes only where the
- * sending is its own by the log (`sends` of answer.ts, for `request`); otherwise that stays with the device whose
- * it is. The reason where there is nothing to open a holder on.
+ * A holder's state brought in line with the log, for one device:
+ *  - the relationship as the log has it is put (`takeOver` of result.ts), without what is owed for it;
+ *  - the answer of every acceptance that counts is in the outbox exactly where the sending is this device's by
+ *    the log (`sends` of answer.ts): put there if it is missing (a device that just became the sender, on
+ *    whatever state the last `held` shows), taken out if it is there and the sending is another's or done (a
+ *    device that was relieved, or whose answer was acknowledged elsewhere). An answer the device already holds
+ *    is left as its holder has it, with its own count of attempts.
+ *  - Everything else the device owes stays as it is.
+ * `base` is the device's own state as it stands. The reason where the log does not say enough.
  */
-export async function holderFor (seed: number, device: string, base: State, r: Replica, contact: string, request?: string, wrong: Wrong = {}): Promise<Person | string> {
+export function inLine (device: string, base: State, r: Replica, contact: string, request?: string, wrong: Wrong = {}): State | string {
   const rel = relationshipOf(r, contact, wrong)
   if (rel.stands === 'no') return 'no: the log has no relationship with this contact'
   if (rel.stands === 'undetermined') return 'undetermined: the entry is here and the state it names is not'
-  let mine = false
-  if (request !== undefined) {
-    const s = sends(r, request, device)
-    if (s === 'undetermined') return 'undetermined: the answer document is not here'
-    mine = s.documents.length > 0
+  const state = takeOver(base, rel.state as State, contact, { withoutOwed: true }).state
+  if (request === undefined) return state
+  const mine = sends(r, request, device)
+  // (an answer whose document is not here stops every device, whether or not the sending is its own: it cannot
+  // tell which item of its outbox the acceptance means)
+  const wanted = new Set(mine === 'undetermined' ? [] : mine.documents)
+  for (const a of decision(r, request).accepted) {
+    const t = r.contents[a.content[0] as string]
+    if (typeof t !== 'string') return 'undetermined: the answer document is not here'
+    const { digest, item } = JSON.parse(t) as Answer
+    const has = Object.hasOwn(state.outbox, digest)
+    if (wanted.has(t) || wrong.takesWhatIsOwedAnyway === true) { if (!has || wrong.putsItAnew === true) state.outbox[digest] = structuredClone(item) }
+    else if (has && wrong.keepsWhatItHad !== true) delete state.outbox[digest]
   }
-  return await opened(seed, device, takeOver(base, rel.state as State, contact, { withoutOwed: !(mine || wrong.takesWhatIsOwedAnyway === true) }).state)
+  return state
+}
+
+/** the holder of a device opened on its state in line with the log; the reason where there is none to open */
+export async function holderFor (seed: number, device: string, base: State, r: Replica, contact: string, request?: string, wrong: Wrong = {}): Promise<Person | string> {
+  const state = inLine(device, base, r, contact, request, wrong)
+  return typeof state === 'string' ? state : await opened(seed, device, state)
 }

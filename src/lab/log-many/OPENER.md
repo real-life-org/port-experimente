@@ -21,9 +21,13 @@ Without it nothing of that device would carry the relationship once the opener's
 `relationshipOf(log, contact)`: the last `held` in effect for the contact, in the order of the log. `yes` with
 the state; `no` if no `held` is in effect; `undetermined` if the entry is here and its state is not.
 
-`holderFor(device, base, log, contact, request?)`: a holder opened on the device's own state with the
-relationship as the log has it. What is owed for the relationship (the answer in the outbox) is taken only where
-the sending is the device's own by the log (`sends` of `answer.ts`).
+`inLine(device, base, log, contact, request?)`: the device's own state brought in line with the log;
+`holderFor` opens a holder on it. The relationship is put as the log has it, without what is owed for it. What
+the holder has ready to send is not copied from another device's state. It follows from the log: the answer of
+every acceptance that counts is in the outbox exactly where the sending is this device's (`sends` of
+`answer.ts`). It is put there if it is missing, taken out if it is there and the sending is another's or done,
+and left as the holder has it otherwise. Everything else the device has ready stays. The acceptance holds the
+answer for this: the digest and the outbox item as the accepting holder kept it.
 
 ## The device that manages did not know the log
 
@@ -66,7 +70,21 @@ other, not with the phone. The other's holder is opened without what is owed and
 with what is owed, it offers the answer.) The one hands it out, takes Bea's receipt and writes it down; then the
 sending is with none.
 
-A device that has the entries and the state but not the answer document: `undetermined`, no holder.
+A device that has the entries and the state but not the answer document: `undetermined`, no holder, whether or
+not the sending is its own. It cannot tell which item of its outbox the acceptance means.
+
+**Both had opened their holders before they heard of each other.** Each had offered the answer once and has a
+note of its own waiting. The device that is relieved, opened again on its own state, offers the answer no more;
+all else it had ready stays. (Kept wrongly, it goes on offering.) The device whose sending it is keeps the answer
+as its holder has it, with the attempts it counted; put anew from the log, the count would start over. After
+Bea's receipt is written down, neither offers it, opened again on its own state, and each still has its note.
+
+**The last state in the log has no answer ready.** The other device writes down what it holds, so the last
+`held` shows an empty outbox. The device whose sending it is, opened on what the log has, offers the original all
+the same: the answer comes from the acceptance, not from the last state.
+
+A holder of 0.52.0 offers a document five times and then no more. A device that takes the sending over after
+that has an item its holder does not offer again; who repeats it then is not looked at here.
 
 **An answer of its own.** A device that took the relationship over holds no request: it cannot answer again. A
 tablet opened on the phone's whole state can, and makes other bytes. Bea takes both answers as new and has one
@@ -85,9 +103,10 @@ the phone's outbox. That is the subject of `OWN.md`.
 
 ## Checked
 
-Seven runs. Eighteen falsifications of `opener.ts` and `side.ts` each turn at least one run red: which `held`
-counts (six ways), the three answers, a holder opened though nothing stands, taking what is owed (three ways), a
-missing answer document, contents not handed on, a state written for another contact, the form of `held` (two
+Nine runs. Twenty-six falsifications of `opener.ts` and `side.ts` each turn at least one run red: which `held`
+counts (six ways), the three answers, a holder opened though nothing stands, the answer in the outbox (eleven ways: everywhere,
+nowhere, not put where missing, put anew, kept by a relieved device, all else lost, a missing document, another
+digest), contents not handed on, a state written for another contact, the form of `held` (two
 ways), and the rule that an entry beside the removal of its key falls.
 
 ## Not shown

@@ -2,16 +2,17 @@
 import { describe, expect, test } from 'vitest'
 import { copy, genesis, order, replica, take, takeContent, write, type Replica } from '../src/lab/log-foundation/graph'
 import { FELL, side } from '../src/lab/log-many/side'
-import { sends, unsent } from '../src/lab/log-many/answer'
+import { decision, sends, unsent } from '../src/lab/log-many/answer'
 import { person, world, type Person, type World } from '../src/lab/log-many/state'
 import { carried, opened, stateOf, type State } from '../src/lab/log-many/result'
-import { hand, holderFor, holds, meet, relationshipOf, text } from '../src/lab/log-many/opener'
+import { answerText, hand, holderFor, holds, inLine, meet, relationshipOf, text } from '../src/lab/log-many/opener'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 const ANSWER = 'encounter-credential-delivery', RECEIPT = 'delivery-ack'
 const effect = (r: Replica, id: string): string | undefined => side(r).judged.find((j) => j.id === id)?.effect
-const sent = (r: Replica, request: string, device: string): unknown => { const s = sends(r, request, device); return s === 'undetermined' ? s : s.documents }
+/** the envelopes of the answers whose sending is the device's by the log, as text */
+const sent = (r: Replica, request: string, device: string): unknown => { const s = sends(r, request, device); return s === 'undetermined' ? s : s.documents.map((d) => text(JSON.parse(d).item.envelope)) }
 
 interface Scene {
   W: World, A: Person, Bea: Person
@@ -49,8 +50,10 @@ async function accepted (s: Scene): Promise<{ answer: any, entry: string }> {
   const dec = await s.A.h.decide(s.request, 'accept', s.o('decide'))
   const answer = dec.outbound.find((d: any) => String(d.type).includes(ANSWER))
   expect(dec.outbound.length).toBe(1)
-  const entry = write(s.phone, 'phone', 'accepted', { request: s.request }, [text(answer.envelope)]).id
-  holds(s.phone, 'phone', s.contact, await stateOf(s.A))
+  const state = await stateOf(s.A)
+  expect(text(state.outbox[answer.digest].envelope)).toBe(text(answer.envelope))
+  const entry = write(s.phone, 'phone', 'accepted', { request: s.request }, [answerText(answer.digest, state.outbox[answer.digest])]).id
+  holds(s.phone, 'phone', s.contact, state)
   return { answer, entry }
 }
 /** the answer reaches Bea and her receipt the phone; the phone writes down what it holds then */
@@ -80,6 +83,8 @@ async function note (s: Scene, from: Person, to: Person, contact: string, words:
 }
 const writesBea = async (s: Scene, P: Person, words: string): Promise<string> => await note(s, P, s.Bea, s.contact, words)
 const beaWrites = async (s: Scene, P: Person, words: string): Promise<string> => await note(s, s.Bea, P, (await s.Bea.h.contacts())[0].id, words)
+/** the acceptance whose sending the log still has open */
+const unsentBefore = (r: Replica, request: string): string => decision(r, request).accepted[0]!.id
 const must = (x: Person | string): Person => { if (typeof x === 'string') throw new Error(x); return x }
 
 describe('the phone opened the relationship with Bea and is removed; the device that manages did not know the log', () => {
@@ -255,6 +260,14 @@ describe('the phone accepted Bea\'s request and is removed before its answer rea
     expect(who.length).toBe(1)
     const one = who[0]!, other = one === 'laptop' ? 'tablet' : 'laptop'
     for (const r of [laptop, tablet]) { expect(sent(r, s.request, one)).toEqual([original]); expect(sent(r, s.request, other)).toEqual([]); expect(sent(r, s.request, 'phone')).toEqual([]) }
+    // the other device with the entries and the state, and not the answer document: it cannot tell what of its
+    // outbox the acceptance means, and opens no holder
+    const part = copy(s.blank)
+    for (const e of order(laptop)) take(part, e)
+    const st = (laptop.accepted[relationshipOf(laptop, s.contact).entry as string] as any).content[0]
+    takeContent(part, st, laptop.contents[st] as string)
+    expect(sent(part, s.request, other)).toEqual([])
+    expect(await holderFor(1, other, s.base, part, s.contact, s.request)).toBe('undetermined: the answer document is not here')
     const O = must(await holderFor(1, other, s.base, laptop, s.contact, s.request))
     expect(await offers(s, O, answer)).toEqual([])
     // WRONG: a device takes what is owed whether or not the sending is its own
@@ -281,6 +294,86 @@ describe('the phone accepted Bea\'s request and is removed before its answer rea
     // Two holders opened on one state each issue the person's star by the same count: Bea took the other's and
     // refuses the one's, of the same count. The notes arrive all the same.
     expect(s.refused.sort()).toEqual(['Bea refuses group-star/0.1 RLTP-TRU-5150', 'Bea refuses star/0.2 RLTP-TRU-5150'])
+  }, 120_000)
+
+  test('both had opened their holders before they heard of each other: the device that is relieved, opened again on its own state, offers the answer no more and keeps the note it has waiting; the other goes on with the answer as its holder has it; after the receipt none offers it', async () => {
+    const { s, answer, laptop, tablet } = await twoTakers()
+    const original = text(answer.envelope)
+    const log: Record<string, Replica> = { laptop, tablet }, state: Record<string, State> = {}, waiting: Record<string, string> = {}
+    for (const name of ['laptop', 'tablet']) {
+      const P = must(await holderFor(1, name, s.base, log[name]!, s.contact, s.request))
+      // (one attempt each: a holder of 0.52.0 offers a document five times and then no more)
+      s.W.ahead(600_000)
+      expect(((await P.h.resume(s.W.tick())).outbound ?? []).filter((d: any) => d.digest === answer.digest).map((d: any) => text(d.envelope))).toEqual([original])
+      // each also has a note of its own waiting for Bea
+      const m = await P.h.sendMessage(s.contact, 'waiting on the ' + name, s.o('write'))
+      expect(m.ok).not.toBe(false)
+      waiting[name] = m.outbound.find((x: any) => String(x.type).includes('/message/')).digest
+      state[name] = await stateOf(P)
+      // (with what else its holder has ready for Bea)
+      expect(Object.keys(state[name]!.outbox)).toEqual(expect.arrayContaining([answer.digest, waiting[name]]))
+      expect(Object.keys(state[name]!.outbox).length).toBeGreaterThan(2)
+    }
+    meet(laptop, tablet)
+    const one = ['laptop', 'tablet'].find((d) => (sent(laptop, s.request, d) as string[]).length > 0) as string, other = one === 'laptop' ? 'tablet' : 'laptop'
+    expect(sent(laptop, s.request, other)).toEqual([])
+    // the relieved device, on its own state
+    const O = must(await holderFor(1, other, state[other]!, log[other]!, s.contact, s.request))
+    // all it had ready stays, but the answer
+    expect(Object.keys((await stateOf(O)).outbox).sort()).toEqual(Object.keys(state[other]!.outbox).filter((d) => d !== answer.digest).sort())
+    expect(Object.keys((await stateOf(O)).outbox)).toContain(waiting[other])
+    expect(await offers(s, O, answer)).toEqual([])
+    // WRONG: it keeps what it had. The relieved device goes on offering the answer.
+    const wrong = must(await holderFor(1, other, state[other]!, log[other]!, s.contact, s.request, { keepsWhatItHad: true }))
+    expect((await offers(s, wrong, answer)).length).toBeGreaterThan(0)
+    // the device whose sending it is keeps the answer as its holder has it, with the attempts it counted
+    const kept = inLine(one, state[one]!, log[one]!, s.contact, s.request) as State
+    expect(state[one]!.outbox[answer.digest].attempt).toBeGreaterThan(1)
+    expect(kept.outbox[answer.digest]).toEqual(state[one]!.outbox[answer.digest])
+    // WRONG: put anew from the log, the count of attempts starts over
+    expect((inLine(one, state[one]!, log[one]!, s.contact, s.request, { putsItAnew: true }) as State).outbox[answer.digest].attempt).toBe(1)
+    const S = must(await holderFor(1, one, state[one]!, log[one]!, s.contact, s.request))
+    const offered = await offers(s, S, answer)
+    expect(offered.length).toBeGreaterThan(0)
+    expect(new Set(offered)).toEqual(new Set([original]))
+    const { disposition, receipt } = await receiptOf(s, JSON.parse(offered[0]!))
+    expect(disposition).toBe('unique')
+    expect((await S.h.receive(receipt.envelope, s.W.tick())).disposition).toBe('unique')
+    write(log[one]!, one, 'acked', { doc: (log[one]!.accepted[unsentBefore(log[one]!, s.request)] as any).content[0] })
+    meet(laptop, tablet)
+    // opened again after that, on their own states: neither offers the answer, each still has its note
+    for (const [name, P] of [[one, S], [other, O]] as Array<[string, Person]>) {
+      const again = must(await holderFor(1, name, await stateOf(P), log[name]!, s.contact, s.request))
+      expect(await offers(s, again, answer)).toEqual([])
+      expect(Object.keys((await stateOf(again)).outbox)).toContain(waiting[name])
+    }
+    expect((await s.Bea.h.contacts()).length).toBe(1)
+  }, 120_000)
+
+  test('the other device writes down what it holds, so the last state in the log has no answer ready: the device whose sending it is, opened on what the log has, offers the original all the same', async () => {
+    const { s, answer, laptop, tablet } = await twoTakers()
+    const original = text(answer.envelope)
+    const log: Record<string, Replica> = { laptop, tablet }
+    meet(laptop, tablet)
+    const one = ['laptop', 'tablet'].find((d) => (sent(laptop, s.request, d) as string[]).length > 0) as string, other = one === 'laptop' ? 'tablet' : 'laptop'
+    const O = must(await holderFor(1, other, s.base, log[other]!, s.contact, s.request))
+    expect(Object.keys((await stateOf(O)).outbox)).toEqual([])
+    const last = holds(log[other]!, other, s.contact, await stateOf(O))
+    meet(laptop, tablet)
+    for (const r of [laptop, tablet]) {
+      expect(relationshipOf(r, s.contact).entry).toBe(last)
+      expect(Object.keys(relationshipOf(r, s.contact).state!.outbox)).toEqual([])
+      expect(sent(r, s.request, one)).toEqual([original])
+    }
+    const S = must(await holderFor(1, one, s.base, log[one]!, s.contact, s.request))
+    const offered = await offers(s, S, answer)
+    expect(offered.length).toBeGreaterThan(0)
+    expect(new Set(offered)).toEqual(new Set([original]))
+    const { disposition, receipt } = await receiptOf(s, JSON.parse(offered[0]!))
+    expect(disposition).toBe('unique')
+    expect((await S.h.receive(receipt.envelope, s.W.tick())).disposition).toBe('unique')
+    expect(await offers(s, S, answer)).toEqual([])
+    expect(await writesBea(s, S, 'from the one')).toBe('arrived')
   }, 120_000)
 
   test('an answer of its own, not the original: a device that took the relationship over holds no request to answer; a tablet opened on the phone\'s whole state makes other bytes, Bea takes both answers as new, has one contact, and both devices write her', async () => {
