@@ -52,11 +52,17 @@ export const record = (log: Replica, device: string, facts: readonly Fact[]): st
 /** two devices hear of each other */
 export const heard = (x: Replica, y: Replica): void => { for (const e of order(y)) take(x, e); for (const e of order(x)) take(y, e) }
 
+/** the type of the document that carries a profile */
+const PROFILE_TYPE = 'https://real-life.org/trust-tasks/spec/profile/0.1'
+/** the count a fact goes out under, where it has one: the count of an issued mapping, the revision of the profile */
+const counted = (f: Fact): bigint | null => f.fact.startsWith('out:') ? BigInt((f.value as any).rev) : f.fact === 'profile' ? BigInt((f.value as any).revision) : null
+
 /** What each fact is, by all the log has: what the last entry of the fact in the order of the log says. Where
  *  two devices changed the same fact apart, that is the later of the two in the order (the same on every device).
- *  An issued document (`out:`) goes by its count first: the highest count has it, and among entries at that count
- *  the last in the order. `apart`: two devices issued different documents at that count without knowing of each
- *  other. `by`: the device that wrote it; `entry`: where. */
+ *  What goes out to friends under a count goes by its count first: an issued mapping (`out:`) and the profile
+ *  with its revision. The highest count has it, and among entries at that count the last in the order. `apart`:
+ *  two devices put different content under that count without knowing of each other. `by`: the device that wrote
+ *  it; `entry`: where. */
 export function standing (log: Replica): Map<string, { value: unknown, by: string, entry: string, apart?: boolean }> {
   const all = order(log).filter((e) => e.kind === 'changed')
   const said = (e: Entry): Fact[] => (e.body as { facts: Fact[] }).facts
@@ -65,8 +71,9 @@ export function standing (log: Replica): Map<string, { value: unknown, by: strin
   // (the order of the log puts an entry after all it had before it: the last entry of a fact in the order is it)
   for (const e of all) {
     for (const f of said(e)) {
-      if (!f.fact.startsWith('out:')) { out.set(f.fact, { value: f.value, by: e.writer, entry: e.id }); continue }
-      const had = top.get(f.fact) ?? [], rev = BigInt((f.value as any).rev), at = had.length > 0 ? BigInt(had[0]!.value.rev) : -1n
+      const rev = counted(f)
+      if (rev === null) { out.set(f.fact, { value: f.value, by: e.writer, entry: e.id }); continue }
+      const had = top.get(f.fact) ?? [], at = had.length > 0 ? counted({ fact: f.fact, value: had[0]!.value }) as bigint : -1n
       if (rev > at) top.set(f.fact, [{ e, value: f.value }]); else if (rev === at) had.push({ e, value: f.value })
     }
   }
@@ -90,6 +97,12 @@ export interface Wrong {
   noneIssuesAgain?: boolean
   /** of two documents issued apart, the device whose document does not stand issues again as well */
   bothIssueAgain?: boolean
+  /** a mapping given way to is cleared from the outbox on every connection of the device */
+  unreadyOnAnyConnection?: boolean
+  /** a device below a revision that two devices put different content under takes it and sends it on */
+  takesWhatIsContested?: boolean
+  /** a device that waits below the contested revision keeps the profile it holds ready to send */
+  waitsWithTheOldReady?: boolean
   /** the device issues again though the class is off by now */
   againThoughOff?: boolean
   /** a device whose mapping another document takes the place of keeps it ready to send */
@@ -111,15 +124,16 @@ export function withFacts (state: State, log: Replica, wrong: Wrong = {}, device
   const s = clone(state)
   const gone: string[] = [], without: string[] = [], issued = new Set<string>()
   const again: Array<{ rel: string, contact: string }> = []
-  // A mapping of this device for the friend that another document takes the place of (the other device's, or
-  // its own at the next count) will not be taken any more: it leaves the outbox.
-  const unready = (rel: string): void => {
+  // A document of this device that another takes the place of (the other device's, or its own at the next count)
+  // will not be taken any more: it leaves the outbox. A mapping on the connection it was issued on, and no other;
+  // the profile wherever it was going.
+  const unready = (type: string, rkid?: string): void => {
     if (wrong.keepsItsOwnReady) return
-    const contact = (entryOf(s as any, s.relationships[rel]) as any).id
     for (const [id, o] of Object.entries<any>(s.outbox)) {
-      if (o.type === ANCHOR_MAPPING_TYPE && o.recipient?.contactId === contact) delete s.outbox[id]
+      if (o.type === type && (rkid === undefined || wrong.unreadyOnAnyConnection === true || o.recipient?.rkid === rkid)) delete s.outbox[id]
     }
   }
+  let profileAgain = false
   for (const [fact, { value, by, apart }] of standing(log)) {
     const [kind, a = ''] = fact.split(':') as [string, string]
     const b = fact.slice(kind.length + a.length + 2)
@@ -130,14 +144,26 @@ export function withFacts (state: State, log: Replica, wrong: Wrong = {}, device
       const rev = BigInt((value as any).rev), own = BigInt(t.mappingOut.rev), theirs = !same((value as any).body, t.mappingOut.body)
       // issued apart at one count: the device whose document stands issues again above it, the other waits for
       // that. A device that is above that count already has done so and has not written it down yet: nothing more.
-      if (apart === true && rev === own && !wrong.noneIssuesAgain && (by === device || wrong.bothIssueAgain === true)) { again.push({ rel: a, contact: (entryOf(s as any, s.relationships[a]) as any).id }); unready(a) }
+      if (apart === true && rev === own && !wrong.noneIssuesAgain && (by === device || wrong.bothIssueAgain === true)) { again.push({ rel: a, contact: (entryOf(s as any, s.relationships[a]) as any).id }); unready(ANCHOR_MAPPING_TYPE, t.rkid) }
       if (rev > own || (rev === own && theirs && by !== device)) {
         t.mappingOut = clone(value); issued.add(a)
-        unready(a)
+        unready(ANCHOR_MAPPING_TYPE, t.rkid)
       }
       continue
     }
-    if (kind === 'profile') { s.profile = clone(value); continue }
+    if (kind === 'profile') {
+      const rev = BigInt((value as any).revision), own = BigInt(s.profile.revision), theirs = !same((value as any).body, s.profile.body)
+      // the same rule as for a mapping: changed apart under one revision, the device whose profile stands puts it
+      // out again under the next revision; the other takes the standing one and waits
+      if (apart === true && rev === own && !wrong.noneIssuesAgain && (by === device || wrong.bothIssueAgain === true)) { profileAgain = true; unready(PROFILE_TYPE) }
+      // a device below that revision waits: what it took now it would send, and the friend, who has one of the
+      // two already, would refuse it. It takes the next revision once that stands
+      // (and what it still has ready of the profile it holds goes: Bea would refuse it as soon as she has either
+      // of the two)
+      if (apart === true && rev > own && !wrong.takesWhatIsContested) { if (!wrong.waitsWithTheOldReady) unready(PROFILE_TYPE); continue }
+      if (rev > own || (rev === own && theirs && by !== device)) { s.profile = clone(value); unready(PROFILE_TYPE) }
+      continue
+    }
     if (kind === 'gone') { if (Object.hasOwn(s.contacts, a)) gone.push(a); continue }
     if (kind === 'blocked') {
       const there = Object.hasOwn(s.relationships, a)
@@ -152,6 +178,7 @@ export function withFacts (state: State, log: Replica, wrong: Wrong = {}, device
     if (kind === 'name') { if (value === null) delete c.petname; else c.petname = value }
     if (kind === 'class') c.settings[b] = value
   }
+  if (profileAgain) s.profile = { ...s.profile, revision: String(BigInt(s.profile.revision) + 1n) }
   if (wrong.nothingFollows) return { state: s, gone, without, followed: [] }
   const f = followClasses(state as any, s as any)
   const next: State = clone(f.state)
@@ -195,10 +222,12 @@ export async function standingHolder (W: World, seed: number, A: Person, log: Re
   } catch (e: any) { return String(e.message) }
 }
 
-/** What the device issued and the log does not say yet: its mappings at a higher count than the log has. The
- *  device writes them down (`record`) once its holder has issued. */
+/** What the device put out and the log does not say yet: its mappings at a higher count than the log has, and
+ *  its profile at a higher revision. The device writes them down (`record`) once its holder has issued. */
 export function issuedSince (log: Replica, state: State): Fact[] {
   const has = standing(log), out: Fact[] = []
+  const p = has.get('profile')
+  if (state.profile.body !== null && p !== undefined && BigInt(state.profile.revision) > BigInt((p.value as any).revision)) out.push({ fact: 'profile', value: clone(state.profile) })
   for (const [id, r] of Object.entries<any>(state.relationships)) {
     for (const t of r.tuples) {
       const fact = `out:${id}:${t.ownPairLabel}`, at = has.get(fact)
@@ -230,21 +259,47 @@ export function afterLoss (state: State, log: Replica, device: string): { state:
   return { state: next, owed }
 }
 
-/** Do the person's devices and the friend agree on the mapping that is out? `yes`: every device holds as issued
- *  what the friend holds as arrived. `no`: a device holds as issued, at a count the friend has reached, another
- *  document than the friend took. `undetermined`: the friend has not reached the count of a device yet (the
- *  document may still be on its way). */
+/** Do the person's devices and this friend agree on the mapping that is out between them? Compared is each
+ *  connection of a device with the friend's end of the same connection, and no other. `yes`: every device holds
+ *  as issued what the friend holds as arrived. `no`: a device holds as issued, at a count the friend has reached,
+ *  another document than the friend took. `undetermined`: the friend has not reached the count of a device yet
+ *  (the document may still be on its way), or a device has nothing to compare (it holds no mapping for a
+ *  connection the friend has): one device that agrees does not speak for another. */
 export function issuedAgrees (devices: readonly State[], friend: State): 'yes' | 'no' | 'undetermined' {
-  const there = Object.values<any>(friend.relationships).flatMap((r) => r.tuples.map((t: any) => t.mappingIn))
-  let open = false
+  const ends = Object.values<any>(friend.relationships).flatMap((r) => r.tuples)
+  let open = devices.length === 0
   for (const d of devices) {
+    let compared = 0
     for (const r of Object.values<any>(d.relationships)) {
       for (const t of r.tuples) {
-        if (t.mappingOut.body === null) continue
-        if (there.some((m: any) => same(m.body, t.mappingOut.body))) continue
-        if (there.some((m: any) => BigInt(m.rev) >= BigInt(t.mappingOut.rev))) return 'no'
+        const there = ends.find((x: any) => x.counterpartKeyAgreement === t.rkid)?.mappingIn
+        if (there === undefined || t.mappingOut.body === null) continue
+        compared++
+        if (same(there.body, t.mappingOut.body)) continue
+        if (BigInt(there.rev) >= BigInt(t.mappingOut.rev)) return 'no'
         open = true
       }
+    }
+    if (compared === 0) open = true
+  }
+  return open ? 'undetermined' : 'yes'
+}
+
+/** Do the person's devices and this friend agree on her profile? `yes`: the friend holds the profile every device
+ *  holds, at its revision. `no`: the friend holds, at the revision of a device, other content than the device.
+ *  `undetermined`: the friend and a device are at different revisions (one of the two has not caught up yet), or
+ *  a device holds no connection with the friend: one device that agrees does not speak for another. */
+export function profileAgrees (devices: readonly State[], friend: State): 'yes' | 'no' | 'undetermined' {
+  const ends = Object.values<any>(friend.relationships).flatMap((r) => r.tuples)
+  let open = devices.length === 0
+  for (const d of devices) {
+    const mine = Object.values<any>(d.relationships).flatMap((r) => r.tuples).map((t: any) => ends.find((x: any) => x.counterpartKeyAgreement === t.rkid)?.profileIn).filter((x: any) => x !== undefined)
+    if (mine.length === 0) open = true
+    for (const there of mine) {
+      if (there.rev !== d.profile.revision) { open = true; continue }
+      // (neither has a profile at that revision: they agree)
+      const { revision: _r, type: _t, ...held } = there.body ?? {}
+      if (!same(there.body === null ? null : held, d.profile.body)) return 'no'
     }
   }
   return open ? 'undetermined' : 'yes'
