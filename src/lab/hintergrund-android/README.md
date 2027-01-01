@@ -318,7 +318,8 @@ were taken with the button on the third and the sixth day. The app went on looki
 | stored by day | 65 | 61 | 4 | 17 min | 1.9 h |
 | stored at night, 23 to 7 | 27 | 24 | 3 | 3.5 h | 7.5 h |
 
-None was found only when the app was opened, and none was still waiting at the end. The delays are those of the 85 told,
+The reading classifies none as found only when the app was opened and none as still waiting; for the 7 undetermined
+ones it says neither. The delays are those of the 85 told,
 each the longest it can have been, by at most 7.1 s. 7 of the 85 were told within 5 minutes, 31 within 15, 56 within an
 hour, 81 within 6 hours. The 7 undetermined ones were stored around the two restarts of the phone: no look since the restart
 lies before them.
@@ -328,9 +329,9 @@ lies before them.
 | number | 259: all accounts 247, a part 3, none 9; the system stopped 1 |
 | from one to the next, median | 19 min by day, 23 min at night |
 | longest | 10.7 h |
-| over 4 hours | 10 times, 9 of them beginning between 22:00 and 5:00 |
+| over 4 hours | 8 times, 7 of them beginning between 22:00 and 5:00; two more gaps span a restart of the phone and are not counted |
 | one look, median | 3 s; 1.5 s of processor time in the app's own process |
-| traffic, on average, openings included | 75 kB received, 75 kB sent |
+| traffic per look or opening, on average | 75 kB received, 75 kB sent |
 
 - **By day the look mostly comes within the hour, at night it can stay away for most of the night.** The job asks for 15
   minutes, the shortest Android allows; the system decides. Why it held the job back is not recorded for each gap. Doze is
