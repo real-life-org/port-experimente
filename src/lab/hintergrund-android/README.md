@@ -306,7 +306,40 @@ app in the background and with the process ended the job reached the mediator,
 system had blocked the app's network, and nothing reached the mediator. After
 that the app, opened again, made no account within 8 s.
 
-Not shown: a run of all scenes on a phone; a phone with a maker's Android; when a phone enters Doze by itself and how
-often it opens a window; the week, or more than one account, on a phone; battery; a
-mediator behind TLS; the time before the first unlock after a restart, when the
-app's files are still closed.
+### The week on a Pixel 8 Pro with GrapheneOS, 24 December 2026 to 1 January 2027
+
+The phone and system of the section above, in everyday use, with no exemption from battery optimisation for the app. 10
+accounts, one message in two hours on average over 168 hours, a test mediator 0.66.0 behind TLS on a server. The messages
+were taken with the button on the third and the sixth day. The app went on looking for about a day after the last message.
+
+| Messages | Stored | Told in the background | Undetermined | Until told: median | 95th percentile |
+|---|---|---|---|---|---|
+| all | 92 | 85 | 7 | 35 min | 5.9 h |
+| stored by day | 65 | 61 | 4 | 17 min | 1.9 h |
+| stored at night, 23 to 7 | 27 | 24 | 3 | 3.5 h | 7.5 h |
+
+The reading classifies none as found only when the app was opened and none as still waiting; for the 7 undetermined
+ones it says neither. The delays are those of the 85 told,
+each the longest it can have been, by at most 7.1 s. 7 of the 85 were told within 5 minutes, 31 within 15, 56 within an
+hour, 81 within 6 hours. The 7 undetermined ones were stored around the two restarts of the phone: no look since the restart
+lies before them.
+
+| Looks by the job | |
+|---|---|
+| number | 259: all accounts 247, a part 3, none 9; the system stopped 1 |
+| from one to the next, median | 19 min by day, 23 min at night |
+| longest | 10.7 h |
+| over 4 hours | 8 times, 7 of them beginning between 22:00 and 5:00; two more gaps span a restart of the phone and are not counted |
+| one look, median | 3 s; 1.5 s of processor time in the app's own process |
+| traffic per look or opening, on average | 75 kB received, 75 kB sent |
+
+- **By day the look mostly comes within the hour, at night it can stay away for most of the night.** The job asks for 15
+  minutes, the shortest Android allows; the system decides. Why it held the job back is not recorded for each gap. Doze is
+  the likely reason, not a shown one.
+- **The charge used is not known.** The system gave no estimate for the app, and the traffic says nothing about it.
+- One phone, one person's use, one week, and not a maker's Android.
+
+Not shown: a run of all scenes on a phone; a phone with a maker's Android; when a
+phone enters Doze by itself and how often it opens a window; battery; more than
+10 accounts on a phone; the time before the first unlock after a restart, when
+the app's files are still closed.
