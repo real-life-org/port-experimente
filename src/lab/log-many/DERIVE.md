@@ -95,19 +95,24 @@ last in the order, `apart` where the content differs.
 
 Bea takes the one that arrives first. The other she refuses: as other content under her revision
 (`RLTP-TRU-6270`), or, where revision 2 reached her before it, as an older revision (`RLTP-TRU-6460`). When the
-devices hear of each other, the device whose profile stands puts it out under revision 2. The other device and
-the tablet take the standing profile and wait; once revision 2 is written down they take that and send it, which
-Bea knows already. Then nothing follows and nothing goes out, round after round; the three devices and Bea hold
+devices hear of each other, the device whose profile stands puts it out under revision 2. The other device takes
+the standing profile and waits. The tablet, which is below the contested revision, takes neither of the two: what
+it took it would send, and Bea would refuse it. Once revision 2 is written down, both take that and send it; Bea
+takes it, the content she has. Then nothing follows and nothing goes out, round after round; the three devices and Bea hold
 the same profile at revision 2 (`profileAgrees`: `yes`), each device goes on writing to Bea, and Cy is as she
 was: no document, no change.
 
 - **None puts it out again.** The devices agree on the profile that stands; Bea shows it only where that one
   happened to arrive first (`profileAgrees`: `no` otherwise).
+- **A device below the contested revision takes it.** The tablet sends revision 1 after the conflict was known,
+  and Bea refuses it (`RLTP-TRU-6460`).
 - **Both put it out again.** No harm here, unlike the mapping: both put out the content that stands, under the
   same revision, and Bea takes it from both. It costs a second document; that is all the rule saves.
 
-`profileAgrees` says `undetermined` while the friend and a device are at different revisions, and for somebody
-the person holds no connection with.
+`profileAgrees` says `undetermined` while the friend and a device are at different revisions, and where a device
+holds no connection with the friend: a device that removed Bea has nothing to compare, and the two that agree do
+not speak for it. A contradiction on one device stands whatever the others have. The same holds for
+`issuedAgrees` (run: the laptop removes Cy).
 
 ## A second friend: what gives way on one connection stays ready on the other
 
@@ -157,7 +162,7 @@ length, which 0.53.0 changes). No run of this bench shows that yet.
 
 ## Checked the wrong way round
 
-Each rule was falsified once and at least one run turned red (70 falsifications). Taking facts over: the six
+Each rule was falsified once and at least one run turned red (76 falsifications). Taking facts over: the six
 kinds of fact not read off the act; the first entry of a fact standing instead of the last; the issued document
 ignored; the duty opened beside it; no duty opened at all; a block put whatever it names, not reported, never
 put; nothing following; name, class, profile not put; the profile duty missing, opened beside the class duty,
@@ -171,9 +176,10 @@ written again. Loss: what was owed and ready kept; nothing owed after it; the ot
 its own not owed. Receipts: a document the device does not know counted as on its way; sent counted as arrived; arrival never
 known. The profile: the last in the order whatever its revision; none, both, the device that gave way putting it
 out again, though above the revision; its own kept ready when put out again and when given way; never taken at
-the same revision, always taken; put out again under the same revision; not written down, written down again.
-Agreement with a friend: any end of the friend compared; nothing compared counted as agreement; the five ways
-to get `profileAgrees` wrong. A run of its own shows that a copy handed out by the device that took the facts over is seen.
+the same revision, always taken; put out again under the same revision; not written down, written down again; a device below the contested
+revision taking it, nobody taking it, no higher revision taken.
+Agreement with a friend: any end of the friend compared; a device with nothing to compare passed over; no
+device counted as agreement; the seven ways to get `profileAgrees` wrong. A run of its own shows that a copy handed out by the device that took the facts over is seen.
 
 ## Not shown here
 

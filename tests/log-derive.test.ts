@@ -642,11 +642,12 @@ describe('the profile changed on two devices apart, with a third device and a se
       const [Bea, Cy] = H.friends as [Person, Person]
       const cyBefore = (await stateOf(Cy)).relationships
       const followed = await meetAll(H)
-      // only the device whose profile stands owes it anew; the tablet, which had none, owes what stands
+      // only the device whose profile stands owes it anew. The tablet, which is below the contested revision,
+      // takes neither of the two and waits for the next
       expect(followed[by]).toEqual([`profile:${H.rel.Bea}`])
       expect(followed[other]).toEqual([])
-      expect(followed.tablet).toEqual([`profile:${H.rel.Bea}`])
-      expect((await states(H)).map((s) => [s.profile.revision, s.profile.body.name])).toEqual(H.devices.map((d) => [d.name === by ? '2' : '1', chosen]))
+      expect(followed.tablet).toEqual([])
+      expect((await states(H)).map((s) => [s.profile.revision, s.profile.body?.name ?? null])).toEqual(H.devices.map((d) => d.name === by ? ['2', chosen] : d.name === 'tablet' ? ['0', null] : ['1', chosen]))
       // reading the log again before anything is written down changes nothing: the device that is above the
       // revision of the log stays there
       for (const d of H.devices) expect(withFacts(await stateOf(d.X), d.log, {}, d.name).state.profile).toEqual((await stateOf(d.X)).profile)
@@ -654,18 +655,23 @@ describe('the profile changed on two devices apart, with a third device and a se
       expect(profileAgrees(await states(H), await stateOf(Bea))).toBe('undetermined')
       expect(profileAgrees(await states(H), await stateOf(await person(H.W, 9, 'Dee')))).toBe('undetermined')
       expect(issuedAgrees(await states(H), await stateOf(Cy))).toBe('undetermined')
+      expect([issuedAgrees([], await stateOf(Bea)), profileAgrees([], await stateOf(Bea))]).toEqual(['undetermined', 'undetermined'])
       const one = await carryAll(H, first)
       // the two profiles of revision 1 were out before the devices heard of each other: Bea refuses the second,
       // as another body under her revision, or, where revision 2 reached her before it, as an older revision
       expect(one[first]).toContain('Bea: profile/0.1 unique')
       expect((one[first === 'phone' ? 'laptop' : 'phone'] as string[])[0]).toBe(`Bea: profile/0.1 failed ${first === by ? 'RLTP-TRU-6460' : 'RLTP-TRU-6270'}`)
       expect(one[by]).toContain('Bea: profile/0.1 unique')
+      // nothing from the tablet in this round: it has no profile to send
+      expect(one.tablet).toEqual([])
       expect(Object.values(one).flat().filter((x) => x.startsWith('Cy:') && x.includes('profile'))).toEqual([])
       expect(await sees(Bea)).toEqual({ revision: '2', name: chosen })
       // the device that put it out writes it down; the others take revision 2 and send it, which Bea knows
       expect(await again(H)).toEqual({ [by]: [], [other]: [`profile:${H.rel.Bea}`], tablet: [`profile:${H.rel.Bea}`] })
       const two = await carryAll(H)
       expect(Object.values(two).flat().filter((x) => x.includes('failed'))).toEqual([])
+      // with revision 2 the tablet sends for the first time; Bea takes it, the content she has at that revision
+      expect((two.tablet as string[]).filter((x) => x.includes('profile'))[0]).toBe('Bea: profile/0.1 unique')
       expect((await states(H)).map((s) => [s.profile.revision, s.profile.body.name])).toEqual(H.devices.map(() => ['2', chosen]))
       expect(profileAgrees(await states(H), await stateOf(Bea))).toBe('yes')
       expect(await sees(Bea)).toEqual({ revision: '2', name: chosen })
@@ -688,16 +694,34 @@ describe('the profile changed on two devices apart, with a third device and a se
         await carried(H.W, { from: d.X, docs: m.outbound ?? [] }, (from) => from === d.X ? [Bea] : [d.X], [d.X, Bea])
       }
       expect((await Bea.h.inbox()).map((x: any) => x.text).sort()).toEqual(['from the laptop', 'from the phone', 'from the tablet'])
+      // a device that holds Bea no more has nothing to compare: the two that agree do not speak for it
+      expect(profileAgrees(await states(H), await stateOf(Bea))).toBe('yes')
+      expect((await dev(H, 'tablet').X.h.depart(H.contact.Bea, H.o('remove'))).ok).not.toBe(false)
+      expect(broken(await stateOf(dev(H, 'tablet').X))).toEqual([])
+      expect(profileAgrees(await states(H), await stateOf(Bea))).toBe('undetermined')
     }, 180_000)
 
-    test(`WRONG, none puts it out again (the ${first}'s came first): the devices agree on the profile that stands, Bea shows it only where that one happened to arrive first`, async () => {
+    test(`WRONG, a device below the contested revision takes it (the ${first}'s came first): the tablet sends revision 1 after the conflict was known, and Bea refuses it`, async () => {
+      const { H, chosen } = await apart()
+      const followed = await meetAll(H, { takesWhatIsContested: true })
+      expect(followed.tablet).toEqual([`profile:${H.rel.Bea}`])
+      expect((await stateOf(dev(H, 'tablet').X)).profile).toMatchObject({ revision: '1', body: { name: chosen } })
+      const one = await carryAll(H, first)
+      expect((one.tablet as string[])[0]).toBe('Bea: profile/0.1 failed RLTP-TRU-6460')
+    }, 180_000)
+
+    test(`WRONG, none puts it out again (the ${first}'s came first): the two devices agree on the profile that stands, Bea shows it only where that one happened to arrive first, and the tablet never comes to a profile`, async () => {
       const { H, by, chosen } = await apart()
       const Bea = H.friends[0] as Person
       await meetAll(H, { noneIssuesAgain: true })
       await carryAll(H, first)
       for (let i = 0; i < 3; i++) { await again(H, { noneIssuesAgain: true }); await carryAll(H) }
-      expect((await states(H)).map((s) => [s.profile.revision, s.profile.body.name])).toEqual(H.devices.map(() => ['1', chosen]))
-      expect(profileAgrees(await states(H), await stateOf(Bea))).toBe(first === by ? 'yes' : 'no')
+      // (the tablet, below the contested revision, waits for a next one that never comes)
+      expect((await states(H)).map((s) => [s.profile.revision, s.profile.body?.name ?? null])).toEqual([['1', chosen], ['1', chosen], ['0', null]])
+      expect(profileAgrees(await states(H), await stateOf(Bea))).toBe(first === by ? 'undetermined' : 'no')
+      // a contradiction on one device is not hidden by a device that has nothing to compare, whichever is asked first
+      expect(profileAgrees([...await states(H)].reverse(), await stateOf(Bea))).toBe(first === by ? 'undetermined' : 'no')
+      expect(profileAgrees((await states(H)).slice(0, 2), await stateOf(Bea))).toBe(first === by ? 'yes' : 'no')
       expect((await sees(Bea) as any).name).toBe('by ' + first)
       for (const s of await states(H)) expect(broken(s)).toEqual([])
     }, 180_000)
@@ -708,11 +732,11 @@ describe('the profile changed on two devices apart, with a third device and a se
     const Bea = H.friends[0] as Person
     const followed = await meetAll(H, { bothIssueAgain: true })
     expect([followed.phone, followed.laptop]).toEqual([[`profile:${H.rel.Bea}`], [`profile:${H.rel.Bea}`]])
-    expect((await states(H)).map((s) => [s.profile.revision, s.profile.body.name])).toEqual([['2', chosen], ['2', chosen], ['1', chosen]])
+    expect((await states(H)).map((s) => [s.profile.revision, s.profile.body?.name ?? null])).toEqual([['2', chosen], ['2', chosen], ['0', null]])
     const one = await carryAll(H)
     // no second body under revision 2: Bea takes revision 2 from both
     expect(Object.values(one).flat().filter((x) => x.includes('RLTP-TRU-6270'))).toEqual([])
-    // the tablet is behind Bea with the same content: not a disagreement, it has not caught up
+    // the tablet is behind Bea: not a disagreement, it has not caught up
     expect(profileAgrees(await states(H), await stateOf(Bea))).toBe('undetermined')
     expect([one.phone, one.laptop].map((x) => (x as string[]).filter((y) => y === 'Bea: profile/0.1 unique').length).sort()).toEqual([1, 2])
     await again(H, { bothIssueAgain: true }); await carryAll(H)
@@ -748,6 +772,11 @@ describe('trust given to Bea on two devices apart, while the phone has a mapping
     expect(issuedAgrees(await states(H), await stateOf(Bea))).toBe('yes')
     expect((await Cy.h.contacts())[0].trust.received).toBe(true)
     for (const s of await states(H)) expect(broken(s)).toEqual([])
+    // a device that holds Cy no more has nothing to compare: the phone, which agrees, does not speak for it
+    expect((await dev(H, 'laptop').X.h.depart(H.contact.Cy, H.o('remove'))).ok).not.toBe(false)
+    expect(broken(await stateOf(dev(H, 'laptop').X))).toEqual([])
+    expect(issuedAgrees(await states(H), await stateOf(Cy))).toBe('undetermined')
+    expect(issuedAgrees(await states(H), await stateOf(Bea))).toBe('yes')
   }, 240_000)
   test('WRONG, what gives way is cleared on every connection: the phone holds as issued for Cy what it will never send, and Cy never hears of the trust', async () => {
     const { H, Cy, ready } = await apart({ unreadyOnAnyConnection: true })

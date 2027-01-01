@@ -99,6 +99,8 @@ export interface Wrong {
   bothIssueAgain?: boolean
   /** a mapping given way to is cleared from the outbox on every connection of the device */
   unreadyOnAnyConnection?: boolean
+  /** a device below a revision that two devices put different content under takes it and sends it on */
+  takesWhatIsContested?: boolean
   /** the device issues again though the class is off by now */
   againThoughOff?: boolean
   /** a device whose mapping another document takes the place of keeps it ready to send */
@@ -152,6 +154,9 @@ export function withFacts (state: State, log: Replica, wrong: Wrong = {}, device
       // the same rule as for a mapping: changed apart under one revision, the device whose profile stands puts it
       // out again under the next revision; the other takes the standing one and waits
       if (apart === true && rev === own && !wrong.noneIssuesAgain && (by === device || wrong.bothIssueAgain === true)) { profileAgain = true; unready(PROFILE_TYPE) }
+      // a device below that revision waits: what it took now it would send, and the friend, who has one of the
+      // two already, would refuse it. It takes the next revision once that stands
+      if (apart === true && rev > own && !wrong.takesWhatIsContested) continue
       if (rev > own || (rev === own && theirs && by !== device)) { s.profile = clone(value); unready(PROFILE_TYPE) }
       continue
     }
@@ -254,12 +259,13 @@ export function afterLoss (state: State, log: Replica, device: string): { state:
  *  connection of a device with the friend's end of the same connection, and no other. `yes`: every device holds
  *  as issued what the friend holds as arrived. `no`: a device holds as issued, at a count the friend has reached,
  *  another document than the friend took. `undetermined`: the friend has not reached the count of a device yet
- *  (the document may still be on its way), or there is nothing to compare (no device holds a mapping for a
- *  connection the friend has). */
+ *  (the document may still be on its way), or a device has nothing to compare (it holds no mapping for a
+ *  connection the friend has): one device that agrees does not speak for another. */
 export function issuedAgrees (devices: readonly State[], friend: State): 'yes' | 'no' | 'undetermined' {
   const ends = Object.values<any>(friend.relationships).flatMap((r) => r.tuples)
-  let open = false, compared = 0
+  let open = devices.length === 0
   for (const d of devices) {
+    let compared = 0
     for (const r of Object.values<any>(d.relationships)) {
       for (const t of r.tuples) {
         const there = ends.find((x: any) => x.counterpartKeyAgreement === t.rkid)?.mappingIn
@@ -270,27 +276,29 @@ export function issuedAgrees (devices: readonly State[], friend: State): 'yes' |
         open = true
       }
     }
+    if (compared === 0) open = true
   }
-  return open || compared === 0 ? 'undetermined' : 'yes'
+  return open ? 'undetermined' : 'yes'
 }
 
 /** Do the person's devices and this friend agree on her profile? `yes`: the friend holds the profile every device
  *  holds, at its revision. `no`: the friend holds, at the revision of a device, other content than the device.
  *  `undetermined`: the friend and a device are at different revisions (one of the two has not caught up yet), or
- *  the friend holds no connection with the person. */
+ *  a device holds no connection with the friend: one device that agrees does not speak for another. */
 export function profileAgrees (devices: readonly State[], friend: State): 'yes' | 'no' | 'undetermined' {
   const ends = Object.values<any>(friend.relationships).flatMap((r) => r.tuples)
-  let open = false, compared = 0
+  let open = devices.length === 0
   for (const d of devices) {
     const mine = Object.values<any>(d.relationships).flatMap((r) => r.tuples).map((t: any) => ends.find((x: any) => x.counterpartKeyAgreement === t.rkid)?.profileIn).filter((x: any) => x !== undefined)
+    if (mine.length === 0) open = true
     for (const there of mine) {
-      compared++
       if (there.rev !== d.profile.revision) { open = true; continue }
+      // (neither has a profile at that revision: they agree)
       const { revision: _r, type: _t, ...held } = there.body ?? {}
-      if (there.body === null || !same(held, d.profile.body)) return 'no'
+      if (!same(there.body === null ? null : held, d.profile.body)) return 'no'
     }
   }
-  return open || compared === 0 ? 'undetermined' : 'yes'
+  return open ? 'undetermined' : 'yes'
 }
 
 /** Does this device's outbox know that the document it sent arrived? (The outbox only: a receipt the library
