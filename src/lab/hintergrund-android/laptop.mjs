@@ -56,7 +56,8 @@ const shell = (line) => adb('shell', line)
 const q = (s) => `'${String(s).replaceAll("'", "'\\''")}'`
 function tell(action, extras = {}) {
   const said = /data="([^"]*)"/.exec(shell(`am broadcast -n ${PACKAGE}/.Control -a ${action} ${Object.entries(extras).map(([k, v]) => `${typeof v === 'number' ? '--ei' : '--es'} ${k} ${q(v)}`).join(' ')}`))?.[1]
-  if (said !== 'ok') throw new Error(`the app did not do "${action}": ${said ?? 'no answer'}`)
+  if (!/^ok( did:\S+)*$/.test(said ?? '')) throw new Error(`the app did not do "${action}": ${said?.slice(0, 80) ?? 'no answer'}`)
+  return said.split(' ').slice(1)
 }
 /** The app's log as it is now. A line that is not whole yet is left for the next time. */
 const deviceLog = () => shell(`run-as ${PACKAGE} cat files/log.jsonl 2>/dev/null`).split('\n').flatMap((l) => { try { return [JSON.parse(l)] } catch { return [] } })
@@ -210,17 +211,18 @@ async function playAll(log, save, main, plain, pin) {
     }
     return accounts
   }
+  const putFor = (scene, account) => laptop.find((e) => e.kind === 'deposit' && e.scene === scene && e.account === account)
   /** What the accounts, the mediator's store and the connections show after the run. */
   const lookBack = async (scene, p, accounts, keys, before) => {
     const own = accounts[p.of], { from: up } = await sample(scene)
+    // before the account asks: what it fetches counts as handed over as well
+    if (before) laptop.push({ kind: 'kept', scene, up, before, after: await kept(putFor(scene, p.of).id, own.did) })
     await own.again()
     laptop.push({ kind: 'left', scene, up, ids: await own.ids() })
     if (p.keys < 2 || p.asks !== p.of) return
     if (process.env.REDIS) {
-      laptop.push({ kind: 'kept', scene, up, before, after: await kept(laptop.filter((e) => e.kind === 'deposit' && e.scene === scene)[p.of].id, own.did) })
       const { records, shared, registers } = await apart(accounts.map((a, i) => [a.did, keys[i]]), main.did)
-      console.log(`  in the mediator's store both accounts stand together only in its registers: ${registers.join(', ') || 'none'}`)
-      laptop.push({ kind: 'stored', scene, up, records, shared })
+      laptop.push({ kind: 'stored', scene, up, records, shared, exempt: registers })
     }
     const on = keys.map((k) => new Set(named.filter((x) => x.did === k).map((x) => x.connection)))
     laptop.push({ kind: 'wires', scene, up, keys: on.map((x) => x.size), shared: [...on[0]].filter((c) => on[1].has(c)).length })
@@ -235,18 +237,18 @@ async function playAll(log, save, main, plain, pin) {
     shell(`am start -W -n ${PACKAGE}/.MainActivity`)
     const before = readLog().length, own = () => readLog().slice(before).filter((e) => e.scene === scene)
     let keys = []
-    const account = () => { tell('account', { scene, mediator: mediator.did, base, ...(p ? { keys: p.keys } : {}) }); const es = own().filter((e) => e.kind === 'account' || e.kind === 'page').slice(-(p?.keys ?? 1)); keys = es.map((e) => e.did); return es.find((e) => !e.did) ?? es.at(-1) }
+    const account = () => { const dids = tell('account', { scene, mediator: mediator.did, base, ...(p ? { keys: p.keys } : {}) }); const es = own().filter((e) => e.kind === 'account' || e.kind === 'page').slice(-(p?.keys ?? 1)); keys = dids; return es.find((e) => e.outcome !== 'yes') ?? { ...es.at(-1), did: dids.length === (p?.keys ?? 1) ? dids[0] : undefined } }
     let made = account()
     // once more after a network error, and it is written down; the job itself never tries again
     if (made?.code === 'net') { console.log(`  no account: ${made.why}; asking once more`); laptop.push({ kind: 'again', scene, why: made.why }); await sleep(0); made = account() }
     const did = made?.did
     if (!did) throw new Error(`the app made no account: ${made?.why ?? 'no reason'}; is the mediator reachable from the device at ${base}?`)
     const accounts = p ? await openAccounts(scene, p, near, keys) : null
-    for (const to of accounts ? (p.mail ? accounts.map((a) => a.did) : []) : scene === 'no-mail' ? [] : [did]) {
-      const { up } = await sample(scene)
-      laptop.push({ kind: 'deposit', scene, up, id: (await deposit(near, freshSender(), to)).id })
+    for (const [account, to] of (accounts ? (p.mail ? accounts.map((a) => a.did) : []) : scene === 'no-mail' ? [] : [did]).entries()) {
+      const { id } = await deposit(near, freshSender(), to), { from: up } = await sample(scene)
+      laptop.push({ kind: 'deposit', scene, up, id, ...(p ? { account } : {}) })
     }
-    const fresh = p?.keys > 1 && process.env.REDIS ? await kept(laptop.filter((e) => e.kind === 'deposit' && e.scene === scene)[p.of].id, accounts[p.of].did) : null
+    const fresh = p?.keys > 1 && p.asks === p.of && process.env.REDIS ? { ...await kept(putFor(scene, p.of).id, accounts[p.of].did), up: (await sample(scene)).from } : null
     tell('schedule', { scene, delay: DELAY_S, network: scene === 'any-network' ? 'any' : 'connected', mediator: mediator.did, base, ...(p ? { of: accounts[p.of].did, slot: p.asks, 'count-all': p.countAll ? 1 : 0 } : {}) })
     const { dueUp } = own().find((e) => e.kind === 'scheduled')
     await sample(scene)   // one with the app as it was when it scheduled the job
@@ -288,7 +290,7 @@ function report(file) {
     console.log(`\n${r.title}: ${c.verdict.toUpperCase()}, ${c.text}`)
     console.log(`  runs ${r.runs}, new process ${r.newProcess ?? '-'}, after the due time ${r.lateMs === null ? '-' : `${(r.lateMs / 1000).toFixed(1)} s`}, network ${r.net.join(', then ') || '-'}`)
     if (r.again) console.log(`  the account was asked for a second time; the first answer: ${r.again}`)
-    if (r.ways) console.log(`  counted ${r.ways.count}, and ${r.ways.taken ?? '?'} after the account had taken everything; by the envelopes ${r.ways.mail} of mail and ${r.ways.notices} of the mediator; deposited ${r.ways.deposited}`)
+    if (r.ways) console.log(`  deposited ${r.ways.deposited}; told rightly by the count: ${r.ways.count.verdict} (${r.ways.count.why}); by the envelopes: ${r.ways.envelope.verdict} (${r.ways.envelope.why})`)
     for (const s of r.stages) console.log(`  ${s.stage} ${STAGES[s.stage].padEnd(26)} ${s.verdict}${s.why ? ` (${s.why})` : ''}`)
     for (const k of r.claims) console.log(`  - ${k.what}: ${k.verdict} (${k.why})`)
   }

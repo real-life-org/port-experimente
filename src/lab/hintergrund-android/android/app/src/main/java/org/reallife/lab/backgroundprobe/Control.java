@@ -52,8 +52,8 @@ public final class Control extends BroadcastReceiver {
                 try (Net net = Net.open(app, run)) {
                     for (int i = 0; i < keys; i++) new Page(run, "account", in.getStringExtra("mediator"), in.getStringExtra("base"), Keys.readOne(app, i)).apart(i).show(app, ACCOUNT_MS);
                     if (keys == 0) new Page(run, "account", in.getStringExtra("mediator"), in.getStringExtra("base"), Keys.read(app)).show(app, ACCOUNT_MS);
+                    return "ok" + run.dids();   // why there is none is in the log
                 } finally { run.add("end", "yes", null); }
-                return "ok";   // whether there is an account is in the log
             }
             case "schedule": {
                 long delay = in.getIntExtra("delay", 60) * 1000L;

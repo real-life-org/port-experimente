@@ -11,9 +11,9 @@ final class Run {
     /** What the page may note, and which fields of it are copied. */
     private static final Map<String, String[]> NOTES = Map.ofEntries(
         Map.entry("js", new String[] {}), Map.entry("webcrypto", new String[] {}), Map.entry("signin", new String[] {}),
-        Map.entry("status", new String[] {"count"}), Map.entry("fetch", new String[] {"ids"}), Map.entry("account", new String[] {"did"}),
+        Map.entry("status", new String[] {"count", "carried"}), Map.entry("fetch", new String[] {"ids"}), Map.entry("account", new String[] {}),   // its DID is handed to the driver, and not written down
         // a pickup key: the connection, what the delivery named, and what the device says at the end
-        Map.entry("mux", new String[] {"attached"}), Map.entry("delivery", new String[] {"ids", "notices", "unknown"}), Map.entry("says", new String[] {"says"}),
+        Map.entry("mux", new String[] {"attached"}), Map.entry("delivery", new String[] {"ids", "notices", "unknown", "carried"}), Map.entry("recount", new String[] {"count", "carried"}), Map.entry("says", new String[] {"says"}),
         // the week: an account goes by its number, its DID is written once, when it is made
         Map.entry("made", new String[] {"account", "did"}), Map.entry("failed", new String[] {"account"}),
         Map.entry("visit", new String[] {"account", "step", "asked", "answered", "server", "count", "released"}));
@@ -25,6 +25,7 @@ final class Run {
     private boolean ended;
     private int count;
     private String says = "no-look";
+    private final StringBuilder dids = new StringBuilder();
     private final Map<Integer, Visit> visits = new HashMap<>();
 
     /** What a visit of the week said of one mailbox: how many waited, and how many of them were released. */
@@ -56,6 +57,7 @@ final class Run {
             for (String f : fields) if (in.has(f)) out.put(f, in.get(f));
             add(kind, out);
             if (!ended && kind.equals("status") && in.getString("outcome").equals("yes")) count = in.getInt("count");
+            if (!ended && kind.equals("account") && in.has("did")) dids.append(' ').append(in.getString("did"));
             if (!ended && kind.equals("says")) says = in.getString("says");
             if (!ended && kind.equals("visit") && in.has("count")) visits.put(in.getInt("account"), new Visit(in.getInt("count"), in.has("released") ? in.getJSONArray("released").length() : 0));
         } catch (JSONException e) { add(kind, "open", "an unreadable note of the page"); }
@@ -65,5 +67,7 @@ final class Run {
     synchronized int waiting() { return count; }
     /** What a look with a pickup key came to: "mail", "none" or "no-look"; the last where it did not come to its end. */
     synchronized String says() { return says; }
+    /** The DIDs of the accounts made in this run, each after a space. */
+    synchronized String dids() { return dids.toString(); }
     synchronized Map<Integer, Visit> visits() { return Map.copyOf(visits); }
 }

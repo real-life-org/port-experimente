@@ -23,26 +23,29 @@ type Reply = { status: number, body: unknown }
 /** A mediator with one mailbox. `alter` changes an answer on its way; `late` moves the clock while it is on its way.
  *  `account`: whose mailbox it is, where a pickup key asks; `grant`: the scope it has for that account, if any; `mux`:
  *  what it makes of the connection; `gone`: the connection ends before the first request;
- *  `deliver` changes a delivery before it is closed; `ws`: the address its DID names for connections. */
-async function mediator(mail: string[], o: { alter?: (p: Path, r: Reply) => Reply | Promise<never>, late?: (p: Path) => number, of?: string, thid?: string, auth?: string, account?: string, grant?: string[], mux?: 'on' | 'off' | 'fails' | 'silent' | 'unready', gone?: boolean, deliver?: (m: { of: string, attachments: { id: string }[] }) => void, ws?: string } = {}) {
+ *  `events`: what it says on the connection in place of the usual; `deliver` changes a delivery before it is closed; `ws`:
+ *  the address its DID names for connections. */
+async function mediator(mail: string[], o: { alter?: (p: Path, r: Reply) => Reply | Promise<never>, late?: (p: Path) => number, of?: string, thid?: string, auth?: string, account?: string, grant?: string[], mux?: 'on' | 'off' | 'fails' | 'silent' | 'unready', gone?: boolean, events?: (say: (payload: object, o?: { type?: string, doc?: string }) => Promise<void>, clock: { ms: number }, together: (...payloads: object[]) => Promise<void>) => Promise<void>, deliver?: (m: { of: string, attachments: { id: string }[] }) => void, ws?: string } = {}) {
   const secret = bytes(32), pub = x25519.getPublicKey(secret), service = (s: object) => `.S${Buffer.from(JSON.stringify(s)).toString('base64url')}`
   const did = `did:peer:2.V${multibase.encodeMultikey(multibase.MULTICODEC.ED25519_PUB, ed25519.getPublicKey(bytes(32)))}.E${multibase.encodeMultikey(multibase.MULTICODEC.X25519_PUB, pub)}`
     + service({ t: 'dm', s: [{ uri: `${OWN}/mediator/v1`, accept: ['didcomm/v2'] }, ...(o.ws ? [{ uri: o.ws, accept: ['didcomm/v2'] }] : [])] }) + service({ t: 'Authentication', s: `${o.auth ?? OWN}/mediator/v1/authenticate`, id: '#auth' })
   const med = await localMediator(did), mine = { kid: med.kid, privateJwk: jwk.privateJwk('X25519', secret, pub) }
   const asked: string[] = [], token = `token-${randomUUID()}`, clock = { ms: 0 }
-  const open = async (text: string, client: string) => (await unpack(text, mine, { publicJwk: jwk.publicJwk('X25519', encryptionKeyOf(client)) })) as unknown as { message: { id: string, from: string, type: string, body: { challenge?: string, recipient_did?: string } } }
+  const open = async (text: string, client: string) => (await unpack(text, mine, { publicJwk: jwk.publicJwk('X25519', encryptionKeyOf(client)) })) as unknown as { message: { id: string, from: string, type: string, body: { challenge?: string, recipient_did?: string, limit?: number } } }
   let client = '', challenge = '', ws: { readyState: number } | null = null
   const sealed = async (type: string, body: object, more: object = {}, to = client) => await pack({ message: { id: randomUUID(), typ: 'application/didcomm-plain+json', type, from: did, to: [to], body, ...more }, sender: mine, recipient: { kid: identityKid(to), publicJwk: jwk.publicJwk('X25519', encryptionKeyOf(to)) } }) as string
   const socket = (url: string, protocols: string[]) => {
     asked.push(url)
     const way = o.mux ?? 'on', s = { readyState: 0, protocol: '', close() { s.readyState = 3 }, onopen: () => {}, onerror: () => {}, onclose: () => {}, onmessage: (_: { data: unknown }) => {} }
-    const event = async (body: object) => s.onmessage({ data: await sealed('https://trusttasks.org/binding/didcomm/0.1/envelope', { payload: body }) })
+    const closed = (payload: object, { type = 'https://trusttasks.org/binding/didcomm/0.1/envelope', doc = 'https://trusttasks.org/spec/messaging/mux/event/0.1' } = {}) => sealed(type, { type: doc, payload }), event = async (...a: Parameters<typeof closed>) => s.onmessage({ data: await closed(...a) })
+    const together = async (...all: object[]) => { for (const data of await Promise.all(all.map((p) => closed(p)))) s.onmessage({ data }) }
     ws = s
     setTimeout(async () => {
       if (way === 'fails' || protocols[0] !== `bearer.${token}`) return s.onerror()
       s.readyState = 1; s.protocol = protocols.find((p) => p === (way === 'off' ? 'didcomm' : 'didcomm-mux')) ?? ''
       s.onopen()
       if (way === 'off' || way === 'unready') return
+      if (o.events) return o.events(event, clock, together)
       await event({ event: 'ready' })
       if (o.grant && way !== 'silent') await event({ event: 'attached', dids: [{ did: identityOf(bytes(32)).did, scope: ['receive'] }, { did: o.account, scope: o.grant }] })
       if (o.gone) setTimeout(() => { s.readyState = 3 })
@@ -62,7 +65,7 @@ async function mediator(mail: string[], o: { alter?: (p: Path, r: Reply) => Repl
       const { message } = await open(text, client), asks = message.body.recipient_did, body = { recipient_did: o.of ?? asks ?? client, message_count: mail.length }, what = message.type.endsWith('/delivery-request') ? 'delivery' : 'status'
       if (asks && (asks !== o.account || !o.grant || ws?.readyState !== 1)) return [what, { status: 403, body: { httpCode: 403, errorCode: 65, errorCodeStr: 'DIDCommProblemReport', message: JSON.stringify({ code: 'e.p.authorization.did.session_mismatch' }) } }]
       if (what === 'delivery') {
-        const d = { of: body.recipient_did, attachments: await Promise.all(mail.map(async (m) => ({ id: await sha256(m), data: { base64: Buffer.from(m).toString('base64url') } }))) }
+        const d = { of: body.recipient_did, attachments: await Promise.all(mail.slice(0, message.body.limit).map(async (m) => ({ id: await sha256(m), data: { base64: Buffer.from(m).toString('base64url') } }))) }
         o.deliver?.(d)
         return [what, ok({ Ephemeral: await sealed('https://didcomm.org/messagepickup/3.0/delivery', { recipient_did: d.of }, { thid: o.thid ?? message.id, attachments: d.attachments }) })]
       }
@@ -85,7 +88,7 @@ async function mediator(mail: string[], o: { alter?: (p: Path, r: Reply) => Repl
     clock.ms += o.late?.(p) ?? 1
     return new Response(typeof out.body === 'string' ? out.body : JSON.stringify(out.body), { status: out.status })
   } }
-  return { io, asked, token, sealed, connection: () => ws?.readyState }
+  return { io, asked, token, sealed, connection: () => ws?.readyState, ends: () => { ws!.readyState = 3 } }
 }
 const identityKid = (did: string) => (didKey.resolve(did).didDocument as { keyAgreement: string[] }).keyAgreement[0]!
 async function looked(io: Io, seed = bytes(32)) {
@@ -178,7 +181,7 @@ describe('background probe: looking with a pickup key', () => {
   it('finds mail, opens one connection, and neither fetches nor deletes', async () => {
     const one = await letter(), { notes, asked, says, token, connection } = await keyed([one])
     expect(connection(), 'closed at the end').toBe(3)
-    expect(notes.slice(1)).toEqual([['signin', { outcome: 'yes' }], ['mux', { outcome: 'yes', attached: true }], ['status', { outcome: 'yes', count: 1 }], ['delivery', { outcome: 'yes', ids: [await sha256(one)], notices: [], unknown: 0 }], ['says', { outcome: 'yes', says: 'mail' }]])
+    expect(notes.slice(1)).toEqual([['signin', { outcome: 'yes' }], ['mux', { outcome: 'yes', attached: true }], ['status', { outcome: 'yes', count: 1, carried: true }], ['delivery', { outcome: 'yes', ids: [await sha256(one)], notices: [], unknown: 0, carried: true }], ['says', { outcome: 'yes', says: 'mail' }]])
     expect(says).toBe('mail')
     expect(asked.filter((u) => u.startsWith('ws:'))).toEqual(['ws://10.0.2.2:7037/mediator/v1/ws'])
     expect(asked.some((u) => /\/(fetch|delete)$/.test(u))).toBe(false)
@@ -189,21 +192,24 @@ describe('background probe: looking with a pickup key', () => {
     expect([says, last[0]]).toEqual(['none', 'status'])
   })
   it("tells the mediator's own message from mail by its envelope, in both forms", async () => {
-    const mail: string[] = [], m = await mediator(mail, GRANT), run = async (countAll = false) => { const n: [string, Step & { says?: string }][] = []; await lookWithPickupKey({ ...m.io, deadlineMs: 300 }, bytes(32), account.did, countAll, (k, s) => n.push([k, s])); return n.slice(-2).map(([, s]) => s) }
+    const mail: string[] = [], m = await mediator(mail, GRANT), run = async (countAll = false) => { const n: [string, Step & { says?: string }][] = []; await lookWithPickupKey({ ...m.io, deadlineMs: 300 }, bytes(32), account.did, countAll, (k, s) => n.push([k, s])); return n.slice(4).map(([, s]) => s) }
     mail.push(await m.sealed('x', {}, {}, account.did), await tsp(m.io.mediatorDid))
     const own = await Promise.all(mail.map(sha256))
-    expect(await run()).toEqual([{ outcome: 'yes', ids: [], notices: own, unknown: 0 }, { outcome: 'yes', says: 'none' }])
+    expect(await run()).toEqual([{ outcome: 'yes', ids: [], notices: own, unknown: 0, carried: true }, { outcome: 'yes', count: 2, carried: true }, { outcome: 'yes', says: 'none' }])
     expect((await run(true))[1], 'the control made wrong on purpose').toEqual({ outcome: 'yes', says: 'mail' })
     mail.push(await letter())
-    expect(await run()).toEqual([{ outcome: 'yes', ids: [await sha256(mail[2]!)], notices: own, unknown: 0 }, { outcome: 'yes', says: 'mail' }])
+    expect(await run()).toEqual([{ outcome: 'yes', ids: [await sha256(mail[2]!)], notices: own, unknown: 0, carried: true }, { outcome: 'yes', says: 'mail' }])
   })
   it('a message whose sender it cannot read is neither', async () => {
-    for (const x of ['not an envelope', '{"protected":"e30"}', '{}']) {
+    const made = JSON.parse(await (await mediator([])).sealed('x', {}, {}, account.did)) as Record<string, unknown>, head = JSON.parse(Buffer.from(made.protected as string, 'base64url').toString()) as object
+    const skid = (v: unknown, more: object = {}) => JSON.stringify({ ...made, protected: Buffer.from(JSON.stringify({ ...head, skid: v })).toString('base64url'), ...more }), ok = `${account.did}#k`
+    expect(outerSender(skid(ok))).toBe(account.did)
+    for (const x of ['not an envelope', '{"protected":"e30"}', '{}', ...['', '#k', 'x', 'did:', 'did:key:#k', 'did:key:z y#k', account.did, 7].map((v) => skid(v)), ...['ciphertext', 'iv', 'tag'].flatMap((k) => [skid(ok, { [k]: undefined }), skid(ok, { [k]: '' })]), skid(ok, { recipients: [] }), skid(ok, { recipients: undefined })]) {
       expect(outerSender(x)).toBe(null)
       const { says, last } = await keyed([x])
       expect([says, last[1].unknown]).toEqual(['no-look', 1])
     }
-  })
+  }, 30_000)
   it('without a grant, or with one for another account: refused, and no look', async () => {
     for (const o of [{ account: account.did }, { account: identityOf(bytes(32)).did, grant: ['pickup'] }]) {
       const { last, says } = await keyed([await letter()], { mux: 'silent', ...o })
@@ -214,6 +220,74 @@ describe('background probe: looking with a pickup key', () => {
     const o: NonNullable<Parameters<typeof mediator>[1]> = { ...GRANT, alter: (p, r) => { if (p === 'status') delete o.grant; return r } }
     const { last, says } = await keyed([await letter()], o)
     expect([last[0], last[1].code, says]).toEqual(['delivery', 'no-grant', 'no-look'])
+  })
+  it('does not say "none" where a message without a readable sender came after the count', async () => {
+    const mail: string[] = [], m = await mediator(mail, { ...GRANT, alter: (p, r) => { if (p === 'status') mail.push('no envelope'); return r } }), notes: [string, Step & { says?: string }][] = []
+    mail.push(await m.sealed('x', {}, {}, account.did))
+    await lookWithPickupKey({ ...m.io, deadlineMs: 300 }, bytes(32), account.did, false, (k, s) => notes.push([k, s]))
+    expect(notes.slice(-3).map(([, s]) => [s.count, s.notices?.length, s.unknown, s.says])).toEqual([[1, undefined, undefined, undefined], [undefined, 1, 1, undefined], [undefined, undefined, undefined, 'no-look']])
+  })
+  const notice = async (m: Awaited<ReturnType<typeof mediator>>, n = 1) => Promise.all(Array.from({ length: n }, () => m.sealed('x', {}, {}, account.did)))
+  it('does not say "none" where a full page may have left mail out', async () => {
+    for (const more of [true, false]) {   // the second time nothing came, and still nobody can tell
+      const mail: string[] = [], one = await letter(), m = await mediator(mail, { ...GRANT, alter: (p, r) => { if (more && p === 'status' && mail.length === 100) mail.push(one); return r } }), notes: (Step & { says?: string })[] = []
+      mail.push(...await notice(m, 100))
+      await lookWithPickupKey({ ...m.io, deadlineMs: 5_000 }, bytes(32), account.did, false, (_, s) => notes.push(s))
+      expect([notes[3]!.count, notes[4]!.notices!.length, notes.at(-1)!.says]).toEqual([100, 100, 'no-look'])
+    }
+  }, 20_000)
+  it('does not say "none" where the mediator left mail out of a delivery that is not full', async () => {
+    const mail: string[] = [], one = await letter(), m = await mediator(mail, { ...GRANT, alter: (p, r) => { if (p === 'status' && mail.length === 1) mail.push(one); return r }, deliver: (d) => { d.attachments.length = 1 } }), notes: (Step & { says?: string })[] = []
+    mail.push(...await notice(m))
+    await lookWithPickupKey({ ...m.io, deadlineMs: 300 }, bytes(32), account.did, false, (_, s) => notes.push(s))
+    expect(notes.slice(3).map((s) => s.count ?? s.notices?.length ?? s.says)).toEqual([1, 1, 2, 'no-look'])
+  })
+  const ATTACHED = { event: 'attached', dids: [{ did: account.did, scope: ['pickup'] }] }, READY = { event: 'ready' }, pause = (ms: number) => new Promise((r) => setTimeout(r, ms))
+  it.each<[string, NonNullable<NonNullable<Parameters<typeof mediator>[1]>['events']>]>([
+    ['attached without ready', async (say) => say(ATTACHED)],
+    ['attached before ready', async (say) => { await say(ATTACHED); await say(READY) }],
+    ['another type of message', async (say) => { for (const e of [READY, ATTACHED]) await say(e, { type: 'https://didcomm.org/messagepickup/3.0/status' }) }],
+    ['another document', async (say) => { for (const e of [READY, ATTACHED]) await say(e, { doc: 'https://trusttasks.org/spec/messaging/mux/list/0.1' }) }],
+    ['ready after the deadline of the clock', async (say, clock) => { clock.ms += 300; await say(READY); await say(ATTACHED) }],
+    ['attached after the deadline of the clock', async (say, clock) => { await say(READY); await pause(100); clock.ms += 300; await say(ATTACHED) }],
+    ['ready alone', async (say) => say(READY)],
+    ['attached twice in one', async (say) => { await say(READY); await say({ event: 'attached', dids: [...ATTACHED.dids, { did: account.did, scope: ['pickup', 'delete'] }] }) }],
+    ['detached again', async (say) => { await say(READY); await say(ATTACHED); await say({ event: 'detached', dids: [{ did: account.did }] }) }],
+  ])('no word on the mailbox over a connection that was not made as it has to be: %s', async (_, events) => {
+    for (const mail of [[], [await letter()]]) expect((await keyed(mail, { ...GRANT, events })).says).toBe('no-look')
+  })
+  it('such a connection ends the look where nothing later can tell', async () => {
+    const before = await keyed([], { ...GRANT, events: async (say) => say(ATTACHED) }), late = await keyed([], { ...GRANT, events: async (say, clock) => { clock.ms += 300; await say(READY) } })
+    for (const { last } of [before, late]) expect([last[0], last[1].outcome]).toEqual(['mux', 'open'])
+    const m = await mediator([], { ...GRANT, mux: 'off' }), ms = { add: 0 }, notes: Step[] = [], socket: Io['socket'] = (u, p) => { ms.add = 300; return m.io.socket!(u, p) }
+    await lookWithPickupKey({ ...m.io, socket, deadlineMs: 300, now: () => m.io.now() + ms.add }, bytes(32), account.did, false, (_, s) => notes.push(s))
+    expect(notes[2]).toMatchObject({ outcome: 'open', why: expect.stringContaining('within 300 ms') })
+  })
+  it('reads the events one after the other, also where the first takes longer to open', async () => {
+    const m = await mediator([], { ...GRANT, events: async (_say, _clock, together) => together({ ...READY, x: 'x'.repeat(1_000_000) }, ATTACHED) }), notes: (Step & { says?: string })[] = []
+    await lookWithPickupKey({ ...m.io, deadlineMs: 4_000 }, bytes(32), account.did, false, (_, n) => notes.push(n))
+    expect([notes[2]!.attached, notes.at(-1)!.says]).toEqual([true, 'none'])
+  })
+  it('an account attached only after the wait was given up does not count', async () => {
+    const { says, notes } = await keyed([], { ...GRANT, alter: (p, r) => (p === 'status' ? new Promise((ok) => setTimeout(() => ok(r as never), 150)) : r), events: async (say) => { await say(READY); await pause(370); await say(ATTACHED) } })
+    expect([notes[2]![1].attached, notes[3]![1].outcome, says]).toEqual([false, 'open', 'no-look'])
+  })
+  it('waits for "attached" no longer than three seconds of the clock', async () => {
+    const m = await mediator([], { ...GRANT, events: async (say, clock) => { await say(READY); await pause(100); clock.ms += 3_000; await say(ATTACHED) } }), notes: (Step & { says?: string })[] = []
+    await lookWithPickupKey({ ...m.io, deadlineMs: 9_000 }, bytes(32), account.did, false, (_, s) => notes.push(s))
+    expect([notes[2]!.attached, notes.at(-1)!.says]).toEqual([false, 'no-look'])
+  }, 10_000)
+  it.each(['status', 'delivery', 'recount'] as const)('an answer over a connection that is gone when it comes says nothing: %s', async (kind) => {
+    const mail: string[] = [], seen: Path[] = [], m: Awaited<ReturnType<typeof mediator>> = await mediator(mail, { ...GRANT, alter: (p, r) => { seen.push(p); if (kind === 'recount' ? seen.filter((x) => x === 'status').length === 2 : p === kind) m.ends(); return r } }), notes: [string, Step & { says?: string }][] = []
+    mail.push(...await notice(m))
+    await lookWithPickupKey({ ...m.io, deadlineMs: 300 }, bytes(32), account.did, false, (k, s) => notes.push([k, s]))
+    expect([notes.at(-2)![0], notes.at(-2)![1].outcome, notes.at(-1)![1].says]).toEqual([kind, 'open', 'no-look'])
+  })
+  it('a refusal that is no problem report of DIDComm is not "no grant"', async () => {
+    for (const more of [{ errorCodeStr: 'x' }, { errorCodeStr: undefined }, { message: { code: 'e.p.authorization.did.session_mismatch' } }]) {
+      const { last, says } = await keyed([await letter()], { ...GRANT, alter: (p, r) => (p === 'status' ? { status: 403, body: { httpCode: 403, errorCode: 65, errorCodeStr: 'DIDCommProblemReport', message: '{"code":"e.p.authorization.did.session_mismatch"}', ...more } } : r) })
+      expect([last[0], last[1].code, says]).toEqual(['status', 'refused', 'no-look'])
+    }
   })
   it('a refusal says nothing about the grant where the connection is gone', async () => {
     const { last, says } = await keyed([await letter()], { ...GRANT, gone: true })
@@ -256,8 +330,8 @@ describe('background probe: what the laptop compares for two accounts', () => {
   it('finds what two accounts share in the store', async () => {
     const MED = 'did:peer:2.x', [a, ka, b, kb] = Array.from({ length: 4 }, () => identityOf(bytes(32)).did) as [string, string, string, string], of = (d: string) => sha256(d), grant = randomUUID()
     const own = [`MUX_DID:${await of(a)} ${JSON.stringify({ principal: ka, audience: MED })}`, `MUX_DID:${await of(b)} ${JSON.stringify({ principal: kb, audience: MED })}`], read = (...more: string[]) => apart([[a, ka], [b, kb]], MED, [...own, ...more])
-    expect(await read()).toEqual({ records: [1, 1], shared: 0, registers: [] })
-    expect(await read(`KNOWN_DIDS ${await of(a)} ${await of(b)}`, `PEER_Q:${await of(MED)} ${await of(a)} ${await of(b)}`, `MSG_EXPIRY:17 ${await of(a)} ${await of(b)}`)).toEqual({ records: [1, 1], shared: 0, registers: ['KNOWN_DIDS', 'PEER_Q', 'MSG_EXPIRY'] })
+    expect(await read()).toEqual({ records: [1, 1], shared: 0, registers: {} })
+    expect(await read(`KNOWN_DIDS ${await of(a)} ${await of(b)}`, `PEER_Q:${await of(MED)} ${await of(a)} ${await of(b)}`, `MSG_EXPIRY:17 ${await of(a)} ${await of(b)}`, `MSG_EXPIRY:18 ${await of(a)} ${await of(b)}`)).toEqual({ records: [1, 1], shared: 0, registers: { KNOWN_DIDS: 1, PEER_Q: 1, MSG_EXPIRY: 2 } })
     expect((await read(`MUX_PRINCIPAL:${await of(ka)} ${await of(a)} ${await of(b)}`)).shared, 'one key for both').toBe(1)
     expect((await read(`PEER_Q:${await of(ka)} ${await of(b)}`)).shared, 'the queue of another sender').toBe(1)
     expect((await read(`S1 ${a} ${grant}`, `S2 ${kb} ${grant}`)).shared, 'the same id on both sides').toBe(1)

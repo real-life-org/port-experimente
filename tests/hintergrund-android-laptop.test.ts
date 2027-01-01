@@ -30,11 +30,11 @@ case "$*" in
   *'dumpsys battery'*) [ "$DEAF" = battery ] && { echo "Can't find service: battery"; exit 0; }; echo 'Current Battery Service state:'; [ -e unplugged ] && echo '  (UPDATES STOPPED -- use reset to restart)';;
   *'deviceidle unforce'*) rm -f forced;;
   *'while ['*) while :; do read a z </proc/uptime; echo "from=$a;deep=ACTIVE;deviceLocked=0;pid=100;front=0;tasks=1; stopped=false;up=$a;" || exit; sleep 0.05; done;;
-  *'-a account'*) l="$*"; s=\${l#*scene \\'}; s=\${s%%\\'*}; n="$(cat "tried-$s" 2>/dev/null)x"; echo $n > "tried-$s"; o='"outcome":"yes","did":"did:key:x"'
+  *'-a account'*) l="$*"; s=\${l#*scene \\'}; s=\${s%%\\'*}; n="$(cat "tried-$s" 2>/dev/null)x"; echo $n > "tried-$s"; o='"outcome":"yes"'; d=' did:key:x'
     case " $NONET " in *" $s "*) o='"outcome":"open","code":"net","why":"no answer"';; esac
     case " $ONCE " in *" $s "*) [ $n = x ] && o='"outcome":"open","code":"net","why":"no answer"';; esac
     case " $NOPAGE " in *" $s "*) o='"outcome":"open","why":"something else"';; esac
-    echo "{\\"kind\\":\\"account\\",\\"scene\\":\\"$s\\",$o}" >> log; echo 'Broadcast completed: result=0, data="ok"';;
+    echo "{\\"kind\\":\\"account\\",\\"scene\\":\\"$s\\",$o}" >> log; case "$o" in *yes*) ;; *) d=;; esac; echo "Broadcast completed: result=0, data=\\"ok$d\\"";;
   *'-a schedule'*) l="$*"; s=\${l#*scene \\'}; s=\${s%%\\'*}; read a z </proc/uptime; for e in "\\"scheduled\\",\\"dueUp\\":\${a%.*}000" '"start","run":"r"' '"end","run":"r"'; do echo "{\\"kind\\":$e,\\"scene\\":\\"$s\\",\\"up\\":1}" >> log; [ -n "$NOEND" ] && break; done; echo 'data="ok"';;
   *'log.jsonl'*) if [ -n "$GONE" ] && grep -q '"end"' log 2>/dev/null; then n="$(cat reads 2>/dev/null)x"; echo $n > reads; [ \${#n} -gt 2 ] && { [ "$GONE" = part ] && head -n 2 log; exit 0; }; fi; cat log 2>/dev/null; case "$*" in *'echo asked'*) echo; echo asked;; esac;;
   *'dumpsys deviceidle'*) if [ -e forced ]; then echo '  mForceIdle=true'; else echo '  mForceIdle=false'; fi;;

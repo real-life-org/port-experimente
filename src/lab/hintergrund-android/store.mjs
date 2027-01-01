@@ -21,12 +21,12 @@ const REGISTER = (mediator) => new RegExp(`^(KNOWN_DIDS|(PEER_Q|SEND_Q):${mediat
 
 /** `sides`: per account its DID and that of its key. How many records name each side alone, and what the two sides share:
  *  identifiers (DIDs, hashes, UUIDs) that stand on both, and records that name both and are no register. `registers`:
- *  which of those there were. */
+ *  which of those there were, and how many of each. */
 export async function apart(sides, mediatorDid, all = JSON.parse(redis('EVAL', ALL, '0'))) {
   const names = async (dids) => (await Promise.all(dids.map(async (d) => [d, await sha256(d)]))).flat(), mediator = await names([mediatorDid]), register = REGISTER(mediator[1])
   const [a, b] = await Promise.all(sides.map(names)), has = (r, n) => n.some((x) => r.includes(x)), key = (r) => r.split(' ')[0]
   const ids = (r) => r.match(/did:[\w:.%-]+|\b[0-9a-f]{64}\b|\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g) ?? []
   const both = all.filter((r) => has(r, a) && has(r, b)), ra = all.filter((r) => has(r, a) && !both.includes(r)), rb = all.filter((r) => has(r, b) && !both.includes(r)), there = new Set(rb.flatMap(ids))
   const shared = new Set(ra.flatMap(ids).filter((x) => there.has(x) && !mediator.includes(x)))
-  return { records: [ra.length, rb.length], shared: shared.size + both.filter((r) => !register.test(key(r))).length, registers: [...new Set(both.map(key).filter((k) => register.test(k)).map((k) => k.split(':')[0]))] }
+  return { records: [ra.length, rb.length], shared: shared.size + both.filter((r) => !register.test(key(r))).length, registers: both.map(key).filter((k) => register.test(k)).map((k) => k.split(':')[0]).reduce((n, k) => ({ ...n, [k]: (n[k] ?? 0) + 1 }), {}) }
 }

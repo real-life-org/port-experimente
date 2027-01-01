@@ -140,11 +140,16 @@ For each account it makes a key that is related to nothing else, and the account
 (`owner.mjs`), which signs and takes back the grant, and receives the mail. In an app this is the unlocked app.
 
 **One look:** the pickup key signs in, opens a `didcomm-mux` connection until the mediator says `ready` and `attached`,
-asks for the account's status, asks for the delivery if something waits, and closes. It never opens `tsp-mux`, never
+asks for the account's status, asks for the delivery if something waits, and closes. An answer counts only if `ready` and
+then `attached` came within the deadline, with the scope `pickup` alone, and the connection still carries the account when
+the answer is there. Without `attached` it asks all the same, because only the refusal shows that there is no grant. It never opens `tsp-mux`, never
 acknowledges and never deletes. A page cannot set a header for a WebSocket; the mediator takes the token as the
 subprotocol `bearer.<token>`. `didcomm` is offered as the second choice, and a mediator without multiplexing picks it.
 
 **What the device says at the end** is one of three words: `mail`, `none`, `no-look`. Only `mail` posts a notification.
+`none` needs a whole look: the count is zero; or every message counted is the mediator's own, each with a sender that could
+be read, fewer than the 100 a delivery names at most, and a second count after it is the same. The second count is there
+because the mediator also limits a delivery by its size and does not say what it left out.
 An expired, revoked or missing grant, a mediator without multiplexing, a timeout and an answer that is not sound are all
 `no-look`, with the reason in the step that ended the look. None of them is `none`, and none falls back to another key.
 
@@ -155,22 +160,24 @@ it from mail:
 | Way | Holds |
 |---|---|
 | the count, compared with what is left once the account has taken everything | only while the account takes everything after every sign-in. The mediator stores the message after the sign-in that follows a change of the grants, and the sign-in does not wait for it. An account that signs in and does not take it, here on purpose, leaves a count of 1 over 0, and nothing is there |
-| the sender on the envelope, by `delivery-request` | in every scene here. The sender stands in the clear, in the TSP envelope as in the DIDComm one (`skid`); what the mediator itself sent is no mail. No envelope is opened |
+| the sender on the envelope, by `delivery-request` | in every scene here. The sender stands in the clear, in the TSP envelope as in the DIDComm one (`skid`); what the mediator itself sent is no mail. No envelope is opened, so the device does not check the sender: who writes the mediator's DID on an envelope keeps it from being told |
 
 The probe uses the second, and only if the count is not zero. It costs the transfer of the envelopes that wait, and the
 mediator notes that they were handed over, which may shorten how long it keeps them (see the results).
 
 `judge.ts` reads these scenes by the same seven stages. Stage 6 is a yes only if the accounts' side was shown
 before the start (the grant as the mediator lists it, its end, the message of the mediator opened with the account's key,
-the deposit) and the device named exactly that deposit as mail. A word that does not fit what the steps gave is a no. What
+the deposit), the entries are in the order of the steps, every answer came over a connection shown to carry the account,
+and the device named exactly that deposit as mail, once. Each of the two ways above gets a yes, a no or an undetermined
+of its own, against the deposit in the log. A word that does not fit what the steps gave is a no. What
 else a scene shows stands below the stages as claims of their own.
 
 | Control | Has to fail at stage 6 with |
 |---|---|
-| `pickup-none`, `pickup-crossed` (the key of one account asks for the other), `pickup-expired`, `pickup-revoked` | the mediator's `session_mismatch` while the connection stands: `no-grant` |
+| `pickup-none`, `pickup-crossed` (the key of one account asks for the other), `pickup-expired`, `pickup-revoked` | the mediator's `session_mismatch` to the status request, while the connection stands and was not said to carry the account: `no-grant` |
 | `pickup-no-mux` | the mediator picks `didcomm`: `no-mux` |
-| `pickup-notice` | only the mediator's message waits, and no notification |
-| `pickup-count`: the device takes every message for mail | the word `mail` without mail; the wrong notification has to be there |
+| `pickup-notice` | status and delivery name the mediator's message and nothing else, and no notification |
+| `pickup-count`: the device takes every message for mail | the same two answers, and yet the word `mail`; exactly one notification, the wrong one, has to be there |
 
 `session_mismatch` does not say why. That a grant expired, was taken back or never was is known only to the account;
 the device says for all of them that it cannot look.
@@ -178,7 +185,10 @@ the device says for all of them that it cannot look.
 **Two accounts (`pickup-two`, `pickup-crossed`)** have two keys on the device. Each goes through a WebView profile of
 its own, which keeps its own connections. The driver's `pass-on.mjs`, placed between the device
 and the mediator, notes which DID is named on which connection, and `store.mjs` compares what the mediator has stored
-for the two. DIDs are compared in memory and not written down.
+for the two. Left out of that are the mediator's registers: the list of known DIDs, its own queue of what it sent, and the
+lists of what expires in the same second. They name both accounts side by side; the log says which were left out, how
+many, and which WebView profiles were used. DIDs are compared in memory: the app hands them to the driver, and neither
+log has them.
 
 ```sh
 # two local mediators: one with multiplexing (mux.yml), one without
@@ -398,34 +408,42 @@ lies before them.
 - **The charge used is not known.** The system gave no estimate for the app, and the traffic says nothing about it.
 - One phone, one person's use, one week, and not a maker's Android.
 
-### A pickup key, Android 16 emulator, 1 January 2027
+### A pickup key, Android 16 emulator, 1 and 2 January 2027
 
-The emulator image and WebView of the first section, two mediators 0.66.0 on the same machine, one of them with multiplexing on. One
-run of all fifteen scenes.
+The emulator image and WebView of the first section, two mediators 0.66.0 on the same machine, one of them with multiplexing on. All
+fifteen scenes, with one build of the app. The run was cut off after nine of them, and the other six were played in a second one. Two
+scenes came out undetermined the first time and were played once more: the swipe had not taken the app away in time, and a
+job left over from the cut-off run had started in the scene `pickup-count`.
 
 | Situation | Result | Job started after its due time |
 |---|---|---|
 | app in the background | all seven stages: yes | 22 s |
-| process ended | all seven stages: yes | 30 s |
-| device locked | all seven stages: yes | 22 s |
-| swiped away | all seven stages: yes | 7 s |
-| Doze (forced), process ended, locked | stage 1: no, watched for 190 s; the rest not run | - |
-| maintenance window (forced), process ended, locked | all seven stages: yes | 9 s |
+| process ended | all seven stages: yes | 32 s |
+| device locked | all seven stages: yes | 154 s |
+| swiped away | all seven stages: yes | 43 s |
+| Doze (forced), process ended, locked | stage 1: no, watched for 191 s; the rest not run | - |
+| maintenance window (forced), process ended, locked | all seven stages: yes | 10 s |
 | forced stop | stage 1: no, watched for 191 s; the rest not run | - |
-| two accounts, each with its own key, locked | all seven stages: yes | 21 s |
-| the seven controls, locked | each failed at stage 6 with the code it was made for | 21 s |
+| two accounts, each with its own key, locked | all seven stages: yes | 22 s |
+| the seven controls, locked | each failed at stage 6 with the code it was made for | 21 to 120 s |
 
 - **In no scene did the device hold a key of the account**, and after every run that took place all messages were
   still in the account's mailbox.
 - **The count alone does not tell.** After the account had taken everything the count was 0. In the scenes with only the
   mediator's message it was 1, with nothing there. The envelopes named it as the mediator's in every scene.
-- **Handing over and keeping.** With the setting of the production profile (`LIMIT_DELIVERED_EXPIRY_SECONDS=0`) the
-  `delivery-request` left the message's expiry as it was. In a run with 3600 it brought it forward from seven days to an hour
-  after the handover. What another mediator has set cannot be read from its answers here.
-- **Two accounts.** No DID, hash or UUID stood on both sides in the mediator's store. Both accounts stand together in
-  registers of all accounts, and in the list of what expires in the same second where things were stored in the same second.
-- **Connections.** None carried both keys: one connection was seen for the first key, three for the second. In two runs with the
-  profiles taken out it was the same, so it is not shown that the profiles are what keeps them apart in this sequence.
+- **Handing over and keeping.** The expiry is read from the mediator's store before the start, and again after the run before the
+  account asks for anything. With the setting of the production profile (`LIMIT_DELIVERED_EXPIRY_SECONDS=0`) it did not move.
+  In a further run with 3600 it came forward by 601,135 s, from seven days to an hour after the handover. That it is the
+  `delivery-request` was read step by step from the laptop: after the connection and after the status nothing had changed, after the
+  delivery the message was noted as handed over, and with 3600 its expiry had moved. What another mediator has set cannot be
+  read from its answers here.
+- **Two accounts.** Outside the registers no DID, hash or UUID stood on both sides in the mediator's store (24 and 26
+  records). Left out were four records that name both accounts: the list of known DIDs, two of the mediator's queue of what it
+  sent, and one list of what expires in the same second. The operator can read from them what happened at about the same time. An
+  earlier run, 21:03 UTC on 1 January, had counted four shared: its comparison left out the list of known DIDs alone. Which
+  four they were was not written down; the queue and the lists of expiry, left out since, are records of that kind.
+- **Connections.** None carried both keys: one connection was seen for the first key, three for the second. Each key had a WebView profile of its own. In two
+  earlier runs with the profiles taken out it was the same, so it is not shown that the profiles are what keeps them apart in this sequence.
 - The two keys are made known one after the other, and only one of them looks. Both come from one network address.
 
 Not shown for a pickup key: a phone; a week; many accounts; battery; a connection through TLS; renewing a grant, and

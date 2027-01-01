@@ -76,6 +76,7 @@ final class Page {
         if (profile != null) {
             ProfileStore.getInstance().getOrCreateProfile(profile);
             WebViewCompat.setProfile(view, profile);
+            try { run.add("profile", new JSONObject().put("outcome", "yes").put("profile", WebViewCompat.getProfile(view).getName())); } catch (JSONException e) { throw new IllegalStateException(e); }
         }
         view.getSettings().setJavaScriptEnabled(true);
         view.getSettings().setAllowFileAccess(false);

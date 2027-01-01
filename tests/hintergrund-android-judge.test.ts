@@ -200,9 +200,10 @@ const CASES: Case[] = [
   change('no-mail: the fetch was refused', 'no-mail', failed('fetch', 'refused'), [6, 'no'], /x/, 'no'),
   change('no-mail: the deadline passed', 'no-mail', failed('status', '', 'open'), [6, 'undetermined'], /x/, 'undetermined'),
   change('no-mail: the deadline of the fetch passed', 'no-mail', failed('fetch', '', 'open'), [6, 'undetermined'], /x/, 'undetermined'),
+  change('no-mail: without the end of the run', 'no-mail', (l) => { emptied(l); drop(l, 'end') }, [6, 'no'], /empty/, 'undetermined'),
   change('no-mail: no fetch', 'no-mail', (l) => { emptied(l); drop(l, 'fetch') }, [6, 'undetermined'], /^not run/, 'undetermined'),
   change('no-mail: a message was deposited after all, and lost', 'no-mail', (l) => { const d = l.laptop[0]!; emptied(l); l.laptop.unshift(d) }, [6, 'no'], /not among/, 'no'),
-  change('no-mail: empty, but a notification', 'no-mail', (l) => { const n = at(l, 'notified'); emptied(l); l.device.push(n) }, [6, 'no'], /empty/, 'no'),
+  change('no-mail: empty, but a notification', 'no-mail', (l) => { const n = at(l, 'notified'); emptied(l); l.device.splice(-1, 0, n) }, [6, 'no'], /empty/, 'no'),
   change('no-mail: the sign-in was refused', 'no-mail', failed('signin', 'refused'), [5, 'no'], /x/, 'no'),
   change('no-key: the key could not be read', 'no-key', failed('key', 'unreadable'), [2, 'no'], /x/, 'no'),
   change('no-key: the right code at the wrong stage', 'no-key', failed('signin', 'no-key'), [5, 'no'], /x/, 'no'),
@@ -218,23 +219,27 @@ const PICKUP = Object.keys(judge.SITUATIONS).filter((x) => judge.SITUATIONS[x]!.
 function keyed(scene: string): Log {
   const p = judge.SITUATIONS[scene]!.pickup!, l = green(p.as), refused = scene === 'pickup-no-mux' ? 'mux' : p.ended || p.grant === 'none' || p.asks !== p.of ? 'status' : null
   const last = at(l, 'status'), step = (kind: string, more: Partial<DeviceEntry>): DeviceEntry => ({ ...last, count: undefined, kind, ...more })
-  const way = [step('mux', { attached: !refused }), step('status', { count: p.mail ? 2 : 1 }), step('delivery', { ids: p.mail ? ['m1'] : [], notices: ['n1'], unknown: 0 })]
+  const way = [step('mux', { attached: !refused }), step('status', { count: p.mail ? 2 : 1, carried: true }), step('delivery', { ids: p.mail ? ['m1'] : [], notices: ['n1'], unknown: 0, carried: true }), ...(p.mail || p.countAll ? [] : [step('recount', { count: 1, carried: true })])]
   const cut = refused ? way.findIndex((e) => e.kind === refused) + 1 : way.length, done = way.slice(0, cut)
-  if (refused) Object.assign(done.at(-1)!, { outcome: 'no', code: refused === 'mux' ? 'no-mux' : 'no-grant', why: 'x', count: undefined })
+  if (refused) Object.assign(done.at(-1)!, { outcome: 'no', code: refused === 'mux' ? 'no-mux' : 'no-grant', why: 'x', count: undefined, carried: undefined })
   l.device.splice(l.device.indexOf(last), 2, ...done, step('says', { says: refused ? 'no-look' : p.mail || p.countAll ? 'mail' : 'none' }))
   if (refused || (!p.mail && !p.countAll)) drop(l, 'notified')
   Object.assign(at(l, 'start'), { slot: p.asks })
-  const own = { scene, up: 950 }, accounts = Array.from({ length: p.keys }, (_, i) => i), deposits = p.mail ? accounts.map((i): LaptopEntry => ({ ...own, kind: 'deposit', id: i === p.of ? 'm1' : 'm0' })) : []
+  l.device.splice(1, 0, ...Array.from({ length: p.keys }, (_, i): DeviceEntry => ({ ...l.device[0]!, kind: 'profile', outcome: 'yes', profile: `pickup-${i}` })))
+  const own = { scene, up: 950 }, accounts = Array.from({ length: p.keys }, (_, i) => i), deposits = p.mail ? accounts.map((i): LaptopEntry => ({ ...own, kind: 'deposit', account: i, id: i === p.of ? 'm1' : 'm0' })) : []
   l.laptop = [...accounts.map((account): LaptopEntry => ({ ...own, kind: 'grant', account, state: p.grant })), { ...own, kind: 'taken', count: 0 }, ...(p.grant === 'active' ? [{ ...own, kind: 'notice', id: 'n1' } as const] : []),
     ...(p.ended ? [{ ...own, kind: 'ended', state: p.ended } as const] : []), ...deposits, ...l.laptop.filter((e) => e.kind !== 'deposit'),
-    { ...own, up: END + 1, kind: 'left', ids: ['n1', 'm1'] },
-    ...(p.keys > 1 ? [{ kind: 'kept', before: { expires: 9, handed: false }, after: { expires: 9, handed: !refused } }, { kind: 'stored', records: [4, 5], shared: 0 }, { kind: 'wires', keys: [3, 4], shared: 0 }].map((e) => ({ ...own, up: END + 1, ...e }) as AccountEntry) : [])]
+    ...(p.keys > 1 ? [{ ...own, up: END + 1, kind: 'kept', before: { up: 960, expires: 9, handed: false }, after: { expires: 9, handed: !refused } } as const] : []), { ...own, up: END + 1, kind: 'left', ids: ['n1', 'm1'] },
+    ...(p.keys > 1 ? [{ kind: 'stored', records: [4, 5], shared: 0, exempt: { KNOWN_DIDS: 1, PEER_Q: 1 } }, { kind: 'wires', keys: [3, 4], shared: 0 }].map((e) => ({ ...own, up: END + 1, ...e }) as AccountEntry) : [])]
   for (const e of [...l.device, ...l.laptop]) e.scene = scene
   return l
 }
 const saw = <K extends LaptopEntry['kind']>(l: Log, kind: K) => l.laptop.find((e) => e.kind === kind) as Extract<LaptopEntry, { kind: K }>
 const alter = (name: string, scene: string, f: (l: Log) => void, first: Case['first'], why?: RegExp, end?: judge.Verdict): Case => { const log = keyed(scene); f(log); return { name: `${scene}: ${name}`, scene, log, first, why, end } }
 const says = (word: judge.Says) => (l: Log) => { at(l, 'says').says = word }
+/** `kind` gave `o`, and the look ended there. */
+const cut = (kind: string, o: Partial<DeviceEntry>) => (l: Log) => { const steps = ['mux', 'status', 'delivery', 'recount']; Object.assign(at(l, kind), o); for (const k of steps.slice(steps.indexOf(kind) + 1)) drop(l, k); drop(l, 'notified'); says('no-look')(l) }
+const alarm = (l: Log) => { l.device.splice(-1, 0, { ...at(l, 'end'), kind: 'notified', postedAt: 1_040_790 }) }
 const NO_LOOK = ['pickup-expired', 'pickup-revoked', 'pickup-none', 'pickup-crossed', 'pickup-no-mux']
 CASES.push(
   ...KEYED.map((x) => alter('all seven', x, () => {}, null, undefined, 'yes')),
@@ -253,34 +258,74 @@ CASES.push(
   alter('only one of the two has a grant', 'pickup-crossed', (l) => { l.laptop.splice(l.laptop.findIndex((e) => e.kind === 'grant' && e.account === 1), 1) }, [6, 'undetermined'], /grant of account 1/),
   alter('the message of the mediator came only later', 'pickup-locked', (l) => { saw(l, 'notice').up = RUN + 1 }, [6, 'undetermined'], /message of the mediator waited/),
   alter('asked with the key meant for it', 'pickup-crossed', (l) => { at(l, 'start').slot = 1 }, [6, 'undetermined'], /not ask with the key/),
-  alter('a deposit after all', 'pickup-notice', (l) => { l.laptop.unshift({ kind: 'deposit', scene: 'pickup-notice', up: 900, id: 'm1' }) }, [6, 'undetermined'], /1 deposits/),
+  alter('a deposit after all', 'pickup-notice', (l) => { l.laptop.unshift({ kind: 'deposit', scene: 'pickup-notice', up: 900, account: 0, id: 'm1' }) }, [6, 'undetermined'], /1 deposits/),
   // where it could not look, every other word is wrong
   ...NO_LOOK.flatMap((x) => (['none', 'mail'] as const).map((w) => alter(`says "${w}"`, x, says(w), [6, 'no'], /has to say "no-look"/, 'no'))),
-  ...['mux', 'status', 'delivery'].flatMap((k) => (['none', 'mail', 'no-look'] as const).map((w) => alter(`"${k}" is open, and it says "${w}"`, 'pickup-locked', (l) => { Object.assign(at(l, k), { outcome: 'open', why: 'x' }); drop(l, 'notified'); says(w)(l) }, [6, w === 'no-look' ? 'undetermined' : 'no'], w === 'no-look' ? /^x$/ : /has to say "no-look"/))),
+  ...['mux', 'status', 'delivery'].flatMap((k) => (['none', 'mail', 'no-look'] as const).map((w) => alter(`"${k}" is open, and it says "${w}"`, 'pickup-locked', (l) => { cut(k, { outcome: 'open', why: 'x' })(l); says(w)(l) }, [6, w === 'no-look' ? 'undetermined' : 'no'], w === 'no-look' ? /^x$/ : /has to say "no-look"/))),
   ...(['none', 'no-look'] as const).map((w) => alter(`mail, and it says "${w}"`, 'pickup-locked', says(w), [6, 'no'], /has to say "mail"/)),
-  ...NO_LOOK.map((x) => alter('a notification', x, (l) => { l.device.splice(-1, 0, { ...at(l, 'end'), kind: 'notified', postedAt: 1_040_790 }) }, [6, 'no'], undefined, 'no')),
+  ...NO_LOOK.map((x) => alter('a notification', x, alarm, [6, 'no'], undefined, 'no')),
   ...['pickup-expired', 'pickup-none', 'pickup-crossed'].map((x) => alter('refused for another reason', x, (l) => { at(l, 'status').code = 'refused' }, [6, 'no'], undefined, 'no')),
   alter('answered all the same', 'pickup-expired', (l) => { l.device = keyed('pickup-locked').device.map((e) => ({ ...e, scene: 'pickup-expired' })) }, null, undefined, 'no'),
   // the mediator's own message
   alter('is named as mail', 'pickup-locked', (l) => { Object.assign(at(l, 'delivery'), { ids: ['m1', 'n1'], notices: [] }) }, [6, 'no'], /named as mail/),
   alter('is not named', 'pickup-locked', (l) => { Object.assign(at(l, 'delivery'), { notices: ['n2'] }) }, [6, 'undetermined'], /not among those named/),
-  alter('a notification for it', 'pickup-notice', (l) => { l.device.splice(-1, 0, { ...at(l, 'end'), kind: 'notified', postedAt: 1_040_790 }) }, [6, 'no'], /only messages/, 'no'),
+  alter('a notification for it', 'pickup-notice', alarm, [6, 'no'], /only the message/, 'no'),
   alter('an empty mailbox', 'pickup-locked', (l) => { at(l, 'status').count = 0; drop(l, 'delivery'); says('none')(l) }, [6, 'no'], /empty/),
   alter('no notification, so the control shows nothing', 'pickup-count', (l) => drop(l, 'notified'), [6, 'no'], undefined, 'no'),
   alter('it says that it cannot look, and yet a notification', 'pickup-count', says('no-look'), [6, 'no'], undefined, 'no'),
-  alter('it was told apart after all', 'pickup-count', (l) => { says('none')(l); drop(l, 'notified') }, [6, 'no'], /only messages/, 'no'),
+  alter('it was told apart after all', 'pickup-count', (l) => { says('none')(l); drop(l, 'notified') }, [6, 'no'], /says "none"/, 'no'),
   // the mail
   alter('another message', 'pickup-locked', (l) => { at(l, 'delivery').ids = ['m2'] }, [6, 'no'], /not put there for this account/),
   alter('the message of the other account', 'pickup-two', (l) => { at(l, 'delivery').ids = ['m0'] }, [6, 'no'], /not put there for this account/),
   alter('not the message of this scene', 'pickup-locked', (l) => { Object.assign(at(l, 'delivery'), { ids: [], unknown: 1 }); says('no-look')(l); drop(l, 'notified') }, [6, 'no'], /not among/),
   alter('status and delivery differ', 'pickup-locked', (l) => { at(l, 'status').count = 3 }, [6, 'undetermined'], /counts 3/),
+  alter('the delivery names less than was counted', 'pickup-locked', (l) => { Object.assign(at(l, 'delivery'), { ids: [] }); says('no-look')(l); drop(l, 'notified') }, [6, 'undetermined'], /the status counts 2, the delivery names 1/),
+  alter('the delivery names one more than was counted, without a sender', 'pickup-notice', (l) => { Object.assign(at(l, 'delivery'), { unknown: 1 }); says('no-look')(l) }, [6, 'undetermined'], /the status counts 1, the delivery names 2/, 'undetermined'),
   alter('a delivery without its list', 'pickup-locked', (l) => { delete at(l, 'delivery').notices; says('no-look')(l) }, [6, 'undetermined']),
+  // "none" and "mail" only over a connection that carries the account, and "none" only of a whole look
+  alter('a full page of messages of the mediator', 'pickup-notice', (l) => { const all = Array.from({ length: 100 }, (_, i) => `n${i + 1}`); for (const k of ['status', 'recount']) at(l, k).count = 100; at(l, 'delivery').notices = all }, [6, 'no'], /has to say "no-look"/, 'no'),
+  alter('counted again, and more wait', 'pickup-notice', (l) => { at(l, 'recount').count = 2 }, [6, 'no'], /has to say "no-look"/, 'no'),
+  alter('not counted again', 'pickup-notice', (l) => drop(l, 'recount'), [6, 'undetermined'], /^not run/, 'undetermined'),
+  ...['status', 'delivery'].map((k) => alter(`"${k}" over a connection that was gone`, 'pickup-locked', (l) => { at(l, k).carried = false }, [6, 'no'], /has to say "no-look"/, 'no')),
+  ...['status', 'delivery', 'recount'].map((k) => alter(`"${k}" without a word on the connection`, 'pickup-notice', (l) => { delete at(l, k).carried }, [6, 'undetermined'], /connection/, 'undetermined')),
+  alter('answered without the word that the account is attached', 'pickup-locked', (l) => { at(l, 'mux').attached = false }, [6, 'no'], /has to say "no-look"/, 'no'),
+  alter('and it says so', 'pickup-locked', (l) => { at(l, 'mux').attached = false; says('no-look')(l); drop(l, 'notified') }, [6, 'undetermined'], /connection/, 'undetermined'),
+  alter('whether the account was attached is not written down', 'pickup-locked', (l) => { delete at(l, 'mux').attached }, [6, 'undetermined'], /connection/, 'undetermined'),
+  // a control counts for its one reason, at its one step
+  ...['pickup-none', 'pickup-expired', 'pickup-revoked', 'pickup-crossed'].flatMap((x) => [
+    alter('refused only at the delivery', x, (l) => { const e = at(l, 'status'); at(l, 'mux').attached = true; l.device.splice(l.device.indexOf(e), 1, { ...e, outcome: 'yes', code: undefined, why: undefined, count: 1, carried: true }, { ...e, kind: 'delivery' }) }, [6, 'no'], undefined, 'no'),
+    alter('refused, though the connection carried the account', x, (l) => { at(l, 'mux').attached = true }, [6, 'undetermined'], /connection/, 'undetermined'),
+    alter('refused, and a delivery all the same', x, (l) => { l.device.splice(l.device.indexOf(at(l, 'says')), 0, { ...at(l, 'says'), kind: 'delivery', ids: ['m1'], notices: [], unknown: 0, carried: true }) }, [6, 'undetermined'], /after "status"/, 'undetermined')]),
+  ...['open', 'no'].flatMap((o) => ['status', 'delivery'].map((k) => alter(`"${k}" is "${o}", and it says "mail" all the same`, 'pickup-count', (l) => { const n = at(l, 'notified'); cut(k, { outcome: o as 'no', why: 'x', ids: undefined, notices: undefined, unknown: undefined })(l); says('mail')(l); l.device.splice(-1, 0, n) }, [6, 'no'], undefined, 'no'))),
+  alter('nothing was counted', 'pickup-count', (l) => { at(l, 'status').count = 0; drop(l, 'delivery') }, [6, 'no'], undefined, 'no'),
+  alter('the message named is none of the mediator', 'pickup-count', (l) => { Object.assign(at(l, 'delivery'), { notices: [], unknown: 1 }) }, [6, 'no'], undefined, 'no'),
+  ...['pickup-notice', 'pickup-count'].map((x) => alter('something else waits as well', x, (l) => { at(l, 'status').count = 2; at(l, 'delivery').unknown = 1; if (x === 'pickup-notice') { drop(l, 'recount'); says('no-look')(l) } }, [6, x === 'pickup-count' ? 'no' : 'undetermined'], undefined, x === 'pickup-count' ? 'no' : 'undetermined')),
+  alter('two messages of the mediator', 'pickup-notice', (l) => { for (const k of ['status', 'recount']) at(l, k).count = 2; at(l, 'delivery').notices = ['n1', 'n2'] }, [6, 'undetermined'], undefined, 'undetermined'),
+  ...PICKUP.filter((x) => !KEYED.includes(x)).flatMap((x) => [alter('one notification too many', x, (l) => { alarm(l); if (x !== 'pickup-count') alarm(l) }, [6, 'no'], undefined, 'no'),
+    alter('a notification that did not come', x, (l) => { drop(l, 'notified'); alarm(l); at(l, 'notified').outcome = 'open' }, [6, 'no'], undefined, 'no'), alter('without the end of the run', x, (l) => drop(l, 'end'), [6, 'no'], undefined, x === 'pickup-count' ? 'no' : 'undetermined')]),
+  // what came when, and what is named twice
+  ...['pickup-locked', 'locked'].map((x) => (x === 'locked' ? change : alter)('deposited after the start', x, (l) => { saw(l, 'deposit').up = RUN + 1 }, [6, 'undetermined'], /before the start/, 'undetermined')),
+  ...['pickup-locked', 'locked'].map((x) => (x === 'locked' ? change : alter)('a message named twice', x, (l) => { const e = at(l, x === 'locked' ? 'fetch' : 'delivery'); e.ids!.push(e.ids![0]!); at(l, 'status').count!++ }, [6, 'undetermined'], /twice/, 'undetermined')),
+  alter('a message named as mail and as the mediator\'s', 'pickup-locked', (l) => { at(l, 'delivery').notices!.push('m1'); at(l, 'status').count = 3 }, [6, 'undetermined'], /twice/),
+  alter('both deposits under one id', 'pickup-two', (l) => { for (const e of l.laptop) if (e.kind === 'deposit') e.id = 'm1' }, [6, 'undetermined'], /deposit/),
+  alter('a deposit under the id of the mediator\'s message', 'pickup-locked', (l) => { saw(l, 'deposit').id = 'n1' }, [6, 'undetermined'], /deposit/),
+  alter('both deposits for one account', 'pickup-two', (l) => { for (const e of l.laptop) if (e.kind === 'deposit') e.account = 1 }, [6, 'undetermined'], /deposit/),
+  alter('a deposit for no account', 'pickup-locked', (l) => { delete saw(l, 'deposit').account }, [6, 'undetermined'], /deposit/),
+  alter('the deposits in another order', 'pickup-two', (l) => { const d = l.laptop.filter((e) => e.kind === 'deposit'); l.laptop = [...d.reverse(), ...l.laptop.filter((e) => e.kind !== 'deposit')] }, null, undefined, 'yes'),
+  ...([['delivery', 'mux'], ['status', 'signin'], ['says', 'delivery'], ['notified', 'says'], ['mux', 'start']] as const).flatMap(([k, before]) => [
+    alter(`"${k}" stands before "${before}"`, 'pickup-locked', (l) => { const e = at(l, k); l.device.splice(l.device.indexOf(e), 1); l.device.splice(l.device.indexOf(at(l, before)), 0, e) }, [6, 'undetermined'], /order/, 'undetermined'),
+    alter(`"${k}" is earlier than "${before}"`, 'pickup-locked', (l) => { at(l, k).up = at(l, before).up - 1 }, [6, 'undetermined'], /order/, 'undetermined')]),
+  change('"fetch" stands before "status"', 'background', (l) => { const e = at(l, 'fetch'); l.device.splice(l.device.indexOf(e), 1); l.device.splice(l.device.indexOf(at(l, 'status')), 0, e) }, [6, 'undetermined'], /order/, 'undetermined'),
+  alter('kept was read only after the account had asked itself', 'pickup-two', (l) => { const e = saw(l, 'kept'); l.laptop = [...l.laptop.filter((x) => x !== e), e] }, null, undefined, 'undetermined'),
+  alter('kept was first read after the start', 'pickup-two', (l) => { saw(l, 'kept').before.up = RUN + 1 }, null, undefined, 'undetermined'),
+  alter('the registers left out are not written down', 'pickup-two', (l) => { delete (saw(l, 'stored') as { exempt?: object }).exempt }, null, undefined, 'undetermined'),
   // what the scene shows besides
   ...['m1', 'n1'].map((x) => alter(`${x} is gone after the run`, 'pickup-locked', (l) => { const e = saw(l, 'left'); e.ids = e.ids.filter((y) => y !== x) }, null, undefined, 'no')),
   alter('it expires earlier', 'pickup-two', (l) => { saw(l, 'kept').after.expires = 8 }, null, undefined, 'no'),
   alter('it was not handed over', 'pickup-two', (l) => { saw(l, 'kept').after.handed = false }, null, undefined, 'undetermined'),
   alter('it was handed over before', 'pickup-two', (l) => { saw(l, 'kept').before.handed = true }, null, undefined, 'undetermined'),
-  alter('no time of expiry', 'pickup-two', (l) => { Object.assign(saw(l, 'kept'), { before: { expires: null, handed: false }, after: { expires: null, handed: true } }) }, null, undefined, 'undetermined'),
+  ...(['before', 'after'] as const).map((k) => alter(`whether it was handed over is not known ${k}`, 'pickup-two', (l) => { delete (saw(l, 'kept')[k] as { handed?: boolean }).handed }, null, undefined, 'undetermined')),
+  alter('no time of expiry', 'pickup-two', (l) => { Object.assign(saw(l, 'kept'), { before: { up: 960, expires: null, handed: false }, after: { expires: null, handed: true } }) }, null, undefined, 'undetermined'),
   ...(['stored', 'wires'] as const).flatMap((k) => [alter(`"${k}" shares one`, 'pickup-two', (l) => { saw(l, k).shared = 1 }, null, undefined, 'no'), alter(`"${k}" saw one side only`, 'pickup-two', (l) => { const e = saw(l, k); ('records' in e ? e.records : e.keys)[1] = 0 }, null, undefined, 'undetermined')]),
 )
 
@@ -382,9 +427,10 @@ const MUTANTS: [string, string][] = [
   [" && ended.up <= start.up", ''],
   ["notice && notice.up <= start.up", 'notice'],
   ["p.grant === 'active' && !(notice", 'false && !(notice'],
-  ["deposits.length === (p.mail ? p.keys : 0)", 'true'],
-  ["notices.length === count ? 'none'", "true ? 'none'"],
-  ["ids.length + notices.length + unknown !== count", 'false'],
+  ["deposits.length !== (p.mail ? p.keys : 0)", 'false'],
+  ["notices.length === count && ", ''],
+  ["!unknown && named.length", 'named.length'],
+  ["named.length + unknown !== count", 'false'],
   ["notice && ids.includes(notice.id)", 'false'],
   ["notice && !notices.includes(notice.id)", 'false'],
   ["ids.some((x) => x !== own?.id)", 'false'],
@@ -392,8 +438,9 @@ const MUTANTS: [string, string][] = [
   ["own && ids.includes(own.id)", 'true'],
   ["if (Array.isArray(word)) six = word", 'if (Array.isArray(word)) six = six'],
   ["else if (due && word.says !== due)", 'else if (false)'],
-  ["Array.isArray(read(kind)) ? null : ", ''],
-  ["word.says === 'mail' ? 'false-mail' : 'wrong-word'", "'false-mail'"],
+  ["Array.isArray(read(kind)) || notWritten(kind) ? null", 'notWritten(kind) ? null'],
+  ["Array.isArray(read(kind)) || notWritten(kind) ? null", 'Array.isArray(read(kind)) ? null'],
+  ["? 'false-mail' : 'wrong-word'", "? 'false-mail' : 'false-mail'"],
   ["six[0] === 'no' && seven[0] === 'yes'", 'false'],
   ["accountSaw('left').find((e) => e.up >= over)", "accountSaw('left').at(0)"],
   ["accountSaw('kept').find((e) => e.up >= over)", "accountSaw('kept').at(0)"],
@@ -402,7 +449,7 @@ const MUTANTS: [string, string][] = [
   [" || p.asks !== p.of", ''],
   ["!left?.ids.includes(x)", 'false'],
   ["...(notice ? [notice.id] : [])]", ']'],
-  ["!kept.before.handed && ", ''],
+  ["kept.before.handed === false && ", ''],
   [" && kept.after.handed", ''],
   ["kept?.before.expires === kept?.after.expires", 'true'],
   ["stored.records.every((n) => n > 0)", 'true'],
@@ -412,6 +459,32 @@ const MUTANTS: [string, string][] = [
   ["r.claims.find((x) => x.verdict === 'no') ?? ", ''],
   [" ?? r.claims.find((x) => x.verdict === 'undetermined')", ''],
   ["if (first?.verdict === 'undetermined')", 'if (false)'],
+  ["named.length < PAGE && ", ''],
+  ["again === notices.length", 'true'],
+  ["if (overMux('recount')[0] !== 'yes')", 'if (false)'],
+  ["e.carried === true", 'true'],
+  ["e.carried === true", 'e.carried !== false'],
+  ["mux.attached === true", 'true'],
+  ["mux.attached === true", 'mux.attached !== false'],
+  ["r[2] === 'no-grant' && mux.attached !== false", 'false'],
+  ["`late-${r[2]}`", 'r[2]'],
+  ["word.says === 'mail' && six[2] === 'only-notice'", "word.says === 'mail'"],
+  ["unknown || notices.length !== 1", 'notices.length !== 1'],
+  ["unknown || notices.length !== 1", 'unknown'],
+  ["if (!r.ended)", 'if (false)'],
+  ["r.notified === (alarm ? 1 : 0) && ", ''],
+  ["deposits.some((d) => d.up > start!.up)", 'false'],
+  ["new Set(ids).size !== ids.length", 'false'],
+  ["new Set(named).size !== named.length", 'false'],
+  ["new Set(own).size !== own.length", 'false'],
+  ["d.account === i", 'true'],
+  ["d.account === p.of", 'true'],
+  ["if (steps.some((e, i) => i > 0 && run.indexOf", 'if (false && steps.some((e, i) => i > 0 && run.indexOf'],
+  ["e.up < steps[i - 1]!.up", 'false'],
+  ["if (s.pickup && stray)", 'if (false)'],
+  ["kept.before.up <= start!.up && ", ''],
+  ["laptop.indexOf(kept) < laptop.indexOf(left)", 'true'],
+  ["!!stored?.exempt && ", ''],
 ]
 
 describe('background probe: reading the logs', () => {
@@ -427,6 +500,41 @@ describe('background probe: reading the logs', () => {
     l.device.unshift({ ...l.device[0]!, kind: 'system', up: 500, system }); l.laptop.push({ kind: 'again', scene: 'locked', why: 'x' })
     expect(judge.judgeScene(l, 'locked')).toMatchObject({ system, again: 'x', net: ['open'] })
     expect(judge.judgeScene(green('locked'), 'locked')).toMatchObject({ system: null, again: null })
+  })
+  describe('the two ways to tell mail', () => {
+    const ways = (scene: string, f: (l: Log) => void = () => {}) => { const l = keyed(scene); f(l); const w = judge.judgeScene(l, scene).ways!; return [w.deposited, w.count.verdict, w.envelope.verdict] }
+    it('each has a verdict of its own in every scene', () => {
+      for (const x of KEYED) expect(ways(x), x).toEqual([1, 'yes', 'yes'])
+      for (const x of ['pickup-notice', 'pickup-count']) expect(ways(x), x).toEqual([0, 'no', 'yes'])
+      for (const x of NO_LOOK) expect(ways(x), x).toEqual([1, 'undetermined', 'undetermined'])
+      expect(judge.judgeScene(green('locked'), 'locked').ways).toBe(null)
+    })
+    it('the deposit is the one in the log', () => {
+      expect(ways('pickup-locked', (l) => drop(l, 'deposit'))).toEqual([0, 'undetermined', 'undetermined'])
+      expect(ways('pickup-locked', (l) => { saw(l, 'deposit').up = RUN + 1 })).toEqual([0, 'undetermined', 'undetermined'])
+    })
+    it('the count says nothing without what was left, read before the messages came', () => {
+      expect(ways('pickup-locked', (l) => drop(l, 'taken'))).toEqual([1, 'undetermined', 'yes'])
+      for (const k of ['notice', 'deposit'] as const) expect(ways('pickup-locked', (l) => { saw(l, 'taken').up = saw(l, k).up + 1 }), k).toEqual([1, 'undetermined', 'yes'])
+      expect(ways('pickup-locked', (l) => { saw(l, 'taken').count = 2 })).toEqual([1, 'no', 'yes'])
+    })
+    it('neither says anything over a connection that was not shown, or of a log out of order', () => {
+      expect(ways('pickup-locked', (l) => { at(l, 'mux').attached = false })).toEqual([1, 'undetermined', 'undetermined'])
+      expect(ways('pickup-locked', (l) => { at(l, 'delivery').carried = false })).toEqual([1, 'yes', 'undetermined'])
+      expect(ways('pickup-locked', (l) => { const e = at(l, 'delivery'); l.device.splice(l.device.indexOf(e), 1); l.device.splice(l.device.indexOf(at(l, 'mux')), 0, e) })).toEqual([1, 'undetermined', 'undetermined'])
+      expect(ways('pickup-locked', (l) => each(l, always, (x) => { x.locked = false }))).toEqual([1, 'undetermined', 'undetermined'])
+    })
+    it('the envelopes were wrong', () => {
+      expect(ways('pickup-locked', (l) => { at(l, 'delivery').ids = ['m2'] })).toEqual([1, 'yes', 'no'])
+      expect(ways('pickup-locked', cut('delivery', { outcome: 'open', why: 'x' }))).toEqual([1, 'yes', 'undetermined'])
+      expect(ways('pickup-locked', (l) => { Object.assign(at(l, 'delivery'), { ids: [], unknown: 1 }) }), 'no sender could be read').toEqual([1, 'yes', 'undetermined'])
+      expect(ways('pickup-locked', (l) => { Object.assign(at(l, 'delivery'), { ids: [], notices: ['n1', 'm1'] }); l.device.splice(l.device.indexOf(at(l, 'says')), 0, { ...at(l, 'status'), kind: 'recount' }) }), 'taken for one of the mediator').toEqual([1, 'yes', 'no'])
+    })
+  })
+  it('names the registers left out and the profiles of the WebView', () => {
+    const why = (f: (l: Log) => void = () => {}) => { const l = keyed('pickup-two'); f(l); return judge.judgeScene(l, 'pickup-two').claims.map((c) => c.why).join('\n') }
+    expect(why()).toMatch(/left out: KNOWN_DIDS 1, PEER_Q 1/); expect(why()).toMatch(/a profile of the WebView for each key/)
+    expect(why((l) => drop(l, 'profile'))).toMatch(/no profile of the WebView for each key is recorded/)
   })
   const source = readFileSync(new URL('../src/lab/hintergrund-android/judge.ts', import.meta.url), 'utf8')
   it.each(MUTANTS)('fails the table with %j replaced by %j', async (from, to) => {

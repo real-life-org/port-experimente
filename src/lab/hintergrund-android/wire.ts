@@ -15,14 +15,14 @@ export interface Session { med: Mediator, token: string }
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>
 /** `base`: the address the mediator is reached at; `now`: a clock in ms that does not stop while the device sleeps. */
 export interface Io { mediatorDid: string, base: string, fetch: Fetch, now: () => number, deadlineMs: number, socket?: (url: string, protocols: string[]) => WebSocket }
-export type Step = { outcome: 'yes' | 'no' | 'open', why?: string, code?: 'refused' | 'net' | 'foreign' | 'wrong-crypto' | 'no-mux' | 'no-grant' | 'scope', count?: number, ids?: string[], server?: number, attached?: boolean, notices?: string[], unknown?: number }
+export type Step = { outcome: 'yes' | 'no' | 'open', why?: string, code?: 'refused' | 'net' | 'foreign' | 'wrong-crypto' | 'no-mux' | 'no-grant' | 'scope', count?: number, ids?: string[], server?: number, attached?: boolean, carried?: boolean, notices?: string[], unknown?: number }
 
 const PICKUP = 'https://didcomm.org/messagepickup/3.0/', STATUS = `${PICKUP}status`
 const POLICY = { allowInsecure: true, allowPrivate: true }
 const PAGE = 100
 
-/** An answer of the mediator that says no. Everything else that goes wrong is "open". `problem`: the code of its problem
- *  report, where there is one. */
+/** An answer of the mediator that says no. Everything else that goes wrong is "open". `problem`: the code of its DIDComm
+ *  problem report, where the answer says that it is one. */
 export class Refused extends Error { problem?: string }
 /** The mediator was not reached, or did not answer in time: code "net". */
 export class Unreached extends Error {}
@@ -95,7 +95,7 @@ export async function inTime<T>(io: Io, med: Mediator, work: (ask: Ask) => Promi
     if (res.status === 200 && j.errorCode === 0 && j.data && typeof j.data === 'object') return { answer: { data: j.data as Record<string, unknown> }, res: new Response(text, { status: 200 }) }
     const why = `status ${res.status}, ${String(j.errorCodeStr).replace(/[^\w.]/g, '').slice(0, 40)}`
     const no: Error & { problem?: string } = res.status >= 400 && res.status < 500 && typeof j.errorCode === 'number' && j.errorCode !== 0 ? new Refused(`the mediator refused: ${why}`) : new Error(`no success: ${why}`)
-    try { const { code } = JSON.parse(String(j.message)) as { code?: unknown }; if (typeof code === 'string') no.problem = code } catch { /* no problem report */ }
+    if (j.errorCodeStr === 'DIDCommProblemReport') try { const { code } = JSON.parse(String(j.message)) as { code?: unknown }; if (typeof code === 'string') no.problem = code } catch { /* no problem report */ }
     throw no
   }
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -212,16 +212,19 @@ export async function look(io: Io, seed: Uint8Array, note: (kind: string, step: 
 
 const utf8 = (b: Uint8Array) => new TextDecoder().decode(b)
 const fromB64u = (t: string) => Uint8Array.from(atob(t.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0))
-/** Who sent a stored message, as its envelope says in the clear, without opening it; null where it does not say. */
+/** Who sent a stored message, as its envelope says in the clear, without opening it; null where that is no whole envelope,
+ *  or names no DID. It is what the envelope says: only the one who opens it learns whether it is true. */
 export function outerSender(text: string): string | null {
   try {
-    if (!text.startsWith('{')) return decodeEnvelope(fromB64u(text)).envelope.sender
-    const head = JSON.parse(utf8(fromB64u((JSON.parse(text) as { protected: string }).protected))) as { skid?: unknown }
-    return typeof head.skid === 'string' ? head.skid.split('#')[0]! : null
+    const did = (v: unknown) => (typeof v === 'string' && /^did:[a-z0-9]+:[\w.:%-]+$/.test(v) ? v : null)
+    if (!text.startsWith('{')) return did(decodeEnvelope(fromB64u(text)).envelope.sender)
+    const jwe = JSON.parse(text) as Record<'protected' | 'iv' | 'ciphertext' | 'tag', string> & { recipients?: unknown[] }, { skid } = JSON.parse(utf8(fromB64u(jwe.protected))) as { skid?: unknown }
+    if ([jwe.iv, jwe.ciphertext, jwe.tag].some((x) => typeof x !== 'string' || !x) || !Array.isArray(jwe.recipients) || !jwe.recipients.length) return null
+    return typeof skid === 'string' && /^[^#]+#[^#]+$/.test(skid) ? did(skid.split('#')[0]) : null
   } catch { return null }
 }
 
-/** What waits for `of`, by a `delivery-request`: the ids of the mail, and apart from it those of the mediator's own
+/** What waits for `of`, as far as the mediator hands it over at once, by a `delivery-request`: the ids of the mail, and apart from it those of the mediator's own
  *  messages, told by the sender on the envelope. The messages stay at the mediator, which notes that it handed them over. */
 export async function delivery(io: Io, s: Session, id: Identity, of: string): Promise<Step> {
   return inTime(io, s.med, async (ask) => {
@@ -243,31 +246,46 @@ export async function delivery(io: Io, s: Session, id: Identity, of: string): Pr
 /** How long to wait, once the connection is ready, for the word that it carries the account. Without it the request
  *  is made all the same: only the mediator's refusal says that there is no grant. */
 const ATTACH_MS = 3_000
+const EVENT = { type: 'https://trusttasks.org/binding/didcomm/0.1/envelope', doc: 'https://trusttasks.org/spec/messaging/mux/event/0.1' }
 /** The pickup key's connection. `didcomm` is offered as the second choice: a mediator without multiplexing picks it, so
- *  that it can be told from one that was not reached. The token goes along as a subprotocol; a page can set no header. */
-export async function openMux(io: Io, s: Session, id: Identity, of: string): Promise<{ step: Step, stands: () => boolean, close: () => void }> {
+ *  that it can be told from one that was not reached. The token goes along as a subprotocol; a page can set no header.
+ *  All of it has one deadline by `io.now`. `stands`: the connection is open. `carries`: and it was said to carry the account, and not taken back. */
+export async function openMux(io: Io, s: Session, id: Identity, of: string): Promise<{ step: Step, stands: () => boolean, carries: () => boolean, close: () => void }> {
   const own = new URL(s.med.restEndpoint), url = new URL(s.med.wsEndpoint ?? `${s.med.restEndpoint.replace(/\/+$/, '').replace(/^http/, 'ws')}/ws`)
   if (url.host !== own.host) throw new Error('a request to another host')
+  const until = io.now() + io.deadlineMs, late: Step = { outcome: 'open', why: `the connection was not ready within ${io.deadlineMs} ms` }
   const ws = (io.socket ?? ((u, p) => new WebSocket(u, p)))(io.base.replace(/^http/, 'ws') + url.pathname, [`bearer.${s.token}`, 'didcomm-mux', 'didcomm'])
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const step = await new Promise<Step>((done) => {
-    const after = (ms: number, r: Step) => { clearTimeout(timer); timer = setTimeout(() => done(r), ms) }
-    after(io.deadlineMs, { outcome: 'open', why: `the connection was not ready within ${io.deadlineMs} ms` })
+  let timer: ReturnType<typeof setTimeout> | undefined, attachBy = 0, attached = false, turn = Promise.resolve()
+  const step = await new Promise<Step>((end) => {
+    const done = (r: Step) => end(r.outcome !== 'open' && io.now() >= until ? late : r)
+    timer = setTimeout(() => done(late), io.deadlineMs)
     ws.onopen = () => {
       if (ws.protocol === 'didcomm') done({ outcome: 'no', code: 'no-mux', why: 'the mediator carries no other account on a connection' })
       else if (ws.protocol !== 'didcomm-mux') done({ outcome: 'open', why: 'the mediator chose no known subprotocol' })
     }
     // a page is not told why a connection failed
     ws.onerror = ws.onclose = () => done({ outcome: 'open', why: 'the connection failed or was closed' })
-    ws.onmessage = ({ data }) => void (async () => {
+    const heard = async (data: unknown) => {
       const m = typeof data === 'string' ? await fromMediator(s.med, id, data).catch(() => null) : null
-      const { event, dids } = (m?.body?.payload ?? {}) as { event?: unknown, dids?: { did?: unknown, scope?: unknown }[] }
-      if (event === 'ready') after(ATTACH_MS, { outcome: 'yes', attached: false })
-      const it = event === 'attached' && Array.isArray(dids) ? dids.find((d) => d?.did === of) : undefined
-      if (it) done(JSON.stringify(it.scope) === '["pickup"]' ? { outcome: 'yes', attached: true } : { outcome: 'no', code: 'scope', why: 'the grant allows something else than pickup alone' })
-    })()
+      if (m?.type !== EVENT.type || m.body?.type !== EVENT.doc) return
+      const { event, dids } = (m.body.payload ?? {}) as { event?: unknown, dids?: { did?: unknown, scope?: unknown }[] }, mine = Array.isArray(dids) ? dids.filter((d) => d?.did === of) : []
+      if (event === 'ready' && !attachBy) {
+        const ms = Math.min(ATTACH_MS, until - io.now())
+        attachBy = io.now() + ms
+        clearTimeout(timer); timer = setTimeout(() => done({ outcome: 'yes', attached: false }), ms)
+      }
+      if (event === 'detached' && mine.length) attached = false
+      if (event !== 'attached' || !mine.length) return
+      if (!attachBy) done({ outcome: 'open', why: 'the mediator said "attached" before "ready"' })
+      else if (io.now() >= attachBy) done({ outcome: 'yes', attached: false })
+      else if (mine.length > 1 || JSON.stringify(mine[0]!.scope) !== '["pickup"]') done({ outcome: 'no', code: 'scope', why: 'the grant allows something else than pickup alone' })
+      else { attached = true; done({ outcome: 'yes', attached: true }) }
+    }
+    // one after the other: opening one may take longer than opening the next
+    ws.onmessage = ({ data }) => { turn = turn.then(() => heard(data)) }
   }).finally(() => clearTimeout(timer))
-  return { step, stands: () => ws.readyState === 1, close: () => ws.close() }
+  const stands = () => ws.readyState === 1
+  return { step, stands, carries: () => stands() && step.attached === true && attached, close: () => ws.close() }
 }
 
 /** What the device says at the end of a look. "no-look": it could not find out; that is never "none". */
@@ -277,9 +295,13 @@ export type Says = 'mail' | 'none' | 'no-look'
 export async function lookWithPickupKey(io: Io, seed: Uint8Array, of: string, countAll: boolean, note: (kind: string, step: Step | { outcome: 'yes', says: Says }) => void): Promise<void> {
   let says: Says = 'no-look', id!: Identity, s!: Session, mux: Awaited<ReturnType<typeof openMux>> | undefined
   const step = stepper(note)
-  /** The mediator refuses in the same words where the connection is gone; only while it stands is it about the grant. */
+  /** An answer counts only if the connection carries the account when it is there. The mediator refuses in the same words
+   *  where the connection is gone; only while it stands is the refusal about the grant. */
   const granted = (work: () => Promise<Step>) => async (): Promise<Step> => {
-    try { return await work() } catch (e) {
+    try {
+      const r = await work()
+      return r.outcome !== 'yes' ? r : mux!.carries() ? { ...r, carried: true } : { outcome: 'open', why: 'answered, but the connection was not shown to carry the account' }
+    } catch (e) {
       if (!(e instanceof Refused) || e.problem !== 'e.p.authorization.did.session_mismatch') throw e
       return mux!.stands() ? { outcome: 'no', code: 'no-grant', why: 'the mediator does not let this key ask for the account' } : { outcome: 'open', why: 'refused, but the connection was gone' }
     }
@@ -293,7 +315,10 @@ export async function lookWithPickupKey(io: Io, seed: Uint8Array, of: string, co
     if (!n?.count) return
     const d = await step('delivery', granted(() => delivery(io, s, id, of)))
     if (d && (countAll || d.ids!.length)) says = 'mail'
-    else if (d?.notices!.length === n.count) says = 'none'
+    if (!d || says === 'mail' || d.unknown || d.notices!.length !== n.count || d.notices!.length >= PAGE) return
+    // the mediator hands over only so many bytes at once, and says nothing of what it left out
+    const again = await step('recount', granted(() => status(io, s, id, of)))
+    if (again?.count === n.count) says = 'none'
   } finally { mux?.close(); note('says', { outcome: 'yes', says }) }
 }
 
