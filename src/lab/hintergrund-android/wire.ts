@@ -80,8 +80,9 @@ export type Ask = (url: string, init: RequestInit) => Promise<{ answer: Answer, 
 /** The one place where an answer counts. The address that was checked is the one that answers: a redirect is an error. `work` makes its requests with `ask` and reads the answers, unpacking
  *  included; what it gives counts only where all of it ended before the deadline by `io.now`, also where the timer is
  *  late. `Unreached` is said only where no answer of any kind came in the whole of it; one that came, and too late or
- *  not to its end, is another matter. An answer is a success only where HTTP status and body agree on it, and a no only where both say so. */
-export async function inTime<T>(io: Io, med: Mediator, work: (ask: Ask) => Promise<T>): Promise<T> {
+ *  not to its end, is another matter. An answer is a success only where HTTP status and body agree on it, and a no only where both say so.
+ *  `last` runs when all of the work is done, whatever came of it, and before the same deadline. */
+export async function inTime<T>(io: Io, med: Mediator, work: (ask: Ask) => Promise<T>, last?: () => Promise<void>): Promise<T> {
   const until = io.now() + io.deadlineMs, stop = new AbortController(), own = new URL(med.restEndpoint).origin
   let answered = false
   const failed = (why: string) => (answered ? new Error(`${why}, though the mediator had begun to answer`) : new Unreached(why)), late = () => failed(`no complete answer within ${io.deadlineMs} ms`)
@@ -100,7 +101,7 @@ export async function inTime<T>(io: Io, med: Mediator, work: (ask: Ask) => Promi
   }
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
-    const r = await Promise.race([work(ask), new Promise<never>((_, no) => { timer = setTimeout(() => no(late()), io.deadlineMs) })])
+    const r = await Promise.race([work(ask).finally(last), new Promise<never>((_, no) => { timer = setTimeout(() => no(late()), io.deadlineMs) })])
     if (io.now() >= until) throw late()
     return r
   } catch (e) {
@@ -133,12 +134,8 @@ export async function fromMediator(med: Mediator, id: Identity, text: string): P
 }
 /** Waits until everything that came on the connection so far has been read. What has not come yet, nobody here knows. */
 export type Heard = () => Promise<void>
-/** One request of Message Pickup 3.0, about the account `of`, and the answer that belongs to it. Answered or refused, it is
- *  given back only after what the connection said before it, within the same deadline. */
-async function pickup(ask: Ask, s: Session, id: Identity, what: string, of: string, body: object = {}, heard?: Heard): Promise<Message | null> {
-  try { return await asked(ask, s, id, what, of, body) } finally { await heard?.() }
-}
-async function asked(ask: Ask, s: Session, id: Identity, what: string, of: string, body: object): Promise<Message | null> {
+/** One request of Message Pickup 3.0, about the account `of`, and the answer that belongs to it. */
+async function pickup(ask: Ask, s: Session, id: Identity, what: string, of: string, body: object = {}): Promise<Message | null> {
   const q = await toMediator(s.med, id, `${PICKUP}${what}`, { ...body, ...(of === id.did ? {} : { recipient_did: of }) }), { answer } = await post(ask, s, '/inbound', 'application/json', q.jwe)
   const m = typeof answer.data.Ephemeral === 'string' ? await fromMediator(s.med, id, answer.data.Ephemeral) : null
   return m?.thid === q.id ? m : null
@@ -147,12 +144,12 @@ async function asked(ask: Ask, s: Session, id: Identity, what: string, of: strin
 /** How many messages wait for `of` (the one who asks, unless it is another), by a `status-request`. */
 export async function status(io: Io, s: Session, id: Identity, of = id.did, heard?: Heard): Promise<Step> {
   return inTime(io, s.med, async (ask) => {
-    const m = await pickup(ask, s, id, 'status-request', of, {}, heard)
+    const m = await pickup(ask, s, id, 'status-request', of)
     if (m?.type !== STATUS) return { outcome: 'open', why: 'no status that answers this request' }
     const { recipient_did: who, message_count: count } = m.body ?? {}
     if (who !== of) return { outcome: 'no', code: 'foreign', why: 'a status of another account' }
     return typeof count === 'number' && Number.isSafeInteger(count) && count >= 0 ? { outcome: 'yes', count, ...(typeof m.created_time === 'number' ? { server: m.created_time } : {}) } : { outcome: 'open', why: 'a status without a count' }
-  })
+  }, heard)
 }
 
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('')
@@ -235,7 +232,7 @@ export function outerSender(text: string): string | null {
  *  messages, told by the sender on the envelope. The messages stay at the mediator, which notes that it handed them over. */
 export async function delivery(io: Io, s: Session, id: Identity, of: string, heard?: Heard): Promise<Step> {
   return inTime(io, s.med, async (ask) => {
-    const m = await pickup(ask, s, id, 'delivery-request', of, { limit: PAGE }, heard)
+    const m = await pickup(ask, s, id, 'delivery-request', of, { limit: PAGE })
     if (m?.type !== `${PICKUP}delivery` || !Array.isArray(m.attachments)) return { outcome: 'open', why: 'no delivery that answers this request' }
     if (m.body?.recipient_did !== of) return { outcome: 'no', code: 'foreign', why: 'a delivery of another account' }
     const ids: string[] = [], notices: string[] = []
@@ -247,7 +244,7 @@ export async function delivery(io: Io, s: Session, id: Identity, of: string, hea
       if (from === null) unknown++; else (from === s.med.did ? notices : ids).push(a.id)
     }
     return { outcome: 'yes', ids, notices, unknown }
-  })
+  }, heard)
 }
 
 /** How long to wait, once the connection is ready, for the word that it carries the account. Without it the request

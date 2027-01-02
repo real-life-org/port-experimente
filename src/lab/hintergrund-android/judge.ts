@@ -150,7 +150,7 @@ const notRun = (why: string) => undetermined(`not run: ${why}`)
 
 export interface SceneResult { scene: string, title: string, runs: number, system: System | null, again: string | null, net: string[], newProcess: boolean | null, lateMs: number | null, stages: Stage[], claims: Claim[], ways: Ways | null,
   /** How many entries of a notification the run has, and whether it has its end. */
-  notified: number, ended: boolean }
+  notified: number, ended: boolean, disorder: string | null }
 /** What else a scene with a pickup key shows, apart from the stages. */
 export interface Claim { what: string, verdict: Verdict, why: string }
 /** The two ways to tell mail from the mediator's own messages, and whether each told it right in this scene. `deposited`:
@@ -250,7 +250,7 @@ export function judgeScene(log: Log, scene: string): SceneResult {
     if (steps.some((e, i) => i > 0 && run.indexOf(e) < run.indexOf(steps[i - 1]!))) return 'the entries are not in the order of the steps'
     if (steps.some((e, i) => i > 0 && e.up < steps[i - 1]!.up)) return 'the times are not in the order of the steps'
     const last = steps.findIndex((e) => e.outcome !== 'yes'), stray = last < 0 ? undefined : steps.slice(last + 1).find((e) => !['says', 'notified', 'end'].includes(e.kind))
-    if (s.pickup && stray) return `"${stray.kind}" is recorded after "${steps[last]!.kind}", which ended the look`
+    if (stray) return `"${stray.kind}" is recorded after "${steps[last]!.kind}", which ended the look`
     const extra = run.find((e) => !BESIDE.includes(e.kind) && !belongs(e.kind))
     return extra ? `"${extra.kind}" is recorded, which does not belong to this look` : null
   }
@@ -305,6 +305,12 @@ export function judgeScene(log: Log, scene: string): SceneResult {
   const notWritten = (kind: string): boolean => { const e = read(kind), mux = read('mux'); return !Array.isArray(e) && !Array.isArray(mux) && e.outcome === 'yes' && kind !== 'mux' && (e.carried === undefined || mux.attached === undefined) }
   /** What the device found with its pickup key, and what it has to say then; null where an entry is missing. */
   const found = (p: Pickup): [Finding, Says | null] => {
+    const [six, says] = told(p), d = read('delivery'), own = deposits.find((x) => x.account === p.of)
+    // known to be another's is known, whatever else the look left open; what the device has to say does not change by it
+    const foreign = overMux('status')[0] === 'yes' && overMux('delivery')[0] === 'yes' && !Array.isArray(d) && deposits.some((x) => x !== own && (d.ids?.includes(x.id) || d.notices?.includes(x.id)))
+    return [foreign ? ['no', 'a message for another account is named', 'foreign'] : six, says]
+  }
+  const told = (p: Pickup): [Finding, Says | null] => {
     const ended = (kind: string, r: Finding): [Finding, Says | null] => [r, Array.isArray(read(kind)) || notWritten(kind) ? null : 'no-look']
     const mux = said('mux')
     if (mux[0] !== 'yes') return ended('mux', mux)
@@ -329,7 +335,6 @@ export function judgeScene(log: Log, scene: string): SceneResult {
     if (new Set(named).size !== named.length) return [undetermined('a message is named twice'), says]
     if (notice && ids.includes(notice.id)) return [['no', 'the message of the mediator is named as mail', 'foreign'], says]
     if (notice && !notices.includes(notice.id)) return [undetermined('the message of the mediator is not among those named'), says]
-    if (deposits.some((d) => d !== own && named.includes(d.id))) return [['no', 'a message for another account is named', 'foreign'], says]
     if (ids.some((x) => x !== own?.id)) return [['no', 'mail is named that was not put there for this account', 'foreign'], says]
     if (!p.mail) return [unknown || notices.length !== 1 ? undetermined('something else waits besides the one message of the mediator') : ['no', 'only the message of the mediator waits', 'only-notice'], says]
     if (notices.some((x) => x !== notice?.id && x !== own?.id)) return [undetermined('a message is taken for one of the mediator, and nobody knows it'), says]
@@ -392,16 +397,19 @@ export function judgeScene(log: Log, scene: string): SceneResult {
     newProcess: start && job && named(start) && named(job) ? start.process !== job.process : null, lateMs: start && typeof job?.dueUp === 'number' ? start.up - job.dueUp : null,
     stages: stages().map(([verdict, why, code], i) => ({ stage: i + 1, verdict, why, ...(code ? { code } : {}) })),
     claims: s.pickup && start ? claims(s.pickup) : [], ways: ways(),
-    notified: run.filter((e) => e.kind === 'notified').length, ended: !!end,
+    notified: run.filter((e) => e.kind === 'notified').length, ended: !!end, disorder: disorder(),
   }
 }
 
 /** What a scene comes to. A situation: the first stage that is not a yes decides. A control "failed as it should" only
  *  where every stage before the named one is a yes, that one is the named no, and nothing after it is a yes or a no;
  *  with `countAll` the notification that should not be there has to be there. The run has to have its end, and exactly as
- *  many notifications as belong to it. A claim that is no yes takes a yes away. */
+ *  many notifications as belong to it. A claim that is no yes takes a yes away, and so do entries that contradict each
+ *  other, at whatever stage: no yes, of a situation or of a control, rests on such a log. */
 export function conclude(r: SceneResult): { verdict: Verdict, text: string } {
-  const c = concludeStages(r), less = c.verdict === 'yes' ? r.claims.find((x) => x.verdict === 'no') ?? r.claims.find((x) => x.verdict === 'undetermined') : undefined
+  const c = concludeStages(r)
+  if (c.verdict === 'yes' && r.disorder) return { verdict: 'undetermined', text: `${c.text}; but ${r.disorder}` }
+  const less = c.verdict === 'yes' ? r.claims.find((x) => x.verdict === 'no') ?? r.claims.find((x) => x.verdict === 'undetermined') : undefined
   return less ? { verdict: less.verdict, text: `${c.text}; but "${less.what}": ${less.verdict}, ${less.why}` } : c
 }
 function concludeStages(r: SceneResult): { verdict: Verdict, text: string } {

@@ -315,6 +315,30 @@ describe('background probe: looking with a pickup key', () => {
     expect([notes.at(-2)![0], notes.at(-2)![1].outcome, notes.at(-1)![1].says]).toEqual(['status', 'open', 'no-look'])
     slow.mockRestore()
   }, 20_000)
+  it.each(['mail', 'only messages of the mediator'])('no step is a yes once "detached" was heard, wherever in the look it comes in: %s', async (what) => {
+    // it comes in at the n-th cryptographic operation after the connection stands, for every n there is
+    const ops = ['digest', 'decrypt', 'encrypt'] as const, seen = new Map<string, number>()
+    let most = Infinity
+    for (let n = 0; n < most; n++) {
+      const mail: string[] = [], m = await mediator(mail, GRANT), wrong: string[] = []
+      mail.push(...what === 'mail' ? [await letter()] : await notice(m))
+      let at = -1, heard = false, busy = false, says: string | undefined
+      const spies = ops.map((op) => { const real = (crypto.subtle[op] as (...a: unknown[]) => Promise<ArrayBuffer>).bind(crypto.subtle); return vi.spyOn(crypto.subtle, op).mockImplementation((async (...a: unknown[]) => {
+        if (at >= 0 && !busy && at++ === n) { busy = true; await m.says({ event: 'detached', dids: [{ did: account.did }] }); heard = true; busy = false }
+        return real(...a)
+      }) as never) })
+      try {
+        await lookWithPickupKey({ ...m.io, deadlineMs: 4_000 }, bytes(32), account.did, false, (k, s) => {
+          if (k === 'mux') at = 0
+          if (k === 'says') { says = (s as { says: string }).says; return }
+          if (heard && s.outcome === 'yes') wrong.push(k)
+          if (heard && s.outcome !== 'yes') seen.set(k, (seen.get(k) ?? 0) + 1)
+        })
+      } finally { for (const x of spies) x.mockRestore() }
+      if (!heard) { most = n; expect(says).toBe(what === 'mail' ? 'mail' : 'none') } else expect([n, wrong, says]).toEqual([n, [], 'no-look'])
+    }
+    expect([...seen.keys()]).toEqual(what === 'mail' ? ['status', 'delivery'] : ['status', 'delivery', 'recount'])
+  }, 30_000)
   it('a refusal that is no problem report of DIDComm is not "no grant"', async () => {
     for (const more of [{ message: ['{"code":"e.p.authorization.did.session_mismatch"}'] }, { message: 'null' }, { message: '[]' }, { errorCodeStr: 'x' }, { errorCodeStr: undefined }, { message: { code: 'e.p.authorization.did.session_mismatch' } }]) {
       const { last, says } = await keyed([await letter()], { ...GRANT, alter: (p, r) => (p === 'status' ? { status: 403, body: { httpCode: 403, errorCode: 65, errorCodeStr: 'DIDCommProblemReport', message: '{"code":"e.p.authorization.did.session_mismatch"}', ...more } } : r) })

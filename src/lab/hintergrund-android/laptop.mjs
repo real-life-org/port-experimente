@@ -122,12 +122,15 @@ async function run(scenes) {
   const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'], log = { scenes, device: [], laptop: [] }
   /** All at once, so that there is never half a log; what cannot be written is said, and undoing goes on. */
   const save = () => { try { mkdirSync(runs, { recursive: true }); writeFileSync(`${file}.part`, JSON.stringify(log)); renameSync(`${file}.part`, file) } catch (e) { broken ??= `the log cannot be written: ${e.message}` } }
-  let server = null, left = UNDO
+  let servers = [], left = UNDO
   for (const s of signals) process.on(s, onSignal)
   console.log(`if this process is killed, these undo what it changed on the device:\n${commands(UNDO)}`)
   try {
-    server = await passOn(opt.base, mediator)
-    console.log(server ? `passing ${opt.base} on to the mediator` : `${opt.base} is not an address of this machine; nothing is passed on`)
+    for (const [base, med] of [[opt.base, mediator], ...(plain && opt['plain-base'] !== opt.base ? [[opt['plain-base'], plain]] : [])]) {
+      const server = await passOn(base, med)
+      if (server) servers.push(server)
+      console.log(server ? `passing ${base} on to the mediator` : `${base} is not an address of this machine; nothing is passed on`)
+    }
     console.log('installing')
     if (!/Success/.test(adb('install', '-r', APK))) throw new Error('the app was not installed')
     await sleep(0)
@@ -139,7 +142,7 @@ async function run(scenes) {
     save()
     try { left = await undoAll() } finally {
       if (left.length) { console.log(`NOT undone on the device: ${left.map((u) => u.what).join(', ')}. Run:\n${commands(left)}`); process.exitCode = 2 } else console.log('undone on the device: battery, Doze, app and key')
-      await server?.terminate()
+      await Promise.all(servers.map((x) => x.terminate()))
       for (const s of signals) process.off(s, onSignal)
     }
   }

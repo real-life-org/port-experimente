@@ -185,7 +185,7 @@ else a scene shows stands below the stages as claims of their own.
 the device says for all of them that it cannot look.
 
 **Two accounts (`pickup-two`, `pickup-crossed`)** have two keys on the device. Each goes through a WebView profile of
-its own, which keeps its own connections. The driver's `pass-on.mjs`, placed between the device
+its own, which keeps its own connections. What follows is compared in `pickup-two` only, where the look is let in. The driver's `pass-on.mjs`, placed between the device
 and the mediator, notes which DID is named on which connection, and `store.mjs` compares what the mediator has stored
 for the two. Left out of that are the mediator's registers: the list of known DIDs, its own queue of what it sent, and the
 lists of what expires in the same second. They name both accounts side by side; the log says which were left out, how
