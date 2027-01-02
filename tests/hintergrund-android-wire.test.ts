@@ -7,7 +7,7 @@ import { Worker } from 'node:worker_threads'
 import { didKey, jwk, multibase, pack, unpack } from 'vti-didcomm-013'
 import { ed25519, x25519 } from '@noble/curves/ed25519.js'
 import { diVerify } from 'rltp-recognition'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { pack as packTsp } from 'vti-tsp-10'
 // @ts-expect-error plain JavaScript, as the driver
 import { signed } from '../src/lab/hintergrund-android/owner.mjs'
@@ -39,7 +39,7 @@ async function mediator(mail: string[], o: { alter?: (p: Path, r: Reply) => Repl
     const way = o.mux ?? 'on', s = { readyState: 0, protocol: '', close() { s.readyState = 3 }, onopen: () => {}, onerror: () => {}, onclose: () => {}, onmessage: (_: { data: unknown }) => {} }
     const closed = (payload: object, { type = 'https://trusttasks.org/binding/didcomm/0.1/envelope', doc = 'https://trusttasks.org/spec/messaging/mux/event/0.1' } = {}) => sealed(type, { type: doc, payload }), event = async (...a: Parameters<typeof closed>) => s.onmessage({ data: await closed(...a) })
     const together = async (...all: object[]) => { for (const data of await Promise.all(all.map((p) => closed(p)))) s.onmessage({ data }) }
-    ws = s
+    ws = s; say = together
     setTimeout(async () => {
       if (way === 'fails' || protocols[0] !== `bearer.${token}`) return s.onerror()
       s.readyState = 1; s.protocol = protocols.find((p) => p === (way === 'off' ? 'didcomm' : 'didcomm-mux')) ?? ''
@@ -52,6 +52,7 @@ async function mediator(mail: string[], o: { alter?: (p: Path, r: Reply) => Repl
     })
     return s as unknown as WebSocket
   }
+  let say: (...payloads: object[]) => Promise<void> = async () => {}
   const ok = (data: object): Reply => ({ status: 200, body: { httpCode: 200, errorCode: 0, data } })
   const answer = async (path: string, init: RequestInit): Promise<[Path, Reply]> => {
     const text = String(init.body)
@@ -88,7 +89,7 @@ async function mediator(mail: string[], o: { alter?: (p: Path, r: Reply) => Repl
     clock.ms += o.late?.(p) ?? 1
     return new Response(typeof out.body === 'string' ? out.body : JSON.stringify(out.body), { status: out.status })
   } }
-  return { io, asked, token, sealed, connection: () => ws?.readyState, ends: () => { ws!.readyState = 3 } }
+  return { io, asked, token, sealed, connection: () => ws?.readyState, ends: () => { ws!.readyState = 3 }, says: (...p: object[]) => say(...p) }
 }
 const identityKid = (did: string) => (didKey.resolve(did).didDocument as { keyAgreement: string[] }).keyAgreement[0]!
 async function looked(io: Io, seed = bytes(32)) {
@@ -196,7 +197,7 @@ describe('background probe: looking with a pickup key', () => {
     mail.push(await m.sealed('x', {}, {}, account.did), await tsp(m.io.mediatorDid))
     const own = await Promise.all(mail.map(sha256))
     expect(await run()).toEqual([{ outcome: 'yes', ids: [], notices: own, unknown: 0, carried: true }, { outcome: 'yes', count: 2, carried: true }, { outcome: 'yes', says: 'none' }])
-    expect((await run(true))[1], 'the control made wrong on purpose').toEqual({ outcome: 'yes', says: 'mail' })
+    expect((await run(true)).at(-1), 'the control made wrong on purpose').toEqual({ outcome: 'yes', says: 'mail' })
     mail.push(await letter())
     expect(await run()).toEqual([{ outcome: 'yes', ids: [await sha256(mail[2]!)], notices: own, unknown: 0, carried: true }, { outcome: 'yes', says: 'mail' }])
   })
@@ -204,7 +205,7 @@ describe('background probe: looking with a pickup key', () => {
     const made = JSON.parse(await (await mediator([])).sealed('x', {}, {}, account.did)) as Record<string, unknown>, head = JSON.parse(Buffer.from(made.protected as string, 'base64url').toString()) as object
     const skid = (v: unknown, more: object = {}) => JSON.stringify({ ...made, protected: Buffer.from(JSON.stringify({ ...head, skid: v })).toString('base64url'), ...more }), ok = `${account.did}#k`
     expect(outerSender(skid(ok))).toBe(account.did)
-    for (const x of ['not an envelope', '{"protected":"e30"}', '{}', ...['', '#k', 'x', 'did:', 'did:key:#k', 'did:key:z y#k', account.did, 7].map((v) => skid(v)), ...['ciphertext', 'iv', 'tag'].flatMap((k) => [skid(ok, { [k]: undefined }), skid(ok, { [k]: '' })]), skid(ok, { recipients: [] }), skid(ok, { recipients: undefined })]) {
+    for (const x of ['not an envelope', '{"protected":"e30"}', '{}', ...['', '#k', 'x', 'did:', 'did:key:#k', 'did:key:z y#k', account.did, 7].map((v) => skid(v)), ...['ciphertext', 'iv', 'tag'].flatMap((k) => [skid(ok, { [k]: undefined }), skid(ok, { [k]: '' })]), skid(ok, { recipients: [] }), skid(ok, { recipients: undefined }), ...[null, {}, 'x', { header: {} }, { header: { kid: 'k' } }, { header: { kid: 7 }, encrypted_key: 'eA' }, { header: { kid: 'k' }, encrypted_key: '' }, { header: { kid: 'k' }, encrypted_key: '?' }].flatMap((r) => [skid(ok, { recipients: [r] }), skid(ok, { recipients: [...made.recipients as object[], r] })]), ...['ciphertext', 'iv', 'tag'].flatMap((k) => [skid(ok, { [k]: '?' }), skid(ok, { [k]: 7 })])]) {
       expect(outerSender(x)).toBe(null)
       const { says, last } = await keyed([x])
       expect([says, last[1].unknown]).toEqual(['no-look', 1])
@@ -283,8 +284,28 @@ describe('background probe: looking with a pickup key', () => {
     await lookWithPickupKey({ ...m.io, deadlineMs: 300 }, bytes(32), account.did, false, (k, s) => notes.push([k, s]))
     expect([notes.at(-2)![0], notes.at(-2)![1].outcome, notes.at(-1)![1].says]).toEqual([kind, 'open', 'no-look'])
   })
+  it.each(['status', 'delivery', 'recount'] as const)('an answer does not count where "detached" was heard before it and is still being read: %s', async (kind) => {
+    const mail: string[] = [], seen: Path[] = [], m: Awaited<ReturnType<typeof mediator>> = await mediator(mail, { ...GRANT, alter: (p, r) => {
+      seen.push(p)
+      if (kind === 'recount' ? seen.filter((x) => x === 'status').length !== 2 : p !== kind) return r
+      return m.says({ event: 'x', x: 'x'.repeat(1_000_000) }, { event: 'detached', dids: [{ did: account.did }] }).then(() => r) as unknown as Promise<never>
+    } }), notes: [string, Step & { says?: string }][] = []
+    mail.push(...kind === 'delivery' ? [await letter()] : await notice(m))
+    await lookWithPickupKey({ ...m.io, deadlineMs: 4_000 }, bytes(32), account.did, false, (k, s) => notes.push([k, s]))
+    expect([notes.at(-2)![0], notes.at(-2)![1].outcome, notes.at(-1)![1].says]).toEqual([kind, 'open', 'no-look'])
+  }, 20_000)
+  it('nor where "detached" comes in while an earlier message is still being read', async () => {
+    const real = crypto.subtle.decrypt.bind(crypto.subtle), slow = vi.spyOn(crypto.subtle, 'decrypt').mockImplementation(async (a, k, data) => { if (data.byteLength > 1_000_000) await pause(500); return real(a, k, data) })
+    const mail = [await letter()], m: Awaited<ReturnType<typeof mediator>> = await mediator(mail, { ...GRANT, alter: (p, r) => {
+      if (p !== 'status') return r
+      return m.says({ event: 'x', x: 'x'.repeat(1_000_000) }).then(() => { void pause(50).then(() => m.says({ event: 'detached', dids: [{ did: account.did }] })); return r }) as unknown as Promise<never>
+    } }), notes: [string, Step & { says?: string }][] = []
+    await lookWithPickupKey({ ...m.io, deadlineMs: 15_000 }, bytes(32), account.did, false, (k, s) => notes.push([k, s]))
+    expect([notes.at(-2)![0], notes.at(-2)![1].outcome, notes.at(-1)![1].says]).toEqual(['status', 'open', 'no-look'])
+    slow.mockRestore()
+  }, 20_000)
   it('a refusal that is no problem report of DIDComm is not "no grant"', async () => {
-    for (const more of [{ errorCodeStr: 'x' }, { errorCodeStr: undefined }, { message: { code: 'e.p.authorization.did.session_mismatch' } }]) {
+    for (const more of [{ message: ['{"code":"e.p.authorization.did.session_mismatch"}'] }, { message: 'null' }, { message: '[]' }, { errorCodeStr: 'x' }, { errorCodeStr: undefined }, { message: { code: 'e.p.authorization.did.session_mismatch' } }]) {
       const { last, says } = await keyed([await letter()], { ...GRANT, alter: (p, r) => (p === 'status' ? { status: 403, body: { httpCode: 403, errorCode: 65, errorCodeStr: 'DIDCommProblemReport', message: '{"code":"e.p.authorization.did.session_mismatch"}', ...more } } : r) })
       expect([last[0], last[1].code, says]).toEqual(['status', 'refused', 'no-look'])
     }

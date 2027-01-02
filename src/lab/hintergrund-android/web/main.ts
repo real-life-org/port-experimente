@@ -3,7 +3,7 @@ import { look, lookWithPickupKey, reason, register, visit } from '../wire'
 
 declare const Host: { take(): string, now(): number, note(kind: string, step: string): void, done(): void }
 
-/** `of`: the account a pickup key asks for; `countAll`: the control that takes every message for mail. */
+/** `of`: the account a pickup key asks for; `countAll`: the control that takes the messages of the mediator for mail. */
 interface Task { mode: 'account' | 'look' | 'pickup' | 'accounts' | 'visit' | 'collect', seeds: string[], mediatorDid: string, base: string, deadlineMs: number, of?: string, countAll?: boolean }
 const task = JSON.parse(Host.take()) as Task
 const seeds = task.seeds.map((s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)))

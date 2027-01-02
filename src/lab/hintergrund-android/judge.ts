@@ -74,7 +74,7 @@ interface Situation {
 /** `as`: the situation the driver brings about. `keys`: how many pickup keys the device holds, each let look by the account
  *  of the same number; the device asks with `asks` for the account `of`. `grant`: what the mediator has listed for every
  *  account, `ended`: and for the one asked for before the job starts. `mail`: a test message waits for every account.
- *  `countAll`: the device takes every message for mail, and a notification is posted where none should be. */
+ *  `countAll`: the device takes the messages of the mediator for mail, and a notification is posted where none should be. */
 export interface Pickup { as: string, keys: number, asks: number, of: number, grant: 'active' | 'none' | 'unsupported', ended?: 'expired' | 'gone', mail: boolean, countAll?: true }
 type Seen = Situation['seen']
 type Said = Situation['said']
@@ -82,18 +82,19 @@ const allSeen = (...f: Seen[]): Seen => (s, p, w) => { for (const g of f) { cons
 const allSaid = (...f: Said[]): Said => (e, j) => { for (const g of f) { const off = g(e, j); if (off) return off } return null }
 
 const notOpen: Seen = (s) => (s.front === false ? null : 'the app was not shown to be in the background')
-const saidNotOpen: Said = (e) => (e.state.visible === false ? null : 'the app was open')
+const saidNotOpen: Said = (e) => (e.state?.visible === false ? null : 'the app was open')
 const sameProcess: Seen = (s, p) => (s.pid === p.old && s.task === true ? null : 'the app was not shown to be running in the background')
 /** The process that scheduled the job is gone: none while waiting, the job's own one while it runs. */
 const newProcess: Seen = (s, p, w) => (s.pid !== undefined && s.pid !== p.old && (w !== 'waiting' || s.pid === null) && (w !== 'run' || (s.pid !== null && s.pid === p.now)) ? null : 'the process was not shown to have ended')
 const wentAway: Situation['once'] = [[(s, p) => s.pid === p.old, 'the old process was not seen running'], [(s) => s.pid === null, 'the process was not seen gone']]
-const saidNewProcess: Said = (e, j) => (e.process !== j.process && e.pid !== j.pid ? null : 'the job ran in the process that scheduled it')
+const named = (e: DeviceEntry) => typeof e.process === 'string' && typeof e.pid === 'number'
+const saidNewProcess: Said = (e, j) => (named(e) && named(j) && e.process !== j.process && e.pid !== j.pid ? null : 'the job ran in the process that scheduled it')
 const locked: Seen = (s) => (s.locked === true ? null : 'the device was not shown to be locked')
-const saidLocked: Said = (e) => (e.state.locked === true ? null : 'the device was not locked')
+const saidLocked: Said = (e) => (e.state?.locked === true ? null : 'the device was not locked')
 
 const background = {
   seen: allSeen(notOpen, sameProcess),
-  said: allSaid(saidNotOpen, (e, j) => (e.process === j.process && e.pid === j.pid ? null : 'another process than the one in the background')),
+  said: allSaid(saidNotOpen, (e, j) => (named(e) && e.process === j.process && e.pid === j.pid ? null : 'another process than the one in the background')),
 }
 const inLock = { seen: allSeen(notOpen, locked), said: allSaid(saidNotOpen, saidLocked) }
 const OWN_KEY: Record<string, Situation> = {
@@ -103,13 +104,13 @@ const OWN_KEY: Record<string, Situation> = {
   swiped: { title: 'swiped away', seen: allSeen(notOpen, (s) => (s.task === false ? null : 'the app was not shown to be gone from the recent ones')), once: [[(s) => s.task === true, 'the app was not seen among the recent ones before']], said: saidNotOpen },
   doze: {
     title: 'Doze, process ended, device locked', held: true, once: wentAway, seen: allSeen(notOpen, locked, newProcess, (s) => (s.deep === 'IDLE' ? null : 'the device was not shown to be in Doze')),
-    said: allSaid(saidNotOpen, saidLocked, saidNewProcess, (e) => (e.state.idle === true ? null : 'the device was not in Doze')),
+    said: allSaid(saidNotOpen, saidLocked, saidNewProcess, (e) => (e.state?.idle === true ? null : 'the device was not in Doze')),
   },
   // there is no "it did not start" here: a window is open for less time than a job must be watched for
   window: {
     title: 'maintenance window of Doze, process ended, device locked', once: [...wentAway, [(s) => s.deep === 'IDLE', 'the device was not seen in Doze before']],
     seen: allSeen(notOpen, locked, newProcess, (s, _, w) => (s.deep === 'IDLE_MAINTENANCE' || (w === 'before' && s.deep === 'IDLE') ? null : 'the maintenance window was not shown to be open')),
-    said: allSaid(saidNotOpen, saidLocked, saidNewProcess, (e) => (e.state.idle === false ? null : 'Doze was in force')),
+    said: allSaid(saidNotOpen, saidLocked, saidNewProcess, (e) => (e.state?.idle === false ? null : 'Doze was in force')),
   },
   // a start would end the stopped state itself, so it is asked for before the start and while waiting
   stopped: {
@@ -159,6 +160,8 @@ export interface Ways { deposited: number, count: { verdict: Verdict, why: strin
 
 /** The most a delivery names. One that is full may have left something out. */
 const PAGE = 100
+/** Which no a step can give, by its code. A code from another step, or one of this file's own, is no reason that counts. */
+const CODES: Record<string, string[]> = { key: ['no-key'], webcrypto: ['wrong-crypto'], signin: ['refused'], mux: ['no-mux', 'scope'], status: ['refused', 'foreign', 'no-grant'], delivery: ['refused', 'foreign', 'no-grant'], recount: ['refused', 'foreign', 'no-grant'], fetch: ['refused', 'foreign'] }
 /** The steps of a run in their order. */
 const ORDER = ['start', 'key', 'js', 'webcrypto', 'signin', 'mux', 'status', 'delivery', 'recount', 'fetch', 'says', 'notified', 'end']
 
@@ -226,14 +229,14 @@ export function judgeScene(log: Log, scene: string): SceneResult {
   const said = (kind: string): Finding => {
     const e = read(kind)
     if (Array.isArray(e)) return e
-    return e.outcome === 'yes' ? ['yes', ''] : e.outcome === 'no' ? ['no', e.why ?? 'no reason', e.code] : unreached(e) ?? undetermined(e.why ?? 'no reason')
+    return e.outcome === 'yes' ? ['yes', ''] : e.outcome === 'no' ? ['no', e.why ?? 'no reason', CODES[kind]?.includes(e.code ?? '') ? e.code : undefined] : unreached(e) ?? undetermined(e.why ?? 'no reason')
   }
   /** Where no answer of the mediator came in time, and the system reported the app's network as blocked for the whole of
    *  the step: a no, with both observations. That one caused the other is not shown. Blocked for a part of it, or no network at all, is named and stays undetermined. */
   const unreached = (e: DeviceEntry): Finding | null => {
     // by the order of the entries, not by their times: two entries may share a millisecond. "stopped" ends no step
     const before = run.slice(0, run.indexOf(e)), from = before.map((x) => x.kind !== 'net' && x.kind !== 'stopped').lastIndexOf(true)
-    if (e.code !== 'net' || from < 0) return null
+    if (e.outcome !== 'open' || e.code !== 'net' || from < 0) return null
     const isNet = (x: DeviceEntry) => x.kind === 'net', held = [before.slice(0, from).filter(isNet).at(-1), ...before.slice(from).filter(isNet)].map((x) => x?.net)
     if (held.every((n) => n === 'blocked')) return ['no', `no answer, while the system reported the app's network as blocked (${e.why ?? 'no reason'})`, 'net-blocked']
     return held.every((n) => n === 'open') ? null : undetermined(`the app's network during this step: ${held.map((n) => n ?? 'not known').join(', then ')} (${e.why ?? 'no reason'})`)
@@ -255,7 +258,7 @@ export function judgeScene(log: Log, scene: string): SceneResult {
     if (typeof count !== 'number' || !Array.isArray(ids)) return undetermined('an answer without its count or ids')
     if (count !== ids.length) return undetermined(`the status counts ${count}, the fetch names ${ids.length}`)
     if (new Set(ids).size !== ids.length) return undetermined('a message is named twice')
-    if (deposits.some((d) => d.up > start!.up)) return notRun('it is not shown that the message was there before the start')
+    if (!deposits.every((d) => d.up <= start!.up)) return notRun('it is not shown that the message was there before the start')
     if (!deposits.length) return count === 0 ? ['no', 'nothing was deposited, and the mailbox is empty', 'empty'] : notRun('no deposit for this scene is recorded')
     return deposits.every((d) => ids.includes(d.id)) ? ['yes', ''] : ['no', 'the message of this scene is not among those named', 'missing']
   }
@@ -269,7 +272,7 @@ export function judgeScene(log: Log, scene: string): SceneResult {
     if (p.grant === 'active' && !(notice && notice.up <= start.up)) return 'it is not shown that a message of the mediator waited'
     const own = [...deposits.map((d) => d.id), ...(notice ? [notice.id] : [])]
     if (deposits.length !== (p.mail ? p.keys : 0)) return `${deposits.length} deposits are recorded`
-    for (let i = 0; p.mail && i < p.keys; i++) if (!deposits.some((d) => d.account === i && d.up <= start.up)) return `no deposit for account ${i} is shown before the start`
+    for (let i = 0; p.mail && i < p.keys; i++) if (!deposits.some((d) => d.account === i && typeof d.id === 'string' && d.up <= start.up)) return `no deposit for account ${i} is shown before the start`
     return new Set(own).size !== own.length ? 'two deposits, or one and the message of the mediator, have the same id' : null
   }
   /** A step that the mediator answered over the connection, which has to have carried the account until then. A refusal is
@@ -278,7 +281,7 @@ export function judgeScene(log: Log, scene: string): SceneResult {
     const r = said(kind), e = read(kind), mux = read('mux')
     if (Array.isArray(e) || Array.isArray(mux)) return r
     if (r[0] === 'yes') return e.carried === true && mux.attached === true ? r : undetermined(`"${kind}" was answered, but it is not shown that the connection carried the account`)
-    if (r[2] === 'no-grant' && mux.attached !== false) return kind === 'status' ? undetermined('refused, though the connection was said to carry the account') : [r[0], r[1], `late-${r[2]}`]
+    if (r[2] === 'no-grant' && mux.attached !== false) return kind === 'status' ? undetermined('refused, but it is not shown that the connection never carried the account') : [r[0], r[1], `late-${r[2]}`]
     return r
   }
   /** An answer whose entries leave out whether the connection carried the account. */
@@ -298,10 +301,12 @@ export function judgeScene(log: Log, scene: string): SceneResult {
     if (typeof count !== 'number' || !Array.isArray(ids) || !Array.isArray(notices) || typeof unknown !== 'number') return [undetermined('an answer without its count or ids'), 'no-look']
     const named = [...ids, ...notices], own = deposits.find((d) => d.account === p.of)
     let says: Says = ids.length ? 'mail' : 'no-look'
-    if (!ids.length && !unknown && named.length < PAGE && notices.length === count && !p.countAll) {
+    if (!ids.length && !unknown && named.length < PAGE && notices.length === count) {
       if (overMux('recount')[0] !== 'yes') return ended('recount', overMux('recount'))
       const { count: again } = read('recount') as DeviceEntry
-      if (again === notices.length) says = 'none'
+      if (typeof again !== 'number') return [undetermined('a second count without its number'), null]
+      if (again !== count) return [undetermined(`counted ${count}, and then ${again}`), 'no-look']
+      says = 'none'
     }
     if (named.length + unknown !== count) return [undetermined(`the status counts ${count}, the delivery names ${named.length + unknown}`), says]
     if (new Set(named).size !== named.length) return [undetermined('a message is named twice'), says]
@@ -325,16 +330,16 @@ export function judgeScene(log: Log, scene: string): SceneResult {
   const claims = (p: Pickup): Claim[] => {
     const over = end?.up ?? Infinity, claim = (what: string, known: boolean, yes: boolean, why: string): Claim => ({ what, verdict: !known ? 'undetermined' : yes ? 'yes' : 'no', why: known ? why : 'not recorded after the run' })
     const left = accountSaw('left').find((e) => e.up >= over), put = [...deposits.filter((d) => d.account === p.of).map((d) => d.id), ...(notice ? [notice.id] : [])]
-    const gone = put.filter((x) => !left?.ids.includes(x)).length, all = [claim('everything still waits for the account', !!left && put.length > 0, !gone, `${put.length - gone} of ${put.length} messages`)]
+    const gone = put.filter((x) => !left?.ids?.includes(x)).length, all = [claim('everything still waits for the account', Array.isArray(left?.ids) && put.length > 0, !gone, `${put.length - gone} of ${put.length} messages`)]
     if (p.keys < 2 || p.asks !== p.of) return all   // where the look is refused, nothing is handed over
     const kept = accountSaw('kept').find((e) => e.up >= over), stored = accountSaw('stored').find((e) => e.up >= over), wires = accountSaw('wires').find((e) => e.up >= over)
     const names = new Set(device.filter((e) => e.kind === 'profile').map((e) => e.profile)), exempt = Object.entries(stored?.exempt ?? {}).map(([k, n]) => `${k} ${n}`).join(', ')
     // the account's own question hands its messages over as well, so the reading has to lie before it
-    const inTime = !!kept && !!left && kept.before.up <= start!.up && laptop.indexOf(kept) < laptop.indexOf(left)
+    const inTime = !!kept?.before && !!kept.after && !!left && kept.before.up <= start!.up && laptop.indexOf(kept) < laptop.indexOf(left)
     return [...all,
-      claim('being handed over to the pickup key does not change how long a message is kept', inTime && typeof kept?.before.expires === 'number' && typeof kept.after.expires === 'number' && kept.before.handed === false && kept.after.handed, kept?.before.expires === kept?.after.expires, `its expiry moved by ${(kept?.after.expires ?? 0) - (kept?.before.expires ?? 0)} s`),
-      claim('what the mediator stores for the two accounts shares no identifier outside its registers', !!stored?.exempt && stored.records.length === 2 && stored.records.every((n) => n > 0), stored?.shared === 0, `${stored?.shared} shared, in ${stored?.records.join(' and ')} records; left out: ${exempt || 'none'}`),
-      claim('no connection of the device carried both keys', wires?.keys.length === 2 && wires.keys.every((n) => n > 0), wires?.shared === 0, `${wires?.shared} carried both, of ${wires?.keys.join(' and ')}; ${names.size === p.keys ? 'a profile of the WebView for each key' : 'no profile of the WebView for each key is recorded'}`)]
+      claim('being handed over to the pickup key does not change how long a message is kept', inTime && typeof kept?.before.expires === 'number' && typeof kept.after.expires === 'number' && kept.before.handed === false && kept.after.handed, kept?.before?.expires === kept?.after?.expires, `its expiry moved by ${(kept?.after?.expires ?? 0) - (kept?.before?.expires ?? 0)} s`),
+      claim('what the mediator stores for the two accounts shares no identifier outside its registers', !!stored?.exempt && typeof stored.shared === 'number' && stored.records?.length === 2 && stored.records.every((n) => n > 0), stored?.shared === 0, `${stored?.shared} shared, in ${stored?.records?.join(' and ')} records; left out: ${exempt || 'none'}`),
+      claim('no connection of the device carried both keys', typeof wires?.shared === 'number' && wires.keys?.length === 2 && wires.keys.every((n) => n > 0), wires?.shared === 0, `${wires?.shared} carried both, of ${wires?.keys?.join(' and ')}; ${names.size === p.keys ? 'a profile of the WebView for each key' : 'no profile of the WebView for each key is recorded'}`)]
   }
   const ways = (): Ways | null => {
     const p = s.pickup
@@ -348,7 +353,7 @@ export function judgeScene(log: Log, scene: string): SceneResult {
     const [six] = found(p), d = overMux('delivery')
     return {
       deposited,
-      count: typeof count !== 'number' || !taken || came.some((e) => e.up < taken.up) ? unknown('what was left before the messages came is not recorded') : told(count > taken.count, `${count} counted, ${taken.count} left before`),
+      count: typeof count !== 'number' || typeof taken?.count !== 'number' || !came.every((e) => e.up >= taken.up) ? unknown('what was left before the messages came is not recorded') : told(count > taken.count, `${count} counted, ${taken.count} left before`),
       envelope: count === 0 ? told(false, 'nothing was counted') : d[0] !== 'yes' ? unknown(d[1]) : six[0] === 'undetermined' || (six[2] === 'missing' && (read('delivery') as DeviceEntry).unknown) ? unknown(six[1])
         : { verdict: six[0] === 'yes' || six[2] === 'only-notice' ? 'yes' : 'no', why: six[1] || 'the message of this scene, and nothing else, is named as mail' },
     }
@@ -364,7 +369,7 @@ export function judgeScene(log: Log, scene: string): SceneResult {
   return {
     scene, title: s.title, runs: starts.length, system: device.filter((e) => e.system).at(-1)?.system ?? null, again: again?.why ?? null,
     net: run.filter((e) => e.kind === 'net').map((e) => e.net ?? 'not known'),
-    newProcess: start && job ? start.process !== job.process : null, lateMs: start && typeof job?.dueUp === 'number' ? start.up - job.dueUp : null,
+    newProcess: start && job && named(start) && named(job) ? start.process !== job.process : null, lateMs: start && typeof job?.dueUp === 'number' ? start.up - job.dueUp : null,
     stages: stages().map(([verdict, why, code], i) => ({ stage: i + 1, verdict, why, ...(code ? { code } : {}) })),
     claims: s.pickup && start ? claims(s.pickup) : [], ways: ways(),
     notified: run.filter((e) => e.kind === 'notified').length, ended: !!end,

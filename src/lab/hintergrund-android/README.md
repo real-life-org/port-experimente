@@ -142,7 +142,8 @@ For each account it makes a key that is related to nothing else, and the account
 **One look:** the pickup key signs in, opens a `didcomm-mux` connection until the mediator says `ready` and `attached`,
 asks for the account's status, asks for the delivery if something waits, and closes. An answer counts only if `ready` and
 then `attached` came within the deadline, with the scope `pickup` alone, and the connection still carries the account when
-the answer is there. Without `attached` it asks all the same, because only the refusal shows that there is no grant. It never opens `tsp-mux`, never
+the answer is there. Before that is asked, everything the connection has received is read, within the same deadline. What the
+mediator has said and the device has not received yet, it cannot know. Without `attached` it asks all the same, because only the refusal shows that there is no grant. It never opens `tsp-mux`, never
 acknowledges and never deletes. A page cannot set a header for a WebSocket; the mediator takes the token as the
 subprotocol `bearer.<token>`. `didcomm` is offered as the second choice, and a mediator without multiplexing picks it.
 
@@ -160,7 +161,7 @@ it from mail:
 | Way | Holds |
 |---|---|
 | the count, compared with what is left once the account has taken everything | only while the account takes everything after every sign-in. The mediator stores the message after the sign-in that follows a change of the grants, and the sign-in does not wait for it. An account that signs in and does not take it, here on purpose, leaves a count of 1 over 0, and nothing is there |
-| the sender on the envelope, by `delivery-request` | in every scene here. The sender stands in the clear, in the TSP envelope as in the DIDComm one (`skid`); what the mediator itself sent is no mail. No envelope is opened, so the device does not check the sender: who writes the mediator's DID on an envelope keeps it from being told |
+| the sender on the envelope, by `delivery-request` | in every scene here in which a delivery was answered. The sender stands in the clear, in the TSP envelope as in the DIDComm one (`skid`); what the mediator itself sent is no mail. An envelope that is not whole names no sender. No envelope is opened, so the device does not check the sender: who writes the mediator's DID on an envelope keeps it from being told |
 
 The probe uses the second, and only if the count is not zero. It costs the transfer of the envelopes that wait, and the
 mediator notes that they were handed over, which may shorten how long it keeps them (see the results).
@@ -169,15 +170,16 @@ mediator notes that they were handed over, which may shorten how long it keeps t
 before the start (the grant as the mediator lists it, its end, the message of the mediator opened with the account's key,
 the deposit), the entries are in the order of the steps, every answer came over a connection shown to carry the account,
 and the device named exactly that deposit as mail, once. Each of the two ways above gets a yes, a no or an undetermined
-of its own, against the deposit in the log. A word that does not fit what the steps gave is a no. What
+of its own, against the deposit in the log. Where an entry or a field is missing that a yes rests on, it is undetermined;
+the tests take out each one in turn, and name those that are not needed. A word that does not fit what the steps gave is a no. What
 else a scene shows stands below the stages as claims of their own.
 
 | Control | Has to fail at stage 6 with |
 |---|---|
 | `pickup-none`, `pickup-crossed` (the key of one account asks for the other), `pickup-expired`, `pickup-revoked` | the mediator's `session_mismatch` to the status request, while the connection stands and was not said to carry the account: `no-grant` |
 | `pickup-no-mux` | the mediator picks `didcomm`: `no-mux` |
-| `pickup-notice` | status and delivery name the mediator's message and nothing else, and no notification |
-| `pickup-count`: the device takes every message for mail | the same two answers, and yet the word `mail`; exactly one notification, the wrong one, has to be there |
+| `pickup-notice` | status and delivery name the mediator's message and nothing else, a second count is the same, and no notification |
+| `pickup-count`: the device takes the mediator's messages for mail | the same answers, and yet the word `mail`; exactly one notification, the wrong one, has to be there |
 
 `session_mismatch` does not say why. That a grant expired, was taken back or never was is known only to the account;
 the device says for all of them that it cannot look.
@@ -411,33 +413,37 @@ lies before them.
 ### A pickup key, Android 16 emulator, 1 and 2 January 2027
 
 The emulator image and WebView of the first section, two mediators 0.66.0 on the same machine, one of them with multiplexing on. All
-fifteen scenes, with one build of the app. The run was cut off after nine of them, and the other six were played in a second one. Two
-scenes came out undetermined the first time and were played once more: the swipe had not taken the app away in time, and a
-job left over from the cut-off run had started in the scene `pickup-count`.
+fifteen scenes, and `locked` and `no-mail`, in one run with one build of the app. Two of them came out undetermined there and were
+played once more, each alone, with the same build; their rows are from that: in `pickup-swiped` the three swipes did not
+take the app away, and it stayed in front (the same in an earlier full run); `pickup-window` was broken off because the emulator
+stayed locked.
 
 | Situation | Result | Job started after its due time |
 |---|---|---|
-| app in the background | all seven stages: yes | 22 s |
-| process ended | all seven stages: yes | 32 s |
-| device locked | all seven stages: yes | 154 s |
-| swiped away | all seven stages: yes | 43 s |
-| Doze (forced), process ended, locked | stage 1: no, watched for 191 s; the rest not run | - |
-| maintenance window (forced), process ended, locked | all seven stages: yes | 10 s |
-| forced stop | stage 1: no, watched for 191 s; the rest not run | - |
-| two accounts, each with its own key, locked | all seven stages: yes | 22 s |
-| the seven controls, locked | each failed at stage 6 with the code it was made for | 21 to 120 s |
+| app in the background | all seven stages: yes | 23 s |
+| process ended | all seven stages: yes | 34 s |
+| device locked | all seven stages: yes | 21 s |
+| swiped away (played once more) | all seven stages: yes | 31 s |
+| Doze (forced), process ended, locked | stage 1: no, watched for 190 s; the rest not run | - |
+| maintenance window (forced), process ended, locked (played once more) | all seven stages: yes | 9 s |
+| forced stop | stage 1: no, watched for 190 s; the rest not run | - |
+| two accounts, each with its own key, locked | all seven stages: yes | 153 s |
+| the seven controls, locked | each failed at stage 6 with the code it was made for | 21 s |
+| with the account's own key: `locked`; `no-mail` | all seven stages: yes; failed at stage 6 as it should, the mailbox empty | 21 s |
 
-- **In no scene did the device hold a key of the account**, and after every run that took place all messages were
-  still in the account's mailbox.
+- **In no scene did the device hold a key of the account**, and after every run that took place the
+  deposit and the mediator's message were still in the mailbox of the account that was asked for. In the two scenes with a second
+  account its mailbox was not looked at.
 - **The count alone does not tell.** After the account had taken everything the count was 0. In the scenes with only the
-  mediator's message it was 1, with nothing there. The envelopes named it as the mediator's in every scene.
+  mediator's message it was 1, with nothing there. The envelopes named it as the mediator's in every scene in which a
+  delivery was answered.
 - **Handing over and keeping.** The expiry is read from the mediator's store before the start, and again after the run before the
   account asks for anything. With the setting of the production profile (`LIMIT_DELIVERED_EXPIRY_SECONDS=0`) it did not move.
-  In a further run with 3600 it came forward by 601,135 s, from seven days to an hour after the handover. That it is the
+  In a further run with 3600 it came forward by 601,136 s, from seven days to an hour after the handover. That it is the
   `delivery-request` was read step by step from the laptop: after the connection and after the status nothing had changed, after the
   delivery the message was noted as handed over, and with 3600 its expiry had moved. What another mediator has set cannot be
   read from its answers here.
-- **Two accounts.** Outside the registers no DID, hash or UUID stood on both sides in the mediator's store (24 and 26
+- **Two accounts.** Outside the registers no DID, hash or UUID stood on both sides in the mediator's store (24 and 25
   records). Left out were four records that name both accounts: the list of known DIDs, two of the mediator's queue of what it
   sent, and one list of what expires in the same second. The operator can read from them what happened at about the same time. An
   earlier run, 21:03 UTC on 1 January, had counted four shared: its comparison left out the list of known DIDs alone. Which
