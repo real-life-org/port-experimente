@@ -155,6 +155,12 @@ Where the note written before went out on the connection that is gone now (the o
 recognised as one), Ben has it, but the phone refuses his receipt: the note stays in the outbox and never counts
 as arrived. The library's own removal of a whole contact leaves such a note in the same way.
 
+**Two removals of one contact.** The phone took the laptop's removal, kept Ben on the new connection, and the
+person removes him there too. Both removals count: the log names both connections as removed (a later removal
+does not take the place of an earlier one), and a device whose state is from before either keeps neither,
+whether it held Ben on the old connection only or on both. WRONG, only the later removal counts: that device
+keeps Ben on the connection the person removed first.
+
 - **The removal takes the contact with all it has now** (reading B). Ben, whom the person just met again, is
   gone from the phone.
 
@@ -222,7 +228,7 @@ length, which 0.53.0 changes). No run of this bench shows that yet.
 
 ## Checked the wrong way round
 
-Each rule was falsified once and at least one run turned red (90 falsifications). Taking facts over: the six
+Each rule was falsified once and at least one run turned red (92 falsifications). Taking facts over: the six
 kinds of fact not read off the act; the first entry of a fact standing instead of the last; the issued document
 ignored; the duty opened beside it; no duty opened at all; a block put whatever it names, not reported, never
 put; nothing following; name, class, profile not put; the profile duty missing, opened beside the class duty,
@@ -240,7 +246,7 @@ the same revision, always taken; put out again under the same revision; not writ
 revision taking it, nobody taking it, no higher revision taken.
 Agreement with a friend: any end of the friend compared; a device with nothing to compare passed over; no
 device counted as agreement; the seven ways to get `profileAgrees` wrong. Removal and block beside meeting again: the connections reached not written down, for a removal, a block and
-an unblocking; the removal taking the contact always, never taking a whole relationship, leaving the named
+an unblocking; only the later of two removals counting; the removal taking the contact always, never taking a whole relationship, leaving the named
 connections, not removing a contact that is gone; a block that names nothing not reported; what the log does
 not speak of opened; a block staying though its connections were removed, an unblocking blocking, a block never
 put, never taken back, read by what the relationship has now only, by the name of its relationship always, and

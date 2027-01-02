@@ -68,8 +68,11 @@ const counted = (f: Fact): bigint | null => f.fact.startsWith('out:') ? BigInt((
  *  What goes out to friends under a count goes by its count first: an issued mapping (`out:`) and the profile
  *  with its revision. The highest count has it, and among entries at that count the last in the order. `apart`:
  *  two devices put different content under that count without knowing of each other. `by`: the device that wrote
- *  it; `entry`: where. */
-export function standing (log: Replica): Map<string, { value: unknown, by: string, entry: string, apart?: boolean }> {
+ *  it; `entry`: where.
+ *  A removal is not taken back by a later one: `gone:<contact>` names every connection any removal of that
+ *  contact reached, not those of the last removal only (the contact may have kept a connection the first did not
+ *  name, and lost it to the second). */
+export function standing (log: Replica, wrong: { theLastRemovalOnly?: boolean } = {}): Map<string, { value: unknown, by: string, entry: string, apart?: boolean }> {
   const all = order(log).filter((e) => e.kind === 'changed')
   const said = (e: Entry): Fact[] => (e.body as { facts: Fact[] }).facts
   const out = new Map<string, { value: unknown, by: string, entry: string, apart?: boolean }>()
@@ -78,7 +81,12 @@ export function standing (log: Replica): Map<string, { value: unknown, by: strin
   for (const e of all) {
     for (const f of said(e)) {
       const rev = counted(f)
-      if (rev === null) { out.set(f.fact, { value: f.value, by: e.writer, entry: e.id }); continue }
+      if (rev === null) {
+        const was = out.get(f.fact)?.value as any
+        const all = (k: string): string[] => [...new Set([...(was[k] ?? []), ...((f.value as any)[k] ?? [])])]
+        const value = f.fact.startsWith('gone:') && was !== undefined && !wrong.theLastRemovalOnly ? { relationships: all('relationships'), tuples: all('tuples') } : f.value
+        out.set(f.fact, { value, by: e.writer, entry: e.id }); continue
+      }
       const had = top.get(f.fact) ?? [], at = had.length > 0 ? counted({ fact: f.fact, value: had[0]!.value }) as bigint : -1n
       if (rev > at) top.set(f.fact, [{ e, value: f.value }]); else if (rev === at) had.push({ e, value: f.value })
     }
@@ -111,6 +119,8 @@ export interface Wrong {
   waitsWithTheOldReady?: boolean
   /** a removal that reaches some connections of a relationship takes the whole contact (reading B of rltp#25) */
   removalTakesTheContact?: boolean
+  /** of two removals of one contact only the later one counts: the connections the earlier one named come back */
+  theLastRemovalOnly?: boolean
   /** a block goes by the name of the relationship it was put on, whatever connections that relationship has now */
   blockByItsName?: boolean
   /** the device issues again though the class is off by now */
@@ -145,7 +155,7 @@ export function withFacts (state: State, log: Replica, wrong: Wrong = {}, device
   }
   let profileAgain = false
   const removals: string[][] = [], blocks: Array<{ fact: string, rel: string, on: boolean, tuples: string[] }> = []
-  for (const [fact, { value, by, apart }] of standing(log)) {
+  for (const [fact, { value, by, apart }] of standing(log, wrong)) {
     const [kind, a = ''] = fact.split(':') as [string, string]
     const b = fact.slice(kind.length + a.length + 2)
     if (kind === 'out') {

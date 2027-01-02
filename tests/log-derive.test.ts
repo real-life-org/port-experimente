@@ -822,7 +822,7 @@ describe('trust given to Bea on two devices apart, while the phone has a mapping
 
 /** Phone and laptop hold Ben, and Cy, whom the person blocked before the log of facts began. Apart from each
  *  other the laptop acts and the phone meets Ben again. */
-interface Again { H: House, Ben: Person, ben: string, cy: string, old: string, fresh: string, leads: 'old' | 'new' | 'both', held: Array<{ from: Person, doc: any }>, kept: any[] }
+interface Again { H: House, Ben: Person, first: any, ben: string, cy: string, old: string, fresh: string, leads: 'old' | 'new' | 'both', held: Array<{ from: Person, doc: any }>, kept: any[] }
 type Want = 'the old leads' | 'the new leads' | 'not recognised yet'
 async function metAgain (want: Want, laptopActs: Array<(h: any, ben: string, o: (id: string) => any) => Promise<any>>, tries = 24): Promise<Again> {
   for (let i = 0; i < tries; i++) {
@@ -843,7 +843,7 @@ async function metAgain (want: Want, laptopActs: Array<(h: any, ben: string, o: 
     expect(ts.length).toBe(2)
     const o = ts.find((t) => t.ownPairLabel === old), n = ts.find((t) => t.ownPairLabel !== old)
     const leads = o.deactivated !== true && n.deactivated !== true ? 'both' : o.deactivated !== true ? 'old' : 'new'
-    if ((want === 'not recognised yet' && leads === 'both') || (want === 'the old leads' && leads === 'old') || (want === 'the new leads' && leads === 'new')) return { H, Ben, ben, cy, old, fresh: n.ownPairLabel, leads, held, kept: note.outbound ?? [] }
+    if ((want === 'not recognised yet' && leads === 'both') || (want === 'the old leads' && leads === 'old') || (want === 'the new leads' && leads === 'new')) return { H, Ben, first: before, ben, cy, old, fresh: n.ownPairLabel, leads, held, kept: note.outbound ?? [] }
   }
   throw new Error(`undetermined: the ranking "${want}" never came up in ${tries} scenes`)
 }
@@ -947,6 +947,46 @@ describe('the laptop removes Ben while the phone meets him again: only the conne
       expect(broken(await stateOf(X))).toEqual([])
     }, 240_000)
   }
+})
+
+describe('the laptop removes the old connection with Ben, then the phone removes the one it met him again on', () => {
+  /** the phone took the laptop's removal, kept Ben on the new connection, and removes him now. A device whose
+   *  state is from before either removal takes the whole log: from Ben on the old connection only, and from both */
+  const twice = async (wrong: Wrong = {}): Promise<{ a: Again, lags: Person[] }> => {
+    const a = await metAgain('the new leads', [(h, ben, o) => h.depart(ben, o('remove'))])
+    const P = dev(a.H, 'phone'), both = await stateOf(P.X)
+    const { X } = await phoneHears(a)
+    expect(await tuplesHeld(X, a)).toEqual([a.fresh])
+    const before = await stateOf(X), me = (await bens(X, a))[0].id
+    expect(me).toBe(a.ben)
+    expect((await X.h.depart(me, a.H.o('remove-the-rest'))).ok).not.toBe(false)
+    record(P.log, 'phone', factsOf(before, await stateOf(X)))
+    expect(await tuplesHeld(X, a)).toEqual([])
+    const lags: Person[] = []
+    for (const from of [a.first, both]) {
+      const r = await standingHolder(a.H.W, SEED, await opened(SEED, 'phone', from), P.log, wrong)
+      if (typeof r === 'string') throw new Error(r)
+      lags.push(r.holder)
+    }
+    return { a, lags }
+  }
+  test('both removals count: the log names both connections as removed, and a device that lagged behind both keeps neither, whichever it held', async () => {
+    const { a, lags } = await twice()
+    const gone = [...standing(dev(a.H, 'phone').log)].filter(([f]) => f.startsWith('gone:'))
+    expect(gone.map(([f]) => f)).toEqual([`gone:${a.ben}`])
+    expect([...(gone[0]![1].value as any).tuples].sort()).toEqual([a.old, a.fresh].sort())
+    for (const X of lags) {
+      expect(await tuplesHeld(X, a)).toEqual([])
+      expect(await bens(X, a)).toEqual([])
+      expect(broken(await stateOf(X))).toEqual([])
+    }
+  }, 240_000)
+  test('WRONG, only the later removal counts: the device that held Ben on the old connection keeps him, though the person removed that connection first', async () => {
+    const { a, lags } = await twice({ theLastRemovalOnly: true })
+    expect((await tuplesHeld(lags[0]!, a)).map((x) => x.split(' ')[0])).toEqual([a.old])
+    expect((await bens(lags[0]!, a)).length).toBe(1)
+    expect((await tuplesHeld(lags[1]!, a)).map((x) => x.split(' ')[0])).toEqual([a.old])
+  }, 240_000)
 })
 
 describe('the laptop blocks Ben while the phone meets him again: the block covers the relationship the new connection is united with', () => {
