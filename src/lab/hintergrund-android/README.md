@@ -431,12 +431,13 @@ stayed locked.
 | the seven controls, locked | each failed at stage 6 with the code it was made for | 21 s |
 | with the account's own key: `locked`; `no-mail` | all seven stages: yes; failed at stage 6 as it should, the mailbox empty | 21 s |
 
-After that run the look was made stricter: a mediator that attaches the account with the right scope, and then says another one,
-is not relied on any more. No scene here brings that about; the tests do. Eight scenes were played again with the app built from
-it, in one run without a repeat: `pickup-background`, `pickup-locked`, `pickup-two`, `pickup-notice`, `pickup-count`,
-`pickup-revoked`, `pickup-no-mux` and `locked`. Each came out as in the table. Their jobs started 0.2 to 140 s after the due time,
-which is not the same scene by scene: the times are single observations. The numbers below are from the first run, and
-`pickup-two` gave the same in the second, with 26 records in place of 25.
+After that run the look was made stricter twice: a mediator that attaches the account with the right scope, and then says another
+one, is not relied on any more; and the connection is read after the last thing a step waits for. No scene here brings either
+about; the tests do. Each time scenes were played again with the app built from it, in one run without a repeat, and came out
+as in the table: first `pickup-background`, `pickup-locked`, `pickup-two`, `pickup-notice`, `pickup-count`, `pickup-revoked`,
+`pickup-no-mux` and `locked`, then `pickup-locked`, `pickup-two`, `pickup-notice` and `pickup-no-mux`. The other scenes were not
+played with the last build. The jobs started 0.2 to 140 s after the due time, and not the same scene by scene: the times are
+single observations. The numbers below are from the first run; `pickup-two` gave the same later, with 26 records in place of 25.
 
 - **In no scene named `pickup-…` did the device hold a key of the account**, and after every run of these that took place, what
   had been put there, the deposit, the mediator's message or both, was still in the mailbox of the account that was asked for. In the two scenes with a second
