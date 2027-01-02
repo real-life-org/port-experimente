@@ -155,6 +155,26 @@ Where the note written before went out on the connection that is gone now (the o
 recognised as one), Ben has it, but the phone refuses his receipt: the note stays in the outbox and never counts
 as arrived. The library's own removal of a whole contact leaves such a note in the same way.
 
+**What was decided goes by connection.** A block and an unblocking are read per connection, and for each
+connection the last decision in the order of the log has it, under whatever relationship it was written. Run: the
+phone blocks Ben as it met him again, before the two encounters are recognised as one; the older relationship
+takes the new one in; the person unblocks him. The block stands in the log under the relationship that was taken
+in, the unblocking under the one that took it in. Taking the whole log again leaves Ben open, the phone writes to
+him and Cy stays blocked. (The library keeps the relationship that was taken in as a shell without connections,
+and keeps it in its list of what is blocked; the contact is what shows and decides.) WRONG, a decision counts
+under the name it was written under: taking the log again blocks Ben, and no unblocking the person can do is
+ever read.
+
+**Checked in every run of this group:** a holder that took the log holds what the log says. Taking the whole log
+once more changes neither who is there, on which connections, who is blocked, nor the profile (`settled`).
+
+**Observed, not solved: a name and trust under a contact a union took in.** The phone names the newer contact
+and gives it trust before the two are recognised as one. The library carries both over to the contact that
+stays. The log has them under the contact that is no more: a device taking the log finds no one to put them on
+and reports them (`without`). On the phone nothing is lost. A device that comes to hold Ben without having been
+there does not get the name or the class from the log. Facts about a contact would have to be written by
+connection, as the issued mapping is, or be written again under the contact that stays.
+
 **Two removals of one contact.** The phone took the laptop's removal, kept Ben on the new connection, and the
 person removes him there too. Both removals count: the log names both connections as removed (a later removal
 does not take the place of an earlier one), and a device whose state is from before either keeps neither,
@@ -228,7 +248,7 @@ length, which 0.53.0 changes). No run of this bench shows that yet.
 
 ## Checked the wrong way round
 
-Each rule was falsified once and at least one run turned red (92 falsifications). Taking facts over: the six
+Each rule was falsified once and at least one run turned red (94 falsifications). Taking facts over: the six
 kinds of fact not read off the act; the first entry of a fact standing instead of the last; the issued document
 ignored; the duty opened beside it; no duty opened at all; a block put whatever it names, not reported, never
 put; nothing following; name, class, profile not put; the profile duty missing, opened beside the class duty,
@@ -246,7 +266,7 @@ the same revision, always taken; put out again under the same revision; not writ
 revision taking it, nobody taking it, no higher revision taken.
 Agreement with a friend: any end of the friend compared; a device with nothing to compare passed over; no
 device counted as agreement; the seven ways to get `profileAgrees` wrong. Removal and block beside meeting again: the connections reached not written down, for a removal, a block and
-an unblocking; only the later of two removals counting; the removal taking the contact always, never taking a whole relationship, leaving the named
+an unblocking; a block under another name standing whatever came after; only the later of two removals counting; the removal taking the contact always, never taking a whole relationship, leaving the named
 connections, not removing a contact that is gone; a block that names nothing not reported; what the log does
 not speak of opened; a block staying though its connections were removed, an unblocking blocking, a block never
 put, never taken back, read by what the relationship has now only, by the name of its relationship always, and

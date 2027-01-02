@@ -883,6 +883,13 @@ const blockedOf = async (X: Person, a: Again): Promise<{ relationships: number, 
   expect(all.find((c: any) => c.id === a.cy)?.blocked).toBe(true)
   return { relationships: st.messages.blocked.length - 1, contacts: all.filter((c: any) => c.id !== a.cy).map((c: any) => c.blocked as boolean) }
 }
+/** A holder that took the log holds what the log says: taking the whole log once more changes nothing of what
+ *  the facts speak of (who is there, on which connections, who is blocked, the profile), and removes no one. */
+async function settled (X: Person, log: any): Promise<void> {
+  const st = await stateOf(X), again = withFacts(st, log, {}, X.name)
+  expect([again.gone, again.followed]).toEqual([[], []])
+  expect([again.state.relationships, again.state.contacts, again.state.messages.blocked, again.state.profile]).toEqual([st.relationships, st.contacts, st.messages.blocked, st.profile])
+}
 const bens = async (X: Person, a: Again): Promise<any[]> => (await X.h.contacts()).filter((c: any) => c.id !== a.cy)
 const WANTS: Want[] = ['the old leads', 'the new leads', 'not recognised yet']
 
@@ -908,7 +915,7 @@ describe('the laptop removes Ben while the phone meets him again: only the conne
       // taking the same facts once more, and opening anew, changes nothing
       const again = withFacts(await stateOf(X), dev(a.H, 'phone').log, {}, 'phone')
       expect([again.gone, again.without, again.followed]).toEqual([[], [], []])
-      expect(again.state.relationships).toEqual((await stateOf(X)).relationships)
+      await settled(X, dev(a.H, 'phone').log)
       const once = await standingHolder(a.H.W, SEED, X, dev(a.H, 'phone').log)
       if (typeof once === 'string') throw new Error(once)
       expect(await tuplesHeld(once.holder, a)).toEqual([a.fresh])
@@ -979,6 +986,7 @@ describe('the laptop removes the old connection with Ben, then the phone removes
       expect(await tuplesHeld(X, a)).toEqual([])
       expect(await bens(X, a)).toEqual([])
       expect(broken(await stateOf(X))).toEqual([])
+      await settled(X, dev(a.H, 'phone').log)
     }
   }, 240_000)
   test('WRONG, only the later removal counts: the device that held Ben on the old connection keeps him, though the person removed that connection first', async () => {
@@ -999,6 +1007,7 @@ describe('the laptop blocks Ben while the phone meets him again: the block cover
       const { X, without, steps } = await phoneHears(a)
       expect(without).toEqual([])
       expect(broken(await stateOf(X))).toEqual([])
+      await settled(X, dev(a.H, 'phone').log)
       // (where the two are not recognised as one yet, the twin was asked before the union and the phone after)
       if (want !== 'not recognised yet') expect((await stateOf(X)).messages.blocked).toEqual((await stateOf(twin)).messages.blocked)
       // once the two connections are one relationship, that one is blocked: one contact, blocked
@@ -1019,10 +1028,81 @@ describe('the laptop blocks Ben while the phone meets him again: the block cover
       dev(a.H, 'phone').X = once.holder
       const open = await phoneHears(a)
       expect(await blockedOf(open.X, a)).toEqual({ relationships: 0, contacts: [false] })
+      await settled(open.X, dev(a.H, 'phone').log)
       expect(await note(a.H.W, open.X, a.Ben, me, 'again')).toEqual({ sent: true, taken: true, acked: true })
       expect(await note(a.H.W, a.Ben, open.X, ben, 'from Ben again')).toMatchObject({ sent: true, taken: true })
     }, 240_000)
   }
+})
+
+describe('the phone blocks Ben as it met him again, before the two are recognised as one, and unblocks him after', () => {
+  /** the block is written under the new relationship, which the older one takes in; the unblocking can only be
+   *  written under the older one */
+  const blockedThenOpen = async (): Promise<{ a: Again, me: string }> => {
+    const a = await metAgain('not recognised yet', [])
+    const P = dev(a.H, 'phone')
+    const fresh = (await bens(P.X, a)).filter((c: any) => c.id !== a.ben)
+    expect(fresh.length).toBe(1)
+    await does(a.H, P, (h) => h.block(fresh[0].id, a.H.o('block-new')))
+    const { X } = await phoneHears(a)
+    expect(await tuplesHeld(X, a)).toHaveLength(2)
+    // (the relationship that was taken in stays as a shell without connections, and the library keeps it in the
+    // list of what is blocked, before and after the unblocking: the contact is what shows and what decides)
+    expect((await blockedOf(X, a)).contacts).toEqual([true])
+    const me = (await bens(X, a))[0].id
+    await does(a.H, P, (h) => h.unblock(me, a.H.o('unblock')))
+    expect(P.X).toBe(X)
+    // as the phone stands: open, and it writes
+    expect((await blockedOf(X, a)).contacts).toEqual([false])
+    const keys = [...standing(P.log)].filter(([f]) => f.startsWith('blocked:')).map(([, v]) => (v.value as any).on)
+    expect(keys.sort()).toEqual([false, true])
+    return { a, me }
+  }
+  test('taking the whole log again leaves Ben open: the phone shows him unblocked and writes to him, before and after; Cy stays blocked', async () => {
+    const { a, me } = await blockedThenOpen()
+    const P = dev(a.H, 'phone')
+    expect((await (await opened(SEED, 'phone', await stateOf(P.X))).h.sendMessage(me, 'as it stands', a.H.o('write-1'))).ok).not.toBe(false)
+    await settled(P.X, P.log)
+    const r = await standingHolder(a.H.W, SEED, P.X, P.log)
+    if (typeof r === 'string') throw new Error(r)
+    expect((await blockedOf(r.holder, a)).contacts).toEqual([false])
+    expect((await stateOf(r.holder)).messages.blocked).toEqual((await stateOf(P.X)).messages.blocked)
+    expect(broken(await stateOf(r.holder))).toEqual([])
+    expect(await note(a.H.W, r.holder, a.Ben, me, 'after the log')).toMatchObject({ sent: true, taken: true })
+  }, 240_000)
+  test('WRONG, a decision counts under the name it was written under: taking the log again blocks Ben, whom the person unblocked, and no unblocking she can do is ever read', async () => {
+    const { a, me } = await blockedThenOpen()
+    const P = dev(a.H, 'phone')
+    const r = await standingHolder(a.H.W, SEED, P.X, P.log, { aBlockUnderAnotherNameStands: true })
+    if (typeof r === 'string') throw new Error(r)
+    expect((await blockedOf(r.holder, a)).contacts).toEqual([true])
+    expect(await note(a.H.W, r.holder, a.Ben, me, 'after the log')).toMatchObject({ sent: false, code: 'blocked' })
+  }, 240_000)
+})
+
+describe('a name and trust given to Ben as the phone met him again, before the two are recognised as one', () => {
+  test('observed: the library carries both over to the contact that stays; the log has them under the contact that was taken in, and a device taking the log finds no one to put them on', async () => {
+    const a = await metAgain('not recognised yet', [])
+    const P = dev(a.H, 'phone')
+    const fresh = (await bens(P.X, a)).filter((c: any) => c.id !== a.ben)
+    expect(fresh.length).toBe(1)
+    await does(a.H, P, (h) => h.rename(fresh[0].id, 'Benno', a.H.o('rename-new')))
+    await does(a.H, P, (h) => h.trust(fresh[0].id, a.H.o('trust-new')))
+    const { X } = await phoneHears(a)
+    // the running holder: one contact, under the older name, with the name and the class given to the newer
+    const st = await stateOf(X), ben = st.contacts[a.ben]
+    expect(Object.keys(st.contacts).sort()).toEqual([a.ben, a.cy].sort())
+    expect([ben.petname, ben.settings.anchorMapping]).toEqual(['Benno', 'on'])
+    // the log: both facts stand under the name of the contact that is no more
+    const facts = [...standing(P.log)].map(([f]) => f)
+    expect(facts).toContain(`name:${fresh[0].id as string}`)
+    expect(facts.filter((f) => f.startsWith('name:') || f.startsWith('class:')).every((f) => f.split(':')[1] === fresh[0].id)).toBe(true)
+    // taking the log again changes nothing on this phone and reports them as naming no one
+    await settled(X, P.log)
+    const again = withFacts(st, P.log, {}, 'phone')
+    expect(again.without).toContain(`name:${fresh[0].id as string}`)
+    expect(again.without).toContain(`class:${fresh[0].id as string}:anchorMapping`)
+  }, 240_000)
 })
 
 describe('the laptop blocks Ben and then removes him, while the phone meets him again', () => {
@@ -1038,6 +1118,7 @@ describe('the laptop blocks Ben and then removes him, while the phone meets him 
         expect(await tuplesHeld(X, a)).toEqual([a.fresh])
         expect(await blockedOf(X, a)).toEqual({ relationships: 0, contacts: [false] })
         expect(broken(await stateOf(X))).toEqual([])
+        await settled(X, dev(a.H, 'phone').log)
         expect(await note(a.H.W, X, a.Ben, (await bens(X, a))[0].id, 'after')).toEqual({ sent: true, taken: true, acked: true })
       }, 240_000)
     }

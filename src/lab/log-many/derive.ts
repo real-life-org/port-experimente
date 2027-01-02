@@ -121,6 +121,9 @@ export interface Wrong {
   removalTakesTheContact?: boolean
   /** of two removals of one contact only the later one counts: the connections the earlier one named come back */
   theLastRemovalOnly?: boolean
+  /** decisions on a block count by the name they were written under: a block put on a relationship that was united
+   *  into another since stands, whatever the person decided for that connection afterwards */
+  aBlockUnderAnotherNameStands?: boolean
   /** a block goes by the name of the relationship it was put on, whatever connections that relationship has now */
   blockByItsName?: boolean
   /** the device issues again though the class is off by now */
@@ -217,11 +220,17 @@ export function withFacts (state: State, log: Replica, wrong: Wrong = {}, device
     }
     if (![...had.values()].some((ls) => b.tuples.some((l) => ls.includes(l)))) without.push(b.fact)
   }
+  // What was decided goes by connection, and for each connection the last decision in the order of the log has
+  // it, under whatever relationship it was written: a block put on a relationship that a union took in since can
+  // only be taken back under the name of the one that took it in.
+  const decided = new Map<string, boolean>()
+  if (wrong.aBlockUnderAnotherNameStands === true) { for (const b of blocks) for (const l of b.tuples) decided.set(l, decided.get(l) === true || b.on) } else {
+    for (const e of order(log)) if (e.kind === 'changed') for (const f of (e.body as { facts: Fact[] }).facts) if (f.fact.startsWith('blocked:')) for (const l of (f.value as any).tuples) decided.set(l, (f.value as any).on)
+  }
   if (wrong.blockByItsName !== true && wrong.whateverItNames !== true) {
     for (const [id, r] of Object.entries<any>(s.relationships)) {
-      const said = blocks.filter((b) => b.tuples.some((l) => (had.get(id) ?? []).includes(l)))
-      if (said.length === 0) continue
-      if (said.some((b) => b.on && b.tuples.some((l) => labels(r).includes(l)))) set.add(id); else set.delete(id)
+      if (!(had.get(id) ?? []).some((l) => decided.has(l))) continue
+      if (labels(r).some((l) => decided.get(l) === true)) set.add(id); else set.delete(id)
     }
   }
   s.messages.blocked = [...set].sort()
