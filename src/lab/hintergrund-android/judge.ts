@@ -350,12 +350,13 @@ export function judgeScene(log: Log, scene: string): SceneResult {
     if (none) return { deposited, count: unknown(none), envelope: unknown(none) }
     const { count } = read('status') as DeviceEntry, taken = accountSaw('taken').at(-1), came = [...(notice ? [notice] : []), ...deposits.filter((d) => d.account === p.of)]
     const told = (mail: boolean, why: string) => ({ verdict: (mail === there ? 'yes' : 'no') as Verdict, why })
-    const [six] = found(p), d = overMux('delivery')
+    // only what the envelopes named decides about them; a look that ended otherwise, refused or not answered, leaves it open
+    const [six] = found(p), d = overMux('delivery'), right = six[0] === 'yes' || six[2] === 'only-notice', wrong = six[2] === 'foreign' || (six[2] === 'missing' && !(read('delivery') as DeviceEntry).unknown)
     return {
       deposited,
       count: typeof count !== 'number' || typeof taken?.count !== 'number' || !came.every((e) => e.up >= taken.up) ? unknown('what was left before the messages came is not recorded') : told(count > taken.count, `${count} counted, ${taken.count} left before`),
-      envelope: count === 0 ? told(false, 'nothing was counted') : d[0] !== 'yes' ? unknown(d[1]) : six[0] === 'undetermined' || (six[2] === 'missing' && (read('delivery') as DeviceEntry).unknown) ? unknown(six[1])
-        : { verdict: six[0] === 'yes' || six[2] === 'only-notice' ? 'yes' : 'no', why: six[1] || 'the message of this scene, and nothing else, is named as mail' },
+      envelope: count === 0 ? told(false, 'nothing was counted') : d[0] !== 'yes' ? unknown(d[1]) : !right && !wrong ? unknown(six[1])
+        : { verdict: right ? 'yes' : 'no', why: six[1] || 'the message of this scene, and nothing else, is named as mail' },
     }
   }
   const posted = (start: DeviceEntry): Finding => {

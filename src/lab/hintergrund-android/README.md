@@ -431,8 +431,8 @@ stayed locked.
 | the seven controls, locked | each failed at stage 6 with the code it was made for | 21 s |
 | with the account's own key: `locked`; `no-mail` | all seven stages: yes; failed at stage 6 as it should, the mailbox empty | 21 s |
 
-- **In no scene did the device hold a key of the account**, and after every run that took place the
-  deposit and the mediator's message were still in the mailbox of the account that was asked for. In the two scenes with a second
+- **In no scene named `pickup-…` did the device hold a key of the account**, and after every run of these that took place, what
+  had been put there, the deposit, the mediator's message or both, was still in the mailbox of the account that was asked for. In the two scenes with a second
   account its mailbox was not looked at.
 - **The count alone does not tell.** After the account had taken everything the count was 0. In the scenes with only the
   mediator's message it was 1, with nothing there. The envelopes named it as the mediator's in every scene in which a
@@ -440,7 +440,7 @@ stayed locked.
 - **Handing over and keeping.** The expiry is read from the mediator's store before the start, and again after the run before the
   account asks for anything. With the setting of the production profile (`LIMIT_DELIVERED_EXPIRY_SECONDS=0`) it did not move.
   In a further run with 3600 it came forward by 601,136 s, from seven days to an hour after the handover. That it is the
-  `delivery-request` was read step by step from the laptop: after the connection and after the status nothing had changed, after the
+  `delivery-request` was read step by step from the laptop, by hand and not in a log kept here: after the connection and after the status nothing had changed, after the
   delivery the message was noted as handed over, and with 3600 its expiry had moved. What another mediator has set cannot be
   read from its answers here.
 - **Two accounts.** Outside the registers no DID, hash or UUID stood on both sides in the mediator's store (24 and 25

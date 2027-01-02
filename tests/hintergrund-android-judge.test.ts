@@ -229,7 +229,7 @@ function keyed(scene: string): Log {
   const own = { scene, up: 950 }, accounts = Array.from({ length: p.keys }, (_, i) => i), deposits = p.mail ? accounts.map((i): LaptopEntry => ({ ...own, kind: 'deposit', account: i, id: i === p.of ? 'm1' : 'm0' })) : []
   l.laptop = [...accounts.map((account): LaptopEntry => ({ ...own, kind: 'grant', account, state: p.grant })), { ...own, kind: 'taken', count: 0 }, ...(p.grant === 'active' ? [{ ...own, kind: 'notice', id: 'n1' } as const] : []),
     ...(p.ended ? [{ ...own, kind: 'ended', state: p.ended } as const] : []), ...deposits, ...l.laptop.filter((e) => e.kind !== 'deposit'),
-    ...(p.keys > 1 ? [{ ...own, up: END + 1, kind: 'kept', before: { up: 960, expires: 9, handed: false }, after: { expires: 9, handed: !refused } } as const] : []), { ...own, up: END + 1, kind: 'left', ids: ['n1', 'm1'] },
+    ...(p.keys > 1 ? [{ ...own, up: END + 1, kind: 'kept', before: { up: 960, expires: 9, handed: false }, after: { expires: 9, handed: !refused } } as const] : []), { ...own, up: END + 1, kind: 'left', ids: [...(p.grant === 'active' ? ['n1'] : []), ...(p.mail ? ['m1'] : [])] },
     ...(p.keys > 1 ? [{ kind: 'stored', records: [4, 5], shared: 0, exempt: { KNOWN_DIDS: 1, PEER_Q: 1 } }, { kind: 'wires', keys: [3, 4], shared: 0 }].map((e) => ({ ...own, up: END + 1, ...e }) as AccountEntry) : [])]
   for (const e of [...l.device, ...l.laptop]) e.scene = scene
   return l
@@ -355,6 +355,10 @@ const WAYS: [string, string, (l: Log) => void, judge.Verdict, judge.Verdict][] =
   ['no time of the deposit', 'pickup-locked', lose('deposit', 'up'), 'undetermined', 'undetermined'],
   ['no number counted', 'pickup-locked', (l) => { delete at(l, 'status').count }, 'undetermined', 'undetermined'],
   ...['pickup-notice', 'pickup-count'].flatMap((x): typeof WAYS => [...[0, 2, undefined].map((n): typeof WAYS[number] => [`counted again: ${n}`, x, counted(n), 'no', 'undetermined']), ['not counted again', x, (l) => { drop(l, 'recount'); says('no-look')(l) }, 'no', 'undetermined']]),
+  ...['pickup-notice', 'pickup-count'].flatMap((x) => ([{ outcome: 'no', code: 'no-grant' }, { outcome: 'no', code: 'refused' }, { outcome: 'open' }] as const).map((way): typeof WAYS[number] =>
+    [`the second count: ${Object.values(way).join(', ')}`, x, (l) => { Object.assign(at(l, 'recount'), { count: undefined, carried: undefined, why: 'x' }, way); at(l, 'says').says = 'no-look'; drop(l, 'notified') }, 'no', 'undetermined'])),
+  ['mail is named that was not put there', 'pickup-locked', (l) => { at(l, 'delivery').ids = ['m2'] }, 'yes', 'no'],
+  ['the deposit is taken for one of the mediator', 'pickup-locked', (l) => { Object.assign(at(l, 'delivery'), { ids: [], notices: ['n1', 'm1'] }); l.device.splice(l.device.indexOf(at(l, 'says')), 0, { ...at(l, 'status'), kind: 'recount' }) }, 'yes', 'no'],
 ]
 
 /** What of the tables a copy of judge.ts gets wrong. */
@@ -464,6 +468,9 @@ const MUTANTS: [string, string][] = [
   ["notice && !notices.includes(notice.id)", 'false'],
   ["ids.some((x) => x !== own?.id)", 'false'],
   ["if (!p.mail) return", 'if (false) return'],
+  ["!right && !wrong ? unknown", 'six[0] === "undetermined" ? unknown'],
+  ["six[2] === 'foreign' ||", 'false ||'],
+  ["(six[2] === 'missing' && !(", '(false && !('],
   ["own && ids.includes(own.id)", 'true'],
   ["if (Array.isArray(word)) six = word", 'if (Array.isArray(word)) six = six'],
   ["else if (due && word.says !== due)", 'else if (false)'],
@@ -554,7 +561,6 @@ const SPARE: [keyof typeof HOLDS | 'all', RegExp, string][] = [
   ['all', /^(?!(pickup-)?(background|killed|doze|window|stopped):|no-mail:|no-key:)[\w-]+: \w+\.(process|pid)$/, 'the situation leaves open whether the process is the old one'],
   // what belongs to another scene
   ['all', /^pickup-crossed: (kept|stored|wires)/, 'nothing is handed over where the look is refused, and no claim is made on it'],
-  ['all', /^pickup-(notice|count|none|no-mux): left\.ids\.\d$/, 'the made log names a message that does not belong to this scene'],
   ['all', /^pickup-no-mux: mux\.attached$/, 'the connection was refused, so there is nothing that could carry the account'],
   // the two ways to tell mail have verdicts of their own, and each rests on its own entries
   ['scene', /: taken(\.\w+)?$/, 'only the count is compared with what was left before'],
