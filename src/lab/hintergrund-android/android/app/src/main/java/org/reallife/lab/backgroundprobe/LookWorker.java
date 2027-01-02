@@ -26,19 +26,22 @@ public final class LookWorker extends Worker {
         String end = "all steps made";
         Net net = null;
         try {
-            run.add("start", new JSONObject().put("outcome", "yes").put("given", getNetwork() != null));   // given: the system handed the job a network
+            run.add("start", new JSONObject().put("outcome", "yes").put("given", getNetwork() != null).put("slot", getInputData().getInt("slot", 0)));   // given: the system handed the job a network
             net = Net.open(getApplicationContext(), run);
+            String of = getInputData().getString("of");   // the account a pickup key asks for; null: the key is the account's own
+            int slot = getInputData().getInt("slot", 0);
             byte[] seed = null;
-            try { seed = Keys.read(getApplicationContext()); run.add("key", "yes", null); }
+            try { seed = of == null ? Keys.read(getApplicationContext()) : Keys.readOne(getApplicationContext(), slot); run.add("key", "yes", null); }
             catch (Keys.Absent e) { run.add("key", new JSONObject().put("outcome", "no").put("code", "no-key").put("why", "there is no key")); }
             catch (Exception e) { run.add("key", "no", "not readable: " + e.getClass().getSimpleName()); }
             if (seed == null) end = "no key";
             else {
-                page = new Page(run, "look", getInputData().getString("mediator"), getInputData().getString("base"), seed);
+                String mediator = getInputData().getString("mediator"), base = getInputData().getString("base");
+                page = of == null ? new Page(run, "look", mediator, base, seed) : Page.pickup(run, slot, of, getInputData().getBoolean("countAll", false), mediator, base, seed);
                 if (!page.show(getApplicationContext(), PAGE_MS)) end = "the page did not finish within " + PAGE_MS / 1000 + " s";
                 else if (isStopped()) end = "stopped by the system";
-                else if (run.waiting() > 0) post();
-                else end = "no mail shown";
+                else if (of == null ? run.waiting() > 0 : run.says().equals("mail")) post();
+                else end = of != null && run.says().equals("no-look") ? "no look possible" : "no mail shown";
             }
         } catch (Exception e) { end = "broke off: " + e.getClass().getSimpleName(); }
         finally { if (net != null) net.close(); }

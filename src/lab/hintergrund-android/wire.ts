@@ -6,22 +6,24 @@
 // private address, or, for a week away from the laptop, one behind https whose DID names the very address given.
 
 import { authenticateToMediator, didKey, jwk, multibase, pack, resolveMediator, unpack } from 'vti-didcomm-013'
+import { decodeEnvelope } from 'vti-tsp-10'
 import { ed25519, x25519 } from '@noble/curves/ed25519.js'
 
 export interface Identity { did: string, kid: string, edSecret: Uint8Array, xSecret: Uint8Array, xPublic: Uint8Array }
-export interface Mediator { did: string, restEndpoint: string, authEndpoint: string, kid: string, x25519Pub: Uint8Array }
+export interface Mediator { did: string, restEndpoint: string, wsEndpoint?: string | null, authEndpoint: string, kid: string, x25519Pub: Uint8Array }
 export interface Session { med: Mediator, token: string }
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>
 /** `base`: the address the mediator is reached at; `now`: a clock in ms that does not stop while the device sleeps. */
-export interface Io { mediatorDid: string, base: string, fetch: Fetch, now: () => number, deadlineMs: number }
-export type Step = { outcome: 'yes' | 'no' | 'open', why?: string, code?: 'refused' | 'net' | 'foreign' | 'wrong-crypto', count?: number, ids?: string[], server?: number }
+export interface Io { mediatorDid: string, base: string, fetch: Fetch, now: () => number, deadlineMs: number, socket?: (url: string, protocols: string[]) => WebSocket }
+export type Step = { outcome: 'yes' | 'no' | 'open', why?: string, code?: 'refused' | 'net' | 'foreign' | 'wrong-crypto' | 'no-mux' | 'no-grant' | 'scope', count?: number, ids?: string[], server?: number, attached?: boolean, carried?: boolean, notices?: string[], unknown?: number }
 
-const STATUS_REQ = 'https://didcomm.org/messagepickup/3.0/status-request', STATUS = 'https://didcomm.org/messagepickup/3.0/status'
+const PICKUP = 'https://didcomm.org/messagepickup/3.0/', STATUS = `${PICKUP}status`
 const POLICY = { allowInsecure: true, allowPrivate: true }
 const PAGE = 100
 
-/** An answer of the mediator that says no. Everything else that goes wrong is "open". */
-export class Refused extends Error {}
+/** An answer of the mediator that says no. Everything else that goes wrong is "open". `problem`: the code of its DIDComm
+ *  problem report, where the answer says that it is one. */
+export class Refused extends Error { problem?: string }
 /** The mediator was not reached, or did not answer in time: code "net". */
 export class Unreached extends Error {}
 
@@ -78,8 +80,9 @@ export type Ask = (url: string, init: RequestInit) => Promise<{ answer: Answer, 
 /** The one place where an answer counts. The address that was checked is the one that answers: a redirect is an error. `work` makes its requests with `ask` and reads the answers, unpacking
  *  included; what it gives counts only where all of it ended before the deadline by `io.now`, also where the timer is
  *  late. `Unreached` is said only where no answer of any kind came in the whole of it; one that came, and too late or
- *  not to its end, is another matter. An answer is a success only where HTTP status and body agree on it, and a no only where both say so. */
-export async function inTime<T>(io: Io, med: Mediator, work: (ask: Ask) => Promise<T>): Promise<T> {
+ *  not to its end, is another matter. An answer is a success only where HTTP status and body agree on it, and a no only where both say so.
+ *  `last` runs when all of the work is done, whatever came of it, and before the same deadline. */
+export async function inTime<T>(io: Io, med: Mediator, work: (ask: Ask) => Promise<T>, last?: () => Promise<void>): Promise<T> {
   const until = io.now() + io.deadlineMs, stop = new AbortController(), own = new URL(med.restEndpoint).origin
   let answered = false
   const failed = (why: string) => (answered ? new Error(`${why}, though the mediator had begun to answer`) : new Unreached(why)), late = () => failed(`no complete answer within ${io.deadlineMs} ms`)
@@ -87,16 +90,18 @@ export async function inTime<T>(io: Io, med: Mediator, work: (ask: Ask) => Promi
     if (new URL(url).origin !== own) throw new Error('a request to another host')
     let res: Response, text: string
     try { res = await io.fetch(io.base + url.slice(own.length), { ...init, signal: stop.signal, redirect: 'error' }); answered = true; text = await res.text() } catch (e) { throw failed(reason(e)) }
-    let j: { httpCode?: unknown, errorCode?: unknown, errorCodeStr?: unknown, data?: unknown } | null = null
+    let j: { httpCode?: unknown, errorCode?: unknown, errorCodeStr?: unknown, message?: unknown, data?: unknown } | null = null
     try { j = JSON.parse(text) } catch { /* unreadable */ }
     if (!j || typeof j !== 'object' || j.httpCode !== res.status) throw new Error(`an unreadable answer (status ${res.status})`)
     if (res.status === 200 && j.errorCode === 0 && j.data && typeof j.data === 'object') return { answer: { data: j.data as Record<string, unknown> }, res: new Response(text, { status: 200 }) }
     const why = `status ${res.status}, ${String(j.errorCodeStr).replace(/[^\w.]/g, '').slice(0, 40)}`
-    throw res.status >= 400 && res.status < 500 && typeof j.errorCode === 'number' && j.errorCode !== 0 ? new Refused(`the mediator refused: ${why}`) : new Error(`no success: ${why}`)
+    const no: Error & { problem?: string } = res.status >= 400 && res.status < 500 && typeof j.errorCode === 'number' && j.errorCode !== 0 ? new Refused(`the mediator refused: ${why}`) : new Error(`no success: ${why}`)
+    if (j.errorCodeStr === 'DIDCommProblemReport' && typeof j.message === 'string') try { const { code } = JSON.parse(j.message) as { code?: unknown }; if (typeof code === 'string') no.problem = code } catch { /* no problem report */ }
+    throw no
   }
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
-    const r = await Promise.race([work(ask), new Promise<never>((_, no) => { timer = setTimeout(() => no(late()), io.deadlineMs) })])
+    const r = await Promise.race([work(ask).finally(last), new Promise<never>((_, no) => { timer = setTimeout(() => no(late()), io.deadlineMs) })])
     if (io.now() >= until) throw late()
     return r
   } catch (e) {
@@ -114,19 +119,37 @@ export async function signIn(io: Io, med: Mediator, id: Identity): Promise<Sessi
 }
 export const post = (ask: Ask, s: Session, path: string, type: string, body: BodyInit, method = 'POST') => ask(`${s.med.restEndpoint.replace(/\/+$/, '')}${path}`, { method, headers: { authorization: `Bearer ${s.token}`, 'content-type': type }, body })
 
-/** How many messages wait, by a Message Pickup 3.0 `status-request`. */
-export async function status(io: Io, s: Session, id: Identity): Promise<Step> {
+const mine = (id: Identity) => ({ kid: id.kid, privateJwk: jwk.privateJwk('X25519', id.xSecret, id.xPublic) })
+const theirs = (med: Mediator) => ({ kid: med.kid, publicJwk: jwk.publicJwk('X25519', med.x25519Pub) })
+export interface Message { id?: string, type?: string, thid?: string, created_time?: unknown, body?: Record<string, unknown>, attachments?: unknown }
+/** A DIDComm message of `id` to the mediator, closed. */
+export async function toMediator(med: Mediator, id: Identity, type: string, body: object): Promise<{ id: string, jwe: string }> {
+  const t = Math.floor(Date.now() / 1000), message = { id: `urn:uuid:${crypto.randomUUID()}`, typ: 'application/didcomm-plain+json', type, from: id.did, to: [med.did], created_time: t, expires_time: t + 300, return_route: 'all', body }
+  return { id: message.id, jwe: await pack({ message, sender: mine(id), recipient: theirs(med) }) as string }
+}
+/** A message of the mediator to `id`, opened; null where it is not shown to be the mediator's. */
+export async function fromMediator(med: Mediator, id: Identity, text: string): Promise<Message | null> {
+  const u = await unpack(text, mine(id), { publicJwk: theirs(med).publicJwk }) as { authenticated: boolean, message: Message }
+  return u.authenticated ? u.message : null
+}
+/** Waits until everything that came on the connection so far has been read. What has not come yet, nobody here knows. */
+export type Heard = () => Promise<void>
+/** One request of Message Pickup 3.0, about the account `of`, and the answer that belongs to it. */
+async function pickup(ask: Ask, s: Session, id: Identity, what: string, of: string, body: object = {}): Promise<Message | null> {
+  const q = await toMediator(s.med, id, `${PICKUP}${what}`, { ...body, ...(of === id.did ? {} : { recipient_did: of }) }), { answer } = await post(ask, s, '/inbound', 'application/json', q.jwe)
+  const m = typeof answer.data.Ephemeral === 'string' ? await fromMediator(s.med, id, answer.data.Ephemeral) : null
+  return m?.thid === q.id ? m : null
+}
+
+/** How many messages wait for `of` (the one who asks, unless it is another), by a `status-request`. */
+export async function status(io: Io, s: Session, id: Identity, of = id.did, heard?: Heard): Promise<Step> {
   return inTime(io, s.med, async (ask) => {
-    const t = Math.floor(Date.now() / 1000), mine = { kid: id.kid, privateJwk: jwk.privateJwk('X25519', id.xSecret, id.xPublic) }, theirs = { kid: s.med.kid, publicJwk: jwk.publicJwk('X25519', s.med.x25519Pub) }
-    const message = { id: `urn:uuid:${crypto.randomUUID()}`, typ: 'application/didcomm-plain+json', type: STATUS_REQ, from: id.did, to: [s.med.did], created_time: t, expires_time: t + 300, return_route: 'all', body: {} }
-    const { answer } = await post(ask, s, '/inbound', 'application/json', await pack({ message, sender: mine, recipient: theirs }))
-    if (typeof answer.data.Ephemeral !== 'string') return { outcome: 'open', why: 'no status in the answer' }
-    const u = await unpack(answer.data.Ephemeral, mine, { publicJwk: theirs.publicJwk }) as { authenticated: boolean, message: { type?: string, thid?: string, created_time?: unknown, body?: { recipient_did?: unknown, message_count?: unknown } } }
-    if (!u.authenticated || u.message.type !== STATUS || u.message.thid !== message.id) return { outcome: 'open', why: 'no status that answers this request' }
-    const { recipient_did: of, message_count: count } = u.message.body ?? {}
-    if (of !== id.did) return { outcome: 'no', code: 'foreign', why: 'a status of another account' }
-    return typeof count === 'number' && Number.isSafeInteger(count) && count >= 0 ? { outcome: 'yes', count, ...(typeof u.message.created_time === 'number' ? { server: u.message.created_time } : {}) } : { outcome: 'open', why: 'a status without a count' }
-  })
+    const m = await pickup(ask, s, id, 'status-request', of)
+    if (m?.type !== STATUS) return { outcome: 'open', why: 'no status that answers this request' }
+    const { recipient_did: who, message_count: count } = m.body ?? {}
+    if (who !== of) return { outcome: 'no', code: 'foreign', why: 'a status of another account' }
+    return typeof count === 'number' && Number.isSafeInteger(count) && count >= 0 ? { outcome: 'yes', count, ...(typeof m.created_time === 'number' ? { server: m.created_time } : {}) } : { outcome: 'open', why: 'a status without a count' }
+  }, heard)
 }
 
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('')
@@ -167,20 +190,146 @@ export async function register(io: Io, seed: Uint8Array): Promise<{ outcome: 'ye
   } catch (e) { return { outcome: 'open', why: reason(e), ...(e instanceof Unreached ? { code: 'net' } : {}) } }
 }
 
-/** One look at the account's mailbox. Every step is noted once, when it has ended; after one that is no yes, nothing
- *  further is asked. */
+/** Every step is noted once, when it has ended; what it gave where it is a yes, else null. */
+const stepper = (note: (kind: string, step: Step) => void) => async (kind: string, work: () => Promise<Step>): Promise<Step | null> => {
+  let r: Step
+  try { r = await work() } catch (e) { r = e instanceof Refused ? { outcome: 'no', code: 'refused', why: reason(e) } : { outcome: 'open', why: reason(e), ...(e instanceof Unreached ? { code: 'net' } : {}) } }
+  note(kind, r)
+  return r.outcome === 'yes' ? r : null
+}
+
+/** One look at the account's mailbox. After a step that is no yes, nothing further is asked. */
 export async function look(io: Io, seed: Uint8Array, note: (kind: string, step: Step) => void): Promise<void> {
-  const step = async (kind: string, work: () => Promise<Step>): Promise<boolean> => {
-    let r: Step
-    try { r = await work() } catch (e) { r = e instanceof Refused ? { outcome: 'no', code: 'refused', why: reason(e) } : { outcome: 'open', why: reason(e), ...(e instanceof Unreached ? { code: 'net' } : {}) } }
-    note(kind, r)
-    return r.outcome === 'yes'
-  }
+  const step = stepper(note)
   let id!: Identity, s!: Session
   if (!await step('webcrypto', webCrypto)) return
   if (!await step('signin', async () => { id = identityOf(seed); s = await signIn(io, await mediatorAt(io, true), id); return { outcome: 'yes' } })) return
   if (!await step('status', () => status(io, s, id))) return
   await step('fetch', () => fetchIds(io, s, id))
+}
+
+// ── a pickup key of its own ──
+// The device holds a key that is no key of the account. The account has signed a `muxGrant` for it (scope `pickup`), and
+// the mediator answers for the account while the pickup key has a `didcomm-mux` connection open. The device asks and
+// closes: it never acknowledges or deletes, and never opens `tsp-mux`, which hands over what waits unasked.
+
+const utf8 = (b: Uint8Array) => new TextDecoder().decode(b)
+const fromB64u = (t: string) => Uint8Array.from(atob(t.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0))
+/** Who sent a stored message, as its envelope says in the clear, without opening it; null where that is no whole envelope,
+ *  or names no DID. It is what the envelope says: only the one who opens it learns whether it is true. */
+export function outerSender(text: string): string | null {
+  try {
+    const did = (v: unknown) => (typeof v === 'string' && /^did:[a-z0-9]+:[\w.:%-]+$/.test(v) ? v : null)
+    if (!text.startsWith('{')) return did(decodeEnvelope(fromB64u(text)).envelope.sender)
+    const jwe = JSON.parse(text) as Record<'protected' | 'iv' | 'ciphertext' | 'tag', string> & { recipients?: ({ header?: { kid?: unknown }, encrypted_key?: unknown } | null)[] }, { skid } = JSON.parse(utf8(fromB64u(jwe.protected))) as { skid?: unknown }
+    const bytes = (v: unknown) => typeof v === 'string' && /^[\w-]+$/.test(v), to = (r: { header?: { kid?: unknown }, encrypted_key?: unknown } | null) => bytes(r?.encrypted_key) && typeof r?.header?.kid === 'string'
+    if (![jwe.iv, jwe.ciphertext, jwe.tag].every(bytes) || !Array.isArray(jwe.recipients) || !jwe.recipients.length || !jwe.recipients.every(to)) return null
+    return typeof skid === 'string' && /^[^#]+#[^#]+$/.test(skid) ? did(skid.split('#')[0]) : null
+  } catch { return null }
+}
+
+/** What waits for `of`, as far as the mediator hands it over at once, by a `delivery-request`: the ids of the mail, and apart from it those of the mediator's own
+ *  messages, told by the sender on the envelope. The messages stay at the mediator, which notes that it handed them over. */
+export async function delivery(io: Io, s: Session, id: Identity, of: string, heard?: Heard): Promise<Step> {
+  return inTime(io, s.med, async (ask) => {
+    const m = await pickup(ask, s, id, 'delivery-request', of, { limit: PAGE })
+    if (m?.type !== `${PICKUP}delivery` || !Array.isArray(m.attachments)) return { outcome: 'open', why: 'no delivery that answers this request' }
+    if (m.body?.recipient_did !== of) return { outcome: 'no', code: 'foreign', why: 'a delivery of another account' }
+    const ids: string[] = [], notices: string[] = []
+    let unknown = 0
+    for (const a of m.attachments as { id?: unknown, data?: { base64?: unknown } }[]) {
+      const text = typeof a?.data?.base64 === 'string' ? utf8(fromB64u(a.data.base64)) : ''
+      if (typeof a?.id !== 'string' || a.id !== await sha256(text) || ids.includes(a.id) || notices.includes(a.id)) return { outcome: 'open', why: 'a message whose id is not that of its text' }
+      const from = outerSender(text)
+      if (from === null) unknown++; else (from === s.med.did ? notices : ids).push(a.id)
+    }
+    return { outcome: 'yes', ids, notices, unknown }
+  }, heard)
+}
+
+/** How long to wait, once the connection is ready, for the word that it carries the account. Without it the request
+ *  is made all the same: only the mediator's refusal says that there is no grant. */
+const ATTACH_MS = 3_000
+const EVENT = { type: 'https://trusttasks.org/binding/didcomm/0.1/envelope', doc: 'https://trusttasks.org/spec/messaging/mux/event/0.1' }
+/** The pickup key's connection. `didcomm` is offered as the second choice: a mediator without multiplexing picks it, so
+ *  that it can be told from one that was not reached. The token goes along as a subprotocol; a page can set no header.
+ *  All of it has one deadline by `io.now`. `stands`: the connection is open. `carries`: and it was said to carry the account
+ *  with the scope `pickup` alone, never with another one, and not taken back. */
+export async function openMux(io: Io, s: Session, id: Identity, of: string): Promise<{ step: Step, stands: () => boolean, carries: () => boolean, heard: Heard, close: () => void }> {
+  const own = new URL(s.med.restEndpoint), url = new URL(s.med.wsEndpoint ?? `${s.med.restEndpoint.replace(/\/+$/, '').replace(/^http/, 'ws')}/ws`)
+  if (url.host !== own.host) throw new Error('a request to another host')
+  const until = io.now() + io.deadlineMs, late: Step = { outcome: 'open', why: `the connection was not ready within ${io.deadlineMs} ms` }
+  const ws = (io.socket ?? ((u, p) => new WebSocket(u, p)))(io.base.replace(/^http/, 'ws') + url.pathname, [`bearer.${s.token}`, 'didcomm-mux', 'didcomm'])
+  let timer: ReturnType<typeof setTimeout> | undefined, attachBy = 0, attached = false, spoiled = false, turn = Promise.resolve()
+  const step = await new Promise<Step>((end) => {
+    const done = (r: Step) => end(r.outcome !== 'open' && io.now() >= until ? late : r)
+    timer = setTimeout(() => done(late), io.deadlineMs)
+    ws.onopen = () => {
+      if (ws.protocol === 'didcomm') done({ outcome: 'no', code: 'no-mux', why: 'the mediator carries no other account on a connection' })
+      else if (ws.protocol !== 'didcomm-mux') done({ outcome: 'open', why: 'the mediator chose no known subprotocol' })
+    }
+    // a page is not told why a connection failed
+    ws.onerror = ws.onclose = () => done({ outcome: 'open', why: 'the connection failed or was closed' })
+    const heard = async (data: unknown) => {
+      const m = typeof data === 'string' ? await fromMediator(s.med, id, data).catch(() => null) : null
+      if (m?.type !== EVENT.type || m.body?.type !== EVENT.doc) return
+      const { event, dids } = (m.body.payload ?? {}) as { event?: unknown, dids?: { did?: unknown, scope?: unknown }[] }, mine = Array.isArray(dids) ? dids.filter((d) => d?.did === of) : []
+      if (event === 'ready' && !attachBy) {
+        const ms = Math.min(ATTACH_MS, until - io.now())
+        attachBy = io.now() + ms
+        clearTimeout(timer); timer = setTimeout(() => done({ outcome: 'yes', attached: false }), ms)
+      }
+      if (event === 'detached' && mine.length) attached = false
+      if (event !== 'attached' || !mine.length) return
+      // what the connection may do is one thing for all of it: said otherwise once, before or after, it is not relied on again
+      const sound = mine.length === 1 && JSON.stringify(mine[0]!.scope) === '["pickup"]'
+      if (!sound) spoiled = true
+      if (!attachBy) done({ outcome: 'open', why: 'the mediator said "attached" before "ready"' })
+      else if (io.now() >= attachBy) done({ outcome: 'yes', attached: false })
+      else if (!sound) done({ outcome: 'no', code: 'scope', why: 'the grant allows something else than pickup alone' })
+      else { attached = true; done({ outcome: 'yes', attached: true }) }
+    }
+    // one after the other: opening one may take longer than opening the next
+    ws.onmessage = ({ data }) => { turn = turn.then(() => heard(data)) }
+  }).finally(() => clearTimeout(timer))
+  const stands = () => ws.readyState === 1
+  // what comes in while the earlier ones are opened has been received as well
+  const heard = async () => { for (let last; last !== turn;) await (last = turn) }
+  return { step, stands, carries: () => stands() && step.attached === true && attached && !spoiled, heard, close: () => ws.close() }
+}
+
+/** What the device says at the end of a look. "no-look": it could not find out; that is never "none". */
+export type Says = 'mail' | 'none' | 'no-look'
+/** One look at the mailbox of `of` with the pickup key of `seed`. `countAll` is the control made wrong on purpose: it
+ *  takes the mediator's own messages for mail. */
+export async function lookWithPickupKey(io: Io, seed: Uint8Array, of: string, countAll: boolean, note: (kind: string, step: Step | { outcome: 'yes', says: Says }) => void): Promise<void> {
+  let says: Says = 'no-look', id!: Identity, s!: Session, mux: Awaited<ReturnType<typeof openMux>> | undefined
+  const step = stepper(note)
+  /** An answer counts only if the connection carries the account when it is there. The mediator refuses in the same words
+   *  where the connection is gone; only while it stands is the refusal about the grant. */
+  const granted = (work: () => Promise<Step>) => async (): Promise<Step> => {
+    try {
+      const r = await work()
+      return r.outcome !== 'yes' ? r : mux!.carries() ? { ...r, carried: true } : { outcome: 'open', why: 'answered, but the connection was not shown to carry the account' }
+    } catch (e) {
+      if (!(e instanceof Refused) || e.problem !== 'e.p.authorization.did.session_mismatch') throw e
+      return mux!.stands() ? { outcome: 'no', code: 'no-grant', why: 'the mediator does not let this key ask for the account' } : { outcome: 'open', why: 'refused, but the connection was gone' }
+    }
+  }
+  try {
+    if (!await step('webcrypto', webCrypto)) return
+    if (!await step('signin', async () => { id = identityOf(seed); s = await signIn(io, await mediatorAt(io, true), id); return { outcome: 'yes' } })) return
+    if (!await step('mux', async () => { mux = await openMux(io, s, id, of); return mux.step })) return
+    const n = await step('status', granted(() => status(io, s, id, of, mux!.heard)))
+    if (n?.count === 0) says = 'none'
+    if (!n?.count) return
+    const d = await step('delivery', granted(() => delivery(io, s, id, of, mux!.heard)))
+    if (d?.ids!.length) says = 'mail'
+    if (!d || says === 'mail' || d.unknown || d.notices!.length !== n.count || d.notices!.length >= PAGE) return
+    // the mediator hands over only so many bytes at once, and says nothing of what it left out
+    const again = await step('recount', granted(() => status(io, s, id, of, mux!.heard)))
+    if (again?.count === n.count) says = countAll ? 'mail' : 'none'
+  } finally { mux?.close(); note('says', { outcome: 'yes', says }) }
 }
 
 /** What one visit to one mailbox gave. `step` is how far it came. The mediator made the count between
