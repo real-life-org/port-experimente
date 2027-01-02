@@ -264,6 +264,17 @@ describe('background probe: looking with a pickup key', () => {
     await lookWithPickupKey({ ...m.io, socket, deadlineMs: 300, now: () => m.io.now() + ms.add }, bytes(32), account.did, false, (_, s) => notes.push(s))
     expect(notes[2]).toMatchObject({ outcome: 'open', why: expect.stringContaining('within 300 ms') })
   })
+  it.each([
+    ['another scope', [{ event: 'attached', dids: [{ did: account.did, scope: ['pickup', 'delete'] }] }]],
+    ['another scope, and then the right one again', [{ event: 'attached', dids: [{ did: account.did, scope: ['receive'] }] }, ATTACHED]],
+    ['twice in one', [{ event: 'attached', dids: [...ATTACHED.dids, ...ATTACHED.dids] }]],
+  ])('an account attached rightly, and then otherwise, is not looked at: %s', async (_, then) => {
+    const o: Parameters<typeof mediator>[1] = { ...GRANT, events: async (_say, _clock, together) => together(READY, ATTACHED, ...then) }
+    for (const mail of [[], [await letter()]]) { const { last, says } = await keyed(mail, o); expect([last[0], last[1].outcome, says], `${mail.length} waiting`).toEqual(['status', 'open', 'no-look']) }
+  })
+  it('the same scope said twice, one after the other, is no contradiction', async () => {
+    expect((await keyed([await letter()], { ...GRANT, events: async (_say, _clock, together) => together(READY, ATTACHED, ATTACHED) })).says).toBe('mail')
+  })
   it('reads the events one after the other, also where the first takes longer to open', async () => {
     const m = await mediator([], { ...GRANT, events: async (_say, _clock, together) => together({ ...READY, x: 'x'.repeat(1_000_000) }, ATTACHED) }), notes: (Step & { says?: string })[] = []
     await lookWithPickupKey({ ...m.io, deadlineMs: 4_000 }, bytes(32), account.did, false, (_, n) => notes.push(n))

@@ -268,6 +268,11 @@ CASES.push(
   alter('answered all the same', 'pickup-expired', (l) => { l.device = keyed('pickup-locked').device.map((e) => ({ ...e, scene: 'pickup-expired' })) }, null, undefined, 'no'),
   // the mediator's own message
   alter('is named as mail', 'pickup-locked', (l) => { Object.assign(at(l, 'delivery'), { ids: ['m1', 'n1'], notices: [] }) }, [6, 'no'], /named as mail/),
+  ...(['ids', 'notices'] as const).map((k) => alter(`the message of the other account is among the ${k}`, 'pickup-two', (l) => { at(l, 'status').count = 3; at(l, 'delivery')[k]!.push('m0') }, [6, 'no'], /another account|not put there/, 'no')),
+  alter('a message nobody knows is taken for one of the mediator', 'pickup-locked', (l) => { at(l, 'status').count = 3; at(l, 'delivery').notices!.push('n2') }, [6, 'undetermined'], /nobody/),
+  ...[true, false].map((carried) => alter(`counted again where there is mail, carried: ${carried}`, 'pickup-locked', (l) => { l.device.splice(l.device.indexOf(at(l, 'says')), 0, { ...at(l, 'status'), kind: 'recount', carried }) }, [6, 'undetermined'], /does not belong/)),
+  alter('a fetch in a look with a pickup key', 'pickup-locked', (l) => { l.device.splice(l.device.indexOf(at(l, 'says')), 0, { ...at(l, 'delivery'), kind: 'fetch' }) }, [6, 'undetermined'], /does not belong/),
+  ...['mux', 'says', 'visit'].map((kind) => change(`"${kind}" in a look with the account's own key`, 'locked', (l) => { l.device.splice(l.device.indexOf(at(l, kind === 'mux' ? 'status' : 'notified')), 0, { ...at(l, kind === 'mux' ? 'status' : 'notified'), kind }) }, [6, 'undetermined'], /does not belong/)),
   alter('is not named', 'pickup-locked', (l) => { Object.assign(at(l, 'delivery'), { notices: ['n2'] }) }, [6, 'undetermined'], /not among those named/),
   alter('a notification for it', 'pickup-notice', alarm, [6, 'no'], /only the message/, 'no'),
   alter('an empty mailbox', 'pickup-locked', (l) => { at(l, 'status').count = 0; drop(l, 'delivery'); says('none')(l) }, [6, 'no'], /empty/),
@@ -276,14 +281,14 @@ CASES.push(
   alter('it was told apart after all', 'pickup-count', (l) => { says('none')(l); drop(l, 'notified') }, [6, 'no'], /only the message/, 'no'),
   // the mail
   alter('another message', 'pickup-locked', (l) => { at(l, 'delivery').ids = ['m2'] }, [6, 'no'], /not put there for this account/),
-  alter('the message of the other account', 'pickup-two', (l) => { at(l, 'delivery').ids = ['m0'] }, [6, 'no'], /not put there for this account/),
+  alter('the message of the other account', 'pickup-two', (l) => { at(l, 'delivery').ids = ['m0'] }, [6, 'no'], /for another account/),
   alter('not the message of this scene', 'pickup-locked', (l) => { Object.assign(at(l, 'delivery'), { ids: [], unknown: 1 }); says('no-look')(l); drop(l, 'notified') }, [6, 'no'], /not among/),
   alter('status and delivery differ', 'pickup-locked', (l) => { at(l, 'status').count = 3 }, [6, 'undetermined'], /counts 3/),
   alter('the delivery names less than was counted', 'pickup-locked', (l) => { Object.assign(at(l, 'delivery'), { ids: [] }); says('no-look')(l); drop(l, 'notified') }, [6, 'undetermined'], /the status counts 2, the delivery names 1/),
-  alter('the delivery names one more than was counted, without a sender', 'pickup-notice', (l) => { Object.assign(at(l, 'delivery'), { unknown: 1 }); says('no-look')(l) }, [6, 'undetermined'], /the status counts 1, the delivery names 2/, 'undetermined'),
+  alter('the delivery names one more than was counted, without a sender', 'pickup-notice', (l) => { Object.assign(at(l, 'delivery'), { unknown: 1 }); drop(l, 'recount'); says('no-look')(l) }, [6, 'undetermined'], /the status counts 1, the delivery names 2/, 'undetermined'),
   alter('a delivery without its list', 'pickup-locked', (l) => { delete at(l, 'delivery').notices; says('no-look')(l) }, [6, 'undetermined']),
   // "none" and "mail" only over a connection that carries the account, and "none" only of a whole look
-  alter('a full page of messages of the mediator', 'pickup-notice', (l) => { const all = Array.from({ length: 100 }, (_, i) => `n${i + 1}`); for (const k of ['status', 'recount']) at(l, k).count = 100; at(l, 'delivery').notices = all }, [6, 'no'], /has to say "no-look"/, 'no'),
+  alter('a full page of messages of the mediator', 'pickup-notice', (l) => { const all = Array.from({ length: 100 }, (_, i) => `n${i + 1}`); at(l, 'status').count = 100; drop(l, 'recount'); at(l, 'delivery').notices = all }, [6, 'no'], /has to say "no-look"/, 'no'),
   alter('counted again, and more wait', 'pickup-notice', (l) => { at(l, 'recount').count = 2 }, [6, 'no'], /has to say "no-look"/, 'no'),
   ...['pickup-notice', 'pickup-count'].flatMap((x) => ([['more', { count: 2 }], ['none', { count: 0 }], ['a count that is missing', { count: undefined }], ['no answer', { outcome: 'open', why: 'x' }], ['refused', { outcome: 'no', code: 'no-grant', why: 'x' }]] as [string, Partial<DeviceEntry>][]).map(([n, o]) => alter(`counted again: ${n}, and it says that it cannot look`, x, (l) => { Object.assign(at(l, 'recount'), o); says('no-look')(l); drop(l, 'notified') }, [6, o.code ? 'no' : 'undetermined'], undefined, o.code ? 'no' : 'undetermined'))),
   ...[{ count: 2 }, { count: undefined }].map((o) => alter(`counted again ${o.count}, and a notification`, 'pickup-count', (l) => { Object.assign(at(l, 'recount'), o) }, [6, o.count ? 'no' : 'undetermined'], undefined, o.count ? 'no' : 'undetermined')),
@@ -304,9 +309,9 @@ CASES.push(
     alter('refused, though the connection carried the account', x, (l) => { at(l, 'mux').attached = true }, [6, 'undetermined'], /connection/, 'undetermined'),
     alter('refused, and a delivery all the same', x, (l) => { l.device.splice(l.device.indexOf(at(l, 'says')), 0, { ...at(l, 'says'), kind: 'delivery', ids: ['m1'], notices: [], unknown: 0, carried: true }) }, [6, 'undetermined'], /after "status"/, 'undetermined')]),
   ...['open', 'no'].flatMap((o) => ['status', 'delivery'].map((k) => alter(`"${k}" is "${o}", and it says "mail" all the same`, 'pickup-count', (l) => { const n = at(l, 'notified'); cut(k, { outcome: o as 'no', why: 'x', ids: undefined, notices: undefined, unknown: undefined })(l); says('mail')(l); l.device.splice(-1, 0, n) }, [6, 'no'], undefined, 'no'))),
-  alter('nothing was counted', 'pickup-count', (l) => { at(l, 'status').count = 0; drop(l, 'delivery') }, [6, 'no'], undefined, 'no'),
-  alter('the message named is none of the mediator', 'pickup-count', (l) => { Object.assign(at(l, 'delivery'), { notices: [], unknown: 1 }) }, [6, 'no'], undefined, 'no'),
-  ...['pickup-notice', 'pickup-count'].map((x) => alter('something else waits as well', x, (l) => { at(l, 'status').count = 2; at(l, 'delivery').unknown = 1; if (x === 'pickup-notice') { drop(l, 'recount'); says('no-look')(l) } }, [6, x === 'pickup-count' ? 'no' : 'undetermined'], undefined, x === 'pickup-count' ? 'no' : 'undetermined')),
+  alter('nothing was counted', 'pickup-count', (l) => { at(l, 'status').count = 0; drop(l, 'delivery'); drop(l, 'recount') }, [6, 'no'], undefined, 'no'),
+  alter('the message named is none of the mediator', 'pickup-count', (l) => { Object.assign(at(l, 'delivery'), { notices: [], unknown: 1 }); drop(l, 'recount') }, [6, 'no'], undefined, 'no'),
+  ...['pickup-notice', 'pickup-count'].map((x) => alter('something else waits as well', x, (l) => { at(l, 'status').count = 2; at(l, 'delivery').unknown = 1; drop(l, 'recount'); if (x === 'pickup-notice') says('no-look')(l) }, [6, x === 'pickup-count' ? 'no' : 'undetermined'], undefined, x === 'pickup-count' ? 'no' : 'undetermined')),
   alter('two messages of the mediator', 'pickup-notice', (l) => { for (const k of ['status', 'recount']) at(l, k).count = 2; at(l, 'delivery').notices = ['n1', 'n2'] }, [6, 'undetermined'], undefined, 'undetermined'),
   ...PICKUP.filter((x) => !KEYED.includes(x)).flatMap((x) => [alter('one notification too many', x, (l) => { alarm(l); if (x !== 'pickup-count') alarm(l) }, [6, 'no'], undefined, 'no'),
     alter('a notification that did not come', x, (l) => { drop(l, 'notified'); alarm(l); at(l, 'notified').outcome = 'open' }, [6, 'no'], undefined, 'no'), alter('without the end of the run', x, (l) => drop(l, 'end'), [6, 'no'], undefined, x === 'pickup-count' ? 'no' : 'undetermined')]),
@@ -461,8 +466,8 @@ const MUTANTS: [string, string][] = [
   ["notice && notice.up <= start.up", 'notice'],
   ["p.grant === 'active' && !(notice", 'false && !(notice'],
   ["deposits.length !== (p.mail ? p.keys : 0)", 'false'],
-  [" && notices.length === count", ''],
-  ["!unknown && named.length", 'named.length'],
+  [" && d.notices.length === n.count", ''],
+  ["d.unknown === 0 && ", ''],
   ["named.length + unknown !== count", 'false'],
   ["notice && ids.includes(notice.id)", 'false'],
   ["notice && !notices.includes(notice.id)", 'false'],
@@ -495,7 +500,11 @@ const MUTANTS: [string, string][] = [
   ["r.claims.find((x) => x.verdict === 'no') ?? ", ''],
   [" ?? r.claims.find((x) => x.verdict === 'undetermined')", ''],
   ["if (first?.verdict === 'undetermined')", 'if (false)'],
-  ["named.length < PAGE && ", ''],
+  ["d.notices.length < PAGE && ", ''],
+  ["deposits.some((d) => d !== own && named.includes(d.id))", 'false'],
+  ["notices.some((x) => x !== notice?.id && x !== own?.id)", 'false'],
+  ["return extra ? ", 'return false ? '],
+  ["Array.isArray(d) || recounts()", 'true'],
   ["again !== count", 'false'],
   ["typeof again !== 'number'", 'false'],
   ["typeof taken?.count !== 'number'", '!taken'],
@@ -597,7 +606,7 @@ describe('background probe: reading the logs', () => {
   it('has no exception that is not needed', () => {
     const all = YES.flatMap(([scene, log]) => (Object.keys(HOLDS) as (keyof typeof HOLDS)[]).filter((w) => HOLDS[w](judge.judgeScene(log, scene))).flatMap((w) => spare(judge, log, scene, HOLDS[w]).map((x) => [w, x] as const)))
     expect(SPARE.filter(([of, place]) => !all.some(([w, x]) => (of === 'all' || of === w) && place.test(x))).map(([of, place]) => `${of} ${place}`)).toEqual([])
-  })
+  }, 30_000)
   it('says of every log in the table what the log shows', () => { expect(failures(judge)).toEqual([]) })
   it('has a reason for every stage that is no yes', () => {
     for (const c of CASES) for (const s of judge.judgeScene(c.log, c.scene).stages) expect(s.verdict === 'yes' || s.why.length > 0, `${c.name}, stage ${s.stage}`).toBe(true)

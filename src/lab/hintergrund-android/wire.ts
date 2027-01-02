@@ -256,13 +256,14 @@ const ATTACH_MS = 3_000
 const EVENT = { type: 'https://trusttasks.org/binding/didcomm/0.1/envelope', doc: 'https://trusttasks.org/spec/messaging/mux/event/0.1' }
 /** The pickup key's connection. `didcomm` is offered as the second choice: a mediator without multiplexing picks it, so
  *  that it can be told from one that was not reached. The token goes along as a subprotocol; a page can set no header.
- *  All of it has one deadline by `io.now`. `stands`: the connection is open. `carries`: and it was said to carry the account, and not taken back. */
+ *  All of it has one deadline by `io.now`. `stands`: the connection is open. `carries`: and it was said to carry the account
+ *  with the scope `pickup` alone, never with another one, and not taken back. */
 export async function openMux(io: Io, s: Session, id: Identity, of: string): Promise<{ step: Step, stands: () => boolean, carries: () => boolean, heard: Heard, close: () => void }> {
   const own = new URL(s.med.restEndpoint), url = new URL(s.med.wsEndpoint ?? `${s.med.restEndpoint.replace(/\/+$/, '').replace(/^http/, 'ws')}/ws`)
   if (url.host !== own.host) throw new Error('a request to another host')
   const until = io.now() + io.deadlineMs, late: Step = { outcome: 'open', why: `the connection was not ready within ${io.deadlineMs} ms` }
   const ws = (io.socket ?? ((u, p) => new WebSocket(u, p)))(io.base.replace(/^http/, 'ws') + url.pathname, [`bearer.${s.token}`, 'didcomm-mux', 'didcomm'])
-  let timer: ReturnType<typeof setTimeout> | undefined, attachBy = 0, attached = false, turn = Promise.resolve()
+  let timer: ReturnType<typeof setTimeout> | undefined, attachBy = 0, attached = false, spoiled = false, turn = Promise.resolve()
   const step = await new Promise<Step>((end) => {
     const done = (r: Step) => end(r.outcome !== 'open' && io.now() >= until ? late : r)
     timer = setTimeout(() => done(late), io.deadlineMs)
@@ -283,9 +284,12 @@ export async function openMux(io: Io, s: Session, id: Identity, of: string): Pro
       }
       if (event === 'detached' && mine.length) attached = false
       if (event !== 'attached' || !mine.length) return
+      // what the connection may do is one thing for all of it: said otherwise once, before or after, it is not relied on again
+      const sound = mine.length === 1 && JSON.stringify(mine[0]!.scope) === '["pickup"]'
+      if (!sound) spoiled = true
       if (!attachBy) done({ outcome: 'open', why: 'the mediator said "attached" before "ready"' })
       else if (io.now() >= attachBy) done({ outcome: 'yes', attached: false })
-      else if (mine.length > 1 || JSON.stringify(mine[0]!.scope) !== '["pickup"]') done({ outcome: 'no', code: 'scope', why: 'the grant allows something else than pickup alone' })
+      else if (!sound) done({ outcome: 'no', code: 'scope', why: 'the grant allows something else than pickup alone' })
       else { attached = true; done({ outcome: 'yes', attached: true }) }
     }
     // one after the other: opening one may take longer than opening the next
@@ -294,7 +298,7 @@ export async function openMux(io: Io, s: Session, id: Identity, of: string): Pro
   const stands = () => ws.readyState === 1
   // what comes in while the earlier ones are opened has been received as well
   const heard = async () => { for (let last; last !== turn;) await (last = turn) }
-  return { step, stands, carries: () => stands() && step.attached === true && attached, heard, close: () => ws.close() }
+  return { step, stands, carries: () => stands() && step.attached === true && attached && !spoiled, heard, close: () => ws.close() }
 }
 
 /** What the device says at the end of a look. "no-look": it could not find out; that is never "none". */

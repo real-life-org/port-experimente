@@ -165,6 +165,9 @@ const CODES: Record<string, string[]> = { key: ['no-key'], webcrypto: ['wrong-cr
 /** The steps of a run in their order. */
 const ORDER = ['start', 'key', 'js', 'webcrypto', 'signin', 'mux', 'status', 'delivery', 'recount', 'fetch', 'says', 'notified', 'end']
 
+/** What the system and the app note beside the steps. */
+const BESIDE = ['net', 'stopped', 'profile']
+
 /** Whether the situation held from the scheduling through the run (or through the wait for a job that did not start).
  *  null where samples and entries show it; else the reason, and then no stage gets a yes or a no. */
 function situation(s: Situation, job: DeviceEntry, run: DeviceEntry[], samples: Sample[], until: number): string | null {
@@ -248,7 +251,21 @@ export function judgeScene(log: Log, scene: string): SceneResult {
     if (steps.some((e, i) => i > 0 && e.up < steps[i - 1]!.up)) return 'the times are not in the order of the steps'
     const last = steps.findIndex((e) => e.outcome !== 'yes'), stray = last < 0 ? undefined : steps.slice(last + 1).find((e) => !['says', 'notified', 'end'].includes(e.kind))
     if (s.pickup && stray) return `"${stray.kind}" is recorded after "${steps[last]!.kind}", which ended the look`
-    return null
+    const extra = run.find((e) => !BESIDE.includes(e.kind) && !belongs(e.kind))
+    return extra ? `"${extra.kind}" is recorded, which does not belong to this look` : null
+  }
+  /** Whether the look asks for a second count: nothing but messages of the mediator was found, as many as were counted. */
+  const recounts = (): boolean => {
+    const n = read('status'), d = read('delivery')
+    return !Array.isArray(n) && !Array.isArray(d) && d.ids?.length === 0 && d.unknown === 0 && !!d.notices && d.notices.length < PAGE && d.notices.length === n.count
+  }
+  /** Whether a step of this kind belongs to the look, by what the steps before it gave. */
+  const belongs = (kind: string): boolean => {
+    if (!s.pickup) return ORDER.includes(kind) && !['mux', 'delivery', 'recount', 'says'].includes(kind)
+    const n = read('status'), d = read('delivery')
+    if (Array.isArray(n)) return ORDER.includes(kind) && kind !== 'fetch'   // that one is missing says more
+    if (kind === 'recount') return n.count !== 0 && Array.isArray(d) || recounts()
+    return kind === 'delivery' ? n.count !== 0 : ORDER.includes(kind) && kind !== 'fetch'
   }
   const seen = (): Finding => {
     const wrong = disorder()
@@ -301,7 +318,7 @@ export function judgeScene(log: Log, scene: string): SceneResult {
     if (typeof count !== 'number' || !Array.isArray(ids) || !Array.isArray(notices) || typeof unknown !== 'number') return [undetermined('an answer without its count or ids'), 'no-look']
     const named = [...ids, ...notices], own = deposits.find((d) => d.account === p.of)
     let says: Says = ids.length ? 'mail' : 'no-look'
-    if (!ids.length && !unknown && named.length < PAGE && notices.length === count) {
+    if (recounts()) {
       if (overMux('recount')[0] !== 'yes') return ended('recount', overMux('recount'))
       const { count: again } = read('recount') as DeviceEntry
       if (typeof again !== 'number') return [undetermined('a second count without its number'), null]
@@ -312,8 +329,10 @@ export function judgeScene(log: Log, scene: string): SceneResult {
     if (new Set(named).size !== named.length) return [undetermined('a message is named twice'), says]
     if (notice && ids.includes(notice.id)) return [['no', 'the message of the mediator is named as mail', 'foreign'], says]
     if (notice && !notices.includes(notice.id)) return [undetermined('the message of the mediator is not among those named'), says]
+    if (deposits.some((d) => d !== own && named.includes(d.id))) return [['no', 'a message for another account is named', 'foreign'], says]
     if (ids.some((x) => x !== own?.id)) return [['no', 'mail is named that was not put there for this account', 'foreign'], says]
     if (!p.mail) return [unknown || notices.length !== 1 ? undetermined('something else waits besides the one message of the mediator') : ['no', 'only the message of the mediator waits', 'only-notice'], says]
+    if (notices.some((x) => x !== notice?.id && x !== own?.id)) return [undetermined('a message is taken for one of the mediator, and nobody knows it'), says]
     return [own && ids.includes(own.id) ? ['yes', ''] : ['no', 'the message of this scene is not among those named', 'missing'], says]
   }
   const withPickupKey = (p: Pickup, start: DeviceEntry): Finding[] => {
